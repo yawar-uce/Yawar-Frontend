@@ -14,11 +14,16 @@ export function App() {
     <>
       <header>
         <nav aria-label="Principal">
-          <Link to="/">Inicio</Link>
+          <Link className="brand" to="/" aria-label="Yawar, inicio">
+            <svg viewBox="0 0 18 24" aria-hidden="true" focusable="false">
+              <path d="M9 0C9 0 0 10.5 0 15.5a9 9 0 0 0 18 0C18 10.5 9 0 9 0Z" />
+            </svg>
+            Yawar
+          </Link>
           {state.status === 'authenticated' && (
             <>
-              <span>{state.session.name}</span>
-              <button type="button" onClick={() => void logout()}>
+              <span className="who">{state.session.name}</span>
+              <button type="button" className="secondary" onClick={() => void logout()}>
                 Cerrar sesión
               </button>
             </>
@@ -28,7 +33,7 @@ export function App() {
               <Link className="push" to="/signup">
                 Crear cuenta
               </Link>
-              <button type="button" onClick={() => void login('/')}>
+              <button type="button" className="secondary" onClick={() => void login('/')}>
                 Iniciar sesión
               </button>
             </>

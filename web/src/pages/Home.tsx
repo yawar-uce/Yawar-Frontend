@@ -5,23 +5,30 @@ export function Home() {
   const { state } = useAuth();
 
   return (
-    <>
+    <section className="hero">
       <h1>Yawar</h1>
-      <p>Red de gestión de donación de sangre del Ecuador.</p>
+      <p className="gloss">Yawar significa sangre en kichwa.</p>
+      <p className="lede">Red de gestión de donación de sangre del Ecuador.</p>
       {state.status === 'anonymous' && (
-        <p>
-          <Link to="/signup">Quiero ser donante: crear mi cuenta</Link>
+        <p className="actions">
+          <Link className="button" to="/signup">
+            Quiero ser donante: crear mi cuenta
+          </Link>
         </p>
       )}
       {state.status === 'authenticated' && (
-        <p>
+        <p className="actions">
           {state.session.roles.includes('donor') ? (
-            <Link to="/donor">Ir a mi portal de donante</Link>
+            <Link className="button" to="/donor">
+              Ir a mi portal de donante
+            </Link>
           ) : (
-            <Link to="/staff">Ir al portal del personal</Link>
+            <Link className="button" to="/staff">
+              Ir al portal del personal
+            </Link>
           )}
         </p>
       )}
-    </>
+    </section>
   );
 }
