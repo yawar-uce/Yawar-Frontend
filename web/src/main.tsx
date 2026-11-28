@@ -9,6 +9,8 @@ import { App } from './App';
 import { AuthProvider } from './auth/AuthProvider';
 import { createKeycloakAuth } from './auth/keycloakAuth';
 import { apiUrl, keycloakConfig, silentSso } from './config';
+import '@fontsource-variable/atkinson-hyperlegible-next';
+import '@fontsource-variable/bricolage-grotesque/standard.css';
 import './styles.css';
 
 const queryClient = new QueryClient();

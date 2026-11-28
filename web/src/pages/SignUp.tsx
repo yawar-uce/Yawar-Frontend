@@ -27,57 +27,70 @@ export function SignUp() {
     <>
       <h1>Crea tu cuenta de donante</h1>
 
-      <button type="button" onClick={() => void loginWithGoogle(AFTER_SIGN_UP)}>
-        Continuar con Google
-      </button>
-      <p>Al volver de Google te pediremos tu consentimiento. No hay otros datos obligatorios.</p>
-
-      <h2>O regístrate con tu correo</h2>
-      <form noValidate onSubmit={submit}>
-        <label htmlFor="email">Correo electrónico</label>
-        <input
-          id="email"
-          type="email"
-          autoComplete="email"
-          required
-          value={email}
-          onChange={(event) => setEmail(event.target.value)}
-          aria-invalid={emailError}
-          aria-describedby={emailError ? 'email-error' : undefined}
-        />
-        {emailError && (
-          <p id="email-error" className="error" role="alert">
-            Escribe un correo electrónico válido.
-          </p>
-        )}
-
-        <p className="check">
-          <input
-            id="consent"
-            type="checkbox"
-            required
-            checked={consent}
-            onChange={(event) => setConsent(event.target.checked)}
-            aria-invalid={consentError}
-            aria-describedby={consentError ? 'consent-error' : undefined}
-          />
-          <label htmlFor="consent">
-            Acepto el tratamiento de mis datos personales por Yawar según la LOPDP
-          </label>
+      <div className="sheet">
+        <button
+          type="button"
+          className="secondary wide"
+          onClick={() => void loginWithGoogle(AFTER_SIGN_UP)}
+        >
+          Continuar con Google
+        </button>
+        <p className="hint">
+          Al volver de Google te pediremos tu consentimiento. No hay otros datos obligatorios.
         </p>
-        {consentError && (
-          <p id="consent-error" className="error" role="alert">
-            Necesitamos tu consentimiento para tratar tus datos (LOPDP) y crear tu cuenta.
+
+        <h2 className="divider">O regístrate con tu correo</h2>
+        <form noValidate onSubmit={submit}>
+          <label htmlFor="email">Correo electrónico</label>
+          <input
+            id="email"
+            type="email"
+            autoComplete="email"
+            required
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+            aria-invalid={emailError}
+            aria-describedby={emailError ? 'email-error' : undefined}
+          />
+          {emailError && (
+            <p id="email-error" className="error" role="alert">
+              Escribe un correo electrónico válido.
+            </p>
+          )}
+
+          <p className="check">
+            <input
+              id="consent"
+              type="checkbox"
+              required
+              checked={consent}
+              onChange={(event) => setConsent(event.target.checked)}
+              aria-invalid={consentError}
+              aria-describedby={consentError ? 'consent-error' : undefined}
+            />
+            <label htmlFor="consent">
+              Acepto el tratamiento de mis datos personales por Yawar según la LOPDP
+            </label>
           </p>
-        )}
+          {consentError && (
+            <p id="consent-error" className="error" role="alert">
+              Necesitamos tu consentimiento para tratar tus datos (LOPDP) y crear tu cuenta.
+            </p>
+          )}
 
-        <p>En los siguientes pasos confirmarás el consentimiento, verificarás tu correo y crearás tu contraseña.</p>
-        <button type="submit">Continuar con correo</button>
-      </form>
+          <p className="hint">
+            En los siguientes pasos confirmarás el consentimiento, verificarás tu correo y crearás
+            tu contraseña.
+          </p>
+          <button type="submit" className="wide">
+            Continuar con correo
+          </button>
+        </form>
+      </div>
 
-      <p>
+      <p className="aside">
         ¿Ya tienes cuenta?{' '}
-        <button type="button" onClick={() => void login(AFTER_SIGN_UP)}>
+        <button type="button" className="text" onClick={() => void login(AFTER_SIGN_UP)}>
           Ingresar
         </button>
       </p>

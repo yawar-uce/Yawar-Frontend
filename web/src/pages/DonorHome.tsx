@@ -20,7 +20,8 @@ function messageFor(status: number): string {
   if (status === 422) {
     return 'No tenemos tu consentimiento para tratar tus datos, así que no guardamos tu perfil.';
   }
-  if (status === 429) return 'Hiciste demasiadas solicitudes. Espera un minuto e inténtalo de nuevo.';
+  if (status === 429)
+    return 'Hiciste demasiadas solicitudes. Espera un minuto e inténtalo de nuevo.';
   return 'No pudimos cargar tu perfil. El servicio no está disponible en este momento.';
 }
 
@@ -37,7 +38,7 @@ export function DonorHome() {
   return (
     <>
       <h1>Portal del donante</h1>
-      {name && <p>Hola, {name}.</p>}
+      {name && <p className="greeting">Hola, {name}.</p>}
 
       {!data && !error && <p role="status">Cargando tu perfil…</p>}
 
@@ -60,7 +61,9 @@ export function DonorHome() {
       {data && (
         <>
           {data.dataAgeSeconds !== undefined && (
-            <p role="status">Actualizado hace {data.dataAgeSeconds} s.</p>
+            <p className="freshness" role="status">
+              Actualizado hace {data.dataAgeSeconds} s.
+            </p>
           )}
           {!data.data.profileComplete && (
             <p className="notice">
@@ -69,11 +72,15 @@ export function DonorHome() {
             </p>
           )}
           <h2>Consentimientos activos</h2>
-          <ul>
+          <ul className="consents">
             {data.data.consents.map((consent) => (
               <li key={consent.purpose}>
-                {PURPOSES[consent.purpose] ?? consent.purpose}: política {consent.policyVersion},
-                aceptado el {dateFormat.format(new Date(consent.grantedAt))}
+                <strong>{PURPOSES[consent.purpose] ?? consent.purpose}</strong>
+                <span className="visually-hidden">: </span>
+                <span className="meta">
+                  política {consent.policyVersion}, aceptado el{' '}
+                  {dateFormat.format(new Date(consent.grantedAt))}
+                </span>
               </li>
             ))}
           </ul>
