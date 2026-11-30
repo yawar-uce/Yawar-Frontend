@@ -14,7 +14,7 @@ export default tseslint.config(
     rules: reactHooks.configs.recommended.rules,
   },
   {
-    files: ['web/e2e/**/*.ts', 'web/playwright.config.ts', 'desktop/**/*.{js,mjs,ts}', 'mobile/**/*.{mjs,ts}'],
+    files: ['web/e2e/**/*.ts', 'web/playwright.config.ts', 'desktop/**/*.{js,mjs,ts}', 'mobile/**/*.{mjs,ts}', 'scripts/**/*.mjs'],
     languageOptions: { globals: globals.node },
   },
 );
