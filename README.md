@@ -1,6 +1,6 @@
 # Yawar — Frontend
 
-Monorepo of the Yawar web apps. React + Vite, deployed to S3 + CloudFront.
+Monorepo of the Yawar web apps. React + Vite, served by nginx in Kubernetes.
 
 ## Layout
 npm workspaces; install once from the repo root.
@@ -63,3 +63,17 @@ debug APK; see [mobile/README.md](mobile/README.md) for the build, the `adb reve
 ## Workflow
 See [docs/BRANCHING.md](docs/BRANCHING.md): `feature/YAW-xx` → `dev` → `qa` → `production`.
 Promotion to `production` requires approval from @JuanGuevara90 (`professor-approval` check).
+
+## Web image (CD, YAW-17)
+On every push to `qa`, once `ci` passes, the `publish` job runs `.github/scripts/push-web-image.sh`: it builds
+`web/Dockerfile` for qa, scans it with Trivy and pushes `yawar/web:<commit SHA>` to Amazon ECR.
+
+- **Credentials** (every lab session): `make aws-secrets ENV=qa` in Yawar-Backend stores them in the environment `qa` of
+  both repositories. Without them the job only warns.
+- **Public URL**, fixed at build time (API, `<url>/auth`, realm `yawar-qa`): the variable `PUBLIC_URL` of the
+  environment `qa` if set, otherwise `https://yawar-qa-<ip>.sslip.io` from the Elastic IP tagged `Name=yawar-qa`.
+  An existing tag is not rebuilt, so a new URL needs a new commit.
+- This image works only in qa: production needs its own URL and realm.
+
+Local build: `docker build -f web/Dockerfile --build-arg VITE_API_URL=http://localhost:8000 --build-arg
+VITE_KEYCLOAK_URL=http://localhost:8080 --build-arg VITE_KEYCLOAK_REALM=yawar-dev -t yawar/web:local .`
