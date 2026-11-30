@@ -47,12 +47,30 @@ Each run creates a fictional `e2e.*@example.test` account. Set `E2E_KEYCLOAK_ADM
 stays in the local `donors_db`.
 
 ## Desktop
-`desktop/` wraps the web build in Electron, with its own PKCE client (`yawar-desktop`) and a Windows
-zip (`npm run dist:win --workspace @yawar/desktop`). See [desktop/README.md](desktop/README.md).
+`desktop/` wraps the web build in Electron, with its own PKCE client (`yawar-desktop`) and a portable Windows
+`.exe` built by CI. See [desktop/README.md](desktop/README.md).
 
 ## Mobile
 `mobile/` wraps the web build in Capacitor for Android, with its own PKCE client (`yawar-mobile`). It builds a
 debug APK; see [mobile/README.md](mobile/README.md) for the build, the `adb reverse` ports and its limits.
+
+## Apps from CI (Windows `.exe` and Android APK)
+Every `ci` run builds both apps; download them from the run page (Actions → ci → Artifacts, kept 30 days).
+
+| Run | Artifacts | The apps talk to |
+|---|---|---|
+| push to `qa` | `yawar-windows-qa`, `yawar-android-qa` | the address in the variable `PUBLIC_URL` of the environment `qa` |
+| pull request, push to `dev` | `yawar-windows-local`, `yawar-android-local` | the local stack (`localhost`) |
+
+Set the variable once, and again if the qa address changes (then re-run the workflow):
+```bash
+gh variable set PUBLIC_URL --env qa --body https://<host>   # no path, no trailing slash
+```
+The address is built into the apps. To build them for an environment on your machine, set `PUBLIC_URL` and
+`YAWAR_ENV` (`qa` or `production`) before the build command of each app. There is no production job: using that
+environment asks for the professor's approval.
+
+In qa, creating an account sends the verification email to the Mailpit of the cluster, not to a real inbox.
 
 ## Sprint 2
 | Front | Backend it uses | Jira |
