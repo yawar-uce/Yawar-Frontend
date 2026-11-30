@@ -78,3 +78,100 @@ jobs:
           AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           AWS_SESSION_TOKEN: ${{ secrets.AWS_SESSION_TOKEN }}
         run: .github/scripts/push-web-image.sh
+
+  # Apps (YAW-220, YAW-221): the Windows .exe and the Android APK as artifacts of every run. On a push to qa they point
+  # at the address in the variable PUBLIC_URL of the GitHub environment qa; on dev and pull requests, at the local stack.
+  # production is not built: its environment needs the professor's approval for every job that uses it.
+  app-target:
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/qa' }}
+    runs-on: ubuntu-latest
+    environment:
+      name: qa
+      deployment: false
+    outputs:
+      public_url: ${{ steps.url.outputs.public_url }}
+      environment: ${{ steps.url.outputs.environment }}
+    steps:
+      - id: url
+        env:
+          PUBLIC_URL: ${{ vars.PUBLIC_URL }}
+        run: |
+          if [ -z "$PUBLIC_URL" ]; then
+            echo "::error::Set the variable PUBLIC_URL (https://<host> of qa) in the environment qa of this repository."
+            exit 1
+          fi
+          { echo "public_url=$PUBLIC_URL"; echo "environment=qa"; } >> "$GITHUB_OUTPUT"
+
+  desktop:
+    needs: [ci, app-target]
+    # app-target is skipped outside qa; the build then targets the local stack.
+    if: ${{ !cancelled() && needs.ci.result == 'success' && needs.app-target.result != 'failure' && !(github.event_name == 'push' && github.ref == 'refs/heads/production') }}
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      PUBLIC_URL: ${{ needs.app-target.outputs.public_url }}
+      YAWAR_ENV: ${{ needs.app-target.outputs.environment }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020  # v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Build the portable Windows app
+        run: |
+          npm ci
+          npm run dist:win:portable --workspace @yawar/desktop
+
+      - name: Upload the .exe
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
+        with:
+          name: yawar-windows-${{ needs.app-target.outputs.environment || 'local' }}
+          path: desktop/dist/release/*.exe
+          if-no-files-found: error
+          retention-days: 30
+
+  android:
+    needs: [ci, app-target]
+    if: ${{ !cancelled() && needs.ci.result == 'success' && needs.app-target.result != 'failure' && !(github.event_name == 'push' && github.ref == 'refs/heads/production') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      PUBLIC_URL: ${{ needs.app-target.outputs.public_url }}
+      YAWAR_ENV: ${{ needs.app-target.outputs.environment }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020  # v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3  # v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+          cache-dependency-path: |
+            mobile/android/**/*.gradle
+            mobile/android/**/gradle-wrapper.properties
+
+      - name: Build the web app into the Android project
+        run: |
+          npm ci
+          npm run build --workspace @yawar/mobile
+
+      - name: Build the debug APK
+        working-directory: mobile/android
+        run: |
+          ./gradlew --console=plain --no-daemon assembleDebug
+          cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/yawar-${YAWAR_ENV:-local}-debug.apk"
+
+      - name: Upload the APK
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
+        with:
+          name: yawar-android-${{ needs.app-target.outputs.environment || 'local' }}
+          path: ${{ runner.temp }}/yawar-*-debug.apk
+          if-no-files-found: error
+          retention-days: 30

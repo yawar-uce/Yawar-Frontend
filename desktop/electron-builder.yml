@@ -9,9 +9,12 @@ files:
   - dist/web/**
   - dist/config.json
 win:
-  # A zip builds on Linux and Windows without Wine; no installer or code signing yet.
+  # A zip builds on Linux and Windows without Wine; CI builds the single portable .exe on Windows
+  # (dist:win:portable). No installer or code signing yet.
   target:
     - target: zip
       arch: x64
   signAndEditExecutable: false
 artifactName: Yawar-${version}-${os}-${arch}.${ext}
+portable:
+  artifactName: Yawar-${version}-portable-${arch}.${ext}

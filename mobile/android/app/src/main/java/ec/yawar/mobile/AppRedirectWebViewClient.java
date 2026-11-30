@@ -11,15 +11,20 @@ import com.getcapacitor.BridgeWebViewClient;
  * Android never asks the local server to answer a redirected request, so the redirect from Keycloak back to the app
  * (sign-in and sign-out) would go to the network and fail. Such a redirect is loaded again as a new navigation, and
  * the sign-in pages are then dropped from the history: going back to them would reload the app and lose the session.
+ * It also keeps the sign-in pages of a Keycloak outside localhost (a deployed environment) in the app.
  */
 class AppRedirectWebViewClient extends BridgeWebViewClient {
 
     private final Uri app;
+    /** Origin of a Keycloak outside localhost, written by scripts/build.mjs; null for the local one. */
+    private final Uri signIn;
     private boolean returning;
 
     AppRedirectWebViewClient(Bridge bridge) {
         super(bridge);
         app = Uri.parse(bridge.getLocalUrl());
+        String origin = bridge.getConfig().getPluginConfiguration("SignIn").getString("origin");
+        signIn = origin == null ? null : Uri.parse(origin);
     }
 
     @Override
@@ -29,6 +34,11 @@ class AppRedirectWebViewClient extends BridgeWebViewClient {
             returning = true;
             view.post(() -> view.loadUrl(url.toString()));
             return true;
+        }
+        // Capacitor would open another host in the browser. Its allowNavigation setting is not used: it makes the app
+        // fetch those pages itself and add the native bridge to them.
+        if (signIn != null && sameOrigin(signIn, url)) {
+            return false;
         }
         return super.shouldOverrideUrlLoading(view, request);
     }
@@ -45,6 +55,10 @@ class AppRedirectWebViewClient extends BridgeWebViewClient {
     }
 
     private boolean isApp(Uri url) {
-        return app.getScheme().equals(url.getScheme()) && app.getAuthority().equals(url.getAuthority());
+        return sameOrigin(app, url);
+    }
+
+    private static boolean sameOrigin(Uri origin, Uri url) {
+        return origin.getScheme().equals(url.getScheme()) && origin.getAuthority().equals(url.getAuthority());
     }
 }
