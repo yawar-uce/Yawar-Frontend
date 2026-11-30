@@ -14,24 +14,24 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Secret scan with gitleaks
+        run: |
+          curl -sSL https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz | tar -xz gitleaks
+          ./gitleaks git . --redact --no-banner --verbose
 
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
 
-      - name: Lint, test and build every app
+      - name: Install, lint, test and build every workspace
         run: |
-          shopt -s nullglob
-          apps=(apps/*/package.json)
-          if [ ${#apps[@]} -eq 0 ]; then
-            echo "No apps yet — nothing to build"; exit 0
-          fi
-          for pkg in "${apps[@]}"; do
-            dir=$(dirname "$pkg")
-            echo "::group::$dir"
-            (cd "$dir" && npm ci && npm run lint --if-present && npm test --if-present && npm run build)
-            echo "::endgroup::"
-          done
+          npm ci
+          npm run lint
+          npm test
+          npm run build
 
       - name: Trivy filesystem scan (V-03)
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25  # v0.36.0
@@ -40,3 +40,41 @@ jobs:
           severity: HIGH,CRITICAL
           exit-code: '1'
           ignore-unfixed: true
+
+  # CD (YAW-17): on merge to qa, the web image goes to the Amazon ECR of account A tagged with the commit SHA, after a
+  # Trivy scan. The AWS Academy credentials are secrets of the GitHub environment and expire with the lab session:
+  # refresh them with `make aws-secrets ENV=qa` in Yawar-Backend and re-run the job. `deployment: false`: publishing
+  # deploys nothing.
+  publish:
+    needs: ci
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/qa' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: qa
+      deployment: false
+    steps:
+      - name: Check for the AWS credentials
+        id: aws
+        env:
+          ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+        run: |
+          if [ -n "$ACCESS_KEY_ID" ]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning title=Web image not published::The environment qa has no AWS secrets. Run 'make aws-secrets ENV=qa' in Yawar-Backend and re-run this job."
+            echo "**Web image not published to ECR:** the environment \`qa\` has no AWS secrets." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+        if: ${{ steps.aws.outputs.configured == 'true' }}
+
+      - name: Build, scan and push the web image to ECR
+        if: ${{ steps.aws.outputs.configured == 'true' }}
+        env:
+          TAG: ${{ github.sha }}
+          AWS_REGION: ${{ vars.AWS_REGION || 'us-east-1' }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          AWS_SESSION_TOKEN: ${{ secrets.AWS_SESSION_TOKEN }}
+        run: .github/scripts/push-web-image.sh
