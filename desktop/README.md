@@ -23,12 +23,16 @@ npm start --workspace @yawar/desktop
 ```
 
 ## Windows build
+CI uploads a portable `.exe` ([README, "Apps from CI"](../README.md#apps-from-ci-windows-exe-and-android-apk)):
+download it and open it, nothing to install. To build it yourself:
 ```bash
-npm run dist:win --workspace @yawar/desktop   # desktop/dist/release/Yawar-<version>-win-x64.zip
+npm run dist:win:portable --workspace @yawar/desktop   # on Windows: desktop/dist/release/Yawar-<version>-portable-x64.exe
+npm run dist:win --workspace @yawar/desktop            # also on Linux: a zip with Yawar.exe inside
 ```
-Unzip it on Windows and open `Yawar.exe`. The Keycloak and API addresses are fixed at build time: set the
-`VITE_*` variables of `web/.env.example` (the client id is always `yawar-desktop`) before building for
-another environment.
+The Keycloak and API addresses are fixed at build time. For a deployed environment set `PUBLIC_URL` and
+`YAWAR_ENV`; for anything else, the `VITE_*` variables of `web/.env.example` (the client id is always
+`yawar-desktop`). Without them the app uses the local stack. The API Gateway of the environment must allow the
+origin `http://localhost:5180` (the chart of Yawar-Backend does).
 
 ## Test
 `npm test` (repository root) covers the local server and the navigation rules. The sign-in test needs the
@@ -44,5 +48,6 @@ Each run leaves a fictional `e2e.desktop.*@example.test` account in the local re
 - Google sign-in is not verified: Google may refuse to sign in inside an embedded window. Email and
   password work.
 - The email verification link opens in the system browser: verify there, then sign in inside the app.
-- The Windows zip is not signed (SmartScreen warns on first run) and has the default Electron icon.
+- The Windows builds are not signed (SmartScreen warns on first run) and have the default Electron icon.
+- The portable `.exe` unpacks itself on every start, so it opens more slowly than the unzipped app.
 - No macOS or Linux packages yet.
