@@ -66,14 +66,27 @@ Promotion to `production` requires approval from @JuanGuevara90 (`professor-appr
 
 ## Web image (CD, YAW-17)
 On every push to `qa`, once `ci` passes, the `publish` job runs `.github/scripts/push-web-image.sh`: it builds
-`web/Dockerfile` for qa, scans it with Trivy and pushes `yawar/web:<commit SHA>` to Amazon ECR.
+`web/Dockerfile`, scans it with Trivy and pushes `yawar/web:<commit SHA>` to Amazon ECR. The credentials come from
+`make aws-secrets ENV=qa` in Yawar-Backend (every lab session), which stores them in the environment `qa` of both
+repositories; without them the job only warns.
 
-- **Credentials** (every lab session): `make aws-secrets ENV=qa` in Yawar-Backend stores them in the environment `qa` of
-  both repositories. Without them the job only warns.
-- **Public URL**, fixed at build time (API, `<url>/auth`, realm `yawar-qa`): the variable `PUBLIC_URL` of the
-  environment `qa` if set, otherwise `https://yawar-qa-<ip>.sslip.io` from the Elastic IP tagged `Name=yawar-qa`.
-  An existing tag is not rebuilt, so a new URL needs a new commit.
-- This image works only in qa: production needs its own URL and realm.
+### Runtime configuration
+The image holds no environment values, so qa and production run the same one. At start, the container writes
+`/config.js` (`window.__YAWAR_CONFIG__`) from these variables and fails if one is missing; in Kubernetes the Helm chart
+of Yawar-Backend sets them per environment.
 
-Local build: `docker build -f web/Dockerfile --build-arg VITE_API_URL=http://localhost:8000 --build-arg
-VITE_KEYCLOAK_URL=http://localhost:8080 --build-arg VITE_KEYCLOAK_REALM=yawar-dev -t yawar/web:local .`
+| Variable | Example (production) |
+|---|---|
+| `API_URL` | `https://<host>` |
+| `KEYCLOAK_URL` | `https://<host>/auth` |
+| `REALM` | `yawar-production` |
+| `CLIENT_ID` | `yawar-web` |
+
+The app takes each value from `/config.js`, else from the `VITE_*` variable of the build (`web/.env.example`: local
+development, desktop and mobile), else the local default.
+
+```bash
+docker build -f web/Dockerfile -t yawar/web:local .
+docker run --rm -p 127.0.0.1:8090:8080 -e API_URL=http://localhost:8000 -e KEYCLOAK_URL=http://localhost:8080 \
+  -e REALM=yawar-dev -e CLIENT_ID=yawar-web yawar/web:local
+```

@@ -1,11 +1,9 @@
 #!/usr/bin/env bash
-# Builds the web image for qa, scans it with Trivy (V-03) and pushes it to Amazon ECR as yawar/web:<commit SHA>
-# (YAW-17). A tag that already exists is left as it is (ECR tags are immutable).
+# Builds the web image, scans it with Trivy (V-03) and pushes it to Amazon ECR as yawar/web:<commit SHA> (YAW-17). The
+# image holds no environment values (they are read at container start), so qa and production can run the same digest.
+# A tag that already exists is left as it is (ECR tags are immutable).
 #
-# The public URL is built into the app: PUBLIC_URL, or else https://yawar-qa-<ip>.sslip.io from the Elastic IP tagged
-# Name=yawar-qa (Terraform of Yawar-Backend).
-#
-# Usage (from the repository root): TAG=<sha> AWS_REGION=<region> [PUBLIC_URL=https://<host>] <this script>
+# Usage (from the repository root): TAG=<sha> AWS_REGION=<region> <this script>
 set -euo pipefail
 
 TAG=${TAG:?TAG (the commit SHA) is required}
@@ -34,20 +32,8 @@ case $out in
   *) fail "Could not query ECR repository $repository: $out" ;;
 esac
 
-url=${PUBLIC_URL:-}
-if [ -z "$url" ]; then
-  ip=$(aws ec2 describe-addresses --filters Name=tag:Name,Values=yawar-qa --query 'Addresses[0].PublicIp' --output text) ||
-    fail "Could not look up the Elastic IP of qa."
-  [[ $ip =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]] ||
-    fail "No Elastic IP tagged Name=yawar-qa: apply the qa Terraform first, or set the variable PUBLIC_URL in the GitHub environment qa."
-  url="https://yawar-qa-${ip//./-}.sslip.io"
-fi
-[[ $url =~ ^https://[A-Za-z0-9.-]+$ ]] || fail "PUBLIC_URL must be https://<host> without a path, not '$url'."
-
 image="$repository:$TAG"
-docker build --pull -f web/Dockerfile -t "$image" \
-  --build-arg "VITE_API_URL=$url" --build-arg "VITE_KEYCLOAK_URL=$url/auth" \
-  --build-arg VITE_KEYCLOAK_REALM=yawar-qa --build-arg VITE_KEYCLOAK_CLIENT_ID=yawar-web .
+docker build --pull -f web/Dockerfile -t "$image" .
 
 mkdir -p "$TRIVY_CACHE_DIR"
 docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$TRIVY_CACHE_DIR:/root/.cache/trivy" \
@@ -57,5 +43,5 @@ docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$TRIVY_CACHE_DI
 aws ecr get-login-password | docker login --username AWS --password-stdin "$registry"
 docker tag "$image" "$registry/$image"
 docker push "$registry/$image"
-echo "$image: built for $url, scanned and pushed"
-summary "\`$image\`: built for $url, scanned and pushed."
+echo "$image: built, scanned and pushed"
+summary "\`$image\`: built, scanned and pushed."

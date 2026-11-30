@@ -1,14 +1,30 @@
 const env = import.meta.env;
 
-/** Local defaults; each environment sets the VITE_* variables at build time (see .env.example). */
+/** Values of /config.js, written by the web container at start (web/docker/40-yawar-config.sh). Empty otherwise. */
+export interface RuntimeConfig {
+  apiUrl?: string;
+  keycloakUrl?: string;
+  realm?: string;
+  clientId?: string;
+}
+
+declare global {
+  interface Window {
+    __YAWAR_CONFIG__?: RuntimeConfig;
+  }
+}
+
+const runtime: RuntimeConfig = window.__YAWAR_CONFIG__ ?? {};
+
+/** Each value: /config.js (web container), else the VITE_* variable of the build (.env.example), else local. */
 /** API Gateway origin: the only backend address the app calls. */
-export const apiUrl = env.VITE_API_URL || 'http://localhost:8000';
+export const apiUrl = runtime.apiUrl || env.VITE_API_URL || 'http://localhost:8000';
 
 /** `off` in the Android build, whose WebView cannot load the redirect into the silent-check frame. */
 export const silentSso = env.VITE_SILENT_SSO !== 'off';
 
 export const keycloakConfig = {
-  url: env.VITE_KEYCLOAK_URL || 'http://localhost:8080',
-  realm: env.VITE_KEYCLOAK_REALM || 'yawar-dev',
-  clientId: env.VITE_KEYCLOAK_CLIENT_ID || 'yawar-web',
+  url: runtime.keycloakUrl || env.VITE_KEYCLOAK_URL || 'http://localhost:8080',
+  realm: runtime.realm || env.VITE_KEYCLOAK_REALM || 'yawar-dev',
+  clientId: runtime.clientId || env.VITE_KEYCLOAK_CLIENT_ID || 'yawar-web',
 };
