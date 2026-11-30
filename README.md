@@ -1,6 +1,6 @@
 # Yawar — Frontend
 
-Monorepo of the Yawar web apps. React + Vite, deployed to S3 + CloudFront.
+Monorepo of the Yawar web apps. React + Vite, served by nginx in Kubernetes.
 
 ## Layout
 npm workspaces; install once from the repo root.
@@ -63,3 +63,30 @@ debug APK; see [mobile/README.md](mobile/README.md) for the build, the `adb reve
 ## Workflow
 See [docs/BRANCHING.md](docs/BRANCHING.md): `feature/YAW-xx` → `dev` → `qa` → `production`.
 Promotion to `production` requires approval from @JuanGuevara90 (`professor-approval` check).
+
+## Web image (CD, YAW-17)
+On every push to `qa`, once `ci` passes, the `publish` job runs `.github/scripts/push-web-image.sh`: it builds
+`web/Dockerfile`, scans it with Trivy and pushes `yawar/web:<commit SHA>` to Amazon ECR. The credentials come from
+`make aws-secrets ENV=qa` in Yawar-Backend (every lab session), which stores them in the environment `qa` of both
+repositories; without them the job only warns.
+
+### Runtime configuration
+The image holds no environment values, so qa and production run the same one. At start, the container writes
+`/config.js` (`window.__YAWAR_CONFIG__`) from these variables and fails if one is missing; in Kubernetes the Helm chart
+of Yawar-Backend sets them per environment.
+
+| Variable | Example (production) |
+|---|---|
+| `API_URL` | `https://<host>` |
+| `KEYCLOAK_URL` | `https://<host>/auth` |
+| `REALM` | `yawar-production` |
+| `CLIENT_ID` | `yawar-web` |
+
+The app takes each value from `/config.js`, else from the `VITE_*` variable of the build (`web/.env.example`: local
+development, desktop and mobile), else the local default.
+
+```bash
+docker build -f web/Dockerfile -t yawar/web:local .
+docker run --rm -p 127.0.0.1:8090:8080 -e API_URL=http://localhost:8000 -e KEYCLOAK_URL=http://localhost:8080 \
+  -e REALM=yawar-dev -e CLIENT_ID=yawar-web yawar/web:local
+```
