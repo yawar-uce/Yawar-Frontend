@@ -8,6 +8,8 @@ A minimal Capacitor wrapper over the web build (YAW-221): same screens, same API
   (Yawar-Backend, `deploy/keycloak`). Tokens stay in memory.
 - `AppRedirectWebViewClient` reloads the redirect from Keycloak back to the app, which Android would
   otherwise send to the network, and then drops the sign-in pages from the history.
+- With a Keycloak outside `localhost` (a deployed environment) the build records its origin, and
+  `AppRedirectWebViewClient` shows its sign-in pages inside the app instead of in the browser.
 - Back goes to the previous page; on the first one it sends the app to the background.
 - No silent single sign-on (`VITE_SILENT_SSO=off`): after the app restarts, "Iniciar sesión" brings the
   session back without the password while the Keycloak session lasts.
@@ -33,10 +35,14 @@ set:
 npm run build --workspace @yawar/mobile
 cd mobile/android && ./gradlew assembleDebug    # app/build/outputs/apk/debug/app-debug.apk
 ```
-The API address is fixed at build time (`VITE_API_URL`; HTTPS unless it is `localhost`). Keycloak must be on
-`localhost`: the app opens any other host in the browser, so a build for qa or production needs more work.
+The API and Keycloak addresses are fixed at build time (HTTPS unless they are `localhost`). Without variables the
+app uses the local stack; for a deployed environment set both of these before the build:
+```bash
+PUBLIC_URL=https://<host> YAWAR_ENV=qa npm run apk:windows --workspace @yawar/mobile
+```
+CI uploads the APK too ([README, "Apps from CI"](../README.md#apps-from-ci-windows-exe-and-android-apk)).
 
-## Run on the emulator
+## Run on the emulator (local stack)
 Start the local stack of Yawar-Backend (`make up PROFILE=platform` and `make keycloak-import`), then forward
 the two ports the app uses (repeat after restarting the emulator). With `adb.exe` of the Windows SDK:
 ```powershell
@@ -58,4 +64,4 @@ It clears the app's data and leaves a fictional `e2e.mobile.*@example.test` acco
 - The email verification link opens in the browser: verify there, then sign in inside the app.
 - A restart of the app shows it signed out until "Iniciar sesión" is tapped.
 - Only a debug APK, with the default Capacitor icon and splash screen; no push notifications yet.
-- No build for a Keycloak on a host other than `localhost` yet.
+- Each CI machine signs with its own debug key: if Android refuses to update the app, uninstall it first.
