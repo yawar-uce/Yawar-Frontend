@@ -94,6 +94,12 @@ and the ones that depend on them: a change in `mobile/` builds only the APK, one
 and the APK, and one in `shared/`, `scripts/` or the root config everything. Lint and unit tests stay global. On a
 merge to `qa` an unchanged web image is not rebuilt: the newest one gets the new commit tag (same digest).
 
+## Versions and releases (YAW-223)
+Every push to `production` that passes `ci` gets one global SemVer tag (`vX.Y.Z`; `feat` → minor, `!`/BREAKING →
+major, the rest → patch; the first is `v1.0.0`) and a GitHub Release with the production `.exe`, the APK and a
+`SHA256SUMS` ([release.yml](.github/workflows/release.yml)). Needs the repository variable `PRODUCTION_PUBLIC_URL`.
+Tags are only created from `production`.
+
 ## Web image (CD, YAW-17)
 On every push to `qa`, once `ci` passes, the `publish` job runs `.github/scripts/push-web-image.sh`: it builds
 `web/Dockerfile`, scans it with Trivy and pushes `yawar/web:<commit SHA>` to Amazon ECR. The credentials come from
