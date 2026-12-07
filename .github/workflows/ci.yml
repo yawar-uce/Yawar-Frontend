@@ -124,11 +124,18 @@ jobs:
           npm ci
           npm run dist:win:portable --workspace @yawar/desktop
 
+      # YAW-226: a complete Windows program, with its SHA256SUMS next to it.
+      - name: Verify the .exe
+        shell: bash
+        run: .github/scripts/verify-app.sh desktop/dist/release/*.exe
+
       - name: Upload the .exe
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
         with:
           name: yawar-windows-${{ needs.app-target.outputs.environment || 'local' }}
-          path: desktop/dist/release/*.exe
+          path: |
+            desktop/dist/release/*.exe
+            desktop/dist/release/SHA256SUMS
           if-no-files-found: error
           retention-days: 30
 
@@ -168,10 +175,16 @@ jobs:
           ./gradlew --console=plain --no-daemon assembleDebug
           cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/yawar-${YAWAR_ENV:-local}-debug.apk"
 
+      # YAW-226: a complete, signed APK, with its SHA256SUMS next to it.
+      - name: Verify the APK
+        run: .github/scripts/verify-app.sh "$RUNNER_TEMP"/yawar-*-debug.apk
+
       - name: Upload the APK
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
         with:
           name: yawar-android-${{ needs.app-target.outputs.environment || 'local' }}
-          path: ${{ runner.temp }}/yawar-*-debug.apk
+          path: |
+            ${{ runner.temp }}/yawar-*-debug.apk
+            ${{ runner.temp }}/SHA256SUMS
           if-no-files-found: error
           retention-days: 30

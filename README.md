@@ -55,6 +55,11 @@ stays in the local `donors_db`.
 debug APK; see [mobile/README.md](mobile/README.md) for the build, the `adb reverse` ports and its limits.
 
 ## Apps from CI (Windows `.exe` and Android APK)
+
+Before the upload, `.github/scripts/verify-app.sh` checks that the `.exe` is a complete Windows program (MZ header and
+PE signature) and that the APK passes the ZIP test, holds its manifest, code and resources and verifies with
+`apksigner`; a `SHA256SUMS` file travels with each artifact (`sha256sum -c SHA256SUMS` after downloading) (YAW-226).
+
 Every `ci` run builds both apps; download them from the run page (Actions → ci → Artifacts, kept 30 days).
 
 | Run | Artifacts | The apps talk to |
