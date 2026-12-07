@@ -1,11 +1,28 @@
 {
   "$schema": "https://turborepo.com/schema.json",
-  "globalDependencies": ["scripts/**", "tsconfig.base.json"],
+  "globalDependencies": [
+    "scripts/**",
+    "tsconfig.base.json"
+  ],
   "tasks": {
     "build": {
-      "dependsOn": ["^build"],
-      "outputs": ["dist/**"],
-      "env": ["PUBLIC_URL", "YAWAR_ENV", "VITE_*"]
+      "dependsOn": [
+        "^build"
+      ],
+      "outputs": [
+        "dist/**"
+      ],
+      "env": [
+        "PUBLIC_URL",
+        "YAWAR_ENV",
+        "VITE_*"
+      ]
+    },
+    "@yawar/shared#build": {
+      "dependsOn": [
+        "^build"
+      ],
+      "outputs": []
     }
   }
 }
