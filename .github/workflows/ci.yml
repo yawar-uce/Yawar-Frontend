@@ -12,6 +12,15 @@ permissions:
 jobs:
   ci:
     runs-on: ubuntu-latest
+    # Monorepo (YAW-224): Turborepo builds only the workspaces touched since the PR base (or the previous push) and
+    # the ones that depend on them; the .exe, the APK and the web image follow the same answer.
+    outputs:
+      web: ${{ steps.affected.outputs.web }}
+      desktop: ${{ steps.affected.outputs.desktop }}
+      mobile: ${{ steps.affected.outputs.mobile }}
+    env:
+      BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+      TURBO_TELEMETRY_DISABLED: '1'
     steps:
       - uses: actions/checkout@v4
         with:
@@ -26,12 +35,37 @@ jobs:
         with:
           node-version: '22'
 
-      - name: Install, lint, test and build every workspace
+      # Lint and unit tests stay global (seconds, one coverage gate); the builds are what Turborepo narrows down.
+      - name: Install, lint and test
         run: |
           npm ci
           npm run lint
           npm test
-          npm run build
+
+      - name: Workspaces touched by this change
+        id: affected
+        run: |
+          if [ -n "$BASE" ] && ! [[ $BASE =~ ^0+$ ]] && git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            export TURBO_SCM_BASE=$BASE
+            names=$(npx turbo ls --affected --output=json | sed -n '/^{/,$p' | jq -r '.packages.items[].name')
+            echo "scm_base=$BASE" >> "$GITHUB_OUTPUT"
+          else
+            names=$(npx turbo ls --output=json | sed -n '/^{/,$p' | jq -r '.packages.items[].name')
+          fi
+          for w in web desktop mobile; do
+            if grep -qx "@yawar/$w" <<<"$names"; then echo "$w=true"; else echo "$w=false"; fi
+          done >> "$GITHUB_OUTPUT"
+          {
+            echo "### Monorepo (Turborepo): workspaces touched"
+            echo
+            while read -r name; do echo "- $name"; done <<<"${names:-none}"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Build the touched workspaces (Turborepo)
+        env:
+          TURBO_SCM_BASE: ${{ steps.affected.outputs.scm_base }}
+        run: |
+          if [ -n "$TURBO_SCM_BASE" ]; then npx turbo run build --affected; else npx turbo run build; fi
 
       - name: Trivy filesystem scan (V-03)
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25  # v0.36.0
@@ -68,6 +102,8 @@ jobs:
 
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
         if: ${{ steps.aws.outputs.configured == 'true' }}
+        with:
+          fetch-depth: 0     # push-web-image.sh compares the web files with the newest image (YAW-224)
 
       - name: Build, scan and push the web image to ECR
         if: ${{ steps.aws.outputs.configured == 'true' }}
@@ -105,7 +141,7 @@ jobs:
   desktop:
     needs: [ci, app-target]
     # app-target is skipped outside qa; the build then targets the local stack.
-    if: ${{ !cancelled() && needs.ci.result == 'success' && needs.app-target.result != 'failure' && !(github.event_name == 'push' && github.ref == 'refs/heads/production') }}
+    if: ${{ !cancelled() && needs.ci.result == 'success' && needs.ci.outputs.desktop == 'true' && needs.app-target.result != 'failure' && !(github.event_name == 'push' && github.ref == 'refs/heads/production') }}
     runs-on: windows-latest
     timeout-minutes: 20
     env:
@@ -141,7 +177,7 @@ jobs:
 
   android:
     needs: [ci, app-target]
-    if: ${{ !cancelled() && needs.ci.result == 'success' && needs.app-target.result != 'failure' && !(github.event_name == 'push' && github.ref == 'refs/heads/production') }}
+    if: ${{ !cancelled() && needs.ci.result == 'success' && needs.ci.outputs.mobile == 'true' && needs.app-target.result != 'failure' && !(github.event_name == 'push' && github.ref == 'refs/heads/production') }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
