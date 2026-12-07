@@ -20,7 +20,7 @@ npm ci
 npm run dev      # web app on http://localhost:5173
 npm run lint
 npm test         # Vitest with coverage (threshold 70 %)
-npm run build    # type check + production build in web/dist
+npm run build    # Turborepo: type check + production build of every workspace (npx turbo run build --affected: only the changed ones)
 ```
 
 ## Sign-in (web)
@@ -55,6 +55,11 @@ stays in the local `donors_db`.
 debug APK; see [mobile/README.md](mobile/README.md) for the build, the `adb reverse` ports and its limits.
 
 ## Apps from CI (Windows `.exe` and Android APK)
+
+Before the upload, `.github/scripts/verify-app.sh` checks that the `.exe` is a complete Windows program (MZ header and
+PE signature) and that the APK passes the ZIP test, holds its manifest, code and resources and verifies with
+`apksigner`; a `SHA256SUMS` file travels with each artifact (`sha256sum -c SHA256SUMS` after downloading) (YAW-226).
+
 Every `ci` run builds both apps; download them from the run page (Actions → ci → Artifacts, kept 30 days).
 
 | Run | Artifacts | The apps talk to |
@@ -81,6 +86,13 @@ In qa, creating an account sends the verification email to the Mailpit of the cl
 ## Workflow
 See [docs/BRANCHING.md](docs/BRANCHING.md): `feature/YAW-xx` → `dev` → `qa` → `production`.
 Promotion to `production` requires approval from @JuanGuevara90 (`professor-approval` check).
+
+## Monorepo builds (Turborepo, YAW-224)
+`turbo.json` describes the build of every workspace (`shared` → `web` → `desktop`, `mobile`). CI asks Turborepo which
+workspaces the change touches (`turbo ls --affected`, against the PR base or the previous push) and builds only those
+and the ones that depend on them: a change in `mobile/` builds only the APK, one in `web/` the web image, the `.exe`
+and the APK, and one in `shared/`, `scripts/` or the root config everything. Lint and unit tests stay global. On a
+merge to `qa` an unchanged web image is not rebuilt: the newest one gets the new commit tag (same digest).
 
 ## Web image (CD, YAW-17)
 On every push to `qa`, once `ci` passes, the `publish` job runs `.github/scripts/push-web-image.sh`: it builds

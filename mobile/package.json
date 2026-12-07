@@ -17,6 +17,7 @@
   "devDependencies": {
     "@capacitor/cli": "8.6.3",
     "@playwright/test": "1.65",
+    "@yawar/web": "*",
     "vite": "^8.4.0"
   }
 }
