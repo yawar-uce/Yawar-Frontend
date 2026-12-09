@@ -192,8 +192,11 @@ describe('DonorDeleteAccount', () => {
     fireEvent.submit(form);
     fireEvent.submit(form);
 
-    await waitFor(() => expect(button().getAttribute('aria-busy')).toBe('true'));
-    expect(button().hasAttribute('disabled')).toBe(true);
+    // While the request runs the button reads "Eliminando…", so it is found by either label.
+    const busyButton = () =>
+      screen.getByRole('button', { name: /eliminando|eliminar mi cuenta definitivamente/i });
+    await waitFor(() => expect(busyButton().getAttribute('aria-busy')).toBe('true'));
+    expect(busyButton().hasAttribute('disabled')).toBe(true);
     expect(emailInput().disabled).toBe(true);
     expect(fetchMock).toHaveBeenCalledTimes(1);
 
@@ -205,13 +208,13 @@ describe('DonorDeleteAccount', () => {
   it('answers a 422 with a generic message that does not reveal any email and keeps the account', async () => {
     const { logout, queryClient } = renderPage({ answer: () => problem(422) });
 
-    fillConfirmation('otra@example.test');
+    // The server may disagree with the client (e.g. another normalization): the button is enabled here.
+    fillConfirmation();
     fireEvent.click(button());
 
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toContain('No pudimos confirmar el correo');
     expect(alert.textContent).not.toContain(EMAIL);
-    expect(alert.textContent).not.toContain('otra@example.test');
     expect(document.body.textContent).not.toContain(EMAIL);
     expect(logout).not.toHaveBeenCalled();
     expect(queryClient.getQueryData(['donors', 'me'])).toBeDefined();
