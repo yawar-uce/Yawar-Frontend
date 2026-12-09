@@ -1,7 +1,10 @@
 import { useQuery } from '@tanstack/react-query';
-import { ApiError, getMyDonorProfile, type Consent } from '@yawar/shared';
+import { getMyDonorProfile, type Consent } from '@yawar/shared';
+import { useState } from 'react';
+import { Link } from 'react-router';
 import { useApi } from '../api/context';
 import { useAuth } from '../auth/context';
+import { isTransient, needsNewSignIn, profileErrorMessage, statusOf } from './donorMessages';
 
 const PURPOSES: Record<Consent['purpose'], string> = {
   DATA_PROCESSING: 'Tratamiento de datos personales',
@@ -9,22 +12,6 @@ const PURPOSES: Record<Consent['purpose'], string> = {
 };
 
 const dateFormat = new Intl.DateTimeFormat('es-EC', { dateStyle: 'long' });
-
-const statusOf = (error: Error) => (error instanceof ApiError ? error.status : 0);
-
-/** Only failures that may pass on their own are worth repeating. */
-const isTransient = (status: number) => status === 0 || status === 429 || status >= 500;
-
-function messageFor(status: number): string {
-  if (status === 401) return 'Tu sesión expiró. Vuelve a ingresar.';
-  if (status === 403) return 'Tu cuenta no tiene acceso al portal del donante.';
-  if (status === 422) {
-    return 'No tenemos tu consentimiento para tratar tus datos, así que no guardamos tu perfil.';
-  }
-  if (status === 429)
-    return 'Hiciste demasiadas solicitudes. Espera un minuto e inténtalo de nuevo.';
-  return 'No pudimos cargar tu perfil. El servicio no está disponible en este momento.';
-}
 
 export function DonorHome() {
   const api = useApi();
@@ -34,6 +21,8 @@ export function DonorHome() {
     queryFn: () => getMyDonorProfile(api),
     retry: (failures, failure) => failures < 1 && isTransient(statusOf(failure)),
   });
+  // "Más tarde" lasts until the page is left; nothing is written to the browser.
+  const [noticeDismissed, setNoticeDismissed] = useState(false);
   const name = state.status === 'authenticated' ? state.session.name : '';
 
   return (
@@ -45,8 +34,8 @@ export function DonorHome() {
 
       {!data && error && (
         <div role="alert">
-          <p>{messageFor(statusOf(error))}</p>
-          {statusOf(error) === 401 && (
+          <p>{profileErrorMessage(statusOf(error))}</p>
+          {needsNewSignIn(statusOf(error)) && (
             <button type="button" onClick={() => void login('/donor')}>
               Ingresar de nuevo
             </button>
@@ -66,12 +55,25 @@ export function DonorHome() {
               Actualizado hace {data.dataAgeSeconds} s.
             </p>
           )}
-          {!data.data.profileComplete && (
-            <p className="notice">
-              Tu perfil está incompleto. Podrás completarlo más adelante; no es obligatorio para
-              continuar.
-            </p>
+          {!data.data.profileComplete && !noticeDismissed && (
+            <div className="notice">
+              <p>
+                Tu perfil está incompleto. No es obligatorio para continuar: solo se necesita para
+                registrar una donación.
+              </p>
+              <p className="actions">
+                <Link className="button" to="/donor/profile">
+                  Ver mi perfil
+                </Link>{' '}
+                <button type="button" className="secondary" onClick={() => setNoticeDismissed(true)}>
+                  Más tarde
+                </button>
+              </p>
+            </div>
           )}
+          <p>
+            <Link to="/donor/profile">Mi perfil</Link>
+          </p>
           <h2>Consentimientos activos</h2>
           <ul className="consents">
             {data.data.consents.map((consent) => (
