@@ -41,6 +41,7 @@ export function createKeycloakAuth(
     const claims = keycloak.tokenParsed;
     return {
       name: String(claims?.name || claims?.preferred_username || ''),
+      email: typeof claims?.email === 'string' ? claims.email : undefined,
       roles: effectiveRoles(keycloak.realmAccess?.roles ?? []),
     };
   }

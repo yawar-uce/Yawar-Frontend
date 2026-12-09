@@ -108,7 +108,8 @@ export function DonorConsents() {
             <h2 id="data-processing-heading">Tratamiento de datos personales</h2>
             <p>
               Activo. Lo necesitamos para guardar tu perfil y gestionar tus donaciones. No se puede
-              retirar desde aquí: retirarlo significa eliminar tu cuenta.
+              retirar desde aquí: retirarlo significa eliminar tu cuenta.{' '}
+              <Link to="/donor/delete-account">Eliminar mi cuenta</Link>
             </p>
             {consentDetail(dataProcessing) && <p className="meta">{consentDetail(dataProcessing)}</p>}
           </section>

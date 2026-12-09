@@ -157,3 +157,13 @@ describe('DonorProfile edit link', () => {
     expect(screen.queryByText('Cambios guardados.')).toBeNull();
   });
 });
+
+describe('DonorProfile delete link', () => {
+  it('links to the account deletion screen', async () => {
+    renderProfile(() => Response.json(complete));
+
+    const link = await screen.findByRole('link', { name: 'Eliminar mi cuenta' });
+
+    expect(link.getAttribute('href')).toBe('/donor/delete-account');
+  });
+});
