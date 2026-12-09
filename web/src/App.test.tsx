@@ -131,6 +131,23 @@ describe('App', () => {
     expect(await heading('Inicia sesión para continuar')).toBeDefined();
   });
 
+  it('tells an anonymous visitor how to recover the password', async () => {
+    renderApp('/', anonymous);
+
+    const hint = await screen.findByText(/¿Olvidaste tu contraseña\? En la página de inicio/);
+
+    expect(hint.textContent).toContain('vence en 30 minutos');
+    expect(hint.textContent).toContain('Continuar con Google');
+    expect(hint.querySelector('a')).toBeNull();
+  });
+
+  it('does not show the recovery hint to a signed-in user', async () => {
+    renderApp('/', signedIn('donor'));
+    await heading('Yawar');
+
+    expect(screen.queryByText(/Olvidaste tu contraseña/)).toBeNull();
+  });
+
   it('offers sign-up to an anonymous visitor', async () => {
     renderApp('/', anonymous);
 

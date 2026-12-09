@@ -29,6 +29,7 @@ stack first (`make up` in Yawar-Backend); the app must run on http://localhost:5
 redirect URI. Defaults target the local stack; override them with the variables in `web/.env.example`.
 Tokens stay in memory: a reload restores the session with a silent check against Keycloak. Any host that
 serves the build must answer unknown paths (such as `/callback`) with `index.html`.
+Password recovery is Keycloak's page, linked from its login page (single-use link, expires in 30 minutes); the home says so.
 
 ## Sign-up and donor home
 `/signup` offers "Continuar con Google" or email plus consent; Keycloak creates the account, the password
