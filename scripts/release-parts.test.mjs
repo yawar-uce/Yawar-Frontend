@@ -167,6 +167,48 @@ describe('release-version.sh', () => {
   });
 });
 
+describe('part-build.sh', () => {
+  it('gives the commit of qa only when its ci is green', () => {
+    const green = run('part-build.sh', ['qa-sha'], 'completed success');
+    expect(green.status).toBe(0);
+    expect(green.stdout.trim()).toBe(git('rev-parse', 'qa'));
+    for (const answer of ['completed failure', 'in_progress null', 'null null', '']) {
+      const red = run('part-build.sh', ['qa-sha'], answer);
+      expect(red.status, answer).toBe(1);
+      expect(red.stderr).toContain('is not green');
+    }
+  });
+
+  it('fails when qa is unknown', () => {
+    const result = run('part-build.sh', ['qa-sha'], 'completed success', { QA_REF: 'no-such-branch' });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('Cannot find no-such-branch');
+  });
+
+  it.each([
+    ['1', ['--filter=@yawar/shared', '--filter=@yawar/desktop']],
+    ['2', ['--filter=@yawar/web']],
+  ])('part %s builds only its workspaces', (part, filters) => {
+    expect(run('part-build.sh', ['filters', part], '').stdout.trim().split('\n')).toEqual(filters);
+    writeFileSync(join(bin, 'turbo'), '#!/bin/sh\necho "$@" > "$TURBO_LOG"\n');
+    chmodSync(join(bin, 'turbo'), 0o755);
+    const log = join(dir, 'turbo.log');
+    const built = run('part-build.sh', ['build', part], '', { TURBO: join(bin, 'turbo'), TURBO_LOG: log });
+    expect(built.status).toBe(0);
+    expect(readFileSync(log, 'utf8').trim()).toBe(`run build ${filters.join(' ')}`);
+  });
+
+  it.each(['3', '', 'x'])('has no build for part %j', (part) => {
+    const result = run('part-build.sh', ['build', part], '');
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('has no build defined');
+  });
+
+  it('prints its usage', () => {
+    expect(run('part-build.sh', [], '').status).toBe(2);
+  });
+});
+
 describe('workflows', () => {
   const job = (text, name) => text.split(new RegExp(`^  ${name}:$`, 'm'))[1]?.split(/^ {2}[a-z-]+:$/m)[0] ?? '';
 
@@ -189,6 +231,32 @@ describe('workflows', () => {
     }
     expect(text).toContain('.github/scripts/promotion-kind.sh pr');
     expect(text).toMatch(/Build the touched workspaces \(Turborepo\)\n\s+if: steps\.kind\.outputs\.partial != 'true'/);
+  });
+
+  it('ci.yml builds the part of a release pull request from the green commit of qa and publishes nothing', () => {
+    const ci = job(workflow('ci.yml'), 'ci');
+    expect(ci).toMatch(/Commit of qa with a green ci\n\s+id: qa\n\s+if: \$\{\{ steps\.kind\.outputs\.partial == 'true' && github\.event_name == 'pull_request' \}\}/);
+    expect(ci).toContain('.github/scripts/part-build.sh qa-sha');
+    expect(ci).toContain('ref: ${{ steps.qa.outputs.sha }}');
+    expect(ci).toContain('part-build.sh build "$PART"');
+    expect(ci).toContain("part=${HEAD_REF#release/production-}");
+    // After lint, tests, gitleaks and Trivy of the files of the pull request, and nothing that publishes or deploys.
+    expect(ci.indexOf('Trivy filesystem scan')).toBeLessThan(ci.indexOf('Build the part from qa'));
+    for (const forbidden of ['push-web-image', 'docker push', 'aws ', 'gh release', 'git tag', 'environment:']) {
+      expect(ci, forbidden).not.toContain(forbidden);
+    }
+  });
+
+  it('test-report runs even when a job failed and can comment only on the pull request of this repository', () => {
+    const text = workflow('ci.yml');
+    const report = job(text, 'test-report');
+    expect(report).toContain('needs: [ci, publish, app-target, desktop, android]');
+    expect(report).toContain('if: ${{ always() }}');
+    expect(report).toContain('pull-requests: write');
+    expect(report).toContain('node scripts/test-report.mjs');
+    expect(report).toContain('>> "$GITHUB_STEP_SUMMARY"');
+    expect(report).toMatch(/github\.event\.pull_request\.head\.repo\.full_name == github\.repository/);
+    expect(job(text, 'ci')).toContain('--outputFile.json=test-results/vitest.json');
   });
 
   it('branch-guard.yml accepts release/production-<n> only through the check against qa', () => {

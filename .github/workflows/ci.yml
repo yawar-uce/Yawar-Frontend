@@ -19,6 +19,7 @@ jobs:
       desktop: ${{ steps.affected.outputs.desktop }}
       mobile: ${{ steps.affected.outputs.mobile }}
       partial: ${{ steps.kind.outputs.partial }}
+      part: ${{ steps.kind.outputs.part }}
     env:
       BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
       TURBO_TELEMETRY_DISABLED: '1'
@@ -47,6 +48,7 @@ jobs:
           fi
           if [ "$kind" = partial ]; then partial=true; fi
           echo "partial=$partial" >> "$GITHUB_OUTPUT"
+          if [ "$partial" = true ] && [ "$EVENT" = pull_request ]; then echo "part=${HEAD_REF#release/production-}" >> "$GITHUB_OUTPUT"; fi
           if [ "$partial" = true ]; then echo "**Partial promotion to production:** verified only, nothing is built or published." >> "$GITHUB_STEP_SUMMARY"; fi
 
       - name: Secret scan with gitleaks
@@ -63,7 +65,17 @@ jobs:
         run: |
           npm ci
           npm run lint
-          npm test
+          npm test -- --reporter=default --reporter=json --outputFile.json=test-results/vitest.json
+
+      # For the test report (test-report job): the results of Vitest, including the skipped tests.
+      - name: Keep the Vitest results
+        if: ${{ always() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
+        with:
+          name: vitest-results
+          path: test-results/vitest.json
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Workspaces touched by this change
         id: affected
@@ -99,6 +111,33 @@ jobs:
           severity: HIGH,CRITICAL
           exit-code: '1'
           ignore-unfixed: true
+
+      # YAW-223: a release/production-<n> pull request carries only some files of qa, so it cannot be built alone. The
+      # part is built from the commit of qa whose ci is green (the files are identical, the guard checks it). Nothing is
+      # published: no image, no artifact, no tag. Part 1 builds shared and desktop, part 2 web.
+      - name: Commit of qa with a green ci
+        id: qa
+        if: ${{ steps.kind.outputs.partial == 'true' && github.event_name == 'pull_request' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: echo "sha=$(.github/scripts/part-build.sh qa-sha)" >> "$GITHUB_OUTPUT"
+
+      - name: Check out qa
+        if: ${{ steps.qa.outputs.sha != '' }}
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.qa.outputs.sha }}
+          path: qa-src
+
+      - name: Build the part from qa
+        if: ${{ steps.qa.outputs.sha != '' }}
+        working-directory: qa-src
+        env:
+          PART: ${{ steps.kind.outputs.part }}
+        run: |
+          npm ci
+          ../.github/scripts/part-build.sh build "$PART"
+          echo "**Part $PART built from qa \`${{ steps.qa.outputs.sha }}\`** (nothing published)." >> "$GITHUB_STEP_SUMMARY"
 
   # CD (YAW-17): on merge to qa, the web image goes to the Amazon ECR of account A tagged with the commit SHA, after a
   # Trivy scan. The AWS Academy credentials are secrets of the GitHub environment and expire with the lab session:
@@ -250,3 +289,50 @@ jobs:
             ${{ runner.temp }}/SHA256SUMS
           if-no-files-found: error
           retention-days: 30
+
+  # Test report (YAW-223): one fixed comment on the pull request and the Summary of the run: the jobs that ran, were
+  # skipped or failed and why, the Vitest tests that were skipped one by one, and the Playwright tests, which ci does
+  # not run. It runs even when a job failed. A fork cannot comment: it only gets the Summary.
+  test-report:
+    needs: [ci, publish, app-target, desktop, android]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Download the Vitest results
+        continue-on-error: true
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093  # v4
+        with:
+          name: vitest-results
+          path: vitest-results
+
+      - name: Write the report
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NEEDS: ${{ toJSON(needs) }}
+          EVENT: ${{ github.event_name }}
+          SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" --jq '.jobs' > "$RUNNER_TEMP/jobs.json"
+          printf '%s' "$NEEDS" > "$RUNNER_TEMP/needs.json"
+          node scripts/test-report.mjs --jobs "$RUNNER_TEMP/jobs.json" --needs "$RUNNER_TEMP/needs.json" \
+            --vitest vitest-results/vitest.json --root . --event "$EVENT" --ref "$GITHUB_REF" --sha "$SHA" \
+            --run-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" > "$RUNNER_TEMP/report.md"
+          cat "$RUNNER_TEMP/report.md" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Post the fixed comment on the pull request
+        if: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: .github/scripts/post-report.sh "$PR" "$RUNNER_TEMP/report.md"
