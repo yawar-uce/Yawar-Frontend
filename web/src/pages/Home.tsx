@@ -16,6 +16,13 @@ export function Home() {
           </Link>
         </p>
       )}
+      {state.status === 'anonymous' && (
+        <p className="hint" id="password-recovery">
+          ¿Olvidaste tu contraseña? En la página de inicio de sesión elige «¿Olvidaste tu
+          contraseña?» y te enviaremos un enlace por correo. El enlace sirve una sola vez y vence
+          en 30 minutos. Si te registraste con Google, entra con «Continuar con Google».
+        </p>
+      )}
       {state.status === 'authenticated' && (
         <p className="actions">
           {state.session.roles.includes('donor') ? (

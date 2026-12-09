@@ -280,6 +280,11 @@ button.text:hover {
   margin: 2rem 0 0;
 }
 
+.hero .hint {
+  max-width: 36rem;
+  margin: 1.25rem 0 0;
+}
+
 @keyframes flow {
   from {
     transform: scaleY(0);
