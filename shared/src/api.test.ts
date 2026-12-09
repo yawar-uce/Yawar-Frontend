@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { ApiError, createApiClient } from './api';
+import { ApiError, createApiClient, fileNameFromContentDisposition } from './api';
 
 function clientReturning(response: Response, token: string | undefined = 'jwt') {
   const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(response);
@@ -86,5 +86,100 @@ describe('createApiClient', () => {
     });
 
     await expect(client.request('/api/v1/donors/me')).rejects.toEqual(new ApiError(0));
+  });
+
+  it('answers a 204 without a body', async () => {
+    const { client } = clientReturning(new Response(null, { status: 204 }));
+
+    const result = await client.request('/api/v1/donors/me', { method: 'DELETE' });
+
+    expect(result.status).toBe(204);
+    expect(result.data).toBeUndefined();
+  });
+
+  it.each([409, 412, 422, 503])('turns a %i problem+json into an ApiError', async (status) => {
+    const { client } = clientReturning(
+      new Response(JSON.stringify({ title: 'Problem', status }), {
+        status,
+        headers: { 'Content-Type': 'application/problem+json' },
+      }),
+    );
+
+    await expect(client.request('/api/v1/donors/me')).rejects.toMatchObject({
+      status,
+      problem: { title: 'Problem', status },
+    });
+  });
+});
+
+describe('fileNameFromContentDisposition', () => {
+  it.each([
+    ['attachment; filename="yawar-my-data-2026-12-08.json"', 'yawar-my-data-2026-12-08.json'],
+    ['attachment; filename=data.json', 'data.json'],
+    ["attachment; filename*=UTF-8''mis%20datos.json", 'mis datos.json'],
+    ['attachment; filename="../../etc/passwd"', 'passwd'],
+    ['attachment; filename="..\\\\evil.exe"', 'evil.exe'],
+    ['attachment; filename=".."', undefined],
+    ['attachment', undefined],
+    [null, undefined],
+  ])('reads %s', (header, expected) => {
+    expect(fileNameFromContentDisposition(header)).toBe(expected);
+  });
+});
+
+describe('download', () => {
+  it('returns the bytes and the file name of the server', async () => {
+    const { client, fetchMock } = clientReturning(
+      new Response('{"a":1}', {
+        headers: {
+          'Content-Type': 'application/json',
+          'Content-Disposition': 'attachment; filename="export.json"',
+        },
+      }),
+    );
+
+    const file = await client.download('/api/v1/donors/me/export', {
+      fallbackFileName: 'fallback.json',
+    });
+
+    expect(file.fileName).toBe('export.json');
+    expect(await file.blob.text()).toBe('{"a":1}');
+    expect(sentHeaders(fetchMock).get('Authorization')).toBe('Bearer jwt');
+  });
+
+  it('uses the fallback name when the header is missing', async () => {
+    const { client } = clientReturning(new Response('{}'));
+
+    const file = await client.download('/api/v1/donors/me/export', {
+      fallbackFileName: 'fallback.json',
+    });
+
+    expect(file.fileName).toBe('fallback.json');
+  });
+
+  it('sends no Authorization header without a session', async () => {
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(new Response('{}'));
+    const client = createApiClient({
+      baseUrl: 'http://gateway',
+      getToken: async () => undefined,
+      fetch: fetchMock,
+    });
+
+    await client.download('/api/v1/donors/me/export', { fallbackFileName: 'f.json' });
+
+    expect(sentHeaders(fetchMock).has('Authorization')).toBe(false);
+  });
+
+  it('throws the problem of a failed download', async () => {
+    const { client } = clientReturning(
+      new Response(JSON.stringify({ title: 'No profile' }), {
+        status: 404,
+        headers: { 'Content-Type': 'application/problem+json' },
+      }),
+    );
+
+    await expect(
+      client.download('/api/v1/donors/me/export', { fallbackFileName: 'f.json' }),
+    ).rejects.toMatchObject({ status: 404, message: 'No profile' });
   });
 });

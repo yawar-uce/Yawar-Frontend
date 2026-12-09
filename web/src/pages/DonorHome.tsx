@@ -5,6 +5,7 @@ import { useAuth } from '../auth/context';
 
 const PURPOSES: Record<Consent['purpose'], string> = {
   DATA_PROCESSING: 'Tratamiento de datos personales',
+  COMMUNICATIONS: 'Comunicaciones y campañas',
 };
 
 const dateFormat = new Intl.DateTimeFormat('es-EC', { dateStyle: 'long' });
