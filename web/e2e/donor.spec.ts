@@ -150,6 +150,59 @@ test('hu03_sc1 the donor sees a non-blocking notice and their profile with empty
   await expect(page.getByText('Sin registrar').first()).toBeVisible();
 });
 
+async function signIn(page: Page) {
+  await page.goto('/donor');
+  await page.getByRole('main').getByRole('button', { name: 'Iniciar sesión' }).click();
+  await page.locator('#username').fill(email);
+  if (!(await page.locator('#password').isVisible())) await page.locator('[type="submit"]').click();
+  await page.locator('#password').fill(password);
+  await page.locator('[type="submit"]').click();
+  await expectDonorHome(page);
+}
+
+test('hu03_complete the donor fills birth date and sex and the notice disappears', async ({
+  page,
+}) => {
+  await signIn(page);
+
+  await page.getByRole('link', { name: 'Completar ahora' }).click();
+  await expect(page).toHaveURL(/\/donor\/profile\/edit$/);
+
+  // Birth date and sex are mandatory: the form says so and keeps the focus on the first error.
+  await page.getByRole('button', { name: 'Guardar cambios' }).click();
+  await expect(page.getByLabel('Fecha de nacimiento *')).toBeFocused();
+  await expect(page.getByText('Indica tu fecha de nacimiento.')).toBeVisible();
+
+  await page.getByLabel('Fecha de nacimiento *').fill('1995-03-07');
+  await page.getByLabel('Femenino').check();
+  await page.getByRole('button', { name: 'Guardar cambios' }).click();
+
+  await expect(page).toHaveURL(/\/donor\/profile$/);
+  await expect(page.getByText('Cambios guardados.')).toBeVisible();
+  await expect(page.getByText('7 de marzo de 1995')).toBeVisible();
+  await expect(page.getByText('Femenino')).toBeVisible();
+
+  await page.getByRole('link', { name: 'Volver al portal del donante' }).click();
+  await expect(page.getByText('Tu perfil está incompleto')).toBeHidden();
+});
+
+test('hu04_sc1 the donor changes the phone and the change is kept', async ({ page }) => {
+  await signIn(page);
+
+  await page.getByRole('link', { name: 'Mi perfil' }).click();
+  await page.getByRole('link', { name: 'Editar mis datos' }).click();
+  await page.getByLabel('Teléfono (opcional)').fill('+593990000001');
+  await page.getByRole('button', { name: 'Guardar cambios' }).click();
+
+  await expect(page.getByText('Cambios guardados.')).toBeVisible();
+  await expect(page.getByText('+593990000001')).toBeVisible();
+
+  // The mandatory fields saved before are still there: the PUT sent the whole profile.
+  await page.reload();
+  await expect(page.getByText('7 de marzo de 1995')).toBeVisible();
+  await expect(page.getByText('+593990000001')).toBeVisible();
+});
+
 test('hu01_sc2 an already registered email suggests sign-in or password recovery', async ({
   page,
 }) => {

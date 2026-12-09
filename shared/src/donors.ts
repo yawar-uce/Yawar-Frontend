@@ -98,6 +98,11 @@ export function changeMyConsent(api: ApiClient, purpose: ConsentPurpose, granted
   return api.request<DonorResponse>('/api/v1/donors/me/consents', { method: 'POST', body });
 }
 
+/** Asks staff to review a confirmed blood type, which the donor cannot edit. 202 = request recorded. */
+export function requestBloodTypeCorrection(api: ApiClient) {
+  return api.request<undefined>('/api/v1/donors/me/blood-type-correction', { method: 'POST' });
+}
+
 /** The data held about the caller, as a file named by the API. */
 export function exportMyData(api: ApiClient): Promise<ApiFile> {
   return api.download('/api/v1/donors/me/export', { fallbackFileName: 'yawar-my-data.json' });

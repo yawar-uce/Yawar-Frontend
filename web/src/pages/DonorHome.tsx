@@ -62,7 +62,10 @@ export function DonorHome() {
                 registrar una donación.
               </p>
               <p className="actions">
-                <Link className="button" to="/donor/profile">
+                <Link className="button" to="/donor/profile/edit">
+                  Completar ahora
+                </Link>{' '}
+                <Link className="button secondary" to="/donor/profile">
                   Ver mi perfil
                 </Link>{' '}
                 <button type="button" className="secondary" onClick={() => setNoticeDismissed(true)}>

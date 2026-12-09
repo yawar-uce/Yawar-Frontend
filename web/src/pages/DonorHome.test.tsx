@@ -129,3 +129,13 @@ describe('DonorHome', () => {
     expect(await alertText()).toContain('demasiadas solicitudes');
   });
 });
+
+describe('DonorHome notice actions', () => {
+  it('offers to complete the profile now, on the edit form', async () => {
+    renderHome(() => Response.json(profile));
+
+    const link = await screen.findByRole('link', { name: 'Completar ahora' });
+
+    expect(link.getAttribute('href')).toBe('/donor/profile/edit');
+  });
+});

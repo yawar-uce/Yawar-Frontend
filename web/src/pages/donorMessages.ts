@@ -23,3 +23,37 @@ export function profileErrorMessage(status: number): string {
 
 /** Statuses after which signing in again is the way forward. */
 export const needsNewSignIn = (status: number) => status === 401 || status === 410;
+
+/** Shown after a 412 on save: the page reloads the current version of the profile. */
+export const STALE_PROFILE_MESSAGE =
+  'Tus datos cambiaron en otro lugar; recargamos la versión actual. Revisa los datos y guarda de nuevo.';
+
+/** Spanish text for a failed save of the profile (412 is handled apart). Never repeats typed values. */
+export function saveErrorMessage(status: number): string {
+  if (status === 400 || status === 422) {
+    return 'No pudimos guardar: revisa que los datos sean válidos.';
+  }
+  if (status === 409) {
+    return 'Tus datos se estaban modificando al mismo tiempo. Inténtalo de nuevo.';
+  }
+  if (status === 401) return 'Tu sesión expiró. Vuelve a ingresar.';
+  if (status === 403) return 'Tu cuenta no tiene acceso al portal del donante.';
+  if (status === 410) {
+    return 'Tu cuenta fue eliminada después de iniciar esta sesión. Vuelve a ingresar.';
+  }
+  if (status === 429) {
+    return 'Hiciste demasiadas solicitudes. Espera un minuto e inténtalo de nuevo.';
+  }
+  return 'No pudimos guardar tus cambios. El servicio no está disponible en este momento.';
+}
+
+/** Spanish text for a failed blood type correction request. */
+export function correctionErrorMessage(status: number): string {
+  if (status === 422) {
+    return 'Tu tipo de sangre aún no está confirmado por el personal, así que puedes editarlo tú.';
+  }
+  if (status === 409) return 'Tus datos se estaban modificando. Inténtalo de nuevo.';
+  if (status === 401 || status === 410) return 'Tu sesión expiró. Vuelve a ingresar.';
+  if (status === 403) return 'Tu cuenta no tiene acceso al portal del donante.';
+  return 'No pudimos enviar la solicitud. Inténtalo de nuevo más tarde.';
+}

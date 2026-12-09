@@ -352,7 +352,11 @@ label {
   font-weight: 700;
 }
 
-input[type='email'] {
+input[type='email'],
+input[type='date'],
+input[type='text'],
+input[type='tel'],
+select {
   width: 100%;
   min-height: 3rem;
   margin-bottom: 1rem;
@@ -364,7 +368,11 @@ input[type='email'] {
   border-radius: var(--radius);
 }
 
-input[type='email']:hover {
+input[type='email']:hover,
+input[type='date']:hover,
+input[type='text']:hover,
+input[type='tel']:hover,
+select:hover {
   border-color: var(--ink);
 }
 
@@ -392,6 +400,22 @@ input[aria-invalid='true'] {
 .check label {
   margin: 0;
   font-weight: 400;
+}
+
+fieldset {
+  margin: 0 0 1rem;
+  padding: 0;
+  border: 0;
+}
+
+legend {
+  margin-bottom: 0.375rem;
+  padding: 0;
+  font-weight: 700;
+}
+
+fieldset .check + .check {
+  margin-top: 0.5rem;
 }
 
 .error {
