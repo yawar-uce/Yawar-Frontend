@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { getMyDonorProfile, type DonorResponse } from '@yawar/shared';
 import { useEffect, useRef } from 'react';
-import { Link } from 'react-router';
+import { Link, useLocation } from 'react-router';
 import { useApi } from '../api/context';
 import { useAuth } from '../auth/context';
 import { isTransient, needsNewSignIn, profileErrorMessage, statusOf } from './donorMessages';
@@ -42,6 +42,8 @@ export function DonorProfile() {
   const api = useApi();
   const { login } = useAuth();
   const heading = useRef<HTMLHeadingElement>(null);
+  // Set by the edit form after a successful save; router state, nothing is written to the browser.
+  const saved = (useLocation().state as { saved?: boolean } | null)?.saved === true;
   const { data, error, refetch } = useQuery({
     queryKey: ['donors', 'me'],
     queryFn: () => getMyDonorProfile(api),
@@ -63,6 +65,8 @@ export function DonorProfile() {
       <p>
         <Link to="/donor">Volver al portal del donante</Link>
       </p>
+
+      {saved && <p role="status">Cambios guardados.</p>}
 
       {!data && !error && <p role="status">Cargando tu perfil…</p>}
 
@@ -97,6 +101,11 @@ export function DonorProfile() {
             </p>
           )}
           <h2>Mis datos</h2>
+          <p>
+            <Link className="button" to="/donor/profile/edit">
+              Editar mis datos
+            </Link>
+          </p>
           <dl className="profile">
             <div>
               <dt>Fecha de nacimiento</dt>

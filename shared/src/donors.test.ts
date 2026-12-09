@@ -5,6 +5,7 @@ import {
   deleteMyAccount,
   exportMyData,
   getMyDonorProfile,
+  requestBloodTypeCorrection,
   toUpdateRequest,
   updateMyDonorProfile,
   type DonorResponse,
@@ -137,5 +138,18 @@ describe('deleteMyAccount', () => {
     const { api } = setup(new Response(null, { status }));
 
     await expect(deleteMyAccount(api, 'ana@example.test')).rejects.toMatchObject({ status });
+  });
+});
+
+describe('requestBloodTypeCorrection', () => {
+  it('POSTs without a body and accepts the 202', async () => {
+    const { api, fetchMock, init } = setup(new Response(null, { status: 202 }));
+
+    const result = await requestBloodTypeCorrection(api);
+
+    expect(fetchMock.mock.calls[0][0]).toBe('http://gateway/api/v1/donors/me/blood-type-correction');
+    expect(init()?.method).toBe('POST');
+    expect(init()?.body).toBeUndefined();
+    expect(result.status).toBe(202);
   });
 });

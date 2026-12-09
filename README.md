@@ -33,7 +33,7 @@ serves the build must answer unknown paths (such as `/callback`) with `index.htm
 ## Sign-up and donor home
 `/signup` offers "Continuar con Google" or email plus consent; Keycloak creates the account, the password
 and the recorded consent. `/donor` reads `GET /api/v1/donors/me` through the API Gateway
-(`VITE_API_URL`, default http://localhost:8000). `/donor/profile` shows the donor's own data (read only).
+(`VITE_API_URL`, default http://localhost:8000). `/donor/profile` shows the donor's own data and `/donor/profile/edit` edits it (`PUT` with `If-Match`).
 
 ## End-to-end tests (web)
 They run against the local stack, so CI does not run them. From an up-to-date `dev` of Yawar-Backend:

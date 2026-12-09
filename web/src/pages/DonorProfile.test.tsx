@@ -146,3 +146,14 @@ describe('missingLabels', () => {
     expect(missingLabels(['sex', 'x', 'birthDate'])).toEqual(['sexo', 'fecha de nacimiento']);
   });
 });
+
+describe('DonorProfile edit link', () => {
+  it('links to the edit form', async () => {
+    renderProfile(() => Response.json(complete));
+
+    const link = await screen.findByRole('link', { name: 'Editar mis datos' });
+
+    expect(link.getAttribute('href')).toBe('/donor/profile/edit');
+    expect(screen.queryByText('Cambios guardados.')).toBeNull();
+  });
+});

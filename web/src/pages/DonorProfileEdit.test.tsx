@@ -1,0 +1,320 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { createApiClient } from '@yawar/shared';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ApiContext } from '../api/context';
+import { AuthContext, type AuthContextValue } from '../auth/context';
+import { DonorProfileEdit } from './DonorProfileEdit';
+
+const POINT = '7d444840-9dc0-11d1-b245-5ffdce74fad2';
+
+const incomplete = {
+  id: '1',
+  birthDate: null,
+  sex: null,
+  weightKg: null,
+  phone: null,
+  telegramUsername: null,
+  preferredChannel: null,
+  preferredPointId: POINT,
+  bloodType: 'O+',
+  bloodTypeConfirmed: false,
+  profileComplete: false,
+  missingFields: ['birthDate', 'sex'],
+  consents: [],
+};
+
+interface Handlers {
+  get?: (call: number) => Response;
+  put?: () => Response;
+  post?: () => Response;
+}
+
+/** Stands in for the view the form returns to, and shows what the form handed over. */
+function ViewStub() {
+  const state = useLocation().state as { saved?: boolean } | null;
+  return <p>Vista del perfil, guardado: {String(state?.saved === true)}</p>;
+}
+
+function renderEdit({ get, put, post }: Handlers) {
+  let gets = 0;
+  const fetchMock = vi.fn<typeof fetch>(async (_input, init) => {
+    const method = init?.method ?? 'GET';
+    if (method === 'PUT') return (put ?? (() => new Response(null, { status: 500 })))();
+    if (method === 'POST') return (post ?? (() => new Response(null, { status: 500 })))();
+    gets += 1;
+    return (get ?? (() => Response.json(incomplete, { headers: { ETag: '"3"' } })))(gets);
+  });
+  const api = createApiClient({
+    baseUrl: 'http://gateway',
+    getToken: async () => 'jwt',
+    fetch: fetchMock,
+  });
+  const auth: AuthContextValue = {
+    state: { status: 'authenticated', session: { name: 'Ana Torres', roles: ['donor'] } },
+    login: vi.fn(),
+    register: vi.fn(),
+    loginWithGoogle: vi.fn(),
+    logout: vi.fn(),
+    getToken: vi.fn(),
+  };
+  render(
+    <QueryClientProvider
+      client={new QueryClient({ defaultOptions: { queries: { retryDelay: 0 } } })}
+    >
+      <AuthContext.Provider value={auth}>
+        <ApiContext.Provider value={api}>
+          <MemoryRouter initialEntries={['/donor/profile/edit']}>
+            <Routes>
+              <Route path="/donor/profile/edit" element={<DonorProfileEdit />} />
+              <Route path="/donor/profile" element={<ViewStub />} />
+            </Routes>
+          </MemoryRouter>
+        </ApiContext.Provider>
+      </AuthContext.Provider>
+    </QueryClientProvider>,
+  );
+  return { auth, fetchMock };
+}
+
+const methodsOf = (fetchMock: ReturnType<typeof renderEdit>['fetchMock']) =>
+  fetchMock.mock.calls.map(([, init]) => init?.method ?? 'GET');
+
+const putCall = (fetchMock: ReturnType<typeof renderEdit>['fetchMock']) =>
+  fetchMock.mock.calls.find(([, init]) => init?.method === 'PUT')!;
+
+const type = (label: string, value: string) =>
+  fireEvent.change(screen.getByLabelText(label), { target: { value } });
+
+const save = () => fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+
+async function fillMandatory() {
+  await screen.findByLabelText('Fecha de nacimiento *');
+  type('Fecha de nacimiento *', '1995-03-07');
+  fireEvent.click(screen.getByLabelText('Femenino'));
+}
+
+afterEach(cleanup);
+
+describe('DonorProfileEdit', () => {
+  it('starts from the current profile and moves the focus to the heading', async () => {
+    renderEdit({
+      get: () =>
+        Response.json(
+          { ...incomplete, birthDate: '1990-01-02', sex: 'MALE', phone: '+593990000000' },
+          { headers: { ETag: '"3"' } },
+        ),
+    });
+
+    expect(
+      ((await screen.findByLabelText('Fecha de nacimiento *')) as HTMLInputElement).value,
+    ).toBe('1990-01-02');
+    expect((screen.getByLabelText('Masculino') as HTMLInputElement).checked).toBe(true);
+    expect((screen.getByLabelText('Teléfono (opcional)') as HTMLInputElement).value).toBe(
+      '+593990000000',
+    );
+    expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1 }));
+    expect(localStorage.length).toBe(0);
+    expect(sessionStorage.length).toBe(0);
+  });
+
+  it('blocks the save without birth date and sex and focuses the first error', async () => {
+    const { fetchMock } = renderEdit({});
+    await screen.findByLabelText('Fecha de nacimiento *');
+
+    save();
+
+    expect((await screen.findByRole('alert')).textContent).toContain('Revisa los campos');
+    const birthDate = screen.getByLabelText('Fecha de nacimiento *');
+    expect(birthDate.getAttribute('aria-invalid')).toBe('true');
+    expect(birthDate.getAttribute('aria-describedby')).toBe('birthDate-error');
+    expect(document.getElementById('birthDate-error')?.textContent).toBe(
+      'Indica tu fecha de nacimiento.',
+    );
+    expect(document.getElementById('sex-error')?.textContent).toBe('Elige una opción.');
+    expect(document.activeElement).toBe(birthDate);
+    expect(methodsOf(fetchMock)).not.toContain('PUT');
+  });
+
+  it('rejects a weight, phone and Telegram user that are not valid', async () => {
+    const { fetchMock } = renderEdit({});
+    await fillMandatory();
+    type('Peso en kg (opcional)', '0');
+    type('Teléfono (opcional)', '12-34');
+    type('Usuario de Telegram (opcional)', 'ab');
+
+    save();
+
+    await waitFor(() => expect(document.getElementById('weightKg-error')).not.toBeNull());
+    expect(document.getElementById('phone-error')).not.toBeNull();
+    expect(document.getElementById('telegramUsername-error')).not.toBeNull();
+    expect(document.activeElement).toBe(screen.getByLabelText('Peso en kg (opcional)'));
+    expect(methodsOf(fetchMock)).not.toContain('PUT');
+  });
+
+  it('saves with the ETag as read and keeps the blood type and the preferred point', async () => {
+    const saved = {
+      ...incomplete,
+      birthDate: '1995-03-07',
+      sex: 'FEMALE',
+      profileComplete: true,
+      missingFields: [],
+    };
+    const { fetchMock } = renderEdit({
+      put: () => Response.json(saved, { headers: { ETag: '"4"' } }),
+    });
+    await fillMandatory();
+    type('Peso en kg (opcional)', '62,5');
+    type('Teléfono (opcional)', '+593990000000');
+    type('Usuario de Telegram (opcional)', '@yawar_donor');
+    type('Canal preferido para que te contactemos', 'EMAIL');
+
+    save();
+
+    expect(await screen.findByText('Vista del perfil, guardado: true')).toBeDefined();
+    const [url, init] = putCall(fetchMock);
+    expect(url).toBe('http://gateway/api/v1/donors/me');
+    expect(new Headers(init?.headers).get('If-Match')).toBe('"3"');
+    expect(JSON.parse(String(init?.body))).toEqual({
+      birthDate: '1995-03-07',
+      sex: 'FEMALE',
+      weightKg: 62.5,
+      phone: '+593990000000',
+      telegramUsername: 'yawar_donor',
+      preferredChannel: 'EMAIL',
+      preferredPointId: POINT,
+      bloodType: 'O+',
+    });
+    expect(localStorage.length).toBe(0);
+    expect(sessionStorage.length).toBe(0);
+  });
+
+  it('clears an optional field the donor emptied', async () => {
+    const { fetchMock } = renderEdit({
+      get: () =>
+        Response.json(
+          { ...incomplete, birthDate: '1990-01-02', sex: 'MALE', phone: '+593990000000' },
+          { headers: { ETag: '"3"' } },
+        ),
+      put: () => Response.json(incomplete, { headers: { ETag: '"4"' } }),
+    });
+    await screen.findByLabelText('Fecha de nacimiento *');
+    type('Teléfono (opcional)', '');
+
+    save();
+
+    await screen.findByText(/Vista del perfil/);
+    expect(JSON.parse(String(putCall(fetchMock)[1]?.body)).phone).toBeNull();
+  });
+
+  it('warns on a 412 and reloads the form from the current version', async () => {
+    const { fetchMock } = renderEdit({
+      get: (call) =>
+        call === 1
+          ? Response.json(incomplete, { headers: { ETag: '"3"' } })
+          : Response.json(
+              { ...incomplete, phone: '+593111111111' },
+              { headers: { ETag: '"4"' } },
+            ),
+      put: () => new Response(null, { status: 412 }),
+    });
+    await fillMandatory();
+
+    save();
+
+    expect((await screen.findByRole('alert')).textContent).toContain(
+      'cambiaron en otro lugar; recargamos la versión actual',
+    );
+    await waitFor(() =>
+      expect((screen.getByLabelText('Teléfono (opcional)') as HTMLInputElement).value).toBe(
+        '+593111111111',
+      ),
+    );
+    expect(methodsOf(fetchMock).filter((method) => method === 'GET')).toHaveLength(2);
+    // The typed values are dropped with the stale version.
+    expect((screen.getByLabelText('Fecha de nacimiento *') as HTMLInputElement).value).toBe('');
+  });
+
+  it('asks to try again after a 409 and keeps what was typed', async () => {
+    renderEdit({ put: () => new Response(null, { status: 409 }) });
+    await fillMandatory();
+
+    save();
+
+    expect((await screen.findByRole('alert')).textContent).toContain('Inténtalo de nuevo');
+    expect((screen.getByLabelText('Fecha de nacimiento *') as HTMLInputElement).value).toBe(
+      '1995-03-07',
+    );
+    expect(
+      (screen.getByRole('button', { name: 'Guardar cambios' }) as HTMLButtonElement).disabled,
+    ).toBe(false);
+  });
+
+  it('answers a 422 with a generic message that does not repeat the typed values', async () => {
+    renderEdit({ put: () => new Response(null, { status: 422 }) });
+    await fillMandatory();
+    type('Teléfono (opcional)', '+593990000000');
+
+    save();
+
+    const text = (await screen.findByRole('alert')).textContent ?? '';
+    expect(text).toContain('revisa que los datos sean válidos');
+    expect(text).not.toContain('593990000000');
+  });
+
+  it('asks to sign in again after a 401 on save', async () => {
+    const { auth } = renderEdit({ put: () => new Response(null, { status: 401 }) });
+    await fillMandatory();
+
+    save();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Ingresar de nuevo' }));
+    expect(auth.login).toHaveBeenCalledWith('/donor/profile/edit');
+  });
+
+  it('shows the unconfirmed blood type without a correction button', async () => {
+    renderEdit({});
+
+    expect(await screen.findByText('O+ (declarado, sin confirmar)')).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Pedir corrección al personal' })).toBeNull();
+  });
+
+  describe('confirmed blood type', () => {
+    const confirmed = () =>
+      Response.json({ ...incomplete, bloodTypeConfirmed: true }, { headers: { ETag: '"3"' } });
+
+    it('is read only and lets the donor ask staff for a correction', async () => {
+      const { fetchMock } = renderEdit({ get: confirmed, post: () => new Response(null, { status: 202 }) });
+
+      expect(await screen.findByText('O+ (confirmado por el personal)')).toBeDefined();
+      fireEvent.click(screen.getByRole('button', { name: 'Pedir corrección al personal' }));
+
+      expect((await screen.findByRole('status')).textContent).toContain('Enviamos tu solicitud');
+      const post = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST')!;
+      expect(post[0]).toBe('http://gateway/api/v1/donors/me/blood-type-correction');
+      expect(screen.queryByRole('textbox', { name: /tipo de sangre/i })).toBeNull();
+    });
+
+    it('explains a 422 and a 409 of the request', async () => {
+      renderEdit({ get: confirmed, post: () => new Response(null, { status: 422 }) });
+      fireEvent.click(await screen.findByRole('button', { name: 'Pedir corrección al personal' }));
+
+      expect((await screen.findByRole('alert')).textContent).toContain('puedes editarlo tú');
+    });
+
+    it('asks to retry after a 409 of the request', async () => {
+      renderEdit({ get: confirmed, post: () => new Response(null, { status: 409 }) });
+      fireEvent.click(await screen.findByRole('button', { name: 'Pedir corrección al personal' }));
+
+      expect((await screen.findByRole('alert')).textContent).toContain('Inténtalo de nuevo');
+    });
+  });
+
+  it('explains a failed read without showing the form', async () => {
+    renderEdit({ get: () => new Response(null, { status: 403 }) });
+
+    expect((await screen.findByRole('alert')).textContent).toContain('no tiene acceso');
+    expect(screen.queryByRole('button', { name: 'Guardar cambios' })).toBeNull();
+  });
+});
