@@ -78,6 +78,24 @@ export function consentErrorMessage(status: number): string {
   return 'No pudimos registrar tu decisión. El servicio no está disponible en este momento.';
 }
 
+/**
+ * Spanish text for a failed account deletion. Never repeats or hints at the email: a 422 only says
+ * it could not be confirmed. Repeating the DELETE is safe, so 409 and 503 invite to try again.
+ */
+export function deleteErrorMessage(status: number): string {
+  if (status === 422) return 'No pudimos confirmar el correo. Revisa que sea el de tu cuenta.';
+  if (status === 403) return 'Esta cuenta no se puede eliminar desde Yawar. Contacta al personal.';
+  if (status === 409 || status === 503) return 'Nada se eliminó. Inténtalo de nuevo.';
+  if (status === 401) return 'Tu sesión expiró. Vuelve a ingresar.';
+  if (status === 410) {
+    return 'Tu cuenta fue eliminada después de iniciar esta sesión. Vuelve a ingresar.';
+  }
+  if (status === 429) {
+    return 'Hiciste demasiadas solicitudes. Espera un minuto e inténtalo de nuevo.';
+  }
+  return 'No pudimos completar la eliminación. Inténtalo de nuevo.';
+}
+
 /** Spanish text for a failed download of the donor's data. */
 export function exportErrorMessage(status: number): string {
   if (status === 404) {

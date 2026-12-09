@@ -261,3 +261,40 @@ test('hu01_sc2 an already registered email suggests sign-in or password recovery
     page.getByText('Este correo ya está registrado. Inicia sesión o recupera tu contraseña.'),
   ).toBeVisible();
 });
+
+// Keep this scenario last: it removes the account the others use.
+test('hu05_sc1 the donor deletes their account after a strong confirmation', async ({ page }) => {
+  await signIn(page);
+
+  await page.getByRole('link', { name: 'Mi perfil' }).click();
+  await page.getByRole('link', { name: 'Eliminar mi cuenta' }).click();
+  await expect(page).toHaveURL(/\/donor\/delete-account$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'Eliminar mi cuenta' })).toBeFocused();
+  await expect(page.getByText('Esta acción es inmediata e irreversible')).toBeVisible();
+
+  // A wrong email, even with the box ticked, never enables the button: nothing is deleted.
+  const confirm = page.getByRole('button', { name: 'Eliminar mi cuenta definitivamente' });
+  await page.getByLabel(/escribe el correo de tu cuenta/i).fill('otra.persona@example.test');
+  await page.getByLabel('Entiendo que es irreversible').check();
+  await expect(page.getByText(/todavía no coincide/i)).toBeVisible();
+  await expect(confirm).toBeDisabled();
+
+  // The right email, in other case and with spaces around, is accepted.
+  await page.getByLabel(/escribe el correo de tu cuenta/i).fill(`  ${email.toUpperCase()} `);
+  await expect(page.getByText('El correo coincide.')).toBeVisible();
+  await confirm.click();
+
+  // The session ends and the donor lands on the start page.
+  await expect(page).toHaveURL('/');
+  await expect(page.getByRole('button', { name: 'Iniciar sesión' })).toBeVisible();
+
+  // The account is gone from the identity provider: the same credentials no longer sign in.
+  await page.goto('/donor');
+  await page.getByRole('main').getByRole('button', { name: 'Iniciar sesión' }).click();
+  await page.locator('#username').fill(email);
+  if (!(await page.locator('#password').isVisible())) await page.locator('[type="submit"]').click();
+  await page.locator('#password').fill(password);
+  await page.locator('[type="submit"]').click();
+  await expect(page).toHaveURL(/openid-connect/);
+  await expect(page.getByRole('heading', { level: 1, name: 'Portal del donante' })).toHaveCount(0);
+});
