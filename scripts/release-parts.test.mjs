@@ -168,7 +168,7 @@ describe('release-version.sh', () => {
 });
 
 describe('workflows', () => {
-  const job = (text, name) => text.split(new RegExp(`^  ${name}:$`, 'm'))[1]?.split(/^  [a-z-]+:$/m)[0] ?? '';
+  const job = (text, name) => text.split(new RegExp(`^  ${name}:$`, 'm'))[1]?.split(/^ {2}[a-z-]+:$/m)[0] ?? '';
 
   it('release.yml tags and publishes only in the publish job, after a version that parts 1 and 2 never get', () => {
     const text = workflow('release.yml');
