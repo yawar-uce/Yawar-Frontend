@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createApiClient } from '@yawar/shared';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiContext } from '../api/context';
 import { AuthContext, type AuthContextValue } from '../auth/context';
@@ -35,7 +36,9 @@ function renderHome(respond: () => Response) {
     >
       <AuthContext.Provider value={auth}>
         <ApiContext.Provider value={api}>
-          <DonorHome />
+          <MemoryRouter>
+            <DonorHome />
+          </MemoryRouter>
         </ApiContext.Provider>
       </AuthContext.Provider>
     </QueryClientProvider>,
@@ -57,6 +60,29 @@ describe('DonorHome', () => {
     );
     expect(screen.getByText(/Tu perfil está incompleto/)).toBeDefined();
     expect(screen.queryByRole('status')).toBeNull();
+  });
+
+  it('hides the incomplete profile notice after "Más tarde" without storing anything', async () => {
+    renderHome(() => Response.json(profile));
+
+    expect(await screen.findByText(/Tu perfil está incompleto/)).toBeDefined();
+    expect(screen.getByRole('link', { name: 'Ver mi perfil' }).getAttribute('href')).toBe(
+      '/donor/profile',
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Más tarde' }));
+
+    expect(screen.queryByText(/Tu perfil está incompleto/)).toBeNull();
+    expect(screen.getByRole('link', { name: 'Mi perfil' })).toBeDefined();
+    expect(localStorage.length).toBe(0);
+    expect(sessionStorage.length).toBe(0);
+  });
+
+  it('asks to sign in again when the account was deleted after this sign-in', async () => {
+    const { auth } = renderHome(() => new Response(null, { status: 410 }));
+
+    expect(await alertText()).toContain('fue eliminada');
+    fireEvent.click(screen.getByRole('button', { name: 'Ingresar de nuevo' }));
+    expect(auth.login).toHaveBeenCalledWith('/donor');
   });
 
   it('hides the notice for a complete profile and tells the age of degraded data', async () => {
@@ -101,5 +127,15 @@ describe('DonorHome', () => {
     renderHome(() => new Response(null, { status: 429 }));
 
     expect(await alertText()).toContain('demasiadas solicitudes');
+  });
+});
+
+describe('DonorHome notice actions', () => {
+  it('offers to complete the profile now, on the edit form', async () => {
+    renderHome(() => Response.json(profile));
+
+    const link = await screen.findByRole('link', { name: 'Completar ahora' });
+
+    expect(link.getAttribute('href')).toBe('/donor/profile/edit');
   });
 });

@@ -2,6 +2,8 @@ import type { Role } from '@yawar/shared';
 
 export interface Session {
   name: string;
+  /** Account email from the token; kept in memory only. */
+  email?: string;
   roles: Role[];
 }
 

@@ -29,11 +29,12 @@ stack first (`make up` in Yawar-Backend); the app must run on http://localhost:5
 redirect URI. Defaults target the local stack; override them with the variables in `web/.env.example`.
 Tokens stay in memory: a reload restores the session with a silent check against Keycloak. Any host that
 serves the build must answer unknown paths (such as `/callback`) with `index.html`.
+Password recovery is Keycloak's page, linked from its login page (single-use link, expires in 30 minutes); the home says so.
 
 ## Sign-up and donor home
 `/signup` offers "Continuar con Google" or email plus consent; Keycloak creates the account, the password
 and the recorded consent. `/donor` reads `GET /api/v1/donors/me` through the API Gateway
-(`VITE_API_URL`, default http://localhost:8000).
+(`VITE_API_URL`, default http://localhost:8000). `/donor/profile` shows the donor's own data and `/donor/profile/edit` edits it (`PUT` with `If-Match`). `/donor/consents` grants or revokes the communications consent. `/donor/export` downloads the donor's data as a file (`GET /donors/me/export`), saved under the name the API gives and kept nowhere in the browser. `/donor/delete-account` deletes the account (`DELETE /donors/me`) after a strong confirmation (typed email, irreversible warning); on success the app clears its cache, ends the session and returns to the start page.
 
 ## End-to-end tests (web)
 They run against the local stack, so CI does not run them. From an up-to-date `dev` of Yawar-Backend:

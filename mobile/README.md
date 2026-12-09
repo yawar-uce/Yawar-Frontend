@@ -63,5 +63,8 @@ It clears the app's data and leaves a fictional `e2e.mobile.*@example.test` acco
 - Google sign-in does not work: Google refuses embedded WebViews. Email and password work.
 - The email verification link opens in the browser: verify there, then sign in inside the app.
 - A restart of the app shows it signed out until "Iniciar sesión" is tapped.
+- "Descargar mis datos" cannot use a browser download in a WebView: the app writes the JSON to its cache, opens the
+  Android share sheet (`@capacitor/filesystem`, `@capacitor/share`) so the donor can save or send it, and deletes the
+  cached copy afterwards. Changing the plugins needs `npm run build --workspace @yawar/mobile` (`cap sync`).
 - Only a debug APK, with the default Capacitor icon and splash screen; no push notifications yet.
 - Each CI machine signs with its own debug key: if Android refuses to update the app, uninstall it first.
