@@ -105,6 +105,10 @@ export function DonorProfile() {
             <Link className="button" to="/donor/profile/edit">
               Editar mis datos
             </Link>
+            {' '}
+            <Link className="button secondary" to="/donor/consents">
+              Mis consentimientos
+            </Link>
           </p>
           <dl className="profile">
             <div>

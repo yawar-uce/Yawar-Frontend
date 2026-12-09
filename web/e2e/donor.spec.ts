@@ -203,6 +203,29 @@ test('hu04_sc1 the donor changes the phone and the change is kept', async ({ pag
   await expect(page.getByText('+593990000001')).toBeVisible();
 });
 
+test('hu05_sc2 the donor grants and revokes the communications consent', async ({ page }) => {
+  await signIn(page);
+
+  await page.getByRole('link', { name: 'Mis consentimientos' }).click();
+  await expect(page).toHaveURL(/\/donor\/consents$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'Mis consentimientos' })).toBeFocused();
+
+  // Off by default; the data processing consent has no control to revoke it.
+  const box = page.getByRole('checkbox', { name: 'Quiero recibir mensajes de campañas' });
+  await expect(box).not.toBeChecked();
+  await expect(page.getByRole('checkbox')).toHaveCount(1);
+
+  await box.check();
+  await expect(page.getByText('Aceptaste recibir mensajes de campañas.')).toBeVisible();
+  await page.reload();
+  await expect(box).toBeChecked();
+
+  await box.uncheck();
+  await expect(page.getByText('Ya no recibirás mensajes de campañas.')).toBeVisible();
+  await page.reload();
+  await expect(box).not.toBeChecked();
+});
+
 test('hu01_sc2 an already registered email suggests sign-in or password recovery', async ({
   page,
 }) => {

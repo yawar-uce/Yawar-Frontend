@@ -57,3 +57,23 @@ export function correctionErrorMessage(status: number): string {
   if (status === 403) return 'Tu cuenta no tiene acceso al portal del donante.';
   return 'No pudimos enviar la solicitud. Inténtalo de nuevo más tarde.';
 }
+
+/** Spanish text for a failed consent change. */
+export function consentErrorMessage(status: number): string {
+  if (status === 422) {
+    return 'El consentimiento para tratar tus datos no se puede retirar aquí: retirarlo significa eliminar tu cuenta.';
+  }
+  if (status === 409) {
+    return 'Tus datos se estaban modificando al mismo tiempo. Inténtalo de nuevo.';
+  }
+  if (status === 400) return 'No pudimos registrar tu decisión. Inténtalo de nuevo.';
+  if (status === 401) return 'Tu sesión expiró. Vuelve a ingresar.';
+  if (status === 403) return 'Tu cuenta no tiene acceso al portal del donante.';
+  if (status === 410) {
+    return 'Tu cuenta fue eliminada después de iniciar esta sesión. Vuelve a ingresar.';
+  }
+  if (status === 429) {
+    return 'Hiciste demasiadas solicitudes. Espera un minuto e inténtalo de nuevo.';
+  }
+  return 'No pudimos registrar tu decisión. El servicio no está disponible en este momento.';
+}
