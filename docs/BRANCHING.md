@@ -11,9 +11,33 @@ feature/YAW-xx-name ──PR──▶ dev ──PR──▶ qa ──PR──▶
 |---|---|---|---|
 | `dev` | team | PR, `ci` + `branch-guard` green, Jira key and commit/PR format (see below) | In DEV |
 | `qa` | team | PR only from `dev`, `ci` + `branch-guard` green | QA |
-| `production` | **@JuanGuevara90** approves | PR only from `qa`, `professor-approval` check (his approval on the latest commit), QA report | Done |
+| `production` | **@JuanGuevara90** approves | PR only from `qa` (or, for the first release, `release/production-<n>`: see "Promoting production in parts"), `professor-approval` check (his approval on the latest commit), QA report | Done |
 
 Direct pushes, force pushes and deletion are blocked on the three branches.
+
+## Promoting production in parts (first release, v1.0.0)
+
+`production` is far behind `qa`, so the first promotion goes up in three PRs of at most ~65 files, with a single tag
+(`v1.0.0`) at the end. The paths of each part:
+
+| Part | PR | Paths (differences between `origin/production` and `origin/qa`) | CI on production |
+|---|---|---|---|
+| 1. Base and desktop | `release/production-1` → `production` | root files (`package.json`, `package-lock.json`, `turbo.json`, `eslint.config.js`, `vitest.config.ts`, `tsconfig.base.json`, `README.md`, `.gitignore`, `.dockerignore`), `.github/`, `scripts/`, `shared/`, `docs/`, `desktop/` | verifies only |
+| 2. Web | `release/production-2` → `production` | `web/` | verifies only |
+| 3. Everything else | `qa` → `production` (the normal PR) | whatever is left: `mobile/` and anything new in `qa` | normal flow: apps, tag, Release |
+
+- **Prepare a part** (local branch only; you push and open the PR): `scripts/release-part.sh 1` (then `2` after part 1
+  is merged). It creates `release/production-<n>` from `origin/production`, runs
+  `git checkout origin/qa -- <paths of the part>` and commits. `scripts/release-part.sh --list` prints the file count of
+  each part; the script refuses a part above 65 files.
+- **Guard** (`branch-guard`): besides `qa`, `production` accepts the head `release/production-<n>` (same repository), but
+  only if every file that differs from `production` is identical to the one in `origin/qa` (content and mode, deletions
+  included) and the `ci` workflow of the current `origin/qa` is green. Otherwise the check fails. There is no way to skip it.
+- **Parts 1 and 2** are only verified (`ci`: gitleaks, lint, tests, Trivy): no builds, no apps, no web image, no tag,
+  no Release. **Part 3** follows the normal flow: `release` creates `v1.0.0` and its Release with the `.exe`, the `.apk`
+  and `SHA256SUMS`; the notes cover the three parts.
+- Merge the parts in order (1, 2, 3) with the professor's approval each time. If `qa` moves on, part 3 carries the
+  difference.
 
 ## Commit and PR format
 
