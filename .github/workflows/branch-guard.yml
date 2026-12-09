@@ -7,23 +7,38 @@ on:
   pull_request:
     types: [opened, reopened, synchronize, edited]
 
+# The first production release goes up in three parts (YAW-223, docs/BRANCHING.md): besides qa, production accepts
+# release/production-<n>, but only when every file that differs from production is identical to origin/qa and the ci
+# workflow of qa is green (.github/scripts/check-release-part.sh). The check has no bypass.
+
 permissions:
   contents: read
+  actions: read
 
 jobs:
   branch-guard:
     runs-on: ubuntu-latest
     steps:
       - name: Check source and target branches
+        id: flow
         env:
           BASE: ${{ github.base_ref }}
           HEAD: ${{ github.head_ref }}
           TITLE: ${{ github.event.pull_request.title }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          REPO: ${{ github.repository }}
         run: |
           echo "PR: $HEAD → $BASE"
           case "$BASE" in
             production)
-              [ "$HEAD" = "qa" ] || { echo "::error::Only 'qa' can be merged into 'production'"; exit 1; } ;;
+              if [ "$HEAD" = "qa" ]; then
+                :
+              elif [[ $HEAD =~ ^release/production-[0-9]+$ ]]; then
+                [ "$HEAD_REPO" = "$REPO" ] || { echo "::error::A release/production-<n> branch must live in this repository, not in a fork"; exit 1; }
+                echo "partial=true" >> "$GITHUB_OUTPUT"
+              else
+                echo "::error::Only 'qa' (or a release/production-<n> branch, checked against qa) can be merged into 'production'"; exit 1
+              fi ;;
             qa)
               [ "$HEAD" = "dev" ] || { echo "::error::Only 'dev' can be merged into 'qa'"; exit 1; } ;;
             dev)
@@ -34,11 +49,17 @@ jobs:
           echo "Branch flow OK"
 
       - name: Checkout PR commits
-        if: github.base_ref == 'dev'
+        if: github.base_ref == 'dev' || steps.flow.outputs.partial == 'true'
         uses: actions/checkout@v4
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           fetch-depth: 0
+
+      - name: Partial promotion carries only files identical to qa, with ci green on qa
+        if: steps.flow.outputs.partial == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: .github/scripts/check-release-part.sh "${{ github.event.pull_request.head.sha }}"
 
       - name: Check commit and PR title format
         if: github.base_ref == 'dev'
