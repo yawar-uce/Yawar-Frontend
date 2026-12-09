@@ -114,6 +114,9 @@ export function DonorProfile() {
               Descargar mis datos
             </Link>
           </p>
+          <p className="danger-zone">
+            <Link to="/donor/delete-account">Eliminar mi cuenta</Link>
+          </p>
           <dl className="profile">
             <div>
               <dt>Fecha de nacimiento</dt>

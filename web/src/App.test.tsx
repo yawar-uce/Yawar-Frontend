@@ -92,6 +92,7 @@ describe('App', () => {
 
   it.each([
     ['/donor', 'logistics'],
+    ['/donor/delete-account', 'logistics'],
     ['/staff', 'donor'],
   ] as const)('denies %s to the %s role', async (path, role) => {
     renderApp(path, signedIn(role));

@@ -39,6 +39,19 @@ describe('createKeycloakAuth', () => {
     expect(second).toBe(first);
   });
 
+  it('reads the account email from the token and keeps it in the session only', async () => {
+    const auth = authFor(
+      fakeKeycloak({ tokenParsed: { name: 'Ana Torres', email: 'ana@example.test' } }),
+    );
+
+    await expect(auth.init()).resolves.toEqual({
+      name: 'Ana Torres',
+      email: 'ana@example.test',
+      roles: ['donor'],
+    });
+    expect(localStorage.length + sessionStorage.length).toBe(0);
+  });
+
   it('can start without the silent check, only completing a returning sign-in', async () => {
     const keycloak = fakeKeycloak();
 
