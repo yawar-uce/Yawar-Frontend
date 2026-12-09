@@ -8,6 +8,7 @@
 #                  (the jobs check out the commit of the event)
 #   unit_flags, functional_flags   the Vitest projects of the unit job and of the functional job (a part has its own: part 1
 #                  shared, desktop and scripts; part 2 the web logic and the web screens). Empty: nothing to run
+#   e2e            true when the Playwright scenarios of web run (part 1 has no web)
 #   turbo_args     what the build of the workspaces gets: --affected, or the filters of a part, or nothing (everything)
 #   desktop, mobile   the workspaces the change touches (Turborepo); a part has fixed ones: part 1 desktop, part 2 web
 #   build_desktop, build_android   what ci builds: not on a push to qa (qa.yml builds the apps there, pointing at qa)
@@ -44,7 +45,7 @@ elif [ "$event" = push ] && [ "${GITHUB_REF:-}" = refs/heads/production ]; then
   head_ref=$("$here/promotion-kind.sh" branch "${GITHUB_SHA:?GITHUB_SHA is required}")
 fi
 
-partial=false part='' ref='' scm_base='' turbo_args=''
+partial=false part='' ref='' scm_base='' turbo_args='' e2e=true
 unit_flags='--project shared --project desktop --project scripts --project web-logic' functional_flags='--project web-screens'
 if [ -n "$head_ref" ] && [ "$("$here/promotion-kind.sh" pr "$head_ref")" = partial ]; then
   partial=true
@@ -52,11 +53,11 @@ if [ -n "$head_ref" ] && [ "$("$here/promotion-kind.sh" pr "$head_ref")" = parti
   case $part in
     1)
       desktop=true mobile=false
-      unit_flags='--project shared --project desktop --project scripts' functional_flags=''
+      unit_flags='--project shared --project desktop --project scripts' functional_flags='' e2e=false
       turbo_args='--filter=@yawar/shared --filter=@yawar/desktop' ;;
     2)
       desktop=false mobile=false
-      unit_flags='--project web-logic' functional_flags='--project web-screens'
+      unit_flags='--project web-logic' functional_flags='--project web-screens' e2e=true
       turbo_args='--filter=@yawar/web' ;;
     *) fail "part '$part' has no plan: only parts 1 and 2 are prepared as release/production-<n>." ;;
   esac
@@ -95,4 +96,4 @@ fi
 
 printf '%s\n' "partial=$partial" "part=$part" "ref=$ref" "desktop=$desktop" "mobile=$mobile" \
   "build_desktop=$build_desktop" "build_android=$build_android" "scm_base=$scm_base" "turbo_args=$turbo_args" \
-  "unit_flags=$unit_flags" "functional_flags=$functional_flags"
+  "unit_flags=$unit_flags" "functional_flags=$functional_flags" "e2e=$e2e"

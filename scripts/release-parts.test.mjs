@@ -188,6 +188,7 @@ describe('ci-plan.sh', () => {
       ref: git('rev-parse', 'qa'),
       build_desktop: 'true',
       build_android: 'false',
+      e2e: 'false',
       turbo_args: '--filter=@yawar/shared --filter=@yawar/desktop',
       unit_flags: '--project shared --project desktop --project scripts',
       functional_flags: '',
@@ -202,6 +203,7 @@ describe('ci-plan.sh', () => {
       ref: git('rev-parse', 'qa'),
       build_desktop: 'false',
       build_android: 'false',
+      e2e: 'true',
       turbo_args: '--filter=@yawar/web',
       unit_flags: '--project web-logic',
       functional_flags: '--project web-screens',
@@ -272,24 +274,25 @@ describe('workflows', () => {
       ['lint-and-security', 'lint and security'],
       ['unit', 'unit'],
       ['functional', 'functional'],
+      ['e2e', 'e2e'],
       ['build-desktop', 'build desktop'],
       ['build-android', 'build android'],
     ]) {
       expect(job(text, id), id).toContain(`name: ${name}\n`);
     }
     const gate = job(text, 'ci');
-    expect(gate).toContain('needs: [plan, lint-and-security, unit, functional, build-desktop, build-android]');
+    expect(gate).toContain('needs: [plan, lint-and-security, unit, functional, e2e, build-desktop, build-android]');
     expect(gate).toContain('if: ${{ always() }}');
     expect(gate).toContain('[ "$result" = success ]');
     // The jobs never skip: the check list of a pull request has no "skipped" in it.
-    for (const id of ['plan', 'lint-and-security', 'unit', 'functional', 'build-desktop', 'build-android']) {
+    for (const id of ['plan', 'lint-and-security', 'unit', 'functional', 'e2e', 'build-desktop', 'build-android']) {
       expect(job(text, id), id).not.toMatch(/^ {4}if:/m);
     }
   });
 
   it('ci.yml works on the commit of qa for a part, and publishes and deploys nothing', () => {
     const text = workflow('ci.yml');
-    for (const id of ['unit', 'functional', 'build-desktop', 'build-android']) {
+    for (const id of ['unit', 'functional', 'e2e', 'build-desktop', 'build-android']) {
       expect(job(text, id), id).toContain('ref: ${{ needs.plan.outputs.ref ||');
     }
     expect(job(text, 'lint-and-security')).toContain('path: qa-src');
@@ -304,12 +307,12 @@ describe('workflows', () => {
   it('the tests are published as checks with dorny/test-reporter pinned by SHA, even when they fail', () => {
     const text = workflow('ci.yml');
     const uses = text.match(/uses: dorny\/test-reporter@\S+/g);
-    expect(uses.length).toBe(2);
+    expect(uses.length).toBe(3);
     for (const line of uses) expect(line, line).toMatch(/@[0-9a-f]{40}\s+# v[\d.]+$|@[0-9a-f]{40}$/);
-    for (const id of ['unit', 'functional']) {
+    for (const id of ['unit', 'functional', 'e2e']) {
       const body = job(text, id);
       expect(body).toMatch(/permissions:\n\s+contents: read\n\s+checks: write/);
-      expect(body).toContain('--reporter=junit');
+      if (id !== 'e2e') expect(body).toContain('--reporter=junit');
       expect(body).toContain(`name: Results / ${id}\n`);
       expect(body).toContain("if: ${{ always() && hashFiles('test-results/");
     }

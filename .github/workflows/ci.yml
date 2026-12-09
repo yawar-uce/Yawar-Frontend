@@ -1,7 +1,7 @@
 name: ci
 
 # Every kind of test is a job of its own, so the checks of a pull request show what ran (YAW-223):
-#   lint and security (ESLint, gitleaks, Trivy), unit, functional, build desktop and build android.
+#   lint and security (ESLint, gitleaks, Trivy), unit, functional, e2e, build desktop and build android.
 # A job always runs and ends green or red; a job that has nothing to do for the change says so in its Summary.
 # The gate "ci" is the check the rulesets require. What only makes sense after a merge to qa (the web image in ECR, the
 # apps pointing at qa) lives in qa.yml and runs only on a push to qa.
@@ -34,6 +34,7 @@ jobs:
       turbo_args: ${{ steps.plan.outputs.turbo_args }}
       unit_flags: ${{ steps.plan.outputs.unit_flags }}
       functional_flags: ${{ steps.plan.outputs.functional_flags }}
+      e2e: ${{ steps.plan.outputs.e2e }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -176,6 +177,61 @@ jobs:
           fail-on-error: 'false'
           use-actions-summary: 'false'   # v3 writes to the job Summary by default; this makes the check run
 
+  # End-to-end of web (YAW-223): Playwright in Chromium against the Vite server, with Keycloak and the API simulated by
+  # page.route (web/e2e-mock), so no backend is needed. The HTML report is an artifact. The scenarios against the real
+  # stack (web/e2e) and against qa are not run here.
+  e2e:
+    name: e2e
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      checks: write
+    env:
+      PLAYWRIGHT_JUNIT_OUTPUT_FILE: ${{ github.workspace }}/test-results/e2e.xml
+    steps:
+      - name: Not in this part
+        if: ${{ needs.plan.outputs.e2e != 'true' }}
+        run: echo "Web is in another part of the promotion." >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/checkout@v4
+        if: ${{ needs.plan.outputs.e2e == 'true' }}
+        with:
+          ref: ${{ needs.plan.outputs.ref || github.sha }}
+
+      - uses: actions/setup-node@v4
+        if: ${{ needs.plan.outputs.e2e == 'true' }}
+        with:
+          node-version: '22'
+
+      - name: Playwright (web, API simulated with page.route)
+        if: ${{ needs.plan.outputs.e2e == 'true' }}
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          npm run e2e:mock --workspace @yawar/web
+
+      - name: Results / e2e
+        if: ${{ always() && hashFiles('test-results/e2e.xml') != '' }}
+        uses: dorny/test-reporter@cfe4f467e06cc05e761e95598cef167f4cdde525  # v3.3.1
+        with:
+          name: Results / e2e
+          path: test-results/e2e.xml
+          reporter: jest-junit
+          list-suites: all
+          list-tests: all
+          fail-on-error: 'false'
+          use-actions-summary: 'false'   # v3 writes to the job Summary by default; this makes the check run
+
+      - name: Playwright report
+        if: ${{ always() && hashFiles('web/playwright-report/index.html') != '' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
+        with:
+          name: playwright-report
+          path: web/playwright-report
+          retention-days: 14
+
   # Apps (YAW-220, YAW-221): the Windows .exe and the Android APK as artifacts of the run, pointing at the local stack.
   # The ones that point at qa are built by qa.yml after a merge to qa. They always run; when the change does not touch
   # the app, the job only says so.
@@ -290,7 +346,7 @@ jobs:
   ci:
     name: ci
     if: ${{ always() }}
-    needs: [plan, lint-and-security, unit, functional, build-desktop, build-android]
+    needs: [plan, lint-and-security, unit, functional, e2e, build-desktop, build-android]
     runs-on: ubuntu-latest
     steps:
       - name: Every job must have succeeded

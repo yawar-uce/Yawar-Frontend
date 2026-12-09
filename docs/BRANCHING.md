@@ -40,7 +40,9 @@ Direct pushes, force pushes and deletion are blocked on the three branches.
 - **Checks of a pull request** (`ci`): one job per kind of test, so the list shows what ran and nothing as "skipped".
   `plan` decides what the others work on; `lint and security` (ESLint, gitleaks, Trivy and the Turborepo build);
   `unit` (Vitest of the logic: shared, desktop, scripts and the web `.ts` files); `functional` (Vitest of the web
-  screens with Testing Library); `build desktop` and `build android` (when the change touches them; otherwise they say so
+  screens with Testing Library); `e2e` (Playwright of web in Chromium, with Keycloak and the API simulated by
+  `page.route`, no backend; the HTML report is an artifact; `Results / e2e` check; the scenarios against the real stack
+  and against qa are not run in CI); `build desktop` and `build android` (when the change touches them; otherwise they say so
   in their Summary); and `ci`, the gate the rulesets require, which needs all of them. `unit` and `functional` also
   publish their results as a check (`Results / unit`, `Results / functional`, with `dorny/test-reporter` and a JUnit
   report) that lists the failed and skipped tests by name.
