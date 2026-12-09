@@ -15,10 +15,10 @@ afterEach(cleanup);
 
 function renderPage(
   onConfirm?: (email: string) => Promise<void>,
-  email: string | undefined = EMAIL,
+  email: string | null = EMAIL,
 ) {
   const auth: AuthContextValue = {
-    state: { status: 'authenticated', session: { name: 'Ana Torres', email, roles: ['donor'] } },
+    state: { status: 'authenticated', session: { name: 'Ana Torres', email: email ?? undefined, roles: ['donor'] } },
     login: vi.fn(),
     register: vi.fn(),
     loginWithGoogle: vi.fn(),
@@ -115,7 +115,7 @@ describe('DonorDeleteAccount', () => {
   });
 
   it('never enables the button when the session has no email', () => {
-    renderPage(vi.fn(), undefined);
+    renderPage(vi.fn(), null);
 
     expect(screen.getByRole('alert').textContent).toContain('No pudimos leer el correo');
     fireEvent.change(emailInput(), { target: { value: EMAIL } });
