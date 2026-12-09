@@ -1,10 +1,21 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { createApiClient } from '@yawar/shared';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter } from 'react-router';
+import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ApiContext } from '../api/context';
 import { AuthContext, type AuthContextValue } from '../auth/context';
 import { DonorDeleteAccount } from './DonorDeleteAccount';
 
 const EMAIL = 'ana.torres@example.test';
+
+const deleted = () => new Response(null, { status: 204 });
+
+const problem = (status: number) =>
+  new Response(JSON.stringify({ title: 'x', status }), {
+    status,
+    headers: { 'Content-Type': 'application/problem+json' },
+  });
 
 beforeEach(() => {
   localStorage.clear();
@@ -13,34 +24,66 @@ beforeEach(() => {
 
 afterEach(cleanup);
 
-function renderPage(
-  onConfirm?: (email: string) => Promise<void>,
-  email: string | null = EMAIL,
-) {
+interface Options {
+  answer?: () => Response | Promise<Response>;
+  /** `null` renders a session without email (undefined would pick the default). */
+  email?: string | null;
+  logout?: () => Promise<void>;
+}
+
+function renderPage(options: Options = {}) {
+  const answer = options.answer ?? deleted;
+  const email = options.email === undefined ? EMAIL : options.email;
+  const fetchMock = vi.fn<typeof fetch>(async () => answer());
+  const api = createApiClient({
+    baseUrl: 'http://gateway',
+    getToken: async () => 'jwt',
+    fetch: fetchMock,
+  });
+  const logout = vi.fn(options.logout ?? (async () => undefined));
+  const login = vi.fn();
   const auth: AuthContextValue = {
-    state: { status: 'authenticated', session: { name: 'Ana Torres', email: email ?? undefined, roles: ['donor'] } },
-    login: vi.fn(),
+    state: {
+      status: 'authenticated',
+      session: { name: 'Ana Torres', email: email ?? undefined, roles: ['donor'] },
+    },
+    login,
     register: vi.fn(),
     loginWithGoogle: vi.fn(),
-    logout: vi.fn(),
+    logout,
     getToken: vi.fn(),
   };
+  const queryClient = new QueryClient();
+  queryClient.setQueryData(['donors', 'me'], { data: { id: 'seeded' } });
   render(
-    <AuthContext.Provider value={auth}>
-      <MemoryRouter initialEntries={['/donor/delete-account']}>
-        <DonorDeleteAccount onConfirm={onConfirm} />
-      </MemoryRouter>
-    </AuthContext.Provider>,
+    <QueryClientProvider client={queryClient}>
+      <AuthContext.Provider value={auth}>
+        <ApiContext.Provider value={api}>
+          <MemoryRouter initialEntries={['/donor/delete-account']}>
+            <Routes>
+              <Route path="/donor/delete-account" element={<DonorDeleteAccount />} />
+              <Route path="/" element={<p>Inicio de Yawar</p>} />
+            </Routes>
+          </MemoryRouter>
+        </ApiContext.Provider>
+      </AuthContext.Provider>
+    </QueryClientProvider>,
   );
+  return { fetchMock, logout, login, queryClient };
 }
 
 const button = () => screen.getByRole('button', { name: 'Eliminar mi cuenta definitivamente' });
 const emailInput = () => screen.getByLabelText(/escribe el correo de tu cuenta/i) as HTMLInputElement;
 const checkbox = () => screen.getByLabelText('Entiendo que es irreversible') as HTMLInputElement;
 
+function fillConfirmation(typed: string = EMAIL) {
+  fireEvent.change(emailInput(), { target: { value: typed } });
+  fireEvent.click(checkbox());
+}
+
 describe('DonorDeleteAccount', () => {
   it('warns that it is immediate and irreversible and says what goes and what stays', () => {
-    renderPage(vi.fn());
+    renderPage();
 
     expect(screen.getByRole('heading', { level: 1, name: 'Eliminar mi cuenta' })).toBeDefined();
     expect(screen.getByText('Esta acción es inmediata e irreversible')).toBeDefined();
@@ -52,7 +95,7 @@ describe('DonorDeleteAccount', () => {
   });
 
   it('moves the focus to the heading', () => {
-    renderPage(vi.fn());
+    renderPage();
 
     expect(document.activeElement).toBe(
       screen.getByRole('heading', { level: 1, name: 'Eliminar mi cuenta' }),
@@ -60,11 +103,10 @@ describe('DonorDeleteAccount', () => {
   });
 
   it('keeps the button disabled until the email matches and the box is ticked', () => {
-    renderPage(vi.fn());
+    renderPage();
     expect(button().hasAttribute('disabled')).toBe(true);
 
-    fireEvent.change(emailInput(), { target: { value: 'otra@example.test' } });
-    fireEvent.click(checkbox());
+    fillConfirmation('otra@example.test');
     expect(button().hasAttribute('disabled')).toBe(true);
     expect(screen.getByText(/todavía no coincide/i)).toBeDefined();
 
@@ -77,64 +119,175 @@ describe('DonorDeleteAccount', () => {
   });
 
   it('ignores case and surrounding spaces in the typed email', () => {
-    renderPage(vi.fn());
+    renderPage();
 
-    fireEvent.change(emailInput(), { target: { value: `  ${EMAIL.toUpperCase()} ` } });
-    fireEvent.click(checkbox());
+    fillConfirmation(`  ${EMAIL.toUpperCase()} `);
 
     expect(button().hasAttribute('disabled')).toBe(false);
   });
 
   it('does not print or prefill the email of the account', () => {
-    renderPage(vi.fn());
+    renderPage();
 
     expect(emailInput().value).toBe('');
     expect(emailInput().placeholder).toBe('Escribe tu correo');
     expect(document.body.textContent).not.toContain(EMAIL);
   });
 
-  it('sends the typed email, trimmed, to onConfirm once confirmed', async () => {
-    const onConfirm = vi.fn().mockResolvedValue(undefined);
-    renderPage(onConfirm);
+  it('has no note about the deletion being unavailable and is enabled from the start', () => {
+    renderPage();
 
-    fireEvent.change(emailInput(), { target: { value: ` ${EMAIL} ` } });
-    fireEvent.click(checkbox());
-    fireEvent.click(button());
-
-    await waitFor(() => expect(onConfirm).toHaveBeenCalledTimes(1));
-    expect(onConfirm).toHaveBeenCalledWith(EMAIL);
-  });
-
-  it('is disabled with a note while the deletion is not wired in', () => {
-    renderPage(undefined);
-
-    expect(screen.getByText('La eliminación se activará en la próxima versión.')).toBeDefined();
-    expect(emailInput().disabled).toBe(true);
-    expect(checkbox().disabled).toBe(true);
-    expect(button().hasAttribute('disabled')).toBe(true);
+    expect(screen.queryByText(/próxima versión/i)).toBeNull();
+    expect(emailInput().disabled).toBe(false);
+    expect(checkbox().disabled).toBe(false);
   });
 
   it('never enables the button when the session has no email', () => {
-    renderPage(vi.fn(), null);
+    renderPage({ email: null });
 
     expect(screen.getByRole('alert').textContent).toContain('No pudimos leer el correo');
-    fireEvent.change(emailInput(), { target: { value: EMAIL } });
-    fireEvent.click(checkbox());
+    fillConfirmation();
     expect(button().hasAttribute('disabled')).toBe(true);
   });
 
-  it('writes nothing to the browser storage', () => {
-    renderPage(vi.fn());
+  it('deletes with DELETE and the typed email, then clears the cache, signs out and goes home', async () => {
+    const { fetchMock, logout, queryClient } = renderPage();
 
-    fireEvent.change(emailInput(), { target: { value: EMAIL } });
-    fireEvent.click(checkbox());
+    fillConfirmation(` ${EMAIL} `);
+    fireEvent.click(button());
+
+    await waitFor(() => expect(screen.getByText('Inicio de Yawar')).toBeDefined());
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(String(url)).toBe('http://gateway/api/v1/donors/me');
+    expect(init?.method).toBe('DELETE');
+    expect(init?.body).toBe(JSON.stringify({ email: EMAIL }));
+    expect(logout).toHaveBeenCalledTimes(1);
+    expect(queryClient.getQueryData(['donors', 'me'])).toBeUndefined();
+  });
+
+  it('still goes home when the sign-out fails', async () => {
+    const { queryClient } = renderPage({
+      logout: async () => {
+        throw new Error('logout failed');
+      },
+    });
+
+    fillConfirmation();
+    fireEvent.click(button());
+
+    await waitFor(() => expect(screen.getByText('Inicio de Yawar')).toBeDefined());
+    expect(queryClient.getQueryData(['donors', 'me'])).toBeUndefined();
+  });
+
+  it('sends one request when the form is submitted twice and shows it is busy', async () => {
+    let release: () => void = () => undefined;
+    const pending = new Promise<Response>((resolve) => {
+      release = () => resolve(deleted());
+    });
+    const { fetchMock } = renderPage({ answer: () => pending });
+
+    fillConfirmation();
+    const form = button().closest('form') as HTMLFormElement;
+    fireEvent.submit(form);
+    fireEvent.submit(form);
+
+    await waitFor(() => expect(button().getAttribute('aria-busy')).toBe('true'));
+    expect(button().hasAttribute('disabled')).toBe(true);
+    expect(emailInput().disabled).toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    release();
+    await waitFor(() => expect(screen.getByText('Inicio de Yawar')).toBeDefined());
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('answers a 422 with a generic message that does not reveal any email and keeps the account', async () => {
+    const { logout, queryClient } = renderPage({ answer: () => problem(422) });
+
+    fillConfirmation('otra@example.test');
+    fireEvent.click(button());
+
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain('No pudimos confirmar el correo');
+    expect(alert.textContent).not.toContain(EMAIL);
+    expect(alert.textContent).not.toContain('otra@example.test');
+    expect(document.body.textContent).not.toContain(EMAIL);
+    expect(logout).not.toHaveBeenCalled();
+    expect(queryClient.getQueryData(['donors', 'me'])).toBeDefined();
+    expect(screen.queryByText('Inicio de Yawar')).toBeNull();
+  });
+
+  it('says the account cannot be deleted here on a 403', async () => {
+    renderPage({ answer: () => problem(403) });
+
+    fillConfirmation();
+    fireEvent.click(button());
+
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain('Esta cuenta no se puede eliminar desde Yawar');
+  });
+
+  it.each([409, 503])('says nothing was deleted on a %i and lets the donor repeat it', async (status) => {
+    let calls = 0;
+    const { fetchMock, logout } = renderPage({
+      answer: () => (++calls === 1 ? problem(status) : deleted()),
+    });
+
+    fillConfirmation();
+    fireEvent.click(button());
+
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain('Nada se eliminó');
+    expect(document.activeElement).toBe(alert);
+    expect(button().hasAttribute('disabled')).toBe(false);
+    expect(logout).not.toHaveBeenCalled();
+
+    fireEvent.click(button());
+    await waitFor(() => expect(screen.getByText('Inicio de Yawar')).toBeDefined());
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(logout).toHaveBeenCalledTimes(1);
+  });
+
+  it('offers to sign in again after a 401', async () => {
+    const { login } = renderPage({ answer: () => problem(401) });
+
+    fillConfirmation();
+    fireEvent.click(button());
+
+    await screen.findByRole('alert');
+    fireEvent.click(screen.getByRole('button', { name: 'Ingresar de nuevo' }));
+    expect(login).toHaveBeenCalledWith('/donor');
+  });
+
+  it('shows a retry message when the gateway cannot be reached', async () => {
+    renderPage({
+      answer: () => {
+        throw new TypeError('network');
+      },
+    });
+
+    fillConfirmation();
+    fireEvent.click(button());
+
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain('No pudimos completar la eliminación');
+    expect(button().hasAttribute('disabled')).toBe(false);
+  });
+
+  it('writes nothing to the browser storage', async () => {
+    renderPage();
+
+    fillConfirmation();
+    fireEvent.click(button());
+    await waitFor(() => expect(screen.getByText('Inicio de Yawar')).toBeDefined());
 
     expect(localStorage.length).toBe(0);
     expect(sessionStorage.length).toBe(0);
   });
 
   it('never mentions the Keycloak delete_account action', () => {
-    renderPage(vi.fn());
+    renderPage();
 
     expect(document.body.innerHTML).not.toContain('kc_action');
     expect(document.body.innerHTML).not.toContain('delete_account');
