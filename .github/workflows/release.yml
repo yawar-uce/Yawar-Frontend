@@ -5,6 +5,10 @@ name: release
 # (YAW-226) and with their SHA256SUMS. Release assets are the permanent home of the apps; the cleanup workflow keeps
 # only the assets of the last releases.
 #
+# The first release goes up to production in three parts (docs/BRANCHING.md, "Promoting production in parts"): parts 1
+# and 2 (release/production-<n>) are only verified by ci, so they get no tag and no Release; the tag v1.0.0, its
+# Release, the apps and SHA256SUMS come with part 3 (qa -> production), whose notes cover the three parts.
+#
 # Needs the repository variable PRODUCTION_PUBLIC_URL (https://<host> of production), not an environment one: the
 # production environment asks the professor's approval for every job that uses it.
 on:
@@ -46,13 +50,14 @@ jobs:
         id: version
         env:
           PUBLIC_URL: ${{ vars.PRODUCTION_PUBLIC_URL }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           git fetch -q origin production
           git merge-base --is-ancestor "$SHA" origin/production ||
             { echo "::error::$SHA is not on production: versions are only for production"; exit 1; }
-          version=$(.github/scripts/next-version.sh "$SHA")
+          version=$(.github/scripts/release-version.sh "$SHA")
           if [ -z "$version" ]; then
-            echo "Commit $SHA already has a version tag or nothing changed: no release." | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "Commit $SHA is a partial promotion (parts 1 and 2), already has a version tag or nothing changed: no release." | tee -a "$GITHUB_STEP_SUMMARY"
           elif [ -z "$PUBLIC_URL" ]; then
             echo "::error::Set the repository variable PRODUCTION_PUBLIC_URL (https://<host> of production)."
             exit 1
