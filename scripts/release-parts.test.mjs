@@ -167,45 +167,87 @@ describe('release-version.sh', () => {
   });
 });
 
-describe('part-build.sh', () => {
-  it('gives the commit of qa only when its ci is green', () => {
-    const green = run('part-build.sh', ['qa-sha'], 'completed success');
-    expect(green.status).toBe(0);
-    expect(green.stdout.trim()).toBe(git('rev-parse', 'qa'));
-    for (const answer of ['completed failure', 'in_progress null', 'null null', '']) {
-      const red = run('part-build.sh', ['qa-sha'], answer);
-      expect(red.status, answer).toBe(1);
-      expect(red.stderr).toContain('is not green');
-    }
-  });
-
-  it('fails when qa is unknown', () => {
-    const result = run('part-build.sh', ['qa-sha'], 'completed success', { QA_REF: 'no-such-branch' });
-    expect(result.status).toBe(1);
-    expect(result.stderr).toContain('Cannot find no-such-branch');
-  });
-
-  it.each([
-    ['1', ['--filter=@yawar/shared', '--filter=@yawar/desktop']],
-    ['2', ['--filter=@yawar/web']],
-  ])('part %s builds only its workspaces', (part, filters) => {
-    expect(run('part-build.sh', ['filters', part], '').stdout.trim().split('\n')).toEqual(filters);
-    writeFileSync(join(bin, 'turbo'), '#!/bin/sh\necho "$@" > "$TURBO_LOG"\n');
+describe('ci-plan.sh', () => {
+  const plan = (env, gh = 'completed success') => {
+    writeFileSync(join(bin, 'turbo'), '#!/bin/sh\nprintf \'{"packages":{"items":[{"name":"@yawar/desktop"}]}}\\n\'\n');
     chmodSync(join(bin, 'turbo'), 0o755);
-    const log = join(dir, 'turbo.log');
-    const built = run('part-build.sh', ['build', part], '', { TURBO: join(bin, 'turbo'), TURBO_LOG: log });
-    expect(built.status).toBe(0);
-    expect(readFileSync(log, 'utf8').trim()).toBe(`run build ${filters.join(' ')}`);
+    const result = run('ci-plan.sh', [], gh, { TURBO: join(bin, 'turbo'), ...env });
+    const outputs = Object.fromEntries(
+      result.stdout.split('\n').filter(Boolean).map((line) => [line.slice(0, line.indexOf('=')), line.slice(line.indexOf('=') + 1)]),
+    );
+    return { result, outputs };
+  };
+  const release = (part) => ({ EVENT: 'pull_request', BASE_REF: 'production', HEAD_REF: `release/production-${part}` });
+
+  it('part 1 works on the commit of qa: shared, desktop and the scripts, with the desktop app and no screens', () => {
+    const { result, outputs } = plan(release(1));
+    expect(result.status, result.stderr).toBe(0);
+    expect(outputs).toMatchObject({
+      partial: 'true',
+      part: '1',
+      ref: git('rev-parse', 'qa'),
+      build_desktop: 'true',
+      build_android: 'false',
+      turbo_args: '--filter=@yawar/shared --filter=@yawar/desktop',
+      unit_flags: '--project shared --project desktop --project scripts',
+      functional_flags: '',
+    });
   });
 
-  it.each(['3', '', 'x'])('has no build for part %j', (part) => {
-    const result = run('part-build.sh', ['build', part], '');
-    expect(result.status).toBe(1);
-    expect(result.stderr).toContain('has no build defined');
+  it('part 2 works on the commit of qa: the web logic and the web screens, no apps', () => {
+    const { outputs } = plan(release(2));
+    expect(outputs).toMatchObject({
+      partial: 'true',
+      part: '2',
+      ref: git('rev-parse', 'qa'),
+      build_desktop: 'false',
+      build_android: 'false',
+      turbo_args: '--filter=@yawar/web',
+      unit_flags: '--project web-logic',
+      functional_flags: '--project web-screens',
+    });
   });
 
-  it('prints its usage', () => {
-    expect(run('part-build.sh', [], '').status).toBe(2);
+  it.each(['completed failure', 'in_progress null', 'null null', ''])('fails when a workflow of qa is %j', (answer) => {
+    const { result } = plan(release(1), answer);
+    expect(result.status, answer).toBe(1);
+    expect(result.stderr).toContain('is not green');
+  });
+
+  it('fails for a part that is not prepared, and when qa is unknown', () => {
+    expect(plan(release(3)).result.stderr).toContain('has no plan');
+    const unknown = plan({ ...release(1), QA_REF: 'no-such-branch' });
+    expect(unknown.result.status).toBe(1);
+    expect(unknown.result.stderr).toContain('Cannot find no-such-branch');
+  });
+
+  it('checks both the ci and the qa workflow of qa', () => {
+    writeFileSync(join(bin, 'gh'), '#!/bin/sh\necho "$2" >> "$CALLS"\nprintf "completed success\\n"\n');
+    const calls = join(dir, 'gh.log');
+    plan({ ...release(1), CALLS: calls });
+    expect(readFileSync(calls, 'utf8')).toMatch(/workflows\/ci\.yml\/runs[\s\S]*workflows\/qa\.yml\/runs/);
+  });
+
+  it('a normal pull request tests everything, builds what changed and works on its own commit', () => {
+    const base = git('rev-parse', 'production');
+    const { outputs } = plan({ EVENT: 'pull_request', BASE_REF: 'dev', HEAD_REF: 'feature', BASE: base });
+    expect(outputs).toMatchObject({
+      partial: 'false',
+      ref: '',
+      desktop: 'true',
+      mobile: 'false',
+      build_desktop: 'true',
+      build_android: 'false',
+      turbo_args: '--affected',
+      scm_base: base,
+      unit_flags: '--project shared --project desktop --project scripts --project web-logic',
+      functional_flags: '--project web-screens',
+    });
+  });
+
+  it.each(['refs/heads/qa', 'refs/heads/production'])('does not build the apps in ci on a push to %s (qa.yml does it for qa)', (ref) => {
+    const { outputs } = plan({ EVENT: 'push', GITHUB_REF: ref, GITHUB_SHA: git('rev-parse', 'qa'), BASE: '0'.repeat(40) }, 'feature');
+    expect(outputs).toMatchObject({ desktop: 'true', build_desktop: 'false', build_android: 'false', turbo_args: '' });
   });
 });
 
@@ -224,39 +266,61 @@ describe('workflows', () => {
     expect(job(text, 'version')).not.toMatch(/git tag|gh release/);
   });
 
-  it('ci.yml builds, targets and publishes nothing for a partial promotion', () => {
+  it('ci.yml has one job per kind of test and a gate named ci that needs all of them', () => {
     const text = workflow('ci.yml');
-    for (const name of ['desktop', 'android', 'app-target', 'publish']) {
-      expect(job(text, name), name).toContain("needs.ci.outputs.partial != 'true'");
+    for (const [id, name] of [
+      ['lint-and-security', 'lint and security'],
+      ['unit', 'unit'],
+      ['functional', 'functional'],
+      ['build-desktop', 'build desktop'],
+      ['build-android', 'build android'],
+    ]) {
+      expect(job(text, id), id).toContain(`name: ${name}\n`);
     }
-    expect(text).toContain('.github/scripts/promotion-kind.sh pr');
-    expect(text).toMatch(/Build the touched workspaces \(Turborepo\)\n\s+if: steps\.kind\.outputs\.partial != 'true'/);
+    const gate = job(text, 'ci');
+    expect(gate).toContain('needs: [plan, lint-and-security, unit, functional, build-desktop, build-android]');
+    expect(gate).toContain('if: ${{ always() }}');
+    expect(gate).toContain('[ "$result" = success ]');
+    // The jobs never skip: the check list of a pull request has no "skipped" in it.
+    for (const id of ['plan', 'lint-and-security', 'unit', 'functional', 'build-desktop', 'build-android']) {
+      expect(job(text, id), id).not.toMatch(/^ {4}if:/m);
+    }
   });
 
-  it('ci.yml builds the part of a release pull request from the green commit of qa and publishes nothing', () => {
-    const ci = job(workflow('ci.yml'), 'ci');
-    expect(ci).toMatch(/Commit of qa with a green ci\n\s+id: qa\n\s+if: \$\{\{ steps\.kind\.outputs\.partial == 'true' && github\.event_name == 'pull_request' \}\}/);
-    expect(ci).toContain('.github/scripts/part-build.sh qa-sha');
-    expect(ci).toContain('ref: ${{ steps.qa.outputs.sha }}');
-    expect(ci).toContain('part-build.sh build "$PART"');
-    expect(ci).toContain("part=${HEAD_REF#release/production-}");
-    // After lint, tests, gitleaks and Trivy of the files of the pull request, and nothing that publishes or deploys.
-    expect(ci.indexOf('Trivy filesystem scan')).toBeLessThan(ci.indexOf('Build the part from qa'));
+  it('ci.yml works on the commit of qa for a part, and publishes and deploys nothing', () => {
+    const text = workflow('ci.yml');
+    for (const id of ['unit', 'functional', 'build-desktop', 'build-android']) {
+      expect(job(text, id), id).toContain('ref: ${{ needs.plan.outputs.ref ||');
+    }
+    expect(job(text, 'lint-and-security')).toContain('path: qa-src');
+    expect(text).toContain('.github/scripts/ci-plan.sh');
     for (const forbidden of ['push-web-image', 'docker push', 'aws ', 'gh release', 'git tag', 'environment:']) {
-      expect(ci, forbidden).not.toContain(forbidden);
+      expect(text, forbidden).not.toContain(forbidden);
+    }
+    // A part never uploads an app.
+    expect(text.match(/needs\.plan\.outputs\.partial != 'true'\s*}}\n\s+uses: actions\/upload-artifact/g).length).toBe(2);
+  });
+
+  it('the tests are published as checks with dorny/test-reporter pinned by SHA, even when they fail', () => {
+    const text = workflow('ci.yml');
+    const uses = text.match(/uses: dorny\/test-reporter@\S+/g);
+    expect(uses.length).toBe(2);
+    for (const line of uses) expect(line, line).toMatch(/@[0-9a-f]{40}\s+# v[\d.]+$|@[0-9a-f]{40}$/);
+    for (const id of ['unit', 'functional']) {
+      const body = job(text, id);
+      expect(body).toMatch(/permissions:\n\s+contents: read\n\s+checks: write/);
+      expect(body).toContain('--reporter=junit');
+      expect(body).toContain(`name: Results / ${id}\n`);
+      expect(body).toContain("if: ${{ always() && hashFiles('test-results/");
     }
   });
 
-  it('test-report runs even when a job failed and can comment only on the pull request of this repository', () => {
-    const text = workflow('ci.yml');
-    const report = job(text, 'test-report');
-    expect(report).toContain('needs: [ci, publish, app-target, desktop, android]');
-    expect(report).toContain('if: ${{ always() }}');
-    expect(report).toContain('pull-requests: write');
-    expect(report).toContain('node scripts/test-report.mjs');
-    expect(report).toContain('>> "$GITHUB_STEP_SUMMARY"');
-    expect(report).toMatch(/github\.event\.pull_request\.head\.repo\.full_name == github\.repository/);
-    expect(job(text, 'ci')).toContain('--outputFile.json=test-results/vitest.json');
+  it('qa.yml runs only on a push to qa and holds publish, app-target and the apps that point at qa', () => {
+    const text = workflow('qa.yml');
+    expect(text).toMatch(/on:\n {2}push:\n {4}branches: \[qa\]\n/);
+    expect(text).not.toContain('pull_request');
+    for (const id of ['publish', 'app-target', 'desktop', 'android']) expect(job(text, id), id).not.toBe('');
+    expect(workflow('ci.yml')).not.toMatch(/^ {2}(publish|app-target):$/m);
   });
 
   it('branch-guard.yml accepts release/production-<n> only through the check against qa', () => {
