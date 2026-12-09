@@ -128,6 +128,28 @@ test('donor signs in, sees their home and signs out', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Iniciar sesión' })).toBeVisible();
 });
 
+test('hu03_sc1 the donor sees a non-blocking notice and their profile with empty values', async ({
+  page,
+}) => {
+  await page.goto('/donor');
+  await page.getByRole('main').getByRole('button', { name: 'Iniciar sesión' }).click();
+  await page.locator('#username').fill(email);
+  if (!(await page.locator('#password').isVisible())) await page.locator('[type="submit"]').click();
+  await page.locator('#password').fill(password);
+  await page.locator('[type="submit"]').click();
+  await expectDonorHome(page);
+
+  await expect(page.getByText('Tu perfil está incompleto')).toBeVisible();
+  await page.getByRole('button', { name: 'Más tarde' }).click();
+  await expect(page.getByText('Tu perfil está incompleto')).toBeHidden();
+
+  await page.getByRole('link', { name: 'Mi perfil' }).click();
+  await expect(page).toHaveURL(/\/donor\/profile$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'Mi perfil' })).toBeFocused();
+  await expect(page.getByText('falta fecha de nacimiento y sexo')).toBeVisible();
+  await expect(page.getByText('Sin registrar').first()).toBeVisible();
+});
+
 test('hu01_sc2 an already registered email suggests sign-in or password recovery', async ({
   page,
 }) => {
