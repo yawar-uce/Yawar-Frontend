@@ -136,6 +136,7 @@ jobs:
           list-suites: all
           list-tests: all
           fail-on-error: 'false'
+          use-actions-summary: 'false'   # v3 writes to the job Summary by default; this makes the check run
 
   functional:
     name: functional
@@ -173,6 +174,7 @@ jobs:
           list-suites: all
           list-tests: all
           fail-on-error: 'false'
+          use-actions-summary: 'false'   # v3 writes to the job Summary by default; this makes the check run
 
   # Apps (YAW-220, YAW-221): the Windows .exe and the Android APK as artifacts of the run, pointing at the local stack.
   # The ones that point at qa are built by qa.yml after a merge to qa. They always run; when the change does not touch
