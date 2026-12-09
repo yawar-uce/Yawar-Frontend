@@ -12,26 +12,85 @@ permissions:
 jobs:
   ci:
     runs-on: ubuntu-latest
+    # Monorepo (YAW-224): Turborepo builds only the workspaces touched since the PR base (or the previous push) and
+    # the ones that depend on them; the .exe, the APK and the web image follow the same answer.
+    outputs:
+      web: ${{ steps.affected.outputs.web }}
+      desktop: ${{ steps.affected.outputs.desktop }}
+      mobile: ${{ steps.affected.outputs.mobile }}
+      partial: ${{ steps.kind.outputs.partial }}
+    env:
+      BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+      TURBO_TELEMETRY_DISABLED: '1'
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # YAW-223: the first production release goes up in three parts. Parts 1 and 2 (release/production-<n>, files
+      # identical to qa) are only verified here: gitleaks, lint, tests and Trivy, but no builds, no apps, no publishing.
+      - name: Kind of promotion (partial or full)
+        id: kind
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+          HEAD_REF: ${{ github.head_ref }}
+        run: |
+          partial=false
+          if [ "$EVENT" = pull_request ] && [ "$BASE_REF" = production ]; then
+            kind=$(.github/scripts/promotion-kind.sh pr "$HEAD_REF")
+          elif [ "$EVENT" = push ] && [ "$GITHUB_REF" = refs/heads/production ]; then
+            kind=$(.github/scripts/promotion-kind.sh commit "$GITHUB_SHA")
+          else
+            kind=full
+          fi
+          if [ "$kind" = partial ]; then partial=true; fi
+          echo "partial=$partial" >> "$GITHUB_OUTPUT"
+          if [ "$partial" = true ]; then echo "**Partial promotion to production:** verified only, nothing is built or published." >> "$GITHUB_STEP_SUMMARY"; fi
+
+      - name: Secret scan with gitleaks
+        run: |
+          curl -sSL https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz | tar -xz gitleaks
+          ./gitleaks git . --redact --no-banner --verbose
 
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
 
-      - name: Lint, test and build every app
+      # Lint and unit tests stay global (seconds, one coverage gate); the builds are what Turborepo narrows down.
+      - name: Install, lint and test
         run: |
-          shopt -s nullglob
-          apps=(apps/*/package.json)
-          if [ ${#apps[@]} -eq 0 ]; then
-            echo "No apps yet — nothing to build"; exit 0
+          npm ci
+          npm run lint
+          npm test
+
+      - name: Workspaces touched by this change
+        id: affected
+        if: steps.kind.outputs.partial != 'true'
+        run: |
+          if [ -n "$BASE" ] && ! [[ $BASE =~ ^0+$ ]] && git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            export TURBO_SCM_BASE=$BASE
+            names=$(npx turbo ls --affected --output=json | sed -n '/^{/,$p' | jq -r '.packages.items[].name')
+            echo "scm_base=$BASE" >> "$GITHUB_OUTPUT"
+          else
+            names=$(npx turbo ls --output=json | sed -n '/^{/,$p' | jq -r '.packages.items[].name')
           fi
-          for pkg in "${apps[@]}"; do
-            dir=$(dirname "$pkg")
-            echo "::group::$dir"
-            (cd "$dir" && npm ci && npm run lint --if-present && npm test --if-present && npm run build)
-            echo "::endgroup::"
-          done
+          for w in web desktop mobile; do
+            if grep -qx "@yawar/$w" <<<"$names"; then echo "$w=true"; else echo "$w=false"; fi
+          done >> "$GITHUB_OUTPUT"
+          {
+            echo "### Monorepo (Turborepo): workspaces touched"
+            echo
+            while read -r name; do echo "- $name"; done <<<"${names:-none}"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Build the touched workspaces (Turborepo)
+        if: steps.kind.outputs.partial != 'true'
+        env:
+          TURBO_SCM_BASE: ${{ steps.affected.outputs.scm_base }}
+        run: |
+          if [ -n "$TURBO_SCM_BASE" ]; then npx turbo run build --affected; else npx turbo run build; fi
 
       - name: Trivy filesystem scan (V-03)
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25  # v0.36.0
@@ -40,3 +99,154 @@ jobs:
           severity: HIGH,CRITICAL
           exit-code: '1'
           ignore-unfixed: true
+
+  # CD (YAW-17): on merge to qa, the web image goes to the Amazon ECR of account A tagged with the commit SHA, after a
+  # Trivy scan. The AWS Academy credentials are secrets of the GitHub environment and expire with the lab session:
+  # refresh them with `make aws-secrets ENV=qa` in Yawar-Backend and re-run the job. `deployment: false`: publishing
+  # deploys nothing.
+  publish:
+    needs: ci
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/qa' && needs.ci.outputs.partial != 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: qa
+      deployment: false
+    steps:
+      - name: Check for the AWS credentials
+        id: aws
+        env:
+          ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+        run: |
+          if [ -n "$ACCESS_KEY_ID" ]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning title=Web image not published::The environment qa has no AWS secrets. Run 'make aws-secrets ENV=qa' in Yawar-Backend and re-run this job."
+            echo "**Web image not published to ECR:** the environment \`qa\` has no AWS secrets." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+        if: ${{ steps.aws.outputs.configured == 'true' }}
+        with:
+          fetch-depth: 0     # push-web-image.sh compares the web files with the newest image (YAW-224)
+
+      - name: Build, scan and push the web image to ECR
+        if: ${{ steps.aws.outputs.configured == 'true' }}
+        env:
+          TAG: ${{ github.sha }}
+          AWS_REGION: ${{ vars.AWS_REGION || 'us-east-1' }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          AWS_SESSION_TOKEN: ${{ secrets.AWS_SESSION_TOKEN }}
+        run: .github/scripts/push-web-image.sh
+
+  # Apps (YAW-220, YAW-221): the Windows .exe and the Android APK as artifacts of every run. On a push to qa they point
+  # at the address in the variable PUBLIC_URL of the GitHub environment qa; on dev and pull requests, at the local stack.
+  # production is not built: its environment needs the professor's approval for every job that uses it.
+  app-target:
+    needs: ci
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/qa' && needs.ci.outputs.partial != 'true' }}
+    runs-on: ubuntu-latest
+    environment:
+      name: qa
+      deployment: false
+    outputs:
+      public_url: ${{ steps.url.outputs.public_url }}
+      environment: ${{ steps.url.outputs.environment }}
+    steps:
+      - id: url
+        env:
+          PUBLIC_URL: ${{ vars.PUBLIC_URL }}
+        run: |
+          if [ -z "$PUBLIC_URL" ]; then
+            echo "::error::Set the variable PUBLIC_URL (https://<host> of qa) in the environment qa of this repository."
+            exit 1
+          fi
+          { echo "public_url=$PUBLIC_URL"; echo "environment=qa"; } >> "$GITHUB_OUTPUT"
+
+  desktop:
+    needs: [ci, app-target]
+    # app-target is skipped outside qa; the build then targets the local stack.
+    if: ${{ !cancelled() && needs.ci.result == 'success' && needs.ci.outputs.desktop == 'true' && needs.ci.outputs.partial != 'true' && needs.app-target.result != 'failure' && !(github.event_name == 'push' && github.ref == 'refs/heads/production') }}
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      PUBLIC_URL: ${{ needs.app-target.outputs.public_url }}
+      YAWAR_ENV: ${{ needs.app-target.outputs.environment }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020  # v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Build the portable Windows app
+        run: |
+          npm ci
+          npm run dist:win:portable --workspace @yawar/desktop
+
+      # YAW-226: a complete Windows program, with its SHA256SUMS next to it.
+      - name: Verify the .exe
+        shell: bash
+        run: .github/scripts/verify-app.sh desktop/dist/release/*.exe
+
+      - name: Upload the .exe
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
+        with:
+          name: yawar-windows-${{ needs.app-target.outputs.environment || 'local' }}
+          path: |
+            desktop/dist/release/*.exe
+            desktop/dist/release/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 30
+
+  android:
+    needs: [ci, app-target]
+    if: ${{ !cancelled() && needs.ci.result == 'success' && needs.ci.outputs.mobile == 'true' && needs.ci.outputs.partial != 'true' && needs.app-target.result != 'failure' && !(github.event_name == 'push' && github.ref == 'refs/heads/production') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      PUBLIC_URL: ${{ needs.app-target.outputs.public_url }}
+      YAWAR_ENV: ${{ needs.app-target.outputs.environment }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020  # v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3  # v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+          cache-dependency-path: |
+            mobile/android/**/*.gradle
+            mobile/android/**/gradle-wrapper.properties
+
+      - name: Build the web app into the Android project
+        run: |
+          npm ci
+          npm run build --workspace @yawar/mobile
+
+      - name: Build the debug APK
+        working-directory: mobile/android
+        run: |
+          ./gradlew --console=plain --no-daemon assembleDebug
+          cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/yawar-${YAWAR_ENV:-local}-debug.apk"
+
+      # YAW-226: a complete, signed APK, with its SHA256SUMS next to it.
+      - name: Verify the APK
+        run: .github/scripts/verify-app.sh "$RUNNER_TEMP"/yawar-*-debug.apk
+
+      - name: Upload the APK
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
+        with:
+          name: yawar-android-${{ needs.app-target.outputs.environment || 'local' }}
+          path: |
+            ${{ runner.temp }}/yawar-*-debug.apk
+            ${{ runner.temp }}/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 30
