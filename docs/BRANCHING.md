@@ -32,13 +32,20 @@ Direct pushes, force pushes and deletion are blocked on the three branches.
   each part; the script refuses a part above 65 files.
 - **Guard** (`branch-guard`): besides `qa`, `production` accepts the head `release/production-<n>` (same repository), but
   only if every file that differs from `production` is identical to the one in `origin/qa` (content and mode, deletions
-  included) and the `ci` workflow of the current `origin/qa` is green. Otherwise the check fails. There is no way to skip it.
-- **Parts 1 and 2** are only verified (`ci`: gitleaks, lint, Vitest, Trivy), and on their pull request the part is
-  built from the commit of `origin/qa` whose `ci` is green (`.github/scripts/part-build.sh`: part 1 builds `shared` and
-  `desktop`, part 2 `web`). There are no apps, no web image, no publishing, no tag and no Release.
-- **Test report**: the `test-report` job of `ci` runs even when a job fails. It keeps one fixed comment on the pull
-  request and the run Summary with the jobs that ran, were skipped or failed and why, the Vitest tests that were skipped
-  one by one, and the Playwright tests listed as not executed in CI.
+  included) and the `ci` and `qa` workflows of the current `origin/qa` are green. Otherwise the check fails. There is no way to skip it.
+- **Parts 1 and 2** are only verified: no apps are uploaded, no web image, no publishing, no tag and no Release. Every
+  job of `ci` except gitleaks and Trivy works on the commit of `origin/qa` whose `ci` and `qa` workflows are green
+  (the files are identical, the guard checks it): `.github/scripts/ci-plan.sh` finds it and decides what each part
+  runs (part 1: `shared`, `desktop` and the scripts, with the desktop app; part 2: the web logic and screens).
+- **Checks of a pull request** (`ci`): one job per kind of test, so the list shows what ran and nothing as "skipped".
+  `plan` decides what the others work on; `lint and security` (ESLint, gitleaks, Trivy and the Turborepo build);
+  `unit` (Vitest of the logic: shared, desktop, scripts and the web `.ts` files); `functional` (Vitest of the web
+  screens with Testing Library); `build desktop` and `build android` (when the change touches them; otherwise they say so
+  in their Summary); and `ci`, the gate the rulesets require, which needs all of them. `unit` and `functional` also
+  publish their results as a check (`Results / unit`, `Results / functional`, with `dorny/test-reporter` and a JUnit
+  report) that lists the failed and skipped tests by name.
+- **`qa.yml`** runs only on a push to qa: the web image to ECR (`publish`), `app-target` and the apps that point at qa.
+  Parts 1 and 2 need `ci` **and** `qa` green on the commit of `origin/qa`.
 - **Part 3** follows the normal flow: `release` creates `v1.0.0` and its Release with the `.exe`, the `.apk`
   and `SHA256SUMS`; the notes cover the three parts.
 - Merge the parts in order (1, 2, 3) with the professor's approval each time. If `qa` moves on, part 3 carries the

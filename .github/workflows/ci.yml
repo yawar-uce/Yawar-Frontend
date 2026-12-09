@@ -1,5 +1,10 @@
 name: ci
 
+# Every kind of test is a job of its own, so the checks of a pull request show what ran (YAW-223):
+#   lint and security (ESLint, gitleaks, Trivy), unit, functional, build desktop and build android.
+# A job always runs and ends green or red; a job that has nothing to do for the change says so in its Summary.
+# The gate "ci" is the check the rulesets require. What only makes sense after a merge to qa (the web image in ECR, the
+# apps pointing at qa) lives in qa.yml and runs only on a push to qa.
 on:
   pull_request:
     branches: [dev, qa, production]
@@ -9,47 +14,54 @@ on:
 permissions:
   contents: read
 
+env:
+  TURBO_TELEMETRY_DISABLED: '1'
+
 jobs:
-  ci:
+  # What the other jobs work on. The first production release goes up in parts (release/production-1 and -2, files
+  # identical to qa): the jobs then work on the commit of qa whose ci and qa workflows are green, because the files of a
+  # part alone are not a whole repository. Nothing is published from a part.
+  plan:
+    name: plan
     runs-on: ubuntu-latest
-    # Monorepo (YAW-224): Turborepo builds only the workspaces touched since the PR base (or the previous push) and
-    # the ones that depend on them; the .exe, the APK and the web image follow the same answer.
     outputs:
-      web: ${{ steps.affected.outputs.web }}
-      desktop: ${{ steps.affected.outputs.desktop }}
-      mobile: ${{ steps.affected.outputs.mobile }}
-      partial: ${{ steps.kind.outputs.partial }}
-      part: ${{ steps.kind.outputs.part }}
-    env:
-      BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
-      TURBO_TELEMETRY_DISABLED: '1'
+      partial: ${{ steps.plan.outputs.partial }}
+      part: ${{ steps.plan.outputs.part }}
+      ref: ${{ steps.plan.outputs.ref }}
+      build_desktop: ${{ steps.plan.outputs.build_desktop }}
+      build_android: ${{ steps.plan.outputs.build_android }}
+      scm_base: ${{ steps.plan.outputs.scm_base }}
+      turbo_args: ${{ steps.plan.outputs.turbo_args }}
+      unit_flags: ${{ steps.plan.outputs.unit_flags }}
+      functional_flags: ${{ steps.plan.outputs.functional_flags }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-
-      # YAW-223: the first production release goes up in three parts. Parts 1 and 2 (release/production-<n>, files
-      # identical to qa) are only verified here: gitleaks, lint, tests and Trivy, but no builds, no apps, no publishing.
-      - name: Kind of promotion (partial or full)
-        id: kind
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --ignore-scripts
+      - id: plan
         env:
           GH_TOKEN: ${{ github.token }}
           EVENT: ${{ github.event_name }}
           BASE_REF: ${{ github.base_ref }}
           HEAD_REF: ${{ github.head_ref }}
-        run: |
-          partial=false
-          if [ "$EVENT" = pull_request ] && [ "$BASE_REF" = production ]; then
-            kind=$(.github/scripts/promotion-kind.sh pr "$HEAD_REF")
-          elif [ "$EVENT" = push ] && [ "$GITHUB_REF" = refs/heads/production ]; then
-            kind=$(.github/scripts/promotion-kind.sh commit "$GITHUB_SHA")
-          else
-            kind=full
-          fi
-          if [ "$kind" = partial ]; then partial=true; fi
-          echo "partial=$partial" >> "$GITHUB_OUTPUT"
-          if [ "$partial" = true ] && [ "$EVENT" = pull_request ]; then echo "part=${HEAD_REF#release/production-}" >> "$GITHUB_OUTPUT"; fi
-          if [ "$partial" = true ]; then echo "**Partial promotion to production:** verified only, nothing is built or published." >> "$GITHUB_STEP_SUMMARY"; fi
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: .github/scripts/ci-plan.sh >> "$GITHUB_OUTPUT"
+
+  lint-and-security:
+    name: lint and security
+    needs: plan
+    runs-on: ubuntu-latest
+    env:
+      TURBO_SCM_BASE: ${{ needs.plan.outputs.scm_base }}
+    steps:
+      # The files that are promoted: gitleaks reads their history, Trivy their dependencies.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Secret scan with gitleaks
         run: |
@@ -60,49 +72,10 @@ jobs:
         with:
           node-version: '22'
 
-      # Lint and unit tests stay global (seconds, one coverage gate); the builds are what Turborepo narrows down.
-      - name: Install, lint and test
+      - name: ESLint
         run: |
           npm ci
           npm run lint
-          npm test -- --reporter=default --reporter=json --outputFile.json=test-results/vitest.json
-
-      # For the test report (test-report job): the results of Vitest, including the skipped tests.
-      - name: Keep the Vitest results
-        if: ${{ always() }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
-        with:
-          name: vitest-results
-          path: test-results/vitest.json
-          if-no-files-found: ignore
-          retention-days: 7
-
-      - name: Workspaces touched by this change
-        id: affected
-        if: steps.kind.outputs.partial != 'true'
-        run: |
-          if [ -n "$BASE" ] && ! [[ $BASE =~ ^0+$ ]] && git cat-file -e "$BASE^{commit}" 2>/dev/null; then
-            export TURBO_SCM_BASE=$BASE
-            names=$(npx turbo ls --affected --output=json | sed -n '/^{/,$p' | jq -r '.packages.items[].name')
-            echo "scm_base=$BASE" >> "$GITHUB_OUTPUT"
-          else
-            names=$(npx turbo ls --output=json | sed -n '/^{/,$p' | jq -r '.packages.items[].name')
-          fi
-          for w in web desktop mobile; do
-            if grep -qx "@yawar/$w" <<<"$names"; then echo "$w=true"; else echo "$w=false"; fi
-          done >> "$GITHUB_OUTPUT"
-          {
-            echo "### Monorepo (Turborepo): workspaces touched"
-            echo
-            while read -r name; do echo "- $name"; done <<<"${names:-none}"
-          } >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Build the touched workspaces (Turborepo)
-        if: steps.kind.outputs.partial != 'true'
-        env:
-          TURBO_SCM_BASE: ${{ steps.affected.outputs.scm_base }}
-        run: |
-          if [ -n "$TURBO_SCM_BASE" ]; then npx turbo run build --affected; else npx turbo run build; fi
 
       - name: Trivy filesystem scan (V-03)
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25  # v0.36.0
@@ -112,151 +85,170 @@ jobs:
           exit-code: '1'
           ignore-unfixed: true
 
-      # YAW-223: a release/production-<n> pull request carries only some files of qa, so it cannot be built alone. The
-      # part is built from the commit of qa whose ci is green (the files are identical, the guard checks it). Nothing is
-      # published: no image, no artifact, no tag. Part 1 builds shared and desktop, part 2 web.
-      - name: Commit of qa with a green ci
-        id: qa
-        if: ${{ steps.kind.outputs.partial == 'true' && github.event_name == 'pull_request' }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: echo "sha=$(.github/scripts/part-build.sh qa-sha)" >> "$GITHUB_OUTPUT"
-
-      - name: Check out qa
-        if: ${{ steps.qa.outputs.sha != '' }}
+      # Turborepo builds only the workspaces touched since the base (YAW-224); a part builds its own, from qa.
+      - name: Check out the commit of qa for the part
+        if: ${{ needs.plan.outputs.ref != '' }}
         uses: actions/checkout@v4
         with:
-          ref: ${{ steps.qa.outputs.sha }}
+          ref: ${{ needs.plan.outputs.ref }}
           path: qa-src
 
-      - name: Build the part from qa
-        if: ${{ steps.qa.outputs.sha != '' }}
-        working-directory: qa-src
+      - name: Build the workspaces (Turborepo)
+        working-directory: ${{ needs.plan.outputs.ref != '' && 'qa-src' || '.' }}
         env:
-          PART: ${{ steps.kind.outputs.part }}
+          TURBO_ARGS: ${{ needs.plan.outputs.turbo_args }}
         run: |
           npm ci
-          ../.github/scripts/part-build.sh build "$PART"
-          echo "**Part $PART built from qa \`${{ steps.qa.outputs.sha }}\`** (nothing published)." >> "$GITHUB_STEP_SUMMARY"
+          # shellcheck disable=SC2086
+          npx turbo run build $TURBO_ARGS
 
-  # CD (YAW-17): on merge to qa, the web image goes to the Amazon ECR of account A tagged with the commit SHA, after a
-  # Trivy scan. The AWS Academy credentials are secrets of the GitHub environment and expire with the lab session:
-  # refresh them with `make aws-secrets ENV=qa` in Yawar-Backend and re-run the job. `deployment: false`: publishing
-  # deploys nothing.
-  publish:
-    needs: ci
-    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/qa' && needs.ci.outputs.partial != 'true' }}
+  unit:
+    name: unit
+    needs: plan
     runs-on: ubuntu-latest
-    timeout-minutes: 20
-    environment:
-      name: qa
-      deployment: false
+    permissions:
+      contents: read
+      checks: write   # dorny/test-reporter: the results as a check
     steps:
-      - name: Check for the AWS credentials
-        id: aws
-        env:
-          ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
-        run: |
-          if [ -n "$ACCESS_KEY_ID" ]; then
-            echo "configured=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "::warning title=Web image not published::The environment qa has no AWS secrets. Run 'make aws-secrets ENV=qa' in Yawar-Backend and re-run this job."
-            echo "**Web image not published to ECR:** the environment \`qa\` has no AWS secrets." >> "$GITHUB_STEP_SUMMARY"
-          fi
-
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
-        if: ${{ steps.aws.outputs.configured == 'true' }}
+      - uses: actions/checkout@v4
         with:
-          fetch-depth: 0     # push-web-image.sh compares the web files with the newest image (YAW-224)
-
-      - name: Build, scan and push the web image to ECR
-        if: ${{ steps.aws.outputs.configured == 'true' }}
+          ref: ${{ needs.plan.outputs.ref || github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      # Coverage (70 %) of the files these tests are about; the rest of web is measured by the functional job.
+      - name: Vitest (logic of web, shared, desktop and the scripts)
         env:
-          TAG: ${{ github.sha }}
-          AWS_REGION: ${{ vars.AWS_REGION || 'us-east-1' }}
-          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          AWS_SESSION_TOKEN: ${{ secrets.AWS_SESSION_TOKEN }}
-        run: .github/scripts/push-web-image.sh
-
-  # Apps (YAW-220, YAW-221): the Windows .exe and the Android APK as artifacts of every run. On a push to qa they point
-  # at the address in the variable PUBLIC_URL of the GitHub environment qa; on dev and pull requests, at the local stack.
-  # production is not built: its environment needs the professor's approval for every job that uses it.
-  app-target:
-    needs: ci
-    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/qa' && needs.ci.outputs.partial != 'true' }}
-    runs-on: ubuntu-latest
-    environment:
-      name: qa
-      deployment: false
-    outputs:
-      public_url: ${{ steps.url.outputs.public_url }}
-      environment: ${{ steps.url.outputs.environment }}
-    steps:
-      - id: url
-        env:
-          PUBLIC_URL: ${{ vars.PUBLIC_URL }}
+          FLAGS: ${{ needs.plan.outputs.unit_flags }}
+          # Coverage was already checked in qa for a part.
+          COVERAGE: ${{ needs.plan.outputs.partial == 'true' && '--coverage.enabled=false' || '--coverage --coverage.include=desktop/src/**/*.js --coverage.include=shared/src/roles.ts --coverage.include=scripts/target.mjs --coverage.include=web/src/{config,auth/keycloakAuth,auth/returnTo,pages/deleteConfirm,pages/profileForm,pages/saveFile}.ts' }}
         run: |
-          if [ -z "$PUBLIC_URL" ]; then
-            echo "::error::Set the variable PUBLIC_URL (https://<host> of qa) in the environment qa of this repository."
-            exit 1
-          fi
-          { echo "public_url=$PUBLIC_URL"; echo "environment=qa"; } >> "$GITHUB_OUTPUT"
+          npm ci
+          # shellcheck disable=SC2086
+          npx vitest run $FLAGS $COVERAGE --reporter=default --reporter=junit --outputFile.junit=test-results/unit.xml
+      - name: Results / unit
+        if: ${{ always() && hashFiles('test-results/unit.xml') != '' }}
+        uses: dorny/test-reporter@cfe4f467e06cc05e761e95598cef167f4cdde525  # v3.3.1
+        with:
+          name: Results / unit
+          path: test-results/unit.xml
+          reporter: jest-junit
+          list-suites: all
+          list-tests: all
+          fail-on-error: 'false'
+          use-actions-summary: 'false'   # v3 writes to the job Summary by default; this makes the check run
 
-  desktop:
-    needs: [ci, app-target]
-    # app-target is skipped outside qa; the build then targets the local stack.
-    if: ${{ !cancelled() && needs.ci.result == 'success' && needs.ci.outputs.desktop == 'true' && needs.ci.outputs.partial != 'true' && needs.app-target.result != 'failure' && !(github.event_name == 'push' && github.ref == 'refs/heads/production') }}
+  functional:
+    name: functional
+    needs: plan
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      checks: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.plan.outputs.ref || github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Vitest (the screens of web, with Testing Library)
+        if: ${{ needs.plan.outputs.functional_flags != '' }}
+        env:
+          FLAGS: ${{ needs.plan.outputs.functional_flags }}
+          COVERAGE: ${{ needs.plan.outputs.partial == 'true' && '--coverage.enabled=false' || '--coverage --coverage.include=web/src/**/*.tsx' }}
+        run: |
+          npm ci
+          # shellcheck disable=SC2086
+          npx vitest run $FLAGS $COVERAGE --reporter=default --reporter=junit --outputFile.junit=test-results/functional.xml
+      - name: Nothing to test in this part
+        if: ${{ needs.plan.outputs.functional_flags == '' }}
+        run: echo "The screens of web are in another part of the promotion." >> "$GITHUB_STEP_SUMMARY"
+      - name: Results / functional
+        if: ${{ always() && hashFiles('test-results/functional.xml') != '' }}
+        uses: dorny/test-reporter@cfe4f467e06cc05e761e95598cef167f4cdde525  # v3.3.1
+        with:
+          name: Results / functional
+          path: test-results/functional.xml
+          reporter: jest-junit
+          list-suites: all
+          list-tests: all
+          fail-on-error: 'false'
+          use-actions-summary: 'false'   # v3 writes to the job Summary by default; this makes the check run
+
+  # Apps (YAW-220, YAW-221): the Windows .exe and the Android APK as artifacts of the run, pointing at the local stack.
+  # The ones that point at qa are built by qa.yml after a merge to qa. They always run; when the change does not touch
+  # the app, the job only says so.
+  build-desktop:
+    name: build desktop
+    needs: plan
     runs-on: windows-latest
     timeout-minutes: 20
     env:
-      PUBLIC_URL: ${{ needs.app-target.outputs.public_url }}
-      YAWAR_ENV: ${{ needs.app-target.outputs.environment }}
+      BUILD: ${{ needs.plan.outputs.build_desktop }}
     steps:
+      - name: Not touched by this change
+        if: ${{ needs.plan.outputs.build_desktop != 'true' }}
+        shell: bash
+        run: echo "The desktop app is not touched by this change, or it is built elsewhere (qa.yml for qa)." >> "$GITHUB_STEP_SUMMARY"
+
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+        if: ${{ needs.plan.outputs.build_desktop == 'true' }}
+        with:
+          ref: ${{ needs.plan.outputs.ref || github.sha }}
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020  # v4
+        if: ${{ needs.plan.outputs.build_desktop == 'true' }}
         with:
           node-version: '22'
           cache: npm
 
       - name: Build the portable Windows app
+        if: ${{ needs.plan.outputs.build_desktop == 'true' }}
         run: |
           npm ci
           npm run dist:win:portable --workspace @yawar/desktop
 
       # YAW-226: a complete Windows program, with its SHA256SUMS next to it.
       - name: Verify the .exe
+        if: ${{ needs.plan.outputs.build_desktop == 'true' }}
         shell: bash
         run: .github/scripts/verify-app.sh desktop/dist/release/*.exe
 
       - name: Upload the .exe
+        if: ${{ needs.plan.outputs.build_desktop == 'true' && needs.plan.outputs.partial != 'true' }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
         with:
-          name: yawar-windows-${{ needs.app-target.outputs.environment || 'local' }}
+          name: yawar-windows-local
           path: |
             desktop/dist/release/*.exe
             desktop/dist/release/SHA256SUMS
           if-no-files-found: error
           retention-days: 30
 
-  android:
-    needs: [ci, app-target]
-    if: ${{ !cancelled() && needs.ci.result == 'success' && needs.ci.outputs.mobile == 'true' && needs.ci.outputs.partial != 'true' && needs.app-target.result != 'failure' && !(github.event_name == 'push' && github.ref == 'refs/heads/production') }}
+  build-android:
+    name: build android
+    needs: plan
     runs-on: ubuntu-latest
     timeout-minutes: 25
-    env:
-      PUBLIC_URL: ${{ needs.app-target.outputs.public_url }}
-      YAWAR_ENV: ${{ needs.app-target.outputs.environment }}
     steps:
+      - name: Not touched by this change
+        if: ${{ needs.plan.outputs.build_android != 'true' }}
+        run: echo "The mobile app is not touched by this change, or it is built elsewhere (qa.yml for qa)." >> "$GITHUB_STEP_SUMMARY"
+
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+        if: ${{ needs.plan.outputs.build_android == 'true' }}
+        with:
+          ref: ${{ needs.plan.outputs.ref || github.sha }}
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020  # v4
+        if: ${{ needs.plan.outputs.build_android == 'true' }}
         with:
           node-version: '22'
           cache: npm
 
       - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3  # v4
+        if: ${{ needs.plan.outputs.build_android == 'true' }}
         with:
           distribution: temurin
           java-version: '21'
@@ -266,73 +258,46 @@ jobs:
             mobile/android/**/gradle-wrapper.properties
 
       - name: Build the web app into the Android project
+        if: ${{ needs.plan.outputs.build_android == 'true' }}
         run: |
           npm ci
           npm run build --workspace @yawar/mobile
 
       - name: Build the debug APK
+        if: ${{ needs.plan.outputs.build_android == 'true' }}
         working-directory: mobile/android
         run: |
           ./gradlew --console=plain --no-daemon assembleDebug
-          cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/yawar-${YAWAR_ENV:-local}-debug.apk"
+          cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/yawar-local-debug.apk"
 
       # YAW-226: a complete, signed APK, with its SHA256SUMS next to it.
       - name: Verify the APK
+        if: ${{ needs.plan.outputs.build_android == 'true' }}
         run: .github/scripts/verify-app.sh "$RUNNER_TEMP"/yawar-*-debug.apk
 
       - name: Upload the APK
+        if: ${{ needs.plan.outputs.build_android == 'true' && needs.plan.outputs.partial != 'true' }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
         with:
-          name: yawar-android-${{ needs.app-target.outputs.environment || 'local' }}
+          name: yawar-android-local
           path: |
             ${{ runner.temp }}/yawar-*-debug.apk
             ${{ runner.temp }}/SHA256SUMS
           if-no-files-found: error
           retention-days: 30
 
-  # Test report (YAW-223): one fixed comment on the pull request and the Summary of the run: the jobs that ran, were
-  # skipped or failed and why, the Vitest tests that were skipped one by one, and the Playwright tests, which ci does
-  # not run. It runs even when a job failed. A fork cannot comment: it only gets the Summary.
-  test-report:
-    needs: [ci, publish, app-target, desktop, android]
+  # The check the rulesets require: green when every job above is. Failed, cancelled or missing jobs make it red.
+  ci:
+    name: ci
     if: ${{ always() }}
+    needs: [plan, lint-and-security, unit, functional, build-desktop, build-android]
     runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: read
-      actions: read
-      pull-requests: write
     steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-
-      - name: Download the Vitest results
-        continue-on-error: true
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093  # v4
-        with:
-          name: vitest-results
-          path: vitest-results
-
-      - name: Write the report
+      - name: Every job must have succeeded
         env:
-          GH_TOKEN: ${{ github.token }}
-          NEEDS: ${{ toJSON(needs) }}
-          EVENT: ${{ github.event_name }}
-          SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          RESULTS: ${{ join(needs.*.result, ' ') }}
         run: |
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" --jq '.jobs' > "$RUNNER_TEMP/jobs.json"
-          printf '%s' "$NEEDS" > "$RUNNER_TEMP/needs.json"
-          node scripts/test-report.mjs --jobs "$RUNNER_TEMP/jobs.json" --needs "$RUNNER_TEMP/needs.json" \
-            --vitest vitest-results/vitest.json --root . --event "$EVENT" --ref "$GITHUB_REF" --sha "$SHA" \
-            --run-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" > "$RUNNER_TEMP/report.md"
-          cat "$RUNNER_TEMP/report.md" >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Post the fixed comment on the pull request
-        if: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PR: ${{ github.event.pull_request.number }}
-        run: .github/scripts/post-report.sh "$PR" "$RUNNER_TEMP/report.md"
+          echo "Results: $RESULTS"
+          for result in $RESULTS; do
+            [ "$result" = success ] || { echo "::error::A job of ci did not succeed ($result)."; exit 1; }
+          done
