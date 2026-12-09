@@ -27,7 +27,7 @@ export function DonorExport() {
     setStarted(false);
     setFailedStatus(null);
     try {
-      saveFile(await exportMyData(api));
+      await saveFile(await exportMyData(api));
       setStarted(true);
     } catch (failure) {
       setFailedStatus(failure instanceof Error ? statusOf(failure) : 0);
