@@ -18,6 +18,7 @@ jobs:
       web: ${{ steps.affected.outputs.web }}
       desktop: ${{ steps.affected.outputs.desktop }}
       mobile: ${{ steps.affected.outputs.mobile }}
+      partial: ${{ steps.kind.outputs.partial }}
     env:
       BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
       TURBO_TELEMETRY_DISABLED: '1'
@@ -25,6 +26,28 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+
+      # YAW-223: the first production release goes up in three parts. Parts 1 and 2 (release/production-<n>, files
+      # identical to qa) are only verified here: gitleaks, lint, tests and Trivy, but no builds, no apps, no publishing.
+      - name: Kind of promotion (partial or full)
+        id: kind
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+          HEAD_REF: ${{ github.head_ref }}
+        run: |
+          partial=false
+          if [ "$EVENT" = pull_request ] && [ "$BASE_REF" = production ]; then
+            kind=$(.github/scripts/promotion-kind.sh pr "$HEAD_REF")
+          elif [ "$EVENT" = push ] && [ "$GITHUB_REF" = refs/heads/production ]; then
+            kind=$(.github/scripts/promotion-kind.sh commit "$GITHUB_SHA")
+          else
+            kind=full
+          fi
+          if [ "$kind" = partial ]; then partial=true; fi
+          echo "partial=$partial" >> "$GITHUB_OUTPUT"
+          if [ "$partial" = true ]; then echo "**Partial promotion to production:** verified only, nothing is built or published." >> "$GITHUB_STEP_SUMMARY"; fi
 
       - name: Secret scan with gitleaks
         run: |
@@ -44,6 +67,7 @@ jobs:
 
       - name: Workspaces touched by this change
         id: affected
+        if: steps.kind.outputs.partial != 'true'
         run: |
           if [ -n "$BASE" ] && ! [[ $BASE =~ ^0+$ ]] && git cat-file -e "$BASE^{commit}" 2>/dev/null; then
             export TURBO_SCM_BASE=$BASE
@@ -62,6 +86,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Build the touched workspaces (Turborepo)
+        if: steps.kind.outputs.partial != 'true'
         env:
           TURBO_SCM_BASE: ${{ steps.affected.outputs.scm_base }}
         run: |
@@ -81,7 +106,7 @@ jobs:
   # deploys nothing.
   publish:
     needs: ci
-    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/qa' }}
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/qa' && needs.ci.outputs.partial != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment:
@@ -119,7 +144,8 @@ jobs:
   # at the address in the variable PUBLIC_URL of the GitHub environment qa; on dev and pull requests, at the local stack.
   # production is not built: its environment needs the professor's approval for every job that uses it.
   app-target:
-    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/qa' }}
+    needs: ci
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/qa' && needs.ci.outputs.partial != 'true' }}
     runs-on: ubuntu-latest
     environment:
       name: qa
@@ -141,7 +167,7 @@ jobs:
   desktop:
     needs: [ci, app-target]
     # app-target is skipped outside qa; the build then targets the local stack.
-    if: ${{ !cancelled() && needs.ci.result == 'success' && needs.ci.outputs.desktop == 'true' && needs.app-target.result != 'failure' && !(github.event_name == 'push' && github.ref == 'refs/heads/production') }}
+    if: ${{ !cancelled() && needs.ci.result == 'success' && needs.ci.outputs.desktop == 'true' && needs.ci.outputs.partial != 'true' && needs.app-target.result != 'failure' && !(github.event_name == 'push' && github.ref == 'refs/heads/production') }}
     runs-on: windows-latest
     timeout-minutes: 20
     env:
@@ -177,7 +203,7 @@ jobs:
 
   android:
     needs: [ci, app-target]
-    if: ${{ !cancelled() && needs.ci.result == 'success' && needs.ci.outputs.mobile == 'true' && needs.app-target.result != 'failure' && !(github.event_name == 'push' && github.ref == 'refs/heads/production') }}
+    if: ${{ !cancelled() && needs.ci.result == 'success' && needs.ci.outputs.mobile == 'true' && needs.ci.outputs.partial != 'true' && needs.app-target.result != 'failure' && !(github.event_name == 'push' && github.ref == 'refs/heads/production') }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:

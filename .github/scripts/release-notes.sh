@@ -14,6 +14,12 @@ echo "## $version"
 echo
 echo "Commit \`$(git rev-parse --short "$commit")\`${last:+, changes since $last}. Deployed to production and verified in qa first."
 echo
+# The first release goes up in parts (YAW-223): the notes cover the partial promotions and the final one.
+parts=$(git log --merges --format=%s "$range" | grep -cE 'from [^/]*/release/production-[0-9]+$' || true)
+if [ "$parts" -gt 0 ]; then
+  echo "Promoted to production in $((parts + 1)) parts: $parts partial promotions (\`release/production-<n>\`, files identical to qa) and the final qa → production. These notes cover all of them."
+  echo
+fi
 echo "### Pull requests"
 git log --merges --format=%s "$range" |
   sed -n 's/^Merge pull request #\([0-9]*\) from [^/]*\/\(.*\)$/\1 \2/p' |
