@@ -167,4 +167,18 @@ describe('DonorExport', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(screen.queryByRole('alert')).toBeNull();
   });
+
+  it('shows the retry message, not the success one, when saving the file fails', async () => {
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {
+      throw new Error('cannot save');
+    });
+    renderExport();
+
+    fireEvent.click(button());
+
+    expect(await screen.findByRole('button', { name: 'Reintentar' })).toBeTruthy();
+    expect(screen.queryByText('La descarga comenzó.')).toBeNull();
+    expect(screen.getByRole('alert').textContent).not.toContain('cannot save');
+    expect(revoke).toHaveBeenCalledWith('blob:fake');
+  });
 });
