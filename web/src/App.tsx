@@ -3,6 +3,7 @@ import { Link, Navigate, Route, Routes } from 'react-router';
 import { useAuth } from './auth/context';
 import { RequireRole } from './auth/RequireRole';
 import { readReturnTo } from './auth/returnTo';
+import { DonorConsents } from './pages/DonorConsents';
 import { DonorHome } from './pages/DonorHome';
 import { DonorProfile } from './pages/DonorProfile';
 import { DonorProfileEdit } from './pages/DonorProfileEdit';
@@ -82,6 +83,14 @@ export function App() {
               element={
                 <RequireRole allowed={['donor']}>
                   <DonorProfileEdit />
+                </RequireRole>
+              }
+            />
+            <Route
+              path="/donor/consents"
+              element={
+                <RequireRole allowed={['donor']}>
+                  <DonorConsents />
                 </RequireRole>
               }
             />

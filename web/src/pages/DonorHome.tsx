@@ -75,7 +75,8 @@ export function DonorHome() {
             </div>
           )}
           <p>
-            <Link to="/donor/profile">Mi perfil</Link>
+            <Link to="/donor/profile">Mi perfil</Link> ·{' '}
+            <Link to="/donor/consents">Mis consentimientos</Link>
           </p>
           <h2>Consentimientos activos</h2>
           <ul className="consents">
