@@ -77,3 +77,19 @@ export function consentErrorMessage(status: number): string {
   }
   return 'No pudimos registrar tu decisión. El servicio no está disponible en este momento.';
 }
+
+/** Spanish text for a failed download of the donor's data. */
+export function exportErrorMessage(status: number): string {
+  if (status === 404) {
+    return 'Todavía no tienes perfil: abre Mi perfil primero y vuelve a intentarlo.';
+  }
+  if (status === 401) return 'Tu sesión expiró. Vuelve a ingresar.';
+  if (status === 403) return 'Tu cuenta no tiene acceso al portal del donante.';
+  if (status === 410) {
+    return 'Tu cuenta fue eliminada después de iniciar esta sesión. Vuelve a ingresar.';
+  }
+  if (status === 429) {
+    return 'Hiciste demasiadas solicitudes. Espera un minuto e inténtalo de nuevo.';
+  }
+  return 'No pudimos preparar la descarga. El servicio no está disponible en este momento.';
+}

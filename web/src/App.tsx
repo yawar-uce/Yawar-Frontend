@@ -4,6 +4,7 @@ import { useAuth } from './auth/context';
 import { RequireRole } from './auth/RequireRole';
 import { readReturnTo } from './auth/returnTo';
 import { DonorConsents } from './pages/DonorConsents';
+import { DonorExport } from './pages/DonorExport';
 import { DonorHome } from './pages/DonorHome';
 import { DonorProfile } from './pages/DonorProfile';
 import { DonorProfileEdit } from './pages/DonorProfileEdit';
@@ -91,6 +92,14 @@ export function App() {
               element={
                 <RequireRole allowed={['donor']}>
                   <DonorConsents />
+                </RequireRole>
+              }
+            />
+            <Route
+              path="/donor/export"
+              element={
+                <RequireRole allowed={['donor']}>
+                  <DonorExport />
                 </RequireRole>
               }
             />

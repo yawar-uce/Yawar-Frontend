@@ -226,6 +226,30 @@ test('hu05_sc2 the donor grants and revokes the communications consent', async (
   await expect(box).not.toBeChecked();
 });
 
+test('hu05 the donor downloads their data under the name the API gives', async ({ page }) => {
+  await signIn(page);
+
+  await page.getByRole('link', { name: 'Descargar mis datos' }).click();
+  await expect(page).toHaveURL(/\/donor\/export$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'Descargar mis datos' })).toBeFocused();
+
+  const downloading = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Descargar mis datos' }).click();
+  const download = await downloading;
+
+  expect(download.suggestedFilename()).toMatch(/^yawar-my-data-.*\.json$/);
+  const path = await download.path();
+  const { readFile } = await import('node:fs/promises');
+  const data = JSON.parse(await readFile(path, 'utf8'));
+  expect(data).toHaveProperty('profile');
+  expect(data).toHaveProperty('consents');
+  await expect(page.getByText('La descarga comenzó.')).toBeVisible();
+
+  // Nothing of the file stays in the browser.
+  const stored = await page.evaluate(() => localStorage.length + sessionStorage.length);
+  expect(stored).toBe(0);
+});
+
 test('hu01_sc2 an already registered email suggests sign-in or password recovery', async ({
   page,
 }) => {
