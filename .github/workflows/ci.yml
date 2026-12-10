@@ -20,8 +20,8 @@ env:
 jobs:
   # What the other jobs work on. The first production release goes up in parts (release/production-<n>, 40 to 50 files
   # identical to qa): the jobs then work on the commit of qa whose ci and qa workflows are green, because the files of a
-  # part alone are not a whole repository, and only run the tests of the packages the part touches. Nothing is published
-  # from a part.
+  # part alone are not a whole repository, and run the full suites there (the same as for any change). Nothing is
+  # published from a part.
   plan:
     name: plan
     runs-on: ubuntu-latest
@@ -33,10 +33,6 @@ jobs:
       build_android: ${{ steps.plan.outputs.build_android }}
       scm_base: ${{ steps.plan.outputs.scm_base }}
       turbo_args: ${{ steps.plan.outputs.turbo_args }}
-      unit_flags: ${{ steps.plan.outputs.unit_flags }}
-      functional_flags: ${{ steps.plan.outputs.functional_flags }}
-      e2e: ${{ steps.plan.outputs.e2e }}
-      coverage: ${{ steps.plan.outputs.coverage }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -121,18 +117,12 @@ jobs:
           node-version: '22'
       # Coverage (70 %) of the files these tests are about; the rest of web is measured by the functional job.
       - name: Vitest (logic of web, shared, desktop and the scripts)
-        if: ${{ needs.plan.outputs.unit_flags != '' }}
-        env:
-          FLAGS: ${{ needs.plan.outputs.unit_flags }}
-          # Coverage was already checked in qa for a promotion to production, which only runs some projects.
-          COVERAGE: ${{ needs.plan.outputs.coverage != 'true' && '--coverage.enabled=false' || '--coverage --coverage.include=desktop/src/**/*.js --coverage.include=shared/src/roles.ts --coverage.include=scripts/target.mjs --coverage.include=web/src/{config,auth/keycloakAuth,auth/returnTo,pages/deleteConfirm,pages/profileForm,pages/saveFile}.ts' }}
         run: |
           npm ci
-          # shellcheck disable=SC2086
-          npx vitest run $FLAGS $COVERAGE --reporter=default --reporter=junit --outputFile.junit=test-results/unit.xml
-      - name: Nothing to test in this part
-        if: ${{ needs.plan.outputs.unit_flags == '' }}
-        run: echo "The part touches no package with logic tests (shared, desktop, scripts or web)." >> "$GITHUB_STEP_SUMMARY"
+          npx vitest run --project shared --project desktop --project scripts --project web-logic --coverage --coverage.include='desktop/src/**/*.js' --coverage.include=shared/src/roles.ts --coverage.include=scripts/target.mjs --coverage.include='web/src/{config,auth/keycloakAuth,auth/returnTo,pages/deleteConfirm,pages/profileForm,pages/saveFile}.ts' --reporter=default --reporter=junit --outputFile.junit=test-results/unit.xml
+      # Never green without tests: the report must have tests, none failed and not all skipped.
+      - name: Require that the tests ran
+        run: .github/scripts/require-tests.sh test-results/unit.xml unit
       - name: Results / unit
         if: ${{ always() && hashFiles('test-results/unit.xml') != '' }}
         uses: dorny/test-reporter@cfe4f467e06cc05e761e95598cef167f4cdde525  # v3.3.1
@@ -160,17 +150,11 @@ jobs:
         with:
           node-version: '22'
       - name: Vitest (the screens of web, with Testing Library)
-        if: ${{ needs.plan.outputs.functional_flags != '' }}
-        env:
-          FLAGS: ${{ needs.plan.outputs.functional_flags }}
-          COVERAGE: ${{ needs.plan.outputs.coverage != 'true' && '--coverage.enabled=false' || '--coverage --coverage.include=web/src/**/*.tsx' }}
         run: |
           npm ci
-          # shellcheck disable=SC2086
-          npx vitest run $FLAGS $COVERAGE --reporter=default --reporter=junit --outputFile.junit=test-results/functional.xml
-      - name: Nothing to test in this part
-        if: ${{ needs.plan.outputs.functional_flags == '' }}
-        run: echo "The part does not touch web, so it has no screens to test." >> "$GITHUB_STEP_SUMMARY"
+          npx vitest run --project web-screens --coverage --coverage.include='web/src/**/*.tsx' --reporter=default --reporter=junit --outputFile.junit=test-results/functional.xml
+      - name: Require that the tests ran
+        run: .github/scripts/require-tests.sh test-results/functional.xml functional
       - name: Results / functional
         if: ${{ always() && hashFiles('test-results/functional.xml') != '' }}
         uses: dorny/test-reporter@cfe4f467e06cc05e761e95598cef167f4cdde525  # v3.3.1
@@ -197,26 +181,22 @@ jobs:
     env:
       PLAYWRIGHT_JUNIT_OUTPUT_FILE: ${{ github.workspace }}/test-results/e2e.xml
     steps:
-      - name: Not in this part
-        if: ${{ needs.plan.outputs.e2e != 'true' }}
-        run: echo "The change does not touch web, so there is no e2e or load to run." >> "$GITHUB_STEP_SUMMARY"
-
       - uses: actions/checkout@v4
-        if: ${{ needs.plan.outputs.e2e == 'true' }}
         with:
           ref: ${{ needs.plan.outputs.ref || github.sha }}
 
       - uses: actions/setup-node@v4
-        if: ${{ needs.plan.outputs.e2e == 'true' }}
         with:
           node-version: '22'
 
       - name: Playwright (web, API simulated with page.route)
-        if: ${{ needs.plan.outputs.e2e == 'true' }}
         run: |
           npm ci
           npx playwright install --with-deps chromium
           npm run e2e:mock --workspace @yawar/web
+
+      - name: Require that the tests ran
+        run: .github/scripts/require-tests.sh test-results/e2e.xml e2e
 
       - name: Results / e2e
         if: ${{ always() && hashFiles('test-results/e2e.xml') != '' }}
@@ -247,17 +227,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - name: Not in this part
-        if: ${{ needs.plan.outputs.e2e != 'true' }}
-        run: echo "The change does not touch web, so there is no e2e or load to run." >> "$GITHUB_STEP_SUMMARY"
-
       - uses: actions/checkout@v4
-        if: ${{ needs.plan.outputs.e2e == 'true' }}
         with:
           ref: ${{ needs.plan.outputs.ref || github.sha }}
 
       - name: Build and start the web image
-        if: ${{ needs.plan.outputs.e2e == 'true' }}
         run: |
           docker build -f web/Dockerfile -t yawar/web:load .
           docker run -d --name web -p 8080:8080             -e API_URL=http://localhost:8000 -e KEYCLOAK_URL=http://localhost:8081             -e REALM=yawar-dev -e CLIENT_ID=yawar-web yawar/web:load
@@ -269,17 +243,16 @@ jobs:
           exit 1
 
       - name: k6, 50 users for 30 seconds
-        if: ${{ needs.plan.outputs.e2e == 'true' }}
         run: |
           mkdir -m 777 load-results
           docker run --rm --network host -e BASE_URL=http://localhost:8080             -v "$PWD/load-tests:/scripts:ro" -v "$PWD/load-results:/results"             grafana/k6:1.0.0 run /scripts/web.js
 
+      # The result with its totals goes to the Summary; the job fails when there is no result, no request or no check.
       - name: Result in the Summary
-        if: ${{ always() && needs.plan.outputs.e2e == 'true' }}
+        if: ${{ always() }}
         run: |
-          if [ -f load-results/summary.md ]; then cat load-results/summary.md >> "$GITHUB_STEP_SUMMARY"
-          else echo "load (k6) did not produce a result." >> "$GITHUB_STEP_SUMMARY"; fi
           docker rm -f web >/dev/null 2>&1 || true
+          .github/scripts/require-load.sh load-results/summary.md
 
   # Apps (YAW-220, YAW-221): the Windows .exe and the Android APK as artifacts of the run, pointing at the local stack.
   # The ones that point at qa are built by qa.yml after a merge to qa. They always run; when the change does not touch

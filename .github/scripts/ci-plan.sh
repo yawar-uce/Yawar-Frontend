@@ -6,11 +6,7 @@
 #   ref            for a partial promotion the commit of qa whose ci and qa workflows are green: every job of ci checks it
 #                  out and works on it, because the files of the part alone are not a whole repository. Empty otherwise
 #                  (the jobs check out the commit of the event)
-#   unit_flags, functional_flags   the Vitest projects of the unit job and of the functional job. A pull request to
-#                  production (a part, or the last one) runs only the tests of the packages its files touch: shared,
-#                  desktop, the scripts (root files, .github, scripts), the web logic and the web screens. Empty: nothing to run
-#   e2e            true when the Playwright scenarios and the load test of web run (the files touch web)
-#   coverage       false when only some of the projects run: the 70 % gate is measured by the runs of dev and qa
+#   (the tests are not planned: every part runs the full suites of unit, functional, e2e and load on that commit)
 #   turbo_args     what the build of the workspaces gets: --affected, or the filters of the packages touched, or nothing
 #   desktop, mobile   the workspaces the change touches (Turborepo; for production, the paths of the files)
 #   build_desktop, build_android   what ci builds: not on a push to qa (qa.yml builds the apps there, pointing at qa)
@@ -47,23 +43,19 @@ elif [ "$event" = push ] && [ "${GITHUB_REF:-}" = refs/heads/production ]; then
   head_ref=$("$here/promotion-kind.sh" branch "${GITHUB_SHA:?GITHUB_SHA is required}")
 fi
 
-partial=false part='' ref='' scm_base='' turbo_args='' e2e=true coverage=true
-unit_flags='--project shared --project desktop --project scripts --project web-logic' functional_flags='--project web-screens'
+partial=false part='' ref='' scm_base='' turbo_args=''
 
-# The tests and builds a list of files asks for (stdin: one path per line): one kind of test per package touched.
+# The builds a list of files asks for (stdin: one path per line): one build per package touched. The tests do not depend
+# on the files: every part runs all of them.
 select_by_files() {
-  local files filters=() flags=()
+  local files filters=()
   files=$(cat)
   has() { grep -qE "$1" <<<"$files"; }
-  desktop=false mobile=false e2e=false functional_flags='' coverage=false
-  if has '^shared/'; then flags+=(--project shared); filters+=(--filter=@yawar/shared); fi
-  if has '^desktop/'; then flags+=(--project desktop); filters+=(--filter=@yawar/desktop); desktop=true; fi
-  if has '^(scripts|\.github)/|^[^/]+$'; then flags+=(--project scripts); fi
-  if has '^web/'; then
-    flags+=(--project web-logic); filters+=(--filter=@yawar/web); functional_flags='--project web-screens'; e2e=true
-  fi
+  desktop=false mobile=false
+  if has '^shared/'; then filters+=(--filter=@yawar/shared); fi
+  if has '^desktop/'; then filters+=(--filter=@yawar/desktop); desktop=true; fi
+  if has '^web/'; then filters+=(--filter=@yawar/web); fi
   if has '^mobile/'; then filters+=(--filter=@yawar/mobile); mobile=true; fi
-  unit_flags=${flags[*]:-}
   # Only docs, CI or root files: the smallest workspace still proves the toolchain.
   turbo_args=${filters[*]:---filter=@yawar/shared}
 }
@@ -110,7 +102,7 @@ if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
     if [ "$partial" = true ]; then
       echo "Part $part of the promotion to production: every job works on the commit of qa \`$ref\` (the files of the part alone are not a whole repository)."
       echo
-      echo "Tests chosen by the packages the part touches: unit=\`${unit_flags:-none}\`, functional=\`${functional_flags:-none}\`, e2e and load=$e2e, desktop=$desktop, mobile=$mobile."
+      echo "Full suites of unit, functional, e2e and load on that commit. Builds by the packages the part touches: desktop=$desktop, mobile=$mobile."
     else
       echo "Workspaces touched (Turborepo): desktop=$desktop mobile=$mobile"
     fi
@@ -118,5 +110,4 @@ if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
 fi
 
 printf '%s\n' "partial=$partial" "part=$part" "ref=$ref" "desktop=$desktop" "mobile=$mobile" \
-  "build_desktop=$build_desktop" "build_android=$build_android" "scm_base=$scm_base" "turbo_args=$turbo_args" \
-  "unit_flags=$unit_flags" "functional_flags=$functional_flags" "e2e=$e2e" "coverage=$coverage"
+  "build_desktop=$build_desktop" "build_android=$build_android" "scm_base=$scm_base" "turbo_args=$turbo_args"

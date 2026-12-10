@@ -45,11 +45,14 @@ part is merged the next one is the next slice of the same order.
 - **Every part but the last** is only verified: no apps are uploaded, no web image, no publishing, no tag and no
   Release. Every job of `ci` except gitleaks and Trivy works on the commit of `origin/qa` whose `ci` and `qa` workflows
   are green (the files are identical, the guard checks it): `.github/scripts/ci-plan.sh` finds it.
-- **Tests chosen by the packages a part touches** (`ci-plan.sh` reads the paths of the PR, the last part included):
-  `shared/` runs the shared unit tests; `desktop/` the desktop unit tests and the desktop build; root files, `.github/`
-  and `scripts/` the tests of the scripts; `web/` the web logic (unit), the web screens (functional), e2e and load
-  (k6); `mobile/` the Android build. The coverage gate (70 %) is measured by `dev` and `qa`, not by the parts. A kind of
-  test the part does not need still runs as a job and says so in its Summary: none is skipped.
+- **Every part runs the full suites** (`ci-plan.sh` only decides the commit and the builds): `unit` (shared, desktop,
+  scripts and the web logic), `functional` (the web screens), `e2e` (Playwright of web with the API simulated) and
+  `load (k6)` (the web image, 50 users for 30 s), all on the commit of `qa`, the same as for any change. The apps are
+  built only for the packages the part touches (`build desktop`, `build android`). A test job can never be green
+  without having run tests: `.github/scripts/require-tests.sh` fails it when the JUnit report is missing, has no test,
+  has failures or has every test skipped, and `.github/scripts/require-load.sh` does the same for the k6 summary
+  (requests and checks). Each job prints its totals in its Summary and `unit`, `functional` and `e2e` publish
+  `Results / unit`, `Results / functional` and `Results / e2e`.
 - **Checks of a pull request** (`ci`): one job per kind of test, so the list shows what ran and nothing as "skipped".
   `plan` decides what the others work on; `lint and security` (ESLint, gitleaks, Trivy and the Turborepo build);
   `unit` (Vitest of the logic: shared, desktop, scripts and the web `.ts` files); `functional` (Vitest of the web

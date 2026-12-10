@@ -54,6 +54,7 @@ export function handleSummary(data) {
     `${row('average duration', duration, 'avg')} - |`,
     `${row('max duration', duration, 'max')} - |`,
     `| failed requests | ${(failed * 100).toFixed(2)} % | 0 % |`,
+    `| checks run | ${data.metrics.checks.values.passes + data.metrics.checks.values.fails} | ${data.metrics.checks.values.fails} failed |`,
     `| checks passed | ${(data.metrics.checks.values.rate * 100).toFixed(2)} % | 100 % |`,
     '',
   ].join('\n');
