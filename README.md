@@ -74,7 +74,7 @@ gh variable set PUBLIC_URL --env qa --body https://<host>   # no path, no traili
 ```
 The address is built into the apps. To build them for an environment on your machine, set `PUBLIC_URL` and
 `YAWAR_ENV` (`qa` or `production`) before the build command of each app. There is no production job: using that
-environment asks for the professor's approval.
+environment asks for an approval.
 
 In qa, creating an account sends the verification email to the Mailpit of the cluster, not to a real inbox.
 
@@ -86,7 +86,7 @@ In qa, creating an account sends the verification email to the Mailpit of the cl
 
 ## Workflow
 See [docs/BRANCHING.md](docs/BRANCHING.md): `feature/YAW-xx` → `dev` → `qa` → `production`.
-Promotion to `production` requires approval from @JuanGuevara90 (an approving review required by the branch ruleset).
+Promotion to `production` requires an approving review (branch ruleset).
 
 ## Monorepo builds (Turborepo, YAW-224)
 `turbo.json` describes the build of every workspace (`shared` → `web` → `desktop`, `mobile`). CI asks Turborepo which

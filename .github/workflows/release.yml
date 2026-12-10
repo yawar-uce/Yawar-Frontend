@@ -10,7 +10,7 @@ name: release
 # tag v1.0.0, its Release, the apps and SHA256SUMS come with the last part (qa -> production), whose notes cover all parts.
 #
 # Needs the repository variable PRODUCTION_PUBLIC_URL (https://<host> of production), not an environment one: the
-# production environment asks the professor's approval for every job that uses it.
+# production environment asks for an approval for every job that uses it.
 on:
   workflow_run:
     workflows: [ci]
