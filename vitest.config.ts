@@ -1,11 +1,13 @@
 import { defineConfig } from 'vitest/config';
 
 // Kinds of tests (YAW-223): each one is a job of ci and a check of the pull request. "unit" is the logic (the .ts files
-// of web, shared, desktop, scripts) and "functional" the screens, rendered with Testing Library (the .tsx files of web).
+// of web, shared, desktop, scripts) and "functional" the screens, rendered with Testing Library (the .tsx files of web)
+// and the client of shared against a real HTTP server (shared-functional).
 export default defineConfig({
   test: {
     projects: [
-      'shared',
+      { test: { name: 'shared', include: ['shared/src/**/*.test.ts'], exclude: ['**/*.functional.test.ts'], environment: 'node' } },
+      { test: { name: 'shared-functional', include: ['shared/src/**/*.functional.test.ts'], environment: 'node' } },
       'desktop',
       { test: { name: 'scripts', include: ['scripts/**/*.test.mjs'], environment: 'node' } },
       { extends: './web/vite.config.ts', test: { name: 'web-logic', include: ['web/src/**/*.test.ts'] } },

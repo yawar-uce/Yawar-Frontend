@@ -1,4 +1,4 @@
-import type { Page, Route } from '@playwright/test';
+import type { BrowserContext, Page, Route } from '@playwright/test';
 
 /**
  * The backend of the web app without a backend (YAW-223): Keycloak and the API Gateway are answered by `page.route`, so
@@ -7,14 +7,8 @@ import type { Page, Route } from '@playwright/test';
  * If-Match like ms-donors.
  */
 const KEYCLOAK = 'http://localhost:8080/realms/yawar-dev/protocol/openid-connect';
+/** The Vite server of web; the desktop app (localhost:5180) and the mobile bundle pass their own origin. */
 const ORIGIN = 'http://localhost:5173';
-
-const CORS = {
-  'Access-Control-Allow-Origin': ORIGIN,
-  'Access-Control-Allow-Headers': 'authorization,content-type,if-match,accept,idempotency-key',
-  'Access-Control-Allow-Methods': 'GET,PUT,POST,DELETE,OPTIONS',
-  'Access-Control-Expose-Headers': 'ETag,Content-Disposition,X-Data-Age',
-};
 
 interface Consent {
   purpose: 'DATA_PROCESSING' | 'COMMUNICATIONS';
@@ -85,8 +79,21 @@ function completeness(profile: Profile) {
   profile.profileComplete = missing.length === 0;
 }
 
-/** Routes Keycloak and the API of the page. The user starts signed in with `roles`. */
-export async function mockBackend(page: Page, roles: string[] = ['donor']): Promise<Backend> {
+/**
+ * Routes Keycloak and the API of a page, or of a whole browser context (the window of the Electron app). The user starts
+ * signed in with `roles`; `origin` is where the app is served, which the CORS headers and the redirects must name.
+ */
+export async function mockBackend(
+  page: Page | BrowserContext,
+  roles: string[] = ['donor'],
+  origin: string = ORIGIN,
+): Promise<Backend> {
+  const CORS = {
+    'Access-Control-Allow-Origin': origin,
+    'Access-Control-Allow-Headers': 'authorization,content-type,if-match,accept,idempotency-key',
+    'Access-Control-Allow-Methods': 'GET,PUT,POST,DELETE,OPTIONS',
+    'Access-Control-Expose-Headers': 'ETag,Content-Disposition,X-Data-Age',
+  };
   let signedIn = true;
   let deleted = false;
   let version = 1;
@@ -116,7 +123,7 @@ export async function mockBackend(page: Page, roles: string[] = ['donor']): Prom
   // Silent check-sso: the iframe asks with prompt=none and gets the code back in the fragment of its redirect.
   await page.route(/\/protocol\/openid-connect\/auth\?/, (route) => {
     const url = new URL(route.request().url());
-    const redirect = url.searchParams.get('redirect_uri') ?? `${ORIGIN}/`;
+    const redirect = url.searchParams.get('redirect_uri') ?? `${origin}/`;
     const state = url.searchParams.get('state') ?? '';
     const fragment = signedIn
       ? `state=${state}&session_state=e2e-session&iss=${encodeURIComponent('http://localhost:8080/realms/yawar-dev')}&code=e2e-code`
@@ -143,7 +150,7 @@ export async function mockBackend(page: Page, roles: string[] = ['donor']): Prom
   await page.route(/\/protocol\/openid-connect\/logout/, (route) => {
     signedIn = false;
     const url = new URL(route.request().url());
-    const back = url.searchParams.get('post_logout_redirect_uri') ?? url.searchParams.get('redirect_uri') ?? `${ORIGIN}/`;
+    const back = url.searchParams.get('post_logout_redirect_uri') ?? url.searchParams.get('redirect_uri') ?? `${origin}/`;
     return route.fulfill({ status: 302, headers: { Location: back } });
   });
 

@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createApiClient } from '@yawar/shared';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiContext } from '../api/context';
@@ -107,7 +107,7 @@ describe('DonorProfile', () => {
     renderProfile(() => Response.json(complete));
 
     await screen.findByText('Femenino');
-    expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1 }));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1 })));
     expect(localStorage.length).toBe(0);
     expect(sessionStorage.length).toBe(0);
   });
