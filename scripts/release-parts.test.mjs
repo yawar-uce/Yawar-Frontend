@@ -156,7 +156,7 @@ describe('release-version.sh', () => {
     return run('release-version.sh', [git('rev-parse', 'HEAD')], gh);
   };
 
-  it('gives no version, so no tag and no Release, to parts 1 and 2', () => {
+  it('gives no version, so no tag and no Release, to every part but the last', () => {
     expect(version('release/production-1').stdout.trim()).toBe('');
     expect(version('release/production-2').stdout.trim()).toBe('');
     expect(version('release/production-2').status).toBe(0);
@@ -179,28 +179,39 @@ describe('ci-plan.sh', () => {
   };
   const release = (part) => ({ EVENT: 'pull_request', BASE_REF: 'production', HEAD_REF: `release/production-${part}` });
 
-  it('part 1 works on the commit of qa: shared, desktop and the scripts, with the desktop app and no screens', () => {
-    const { result, outputs } = plan(release(1));
+  // A part is a branch from production with some files: the plan reads the paths, not the number of the part.
+  const part = (number, files, extra = {}) => {
+    const base = git('rev-parse', 'production');
+    git('switch', '-q', '-C', `release/production-${number}`, 'production');
+    for (const file of files) write(file, `${file}\n`);
+    commit(`part ${number}`);
+    return plan({ ...release(number), BASE: base, ...extra });
+  };
+
+  it('chooses the tests by the packages the part touches and works on the commit of qa', () => {
+    const { result, outputs } = part(1, ['package.json', '.github/workflows/ci.yml', 'shared/src/a.ts', 'desktop/src/b.js']);
     expect(result.status, result.stderr).toBe(0);
     expect(outputs).toMatchObject({
       partial: 'true',
       part: '1',
       ref: git('rev-parse', 'qa'),
+      desktop: 'true',
+      mobile: 'false',
       build_desktop: 'true',
       build_android: 'false',
       e2e: 'false',
+      coverage: 'false',
       turbo_args: '--filter=@yawar/shared --filter=@yawar/desktop',
       unit_flags: '--project shared --project desktop --project scripts',
       functional_flags: '',
     });
   });
 
-  it('part 2 works on the commit of qa: the web logic and the web screens, no apps', () => {
-    const { outputs } = plan(release(2));
+  it('a part with web runs its logic, its screens, e2e and load, and builds no app', () => {
+    const { outputs } = part(3, ['web/src/a.ts', 'web/src/a.tsx']);
     expect(outputs).toMatchObject({
       partial: 'true',
-      part: '2',
-      ref: git('rev-parse', 'qa'),
+      part: '3',
       build_desktop: 'false',
       build_android: 'false',
       e2e: 'true',
@@ -210,14 +221,50 @@ describe('ci-plan.sh', () => {
     });
   });
 
+  it('a part with only mobile has nothing to test but builds the android app', () => {
+    const { outputs } = part(4, ['mobile/src/a.ts']);
+    expect(outputs).toMatchObject({
+      mobile: 'true',
+      build_android: 'true',
+      build_desktop: 'false',
+      e2e: 'false',
+      turbo_args: '--filter=@yawar/mobile',
+      unit_flags: '',
+      functional_flags: '',
+    });
+  });
+
+  it('a part with only docs still builds the smallest workspace', () => {
+    const { outputs } = part(2, ['docs/a.md']);
+    expect(outputs).toMatchObject({ unit_flags: '', functional_flags: '', e2e: 'false', turbo_args: '--filter=@yawar/shared' });
+  });
+
+  it('the last part (qa -> production) is chosen the same way but is a normal promotion', () => {
+    const base = git('rev-parse', 'production');
+    git('switch', '-q', '-C', 'last', 'production');
+    write('mobile/src/a.ts', 'm\n');
+    write('web/src/a.ts', 'w\n');
+    commit('last');
+    const { outputs } = plan({ EVENT: 'pull_request', BASE_REF: 'production', HEAD_REF: 'qa', BASE: base });
+    expect(outputs).toMatchObject({
+      partial: 'false',
+      ref: '',
+      build_android: 'true',
+      build_desktop: 'false',
+      e2e: 'true',
+      coverage: 'false',
+      unit_flags: '--project web-logic',
+      turbo_args: '--filter=@yawar/web --filter=@yawar/mobile',
+    });
+  });
+
   it.each(['completed failure', 'in_progress null', 'null null', ''])('fails when a workflow of qa is %j', (answer) => {
     const { result } = plan(release(1), answer);
     expect(result.status, answer).toBe(1);
     expect(result.stderr).toContain('is not green');
   });
 
-  it('fails for a part that is not prepared, and when qa is unknown', () => {
-    expect(plan(release(3)).result.stderr).toContain('has no plan');
+  it('fails when qa is unknown', () => {
     const unknown = plan({ ...release(1), QA_REF: 'no-such-branch' });
     expect(unknown.result.status).toBe(1);
     expect(unknown.result.stderr).toContain('Cannot find no-such-branch');
@@ -253,10 +300,103 @@ describe('ci-plan.sh', () => {
   });
 });
 
+describe('release-part.sh', () => {
+  const fill = (dir, count, ext = 'ts') => {
+    for (let i = 1; i <= count; i++) write(`${dir}/f${String(i).padStart(2, '0')}.${ext}`, `${dir} ${i}\n`);
+  };
+  // qa with 159 files that production does not have: base 36, desktop 12, web 48, mobile 63.
+  const qaWith = (name, build) => {
+    git('switch', '-q', 'production');
+    for (const branch of ['release/production-1', name]) {
+      try {
+        git('branch', '-q', '-D', branch);
+      } catch {
+        // not there yet
+      }
+    }
+    git('switch', '-q', '-c', name, 'production');
+    build();
+    commit(name);
+    git('switch', '-q', 'production');
+  };
+  const big = () => {
+    for (let i = 1; i <= 9; i++) write(`root${i}.json`, `${i}\n`);
+    fill('.github/workflows', 13, 'yml');
+    write('docs/BRANCHING.md', 'docs\n');
+    fill('scripts', 4, 'mjs');
+    fill('shared/src', 9);
+    fill('desktop/src', 12, 'js');
+    fill('web/src', 48);
+    fill('mobile/src', 63);
+  };
+  const script = (args, env = {}) =>
+    spawnSync('bash', [join(root, 'scripts', 'release-part.sh'), ...args], {
+      cwd: repo,
+      encoding: 'utf8',
+      env: { ...process.env, ...identity, QA_REF: 'big', PRODUCTION_REF: 'production', NO_FETCH: '1', MERGED_PARTS: '0', ...env },
+    });
+
+  it('cuts the 159 files into parts of 40 to 50, the last one with the end of mobile', () => {
+    qaWith('big', big);
+    const result = script(['--list']);
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stdout.trim().split('\n')).toEqual([
+      'part 1 of 4: 40 files, CI and config, shared and desktop',
+      'part 2 of 4: 40 files, desktop and web',
+      'part 3 of 4: 40 files, web and mobile',
+      'part 4 of 4: 39 files, mobile (the qa -> production pull request)',
+    ]);
+  });
+
+  it('never makes a part of more than 50 files, whatever qa has', () => {
+    for (const total of [51, 91, 100, 101, 150, 151, 199, 200, 251]) {
+      qaWith('many', () => fill('web/src', total));
+      const sizes = script(['--list'], { QA_REF: 'many' })
+        .stdout.trim()
+        .split('\n')
+        .map((line) => Number(/: (\d+) files/.exec(line)[1]));
+      expect(sizes.reduce((a, b) => a + b), `${total} files`).toBe(total);
+      expect(Math.max(...sizes), `${total} files`).toBeLessThanOrEqual(50);
+      expect(Math.min(...sizes.slice(0, -1)), `${total} files`).toBeGreaterThanOrEqual(40);
+    }
+  });
+
+  it('prepares part 1: a branch from production with 40 files identical to qa', () => {
+    qaWith('big', big);
+    const result = script([]);
+    expect(result.status, result.stderr).toBe(0);
+    expect(git('branch', '--show-current')).toBe('release/production-1');
+    const files = git('diff', '--name-only', 'production', 'HEAD').split('\n');
+    expect(files).toHaveLength(40);
+    expect(files.filter((file) => file.startsWith('desktop/'))).toHaveLength(4);
+    expect(files.filter((file) => file.startsWith('web/') || file.startsWith('mobile/'))).toHaveLength(0);
+    expect(() => git('diff', '--quiet', 'big', 'HEAD', '--', ...files)).not.toThrow();
+    const subject = git('log', '-1', '--format=%s');
+    expect(subject).toBe('🚀 release(production): part 1 of 4 — CI and config, shared and desktop');
+    expect([...subject].length).toBeLessThanOrEqual(72);
+  });
+
+  it('refuses a part out of turn and a branch that exists', () => {
+    qaWith('big', big);
+    expect(script(['3']).stderr).toContain('part 3 is not next');
+    expect(script([]).status).toBe(0);
+    git('switch', '-q', 'production');
+    expect(script([]).stderr).toContain('already exists');
+  });
+
+  it('with 50 files or less, everything is the qa -> production pull request', () => {
+    qaWith('small', () => fill('mobile/src', 50));
+    const result = script([], { QA_REF: 'small' });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('is the last one');
+    expect(script(['--list'], { QA_REF: 'small' }).stdout.trim()).toBe('part 1 of 1: 50 files, mobile (the qa -> production pull request)');
+  });
+});
+
 describe('workflows', () => {
   const job = (text, name) => text.split(new RegExp(`^  ${name}:$`, 'm'))[1]?.split(/^ {2}[a-z-]+:$/m)[0] ?? '';
 
-  it('release.yml tags and publishes only in the publish job, after a version that parts 1 and 2 never get', () => {
+  it('release.yml tags and publishes only in the publish job, after a version that the parts before the last never get', () => {
     const text = workflow('release.yml');
     expect(text).toContain('.github/scripts/release-version.sh');
     expect(text).not.toContain('.github/scripts/next-version.sh');
@@ -298,6 +438,9 @@ describe('workflows', () => {
     }
     expect(job(text, 'lint-and-security')).toContain('path: qa-src');
     expect(text).toContain('.github/scripts/ci-plan.sh');
+    // A kind of test the part does not need says so instead of running everything.
+    expect(job(text, 'unit')).toContain("needs.plan.outputs.unit_flags == ''");
+    expect(text).toContain("needs.plan.outputs.coverage != 'true'");
     for (const forbidden of ['push-web-image', 'docker push', 'aws ', 'gh release', 'git tag', 'environment:']) {
       expect(text, forbidden).not.toContain(forbidden);
     }

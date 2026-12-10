@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Version to release for a commit on production (YAW-223): nothing for a partial promotion (parts 1 and 2 of the first
-# release), else the next version (next-version.sh). An empty answer means: no tag and no Release.
+# Version to release for a commit on production (YAW-223): nothing for a partial promotion (every part but the last of the
+# first release), else the next version (next-version.sh). An empty answer means: no tag and no Release.
 #
 # Usage: release-version.sh <commit>      (needs gh, GITHUB_REPOSITORY, the full history and the tags)
 set -euo pipefail
