@@ -86,7 +86,7 @@ In qa, creating an account sends the verification email to the Mailpit of the cl
 
 ## Workflow
 See [docs/BRANCHING.md](docs/BRANCHING.md): `feature/YAW-xx` → `dev` → `qa` → `production`.
-Promotion to `production` requires approval from @JuanGuevara90 (`professor-approval` check).
+Promotion to `production` requires approval from @JuanGuevara90 (an approving review required by the branch ruleset).
 
 ## Monorepo builds (Turborepo, YAW-224)
 `turbo.json` describes the build of every workspace (`shared` → `web` → `desktop`, `mobile`). CI asks Turborepo which
