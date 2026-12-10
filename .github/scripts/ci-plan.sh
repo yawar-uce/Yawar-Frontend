@@ -6,8 +6,9 @@
 #   ref            for a partial promotion the commit of qa whose ci and qa workflows are green: every job of ci checks it
 #                  out and works on it, because the files of the part alone are not a whole repository. Empty otherwise
 #                  (the jobs check out the commit of the event)
-#   suites         JSON array of the test jobs to create (test-suites.sh): a promotion to production runs ONLY the tests of the
-#                  code its files hold, on the commit of qa for a part; the other changes run every suite. [] creates no job
+#   suites         JSON array of the jobs to create, tests (test-suites.sh) and builds: a promotion to production runs ONLY the
+#                  tests of the code its files hold, on the commit of qa for a part, and builds only the apps it brings; the
+#                  other changes run every suite. A kind of check that does not apply is not in the list, so it has no job
 #   not_applicable JSON object with the reason of each kind of test (unit, functional, e2e, load) that has no job
 #   turbo_args     what the build of the workspaces gets: --affected, or the filters of the packages touched, or nothing
 #   desktop, mobile   the workspaces the change touches (Turborepo; for production, the paths of the files)
@@ -116,6 +117,15 @@ if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
   } >> "$GITHUB_STEP_SUMMARY"
 fi
 
+# The builds are jobs of the same list, so the pull request shows a build only when the change brings that app.
+suites=$(jq -c .suites <<<"$tests")
+if [ "$build_desktop" = true ]; then
+  suites=$(jq -c '. + [{suite: "build-desktop", name: "build desktop", report: "", flags: "", coverage: false, kind: "build", os: "windows-latest"}]' <<<"$suites")
+fi
+if [ "$build_android" = true ]; then
+  suites=$(jq -c '. + [{suite: "build-android", name: "build android", report: "", flags: "", coverage: false, kind: "build", os: "ubuntu-latest"}]' <<<"$suites")
+fi
+
 printf '%s\n' "partial=$partial" "part=$part" "ref=$ref" "desktop=$desktop" "mobile=$mobile" \
   "build_desktop=$build_desktop" "build_android=$build_android" "scm_base=$scm_base" "turbo_args=$turbo_args" \
-  "suites=$(jq -c .suites <<<"$tests")" "not_applicable=$(jq -c .not_applicable <<<"$tests")"
+  "suites=$suites" "not_applicable=$(jq -c .not_applicable <<<"$tests")"

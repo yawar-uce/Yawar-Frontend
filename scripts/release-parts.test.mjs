@@ -188,7 +188,9 @@ describe('ci-plan.sh', () => {
     return plan({ ...release(number), BASE: base, ...extra });
   };
 
-  const suitesOf = (outputs) => JSON.parse(outputs.suites).map((entry) => entry.suite);
+  const entries = (outputs, kind) => JSON.parse(outputs.suites).filter((entry) => entry.kind === kind);
+  const suitesOf = (outputs) => entries(outputs, 'test').map((entry) => entry.suite);
+  const buildsOf = (outputs) => entries(outputs, 'build').map((entry) => entry.suite);
 
   it('a part works on the commit of qa and builds the apps of the packages it touches', () => {
     const { result, outputs } = part(1, ['package.json', '.github/workflows/ci.yml', 'shared/src/a.ts', 'desktop/src/b.js']);
@@ -223,7 +225,7 @@ describe('ci-plan.sh', () => {
   it('a part with shared and desktop plans only their tests: no web screens, no e2e of web, no load', () => {
     const { outputs } = part(1, ['package.json', 'shared/src/a.ts', 'desktop/src/b.js']);
     expect(suitesOf(outputs)).toEqual(['unit', 'functional', 'e2e-desktop']);
-    const [unit, functional] = JSON.parse(outputs.suites);
+    const [unit, functional] = entries(outputs, 'test');
     expect(unit).toMatchObject({ flags: '--project shared --project desktop --project scripts', coverage: false });
     expect(functional.flags).toBe('--project shared-functional');
     expect(Object.keys(JSON.parse(outputs.not_applicable))).toEqual(['load']);
@@ -232,7 +234,7 @@ describe('ci-plan.sh', () => {
   it('a part with web plans the web suites, and the load test only with the files of the web image', () => {
     const withoutImage = part(2, ['web/src/a.ts', 'web/src/a.tsx']);
     expect(suitesOf(withoutImage.outputs)).toEqual(['unit', 'functional', 'e2e-web']);
-    expect(JSON.parse(withoutImage.outputs.suites)[0].flags).toBe('--project web-logic');
+    expect(entries(withoutImage.outputs, 'test')[0].flags).toBe('--project web-logic');
     expect(JSON.parse(withoutImage.outputs.not_applicable).load).toContain('web/Dockerfile');
 
     const withImage = part(3, ['web/Dockerfile', 'web/nginx.conf', 'web/src/a.ts']);
@@ -246,7 +248,16 @@ describe('ci-plan.sh', () => {
     expect(Object.keys(JSON.parse(outputs.not_applicable))).toEqual(['unit', 'functional', 'load']);
   });
 
-  it('a part with only docs plans no test at all, so no test job is created', () => {
+  it('a part brings a build job only for the app it brings, on the system that builds it', () => {
+    const withDesktop = part(1, ['desktop/src/a.js', 'shared/src/a.ts']).outputs;
+    expect(buildsOf(withDesktop)).toEqual(['build-desktop']);
+    expect(JSON.parse(withDesktop.suites).find((entry) => entry.suite === 'build-desktop').os).toBe('windows-latest');
+    expect(buildsOf(part(2, ['web/src/a.ts']).outputs)).toEqual([]);
+    expect(buildsOf(part(3, ['mobile/src/a.ts']).outputs)).toEqual(['build-android']);
+    expect(buildsOf(part(4, ['desktop/src/a.js', 'mobile/src/a.ts']).outputs)).toEqual(['build-desktop', 'build-android']);
+  });
+
+  it('a part with only docs plans no test and no build, so no job is created', () => {
     const { outputs } = part(2, ['docs/a.md']);
     expect(outputs.suites).toBe('[]');
     expect(Object.keys(JSON.parse(outputs.not_applicable))).toEqual(['unit', 'functional', 'e2e', 'load']);
@@ -254,7 +265,7 @@ describe('ci-plan.sh', () => {
 
   it('the plan names the kind of each suite so its check is "Results / <report>"', () => {
     const { outputs } = part(5, ['web/src/a.ts', 'desktop/src/a.js', 'mobile/src/a.ts']);
-    expect(JSON.parse(outputs.suites).map((entry) => entry.report)).toEqual(['unit', 'functional', 'e2e web', 'e2e desktop', 'e2e mobile']);
+    expect(entries(outputs, 'test').map((entry) => entry.report)).toEqual(['unit', 'functional', 'e2e web', 'e2e desktop', 'e2e mobile']);
   });
 
   it('the last part (qa -> production) is a normal promotion that builds what it touches', () => {
@@ -296,7 +307,7 @@ describe('ci-plan.sh', () => {
   it('a change to dev or qa runs every suite with coverage, whatever it touches', () => {
     const { outputs } = plan({ EVENT: 'pull_request', BASE_REF: 'dev', HEAD_REF: 'feature', BASE: git('rev-parse', 'production') });
     expect(suitesOf(outputs)).toEqual(['unit', 'functional', 'e2e-web', 'e2e-desktop', 'e2e-mobile', 'load']);
-    expect(JSON.parse(outputs.suites).every((entry) => entry.coverage === true)).toBe(true);
+    expect(entries(outputs, 'test').every((entry) => entry.coverage === true)).toBe(true);
   });
 
   it('a normal pull request builds what changed and works on its own commit', () => {
@@ -318,6 +329,7 @@ describe('ci-plan.sh', () => {
     const { outputs } = plan({ EVENT: 'push', GITHUB_REF: 'refs/heads/qa', GITHUB_SHA: git('rev-parse', 'qa'), BASE: '0'.repeat(40) }, 'feature');
     expect(outputs).toMatchObject({ desktop: 'true', build_desktop: 'false', build_android: 'false', turbo_args: '' });
     expect(suitesOf(outputs)).toHaveLength(6);
+    expect(buildsOf(outputs)).toEqual([]);
   });
 
   it('does not build the apps in ci on a push to production, and chooses its tests by the files like a pull request', () => {
@@ -591,24 +603,23 @@ describe('workflows', () => {
     expect(job(text, 'version')).not.toMatch(/git tag|gh release/);
   });
 
-  it('ci.yml creates the test jobs from the plan and has a gate named ci that needs all of them', () => {
+  it('ci.yml creates its jobs from the plan and has a gate named ci that needs all of them', () => {
     const text = workflow('ci.yml');
-    for (const [id, name] of [
-      ['lint-and-security', 'lint and security'],
-      ['build-desktop', 'build desktop'],
-      ['build-android', 'build android'],
-    ]) {
+    for (const [id, name] of [['lint-and-security', 'lint and security']]) {
       expect(job(text, id), id).toContain(`name: ${name}\n`);
       expect(job(text, id), id).not.toMatch(/^ {4}if:/m);
     }
-    // One job per suite of the plan, and none at all when the plan has no suite: a kind of test that does not apply is not created.
-    const tests = job(text, 'tests');
-    expect(tests).toContain('name: ${{ matrix.name }}');
-    expect(tests).toContain("if: ${{ needs.plan.outputs.suites != '[]' }}");
-    expect(tests).toContain('include: ${{ fromJSON(needs.plan.outputs.suites) }}');
-    for (const old of ['unit', 'functional', 'e2e', 'load']) expect(text, old).not.toMatch(new RegExp(`^ {2}${old}:$`, 'm'));
+    // One job per entry of the plan, tests and builds, and none when the plan is empty: what does not apply is not created.
+    const checks = job(text, 'checks');
+    expect(checks).toContain('name: ${{ matrix.name }}');
+    expect(checks).toContain("if: ${{ needs.plan.outputs.suites != '[]' }}");
+    expect(checks).toContain('runs-on: ${{ matrix.os }}');
+    expect(checks).toContain('include: ${{ fromJSON(needs.plan.outputs.suites) }}');
+    for (const old of ['tests', 'unit', 'functional', 'e2e', 'load', 'build-desktop', 'build-android']) {
+      expect(text, old).not.toMatch(new RegExp(`^ {2}${old}:$`, 'm'));
+    }
     const gate = job(text, 'ci');
-    expect(gate).toContain('needs: [plan, lint-and-security, tests, build-desktop, build-android]');
+    expect(gate).toContain('needs: [plan, lint-and-security, checks]');
     expect(gate).toContain('if: ${{ always() }}');
     expect(gate).toContain('[ "$result" = success ]');
     expect(gate).toContain("[ \"$SUITES\" = '[]' ]");
@@ -616,9 +627,7 @@ describe('workflows', () => {
 
   it('ci.yml works on the commit of qa for a part, and publishes and deploys nothing', () => {
     const text = workflow('ci.yml');
-    for (const id of ['tests', 'build-desktop', 'build-android']) {
-      expect(job(text, id), id).toContain('ref: ${{ needs.plan.outputs.ref ||');
-    }
+    expect(job(text, 'checks')).toContain('ref: ${{ needs.plan.outputs.ref ||');
     expect(job(text, 'lint-and-security')).toContain('path: qa-src');
     expect(text).toContain('.github/scripts/ci-plan.sh');
     for (const forbidden of ['push-web-image', 'docker push', 'aws ', 'gh release', 'git tag', 'environment:']) {
@@ -629,9 +638,10 @@ describe('workflows', () => {
   });
 
   it('a test job runs its suite, can not be green without tests and publishes its results', () => {
-    const tests = job(workflow('ci.yml'), 'tests');
-    expect(tests).toContain('run: .github/suites/${{ matrix.suite }}.sh');
+    const tests = job(workflow('ci.yml'), 'checks');
+    expect(tests).toContain('run: bash .github/suites/${{ matrix.suite }}.sh');
     expect(tests).toContain('require-tests.sh "test-results/${{ matrix.suite }}.xml" "${{ matrix.name }}"');
+    expect(tests).toContain("if: ${{ matrix.kind == 'test' }}");
     expect(tests).toMatch(/permissions:\n\s+contents: read\n\s+checks: write/);
     expect(tests).toContain('name: Results / ${{ matrix.report }}');
     expect(tests).toContain('path: test-results/${{ matrix.suite }}.xml');
@@ -649,7 +659,9 @@ describe('workflows', () => {
     ['e2e-desktop', 'xvfb-run', 'e2e-desktop.xml'],
     ['e2e-mobile', '@yawar/mobile', 'e2e-mobile.xml'],
     ['load', 'grafana/k6', 'test-results/load.xml'],
-  ])('the suite %s runs for real and writes its JUnit report', (suite, command, report) => {
+    ['build-desktop', 'dist:win:portable', 'verify-app.sh'],
+    ['build-android', 'gradlew', 'verify-app.sh'],
+  ])('the suite %s runs for real (and a test writes its JUnit report)', (suite, command, report) => {
     const script = readFileSync(join(root, '.github', 'suites', `${suite}.sh`), 'utf8');
     expect(script).toContain(command);
     expect(script).toContain(report);

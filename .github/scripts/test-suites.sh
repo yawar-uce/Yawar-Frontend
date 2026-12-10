@@ -26,7 +26,7 @@ if has '^shared/'; then functional+=(--project shared-functional); fi
 coverage=$all
 add() { # <suite> <name> <report> <flags>
   suites+=("$(jq -cn --arg suite "$1" --arg name "$2" --arg report "$3" --arg flags "$4" --argjson coverage "$coverage" \
-    '{suite: $suite, name: $name, report: $report, flags: $flags, coverage: $coverage}')")
+    '{suite: $suite, name: $name, report: $report, flags: $flags, coverage: $coverage, kind: "test", os: "ubuntu-latest"}')")
 }
 reason() { na=$(jq -c --arg kind "$1" --arg why "$2" '. + {($kind): $why}' <<<"$na"); }
 
