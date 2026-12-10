@@ -6,11 +6,10 @@
 #   ref            for a partial promotion the commit of qa whose ci and qa workflows are green: every job of ci checks it
 #                  out and works on it, because the files of the part alone are not a whole repository. Empty otherwise
 #                  (the jobs check out the commit of the event)
-#   unit_flags, functional_flags   the Vitest projects of the unit job and of the functional job. A pull request to
-#                  production (a part, or the last one) runs only the tests of the packages its files touch: shared,
-#                  desktop, the scripts (root files, .github, scripts), the web logic and the web screens. Empty: nothing to run
-#   e2e            true when the Playwright scenarios and the load test of web run (the files touch web)
-#   coverage       false when only some of the projects run: the 70 % gate is measured by the runs of dev and qa
+#   suites         JSON array of the jobs to create, tests (test-suites.sh) and builds: a promotion to production runs ONLY the
+#                  tests of the code its files hold, on the commit of qa for a part, and builds only the apps it brings; the
+#                  other changes run every suite. A kind of check that does not apply is not in the list, so it has no job
+#   not_applicable JSON object with the reason of each kind of test (unit, functional, e2e, load) that has no job
 #   turbo_args     what the build of the workspaces gets: --affected, or the filters of the packages touched, or nothing
 #   desktop, mobile   the workspaces the change touches (Turborepo; for production, the paths of the files)
 #   build_desktop, build_android   what ci builds: not on a push to qa (qa.yml builds the apps there, pointing at qa)
@@ -47,23 +46,20 @@ elif [ "$event" = push ] && [ "${GITHUB_REF:-}" = refs/heads/production ]; then
   head_ref=$("$here/promotion-kind.sh" branch "${GITHUB_SHA:?GITHUB_SHA is required}")
 fi
 
-partial=false part='' ref='' scm_base='' turbo_args='' e2e=true coverage=true
-unit_flags='--project shared --project desktop --project scripts --project web-logic' functional_flags='--project web-screens'
+partial=false part='' ref='' scm_base='' turbo_args='' tests=''
 
-# The tests and builds a list of files asks for (stdin: one path per line): one kind of test per package touched.
+# The builds and the tests a list of files asks for (stdin: one path per line): one build per package touched, and the
+# suites of the code the files hold.
 select_by_files() {
-  local files filters=() flags=()
+  local files filters=()
   files=$(cat)
+  tests=$("$here/test-suites.sh" <<<"$files")
   has() { grep -qE "$1" <<<"$files"; }
-  desktop=false mobile=false e2e=false functional_flags='' coverage=false
-  if has '^shared/'; then flags+=(--project shared); filters+=(--filter=@yawar/shared); fi
-  if has '^desktop/'; then flags+=(--project desktop); filters+=(--filter=@yawar/desktop); desktop=true; fi
-  if has '^(scripts|\.github)/|^[^/]+$'; then flags+=(--project scripts); fi
-  if has '^web/'; then
-    flags+=(--project web-logic); filters+=(--filter=@yawar/web); functional_flags='--project web-screens'; e2e=true
-  fi
+  desktop=false mobile=false
+  if has '^shared/'; then filters+=(--filter=@yawar/shared); fi
+  if has '^desktop/'; then filters+=(--filter=@yawar/desktop); desktop=true; fi
+  if has '^web/'; then filters+=(--filter=@yawar/web); fi
   if has '^mobile/'; then filters+=(--filter=@yawar/mobile); mobile=true; fi
-  unit_flags=${flags[*]:-}
   # Only docs, CI or root files: the smallest workspace still proves the toolchain.
   turbo_args=${filters[*]:---filter=@yawar/shared}
 }
@@ -71,7 +67,9 @@ select_by_files() {
 # The commit to compare with for a production change: the base of the pull request, or what production had before the push.
 changed_files() {
   local base=${BASE:-}
-  if [ -z "$base" ] || [[ $base =~ ^0+$ ]] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then base=origin/production; fi
+  if [ -z "$base" ] || [[ $base =~ ^0+$ ]] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then base=${PRODUCTION_REF:-origin/production}; fi
+  # Without a base every file counts as changed (the empty tree).
+  git cat-file -e "$base^{commit}" 2>/dev/null || base=$(git hash-object -t tree /dev/null)
   git diff --name-only --no-renames "$base" HEAD
 }
 
@@ -80,10 +78,11 @@ if [ -n "$head_ref" ] && [ "$("$here/promotion-kind.sh" pr "$head_ref")" = parti
   part=${head_ref#release/production-}
   select_by_files < <(changed_files)
   ref=$(qa_sha)
-elif [ "$event" = pull_request ] && [ "${BASE_REF:-}" = production ]; then
+elif { [ "$event" = pull_request ] && [ "${BASE_REF:-}" = production ]; } || [ -n "$head_ref" ] || { [ "$event" = push ] && [ "${GITHUB_REF:-}" = refs/heads/production ]; }; then
   # The last part (qa -> production): what is left, chosen the same way.
   select_by_files < <(changed_files)
 else
+  tests=$("$here/test-suites.sh" --all)
   read -ra turbo <<<"${TURBO:-npx turbo}"
   base=${BASE:-}
   if [ -n "$base" ] && ! [[ $base =~ ^0+$ ]] && git cat-file -e "$base^{commit}" 2>/dev/null; then
@@ -110,13 +109,23 @@ if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
     if [ "$partial" = true ]; then
       echo "Part $part of the promotion to production: every job works on the commit of qa \`$ref\` (the files of the part alone are not a whole repository)."
       echo
-      echo "Tests chosen by the packages the part touches: unit=\`${unit_flags:-none}\`, functional=\`${functional_flags:-none}\`, e2e and load=$e2e, desktop=$desktop, mobile=$mobile."
+      echo "Only the tests of the code the part brings, on that commit: $(jq -r '[.suites[].name] | join(", ") | if . == "" then "none" else . end' <<<"$tests"). Builds: desktop=$desktop, mobile=$mobile."
+      jq -r '.not_applicable | to_entries[] | "- not applicable, \(.key): \(.value)"' <<<"$tests"
     else
       echo "Workspaces touched (Turborepo): desktop=$desktop mobile=$mobile"
     fi
   } >> "$GITHUB_STEP_SUMMARY"
 fi
 
+# The builds are jobs of the same list, so the pull request shows a build only when the change brings that app.
+suites=$(jq -c .suites <<<"$tests")
+if [ "$build_desktop" = true ]; then
+  suites=$(jq -c '. + [{suite: "build-desktop", name: "build desktop", report: "", flags: "", coverage: false, kind: "build", os: "windows-latest"}]' <<<"$suites")
+fi
+if [ "$build_android" = true ]; then
+  suites=$(jq -c '. + [{suite: "build-android", name: "build android", report: "", flags: "", coverage: false, kind: "build", os: "ubuntu-latest"}]' <<<"$suites")
+fi
+
 printf '%s\n' "partial=$partial" "part=$part" "ref=$ref" "desktop=$desktop" "mobile=$mobile" \
   "build_desktop=$build_desktop" "build_android=$build_android" "scm_base=$scm_base" "turbo_args=$turbo_args" \
-  "unit_flags=$unit_flags" "functional_flags=$functional_flags" "e2e=$e2e" "coverage=$coverage"
+  "suites=$suites" "not_applicable=$(jq -c .not_applicable <<<"$tests")"
