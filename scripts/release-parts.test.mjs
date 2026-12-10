@@ -275,24 +275,25 @@ describe('workflows', () => {
       ['unit', 'unit'],
       ['functional', 'functional'],
       ['e2e', 'e2e'],
+      ['load', 'load (k6)'],
       ['build-desktop', 'build desktop'],
       ['build-android', 'build android'],
     ]) {
       expect(job(text, id), id).toContain(`name: ${name}\n`);
     }
     const gate = job(text, 'ci');
-    expect(gate).toContain('needs: [plan, lint-and-security, unit, functional, e2e, build-desktop, build-android]');
+    expect(gate).toContain('needs: [plan, lint-and-security, unit, functional, e2e, load, build-desktop, build-android]');
     expect(gate).toContain('if: ${{ always() }}');
     expect(gate).toContain('[ "$result" = success ]');
     // The jobs never skip: the check list of a pull request has no "skipped" in it.
-    for (const id of ['plan', 'lint-and-security', 'unit', 'functional', 'e2e', 'build-desktop', 'build-android']) {
+    for (const id of ['plan', 'lint-and-security', 'unit', 'functional', 'e2e', 'load', 'build-desktop', 'build-android']) {
       expect(job(text, id), id).not.toMatch(/^ {4}if:/m);
     }
   });
 
   it('ci.yml works on the commit of qa for a part, and publishes and deploys nothing', () => {
     const text = workflow('ci.yml');
-    for (const id of ['unit', 'functional', 'e2e', 'build-desktop', 'build-android']) {
+    for (const id of ['unit', 'functional', 'e2e', 'load', 'build-desktop', 'build-android']) {
       expect(job(text, id), id).toContain('ref: ${{ needs.plan.outputs.ref ||');
     }
     expect(job(text, 'lint-and-security')).toContain('path: qa-src');
@@ -316,6 +317,18 @@ describe('workflows', () => {
       expect(body).toContain(`name: Results / ${id}\n`);
       expect(body).toContain("if: ${{ always() && hashFiles('test-results/");
     }
+  });
+
+  it('load (k6) builds the web image and runs 50 users against it, with a p95 threshold and no failed request', () => {
+    const load = job(workflow('ci.yml'), 'load');
+    expect(load).toContain('docker build -f web/Dockerfile');
+    expect(load).toMatch(/grafana\/k6:\d+\.\d+\.\d+ run \/scripts\/web\.js/);
+    expect(load).toContain('>> "$GITHUB_STEP_SUMMARY"');
+    expect(load).not.toContain('docker push');
+    const script = readFileSync(join(root, 'load-tests', 'web.js'), 'utf8');
+    expect(script).toContain('vus: 50');
+    expect(script).toContain("http_req_duration: ['p(95)<500']");
+    expect(script).toContain("http_req_failed: ['rate==0']");
   });
 
   it('qa.yml runs only on a push to qa and holds publish, app-target and the apps that point at qa', () => {

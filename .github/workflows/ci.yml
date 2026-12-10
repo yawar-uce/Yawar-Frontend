@@ -1,7 +1,7 @@
 name: ci
 
 # Every kind of test is a job of its own, so the checks of a pull request show what ran (YAW-223):
-#   lint and security (ESLint, gitleaks, Trivy), unit, functional, e2e, build desktop and build android.
+#   lint and security (ESLint, gitleaks, Trivy), unit, functional, e2e, load (k6), build desktop and build android.
 # A job always runs and ends green or red; a job that has nothing to do for the change says so in its Summary.
 # The gate "ci" is the check the rulesets require. What only makes sense after a merge to qa (the web image in ECR, the
 # apps pointing at qa) lives in qa.yml and runs only on a push to qa.
@@ -232,6 +232,49 @@ jobs:
           path: web/playwright-report
           retention-days: 14
 
+  # Load (YAW-223): the web image is built from web/Dockerfile, started like in production (the address of the API and of
+  # Keycloak come from the environment) and 50 users open the app for 30 seconds with k6. It fails when the p95 is over
+  # 500 ms or any request fails; the table is in the Summary of the job. Web is in part 2 of a promotion.
+  load:
+    name: load (k6)
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Not in this part
+        if: ${{ needs.plan.outputs.e2e != 'true' }}
+        run: echo "Web is in another part of the promotion." >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/checkout@v4
+        if: ${{ needs.plan.outputs.e2e == 'true' }}
+        with:
+          ref: ${{ needs.plan.outputs.ref || github.sha }}
+
+      - name: Build and start the web image
+        if: ${{ needs.plan.outputs.e2e == 'true' }}
+        run: |
+          docker build -f web/Dockerfile -t yawar/web:load .
+          docker run -d --name web -p 8080:8080             -e API_URL=http://localhost:8000 -e KEYCLOAK_URL=http://localhost:8081             -e REALM=yawar-dev -e CLIENT_ID=yawar-web yawar/web:load
+          for _ in $(seq 1 30); do
+            curl -fs http://localhost:8080/ >/dev/null && exit 0
+            sleep 1
+          done
+          docker logs web
+          exit 1
+
+      - name: k6, 50 users for 30 seconds
+        if: ${{ needs.plan.outputs.e2e == 'true' }}
+        run: |
+          mkdir -m 777 load-results
+          docker run --rm --network host -e BASE_URL=http://localhost:8080             -v "$PWD/load-tests:/scripts:ro" -v "$PWD/load-results:/results"             grafana/k6:1.0.0 run /scripts/web.js
+
+      - name: Result in the Summary
+        if: ${{ always() && needs.plan.outputs.e2e == 'true' }}
+        run: |
+          if [ -f load-results/summary.md ]; then cat load-results/summary.md >> "$GITHUB_STEP_SUMMARY"
+          else echo "load (k6) did not produce a result." >> "$GITHUB_STEP_SUMMARY"; fi
+          docker rm -f web >/dev/null 2>&1 || true
+
   # Apps (YAW-220, YAW-221): the Windows .exe and the Android APK as artifacts of the run, pointing at the local stack.
   # The ones that point at qa are built by qa.yml after a merge to qa. They always run; when the change does not touch
   # the app, the job only says so.
@@ -346,7 +389,7 @@ jobs:
   ci:
     name: ci
     if: ${{ always() }}
-    needs: [plan, lint-and-security, unit, functional, e2e, build-desktop, build-android]
+    needs: [plan, lint-and-security, unit, functional, e2e, load, build-desktop, build-android]
     runs-on: ubuntu-latest
     steps:
       - name: Every job must have succeeded
