@@ -35,7 +35,9 @@ done < <(git diff --name-only -z --no-renames "$production" "$head")
 echo "All $count changed files are identical to $qa."
 
 qa_sha=$(git rev-parse "$qa^{commit}")
-state=$(gh api "repos/${GITHUB_REPOSITORY:?GITHUB_REPOSITORY is not set}/actions/workflows/ci.yml/runs?branch=qa&event=push&head_sha=$qa_sha&per_page=1" \
-  --jq '.workflow_runs[0] | "\(.status) \(.conclusion)"')
-[ "$state" = "completed success" ] || fail "The ci workflow of qa ($qa_sha) is not green (status and conclusion: ${state:-no run})."
-echo "ci is green on $qa ($qa_sha). Partial promotion OK."
+for workflow in ci.yml qa.yml; do
+  state=$(gh api "repos/${GITHUB_REPOSITORY:?GITHUB_REPOSITORY is not set}/actions/workflows/$workflow/runs?branch=qa&event=push&head_sha=$qa_sha&per_page=1" \
+    --jq '.workflow_runs[0] | "\(.status) \(.conclusion)"')
+  [ "$state" = "completed success" ] || fail "The $workflow workflow of qa ($qa_sha) is not green (status and conclusion: ${state:-no run})."
+done
+echo "ci and qa are green on $qa ($qa_sha). Partial promotion OK."
