@@ -1,0 +1,157 @@
+/** RFC 9457 error body returned by the gateway and the services. */
+export interface ProblemDetail {
+  type?: string;
+  title?: string;
+  status?: number;
+  detail?: string;
+}
+
+export interface ApiClientOptions {
+  /** API Gateway origin. Clients never call a microservice directly. */
+  baseUrl: string;
+  getToken: () => Promise<string | undefined>;
+  fetch?: typeof fetch;
+  timeoutMs?: number;
+}
+
+export interface RequestOptions {
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+  body?: unknown;
+  /** Extra headers, e.g. Idempotency-Key or If-Match. */
+  headers?: Record<string, string>;
+  signal?: AbortSignal;
+}
+
+export interface ApiResponse<T> {
+  status: number;
+  data: T;
+  etag?: string;
+  /** Present when the gateway serves degraded (cached) data. */
+  dataAgeSeconds?: number;
+}
+
+/** A response delivered as a file, named by the server. */
+export interface ApiFile {
+  blob: Blob;
+  fileName: string;
+}
+
+export interface DownloadOptions {
+  /** Used when the response carries no usable file name. */
+  fallbackFileName: string;
+  headers?: Record<string, string>;
+  signal?: AbortSignal;
+}
+
+/** Failed request; status 0 means the gateway could not be reached. */
+export class ApiError extends Error {
+  readonly status: number;
+  readonly problem?: ProblemDetail;
+
+  constructor(status: number, problem?: ProblemDetail) {
+    super(problem?.title ?? `API request failed with status ${status}`);
+    this.name = 'ApiError';
+    this.status = status;
+    this.problem = problem;
+  }
+}
+
+/**
+ * File name from a Content-Disposition header (RFC 6266), reduced to a safe base name: no directories,
+ * no control characters. Returns undefined when the header gives nothing usable.
+ */
+export function fileNameFromContentDisposition(header: string | null): string | undefined {
+  if (!header) return undefined;
+  let raw: string | undefined;
+  const extended = /filename\*\s*=\s*[^']*'[^']*'([^;]+)/i.exec(header);
+  if (extended) {
+    try {
+      raw = decodeURIComponent(extended[1].trim());
+    } catch {
+      raw = undefined;
+    }
+  }
+  if (raw === undefined) {
+    const quoted = /filename\s*=\s*"((?:[^"\\]|\\.)*)"/i.exec(header);
+    const plain = /filename\s*=\s*([^;"\s]+)/i.exec(header);
+    raw = quoted ? quoted[1].replace(/\\(.)/g, '$1') : plain?.[1];
+  }
+  if (raw === undefined) return undefined;
+  // eslint-disable-next-line no-control-regex
+  const safe = (raw.split(/[\\/]/).pop() ?? '').replace(/[\u0000-\u001f\u007f]/g, '').trim();
+  if (safe === '' || safe === '.' || safe === '..') return undefined;
+  return safe;
+}
+
+export function createApiClient({
+  baseUrl,
+  getToken,
+  fetch: doFetch = (input, init) => fetch(input, init),
+  timeoutMs = 10_000,
+}: ApiClientOptions) {
+  const root = baseUrl.replace(/\/+$/, '');
+
+  /** Sends the request and returns the response, or throws ApiError for a failure. */
+  async function send(
+    path: string,
+    accept: string,
+    { method = 'GET', body, signal, headers: extra }: RequestOptions,
+  ): Promise<Response> {
+    const headers = new Headers(extra);
+    headers.set('Accept', accept);
+    if (body !== undefined) headers.set('Content-Type', 'application/json');
+    const token = await getToken();
+    if (token) headers.set('Authorization', `Bearer ${token}`);
+
+    let response: Response;
+    try {
+      response = await doFetch(`${root}${path}`, {
+        method,
+        headers,
+        body: body === undefined ? undefined : JSON.stringify(body),
+        signal: signal ?? AbortSignal.timeout(timeoutMs),
+      });
+    } catch {
+      throw new ApiError(0);
+    }
+
+    if (!response.ok) {
+      const isJson = response.headers.get('Content-Type')?.includes('json') ?? false;
+      const problem: unknown = isJson ? await response.json().catch(() => undefined) : undefined;
+      throw new ApiError(response.status, problem as ProblemDetail | undefined);
+    }
+    return response;
+  }
+
+  return {
+    async request<T>(path: `/${string}`, options: RequestOptions = {}): Promise<ApiResponse<T>> {
+      const response = await send(path, 'application/json', options);
+      const isJson = response.headers.get('Content-Type')?.includes('json') ?? false;
+      const data: unknown =
+        isJson && response.status !== 204 ? await response.json().catch(() => undefined) : undefined;
+
+      const age = response.headers.get('X-Data-Age');
+      return {
+        status: response.status,
+        data: data as T,
+        etag: response.headers.get('ETag') ?? undefined,
+        dataAgeSeconds: age === null ? undefined : Number(age),
+      };
+    },
+
+    /** GET a file. The bytes stay in memory; the caller decides what to do with them. */
+    async download(path: `/${string}`, options: DownloadOptions): Promise<ApiFile> {
+      const response = await send(path, 'application/json, */*', {
+        headers: options.headers,
+        signal: options.signal,
+      });
+      const blob = await response.blob();
+      const fileName =
+        fileNameFromContentDisposition(response.headers.get('Content-Disposition')) ??
+        options.fallbackFileName;
+      return { blob, fileName };
+    },
+  };
+}
+
+export type ApiClient = ReturnType<typeof createApiClient>;

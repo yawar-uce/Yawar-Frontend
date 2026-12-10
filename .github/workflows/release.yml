@@ -1,0 +1,183 @@
+name: release
+
+# Stable versions (YAW-223, YAW-227): when ci passes on a production push, the commit gets one global SemVer tag
+# (vX.Y.Z, annotated) and a GitHub Release with the Windows .exe and the Android APK built for production, checked
+# (YAW-226) and with their SHA256SUMS. Release assets are the permanent home of the apps; the cleanup workflow keeps
+# only the assets of the last releases.
+#
+# The first release goes up to production in N parts of 40 to 50 files (docs/BRANCHING.md, "Promoting production in
+# parts"): every part but the last (release/production-<n>) is only verified by ci, so it gets no tag and no Release; the
+# tag v1.0.0, its Release, the apps and SHA256SUMS come with the last part (qa -> production), whose notes cover all parts.
+#
+# Needs the repository variable PRODUCTION_PUBLIC_URL (https://<host> of production), not an environment one: the
+# production environment asks for an approval for every job that uses it.
+on:
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
+    branches: [production]
+  workflow_dispatch:       # from the production branch: release the current commit again after a failure
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+jobs:
+  version:
+    if: >-
+      ${{ (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' &&
+           github.event.workflow_run.head_branch == 'production' && github.event.workflow_run.event == 'push') ||
+          (github.event_name == 'workflow_dispatch' && github.ref_name == 'production') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      public_url: ${{ steps.version.outputs.public_url }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+        with:
+          ref: ${{ env.SHA }}
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Next version
+        id: version
+        env:
+          PUBLIC_URL: ${{ vars.PRODUCTION_PUBLIC_URL }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git fetch -q origin production
+          git merge-base --is-ancestor "$SHA" origin/production ||
+            { echo "::error::$SHA is not on production: versions are only for production"; exit 1; }
+          version=$(.github/scripts/release-version.sh "$SHA")
+          if [ -z "$version" ]; then
+            echo "Commit $SHA is a partial promotion (not the last part), already has a version tag or nothing changed: no release." | tee -a "$GITHUB_STEP_SUMMARY"
+          elif [ -z "$PUBLIC_URL" ]; then
+            echo "::error::Set the repository variable PRODUCTION_PUBLIC_URL (https://<host> of production)."
+            exit 1
+          fi
+          { echo "version=$version"; echo "public_url=$PUBLIC_URL"; } >> "$GITHUB_OUTPUT"
+
+  desktop:
+    needs: version
+    if: ${{ needs.version.outputs.version != '' }}
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      PUBLIC_URL: ${{ needs.version.outputs.public_url }}
+      YAWAR_ENV: production
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+        with:
+          ref: ${{ env.SHA }}
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020  # v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Build the portable Windows app for production
+        run: |
+          npm ci
+          npm run dist:win:portable --workspace @yawar/desktop
+
+      - name: Verify the .exe
+        shell: bash
+        run: .github/scripts/verify-app.sh desktop/dist/release/*.exe
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
+        with:
+          name: release-windows
+          path: desktop/dist/release/*.exe
+          if-no-files-found: error
+          retention-days: 1
+
+  android:
+    needs: version
+    if: ${{ needs.version.outputs.version != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      PUBLIC_URL: ${{ needs.version.outputs.public_url }}
+      YAWAR_ENV: production
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+        with:
+          ref: ${{ env.SHA }}
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020  # v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3  # v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+          cache-dependency-path: |
+            mobile/android/**/*.gradle
+            mobile/android/**/gradle-wrapper.properties
+
+      - name: Build the APK for production
+        run: |
+          npm ci
+          npm run build --workspace @yawar/mobile
+          (cd mobile/android && ./gradlew --console=plain --no-daemon assembleDebug)
+          cp mobile/android/app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/yawar-$VERSION-production.apk"
+
+      - name: Verify the APK
+        run: .github/scripts/verify-app.sh "$RUNNER_TEMP/yawar-$VERSION-production.apk"
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
+        with:
+          name: release-android
+          path: ${{ runner.temp }}/yawar-*-production.apk
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    needs: [version, desktop, android]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+        with:
+          ref: ${{ env.SHA }}
+          fetch-depth: 0
+          fetch-tags: true
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093  # v4
+        with:
+          pattern: release-*
+          path: assets
+          merge-multiple: true
+
+      - name: Tag and publish the release
+        run: |
+          (cd assets && sha256sum -- * > SHA256SUMS && sha256sum -c --quiet SHA256SUMS)
+          .github/scripts/release-notes.sh "$SHA" "$VERSION" > "$RUNNER_TEMP/notes.md"
+          {
+            echo "### Apps"
+            echo "- Windows: portable \`.exe\`; Android: \`.apk\` (debug-signed, install from unknown sources)."
+            echo "- Check a download with \`sha256sum -c SHA256SUMS\`."
+          } >> "$RUNNER_TEMP/notes.md"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "$VERSION" -m "Yawar Frontend $VERSION (production)" "$SHA"
+          git push origin "refs/tags/$VERSION"
+          gh release create "$VERSION" --verify-tag --title "Yawar Frontend $VERSION" \
+            --notes-file "$RUNNER_TEMP/notes.md" --latest assets/*
+          echo "## Release $VERSION: $(find assets -type f | wc -l) assets" >> "$GITHUB_STEP_SUMMARY"

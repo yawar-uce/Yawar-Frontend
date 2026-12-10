@@ -1,21 +1,129 @@
 # Yawar — Frontend
 
-Monorepo of the Yawar web apps. React + Vite, deployed to S3 + CloudFront.
+Monorepo of the Yawar web apps. React + Vite, served by nginx in Kubernetes.
 
 ## Layout
+npm workspaces; install once from the repo root.
 ```
-apps/        one folder per front (web: login + donor portal)
-packages/    shared UI components and API clients
+web/         React + Vite app (login + donor portal)
+shared/      code reused by every client (roles, API client)
+desktop/     Electron wrapper around the web build
+mobile/      Capacitor Android wrapper around the web build
 docs/        branching, QA reports
 .github/     workflows, PR template, CODEOWNERS
 ```
+
+## Run it
+Node.js 22.12 or newer.
+```bash
+npm ci
+npm run dev      # web app on http://localhost:5173
+npm run lint
+npm test         # Vitest with coverage (threshold 70 %)
+npm run build    # Turborepo: type check + production build of every workspace (npx turbo run build --affected: only the changed ones)
+```
+
+## Sign-in (web)
+Authorization Code + PKCE against the Keycloak realm of Yawar-Backend (client `yawar-web`). Start that
+stack first (`make up` in Yawar-Backend); the app must run on http://localhost:5173, the registered
+redirect URI. Defaults target the local stack; override them with the variables in `web/.env.example`.
+Tokens stay in memory: a reload restores the session with a silent check against Keycloak. Any host that
+serves the build must answer unknown paths (such as `/callback`) with `index.html`.
+Password recovery is Keycloak's page, linked from its login page (single-use link, expires in 30 minutes); the home says so.
+
+## Sign-up and donor home
+`/signup` offers "Continuar con Google" or email plus consent; Keycloak creates the account, the password
+and the recorded consent. `/donor` reads `GET /api/v1/donors/me` through the API Gateway
+(`VITE_API_URL`, default http://localhost:8000). `/donor/profile` shows the donor's own data and `/donor/profile/edit` edits it (`PUT` with `If-Match`). `/donor/consents` grants or revokes the communications consent. `/donor/export` downloads the donor's data as a file (`GET /donors/me/export`), saved under the name the API gives and kept nowhere in the browser. `/donor/delete-account` deletes the account (`DELETE /donors/me`) after a strong confirmation (typed email, irreversible warning); on success the app clears its cache, ends the session and returns to the start page.
+
+## End-to-end tests (web)
+They run against the local stack, so CI does not run them. From an up-to-date `dev` of Yawar-Backend:
+`make up PROFILE=platform` and `make keycloak-import`. Then, here:
+```bash
+npx playwright install chromium   # once
+npm run e2e                       # report in web/playwright-report
+```
+Each run creates a fictional `e2e.*@example.test` account. Set `E2E_KEYCLOAK_ADMIN_PASSWORD` (and
+`E2E_KEYCLOAK_ADMIN_USER` if it is not `admin`) to remove it from Keycloak afterwards; its donor row
+stays in the local `donors_db`.
+
+## Desktop
+`desktop/` wraps the web build in Electron, with its own PKCE client (`yawar-desktop`) and a portable Windows
+`.exe` built by CI. See [desktop/README.md](desktop/README.md).
+
+## Mobile
+`mobile/` wraps the web build in Capacitor for Android, with its own PKCE client (`yawar-mobile`). It builds a
+debug APK; see [mobile/README.md](mobile/README.md) for the build, the `adb reverse` ports and its limits.
+
+## Apps from CI (Windows `.exe` and Android APK)
+
+Before the upload, `.github/scripts/verify-app.sh` checks that the `.exe` is a complete Windows program (MZ header and
+PE signature) and that the APK passes the ZIP test, holds its manifest, code and resources and verifies with
+`apksigner`; a `SHA256SUMS` file travels with each artifact (`sha256sum -c SHA256SUMS` after downloading) (YAW-226).
+
+Every `ci` run builds both apps; download them from the run page (Actions → ci → Artifacts, kept 30 days).
+
+| Run | Artifacts | The apps talk to |
+|---|---|---|
+| push to `qa` | `yawar-windows-qa`, `yawar-android-qa` | the address in the variable `PUBLIC_URL` of the environment `qa` |
+| pull request, push to `dev` | `yawar-windows-local`, `yawar-android-local` | the local stack (`localhost`) |
+
+Set the variable once, and again if the qa address changes (then re-run the workflow):
+```bash
+gh variable set PUBLIC_URL --env qa --body https://<host>   # no path, no trailing slash
+```
+The address is built into the apps. To build them for an environment on your machine, set `PUBLIC_URL` and
+`YAWAR_ENV` (`qa` or `production`) before the build command of each app. There is no production job: using that
+environment asks for an approval.
+
+In qa, creating an account sends the verification email to the Mailpit of the cluster, not to a real inbox.
 
 ## Sprint 2
 | Front | Backend it uses | Jira |
 |---|---|---|
 | Login (Keycloak OIDC) | Identity / API Gateway | EP-07 |
-| Donor registration and profile | `ms-donantes` | EP-01 |
+| Donor registration and profile | `ms-donors` | EP-01 |
 
 ## Workflow
 See [docs/BRANCHING.md](docs/BRANCHING.md): `feature/YAW-xx` → `dev` → `qa` → `production`.
-Promotion to `production` requires approval from @JuanGuevara90 (`professor-approval` check).
+Promotion to `production` requires an approving review (branch ruleset).
+
+## Monorepo builds (Turborepo, YAW-224)
+`turbo.json` describes the build of every workspace (`shared` → `web` → `desktop`, `mobile`). CI asks Turborepo which
+workspaces the change touches (`turbo ls --affected`, against the PR base or the previous push) and builds only those
+and the ones that depend on them: a change in `mobile/` builds only the APK, one in `web/` the web image, the `.exe`
+and the APK, and one in `shared/`, `scripts/` or the root config everything. Lint and unit tests stay global. On a
+merge to `qa` an unchanged web image is not rebuilt: the newest one gets the new commit tag (same digest).
+
+## Versions and releases (YAW-223)
+Every push to `production` that passes `ci` gets one global SemVer tag (`vX.Y.Z`; `feat` → minor, `!`/BREAKING →
+major, the rest → patch; the first is `v1.0.0`) and a GitHub Release with the production `.exe`, the APK and a
+`SHA256SUMS` ([release.yml](.github/workflows/release.yml)). Needs the repository variable `PRODUCTION_PUBLIC_URL`.
+Tags are only created from `production`.
+
+## Web image (CD, YAW-17)
+On every push to `qa`, once `ci` passes, the `publish` job runs `.github/scripts/push-web-image.sh`: it builds
+`web/Dockerfile`, scans it with Trivy and pushes `yawar/web:<commit SHA>` to Amazon ECR. The credentials come from
+`make aws-secrets ENV=qa` in Yawar-Backend (every lab session), which stores them in the environment `qa` of both
+repositories; without them the job only warns.
+
+### Runtime configuration
+The image holds no environment values, so qa and production run the same one. At start, the container writes
+`/config.js` (`window.__YAWAR_CONFIG__`) from these variables and fails if one is missing; in Kubernetes the Helm chart
+of Yawar-Backend sets them per environment.
+
+| Variable | Example (production) |
+|---|---|
+| `API_URL` | `https://<host>` |
+| `KEYCLOAK_URL` | `https://<host>/auth` |
+| `REALM` | `yawar-production` |
+| `CLIENT_ID` | `yawar-web` |
+
+The app takes each value from `/config.js`, else from the `VITE_*` variable of the build (`web/.env.example`: local
+development, desktop and mobile), else the local default.
+
+```bash
+docker build -f web/Dockerfile -t yawar/web:local .
+docker run --rm -p 127.0.0.1:8090:8080 -e API_URL=http://localhost:8000 -e KEYCLOAK_URL=http://localhost:8080 \
+  -e REALM=yawar-dev -e CLIENT_ID=yawar-web yawar/web:local
+```
