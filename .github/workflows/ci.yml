@@ -33,6 +33,8 @@ jobs:
       build_android: ${{ steps.plan.outputs.build_android }}
       scm_base: ${{ steps.plan.outputs.scm_base }}
       turbo_args: ${{ steps.plan.outputs.turbo_args }}
+      suites: ${{ steps.plan.outputs.suites }}
+      not_applicable: ${{ steps.plan.outputs.not_applicable }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -101,13 +103,23 @@ jobs:
           # shellcheck disable=SC2086
           npx turbo run build $TURBO_ARGS
 
-  unit:
-    name: unit
+  # The tests (YAW-223): one job per suite the plan chose, so a kind of test that does not apply to the change is not created
+  # (no empty green job). A promotion to production runs only the tests of the code it brings, on the commit of qa for a part;
+  # any other change runs every suite. Each suite is a script of .github/suites; none can end green without having run tests
+  # (require-tests.sh), and each one publishes its totals in the Summary and as the check "Results / <report>".
+  tests:
+    name: ${{ matrix.name }}
     needs: plan
+    if: ${{ needs.plan.outputs.suites != '[]' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     permissions:
       contents: read
       checks: write   # dorny/test-reporter: the results as a check
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.suites) }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -115,144 +127,39 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      # Coverage (70 %) of the files these tests are about; the rest of web is measured by the functional job.
-      - name: Vitest (logic of web, shared, desktop and the scripts)
-        run: |
-          npm ci
-          npx vitest run --project shared --project desktop --project scripts --project web-logic --coverage --coverage.include='desktop/src/**/*.js' --coverage.include=shared/src/roles.ts --coverage.include=scripts/target.mjs --coverage.include='web/src/{config,auth/keycloakAuth,auth/returnTo,pages/deleteConfirm,pages/profileForm,pages/saveFile}.ts' --reporter=default --reporter=junit --outputFile.junit=test-results/unit.xml
+      - name: Install
+        run: npm ci
+      - name: ${{ matrix.name }}
+        env:
+          FLAGS: ${{ matrix.flags }}
+          COVERAGE: ${{ matrix.coverage }}
+        run: .github/suites/${{ matrix.suite }}.sh
       # Never green without tests: the report must have tests, none failed and not all skipped.
       - name: Require that the tests ran
-        run: .github/scripts/require-tests.sh test-results/unit.xml unit
-      - name: Results / unit
-        if: ${{ always() && hashFiles('test-results/unit.xml') != '' }}
+        run: .github/scripts/require-tests.sh "test-results/${{ matrix.suite }}.xml" "${{ matrix.name }}"
+      - name: Results / ${{ matrix.report }}
+        if: ${{ always() && hashFiles(format('test-results/{0}.xml', matrix.suite)) != '' }}
         uses: dorny/test-reporter@cfe4f467e06cc05e761e95598cef167f4cdde525  # v3.3.1
         with:
-          name: Results / unit
-          path: test-results/unit.xml
+          name: Results / ${{ matrix.report }}
+          path: test-results/${{ matrix.suite }}.xml
           reporter: jest-junit
           list-suites: all
           list-tests: all
           fail-on-error: 'false'
           use-actions-summary: 'false'   # v3 writes to the job Summary by default; this makes the check run
-
-  functional:
-    name: functional
-    needs: plan
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      checks: write
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ needs.plan.outputs.ref || github.sha }}
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - name: Vitest (the screens of web, with Testing Library)
-        run: |
-          npm ci
-          npx vitest run --project web-screens --coverage --coverage.include='web/src/**/*.tsx' --reporter=default --reporter=junit --outputFile.junit=test-results/functional.xml
-      - name: Require that the tests ran
-        run: .github/scripts/require-tests.sh test-results/functional.xml functional
-      - name: Results / functional
-        if: ${{ always() && hashFiles('test-results/functional.xml') != '' }}
-        uses: dorny/test-reporter@cfe4f467e06cc05e761e95598cef167f4cdde525  # v3.3.1
-        with:
-          name: Results / functional
-          path: test-results/functional.xml
-          reporter: jest-junit
-          list-suites: all
-          list-tests: all
-          fail-on-error: 'false'
-          use-actions-summary: 'false'   # v3 writes to the job Summary by default; this makes the check run
-
-  # End-to-end of web (YAW-223): Playwright in Chromium against the Vite server, with Keycloak and the API simulated by
-  # page.route (web/e2e-mock), so no backend is needed. The HTML report is an artifact. The scenarios against the real
-  # stack (web/e2e) and against qa are not run here.
-  e2e:
-    name: e2e
-    needs: plan
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    permissions:
-      contents: read
-      checks: write
-    env:
-      PLAYWRIGHT_JUNIT_OUTPUT_FILE: ${{ github.workspace }}/test-results/e2e.xml
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ needs.plan.outputs.ref || github.sha }}
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-
-      - name: Playwright (web, API simulated with page.route)
-        run: |
-          npm ci
-          npx playwright install --with-deps chromium
-          npm run e2e:mock --workspace @yawar/web
-
-      - name: Require that the tests ran
-        run: .github/scripts/require-tests.sh test-results/e2e.xml e2e
-
-      - name: Results / e2e
-        if: ${{ always() && hashFiles('test-results/e2e.xml') != '' }}
-        uses: dorny/test-reporter@cfe4f467e06cc05e761e95598cef167f4cdde525  # v3.3.1
-        with:
-          name: Results / e2e
-          path: test-results/e2e.xml
-          reporter: jest-junit
-          list-suites: all
-          list-tests: all
-          fail-on-error: 'false'
-          use-actions-summary: 'false'   # v3 writes to the job Summary by default; this makes the check run
-
       - name: Playwright report
-        if: ${{ always() && hashFiles('web/playwright-report/index.html') != '' }}
+        if: ${{ always() }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
         with:
-          name: playwright-report
-          path: web/playwright-report
+          name: report-${{ matrix.suite }}
+          path: |
+            web/playwright-report
+            desktop/playwright-report
+            mobile/playwright-report
+            load-results
+          if-no-files-found: ignore
           retention-days: 14
-
-  # Load (YAW-223): the web image is built from web/Dockerfile, started like in production (the address of the API and of
-  # Keycloak come from the environment) and 50 users open the app for 30 seconds with k6. It fails when the p95 is over
-  # 500 ms or any request fails; the table is in the Summary of the job. It only runs when the change touches web.
-  load:
-    name: load (k6)
-    needs: plan
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ needs.plan.outputs.ref || github.sha }}
-
-      - name: Build and start the web image
-        run: |
-          docker build -f web/Dockerfile -t yawar/web:load .
-          docker run -d --name web -p 8080:8080             -e API_URL=http://localhost:8000 -e KEYCLOAK_URL=http://localhost:8081             -e REALM=yawar-dev -e CLIENT_ID=yawar-web yawar/web:load
-          for _ in $(seq 1 30); do
-            curl -fs http://localhost:8080/ >/dev/null && exit 0
-            sleep 1
-          done
-          docker logs web
-          exit 1
-
-      - name: k6, 50 users for 30 seconds
-        run: |
-          mkdir -m 777 load-results
-          docker run --rm --network host -e BASE_URL=http://localhost:8080             -v "$PWD/load-tests:/scripts:ro" -v "$PWD/load-results:/results"             grafana/k6:1.0.0 run /scripts/web.js
-
-      # The result with its totals goes to the Summary; the job fails when there is no result, no request or no check.
-      - name: Result in the Summary
-        if: ${{ always() }}
-        run: |
-          docker rm -f web >/dev/null 2>&1 || true
-          .github/scripts/require-load.sh load-results/summary.md
 
   # Apps (YAW-220, YAW-221): the Windows .exe and the Android APK as artifacts of the run, pointing at the local stack.
   # The ones that point at qa are built by qa.yml after a merge to qa. They always run; when the change does not touch
@@ -368,14 +275,23 @@ jobs:
   ci:
     name: ci
     if: ${{ always() }}
-    needs: [plan, lint-and-security, unit, functional, e2e, load, build-desktop, build-android]
+    needs: [plan, lint-and-security, tests, build-desktop, build-android]
     runs-on: ubuntu-latest
     steps:
       - name: Every job must have succeeded
         env:
           RESULTS: ${{ join(needs.*.result, ' ') }}
+          TESTS: ${{ needs.tests.result }}
+          SUITES: ${{ needs.plan.outputs.suites }}
         run: |
           echo "Results: $RESULTS"
+          # The tests job exists only when the plan chose a suite; a change with no code to test has none.
+          if [ "$SUITES" = '[]' ]; then
+            [ "$TESTS" = skipped ] || { echo "::error::No suite was planned, but the tests job is $TESTS."; exit 1; }
+            RESULTS=${RESULTS//skipped/success}
+          else
+            [ "$TESTS" = success ] || { echo "::error::The tests job did not succeed ($TESTS)."; exit 1; }
+          fi
           for result in $RESULTS; do
             [ "$result" = success ] || { echo "::error::A job of ci did not succeed ($result)."; exit 1; }
           done

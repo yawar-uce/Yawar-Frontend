@@ -38,6 +38,35 @@ export default function () {
 
 const row = (name, metric, key) => `| ${name} | ${metric.values[key].toFixed(1)} ms |`;
 
+const escape = (text) => String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+/**
+ * The thresholds, the checks and the requests as JUnit cases (the check "Results / load (k6)"): each threshold of k6 is a
+ * case that fails when it was crossed, each check a case that fails when any user failed it, and one more case fails when no
+ * request was made at all, so a run that did nothing can not pass.
+ */
+export function junit(data) {
+  const cases = [];
+  const requests = data.metrics.http_reqs.values.count;
+  cases.push({ name: 'requests were made', failure: requests > 0 ? '' : 'k6 made no request' });
+  for (const [metric, value] of Object.entries(data.metrics)) {
+    for (const [threshold, result] of Object.entries(value.thresholds ?? {})) {
+      cases.push({ name: `threshold ${metric} ${threshold}`, failure: result.ok ? '' : `${metric} crossed ${threshold}` });
+    }
+  }
+  for (const item of data.root_group?.checks ?? []) {
+    cases.push({
+      name: `check ${item.name} (${item.passes + item.fails} runs)`,
+      failure: item.fails === 0 ? '' : `${item.fails} of ${item.passes + item.fails} runs failed`,
+    });
+  }
+  const failures = cases.filter((item) => item.failure).length;
+  const body = cases
+    .map((item) => `    <testcase classname="load (k6)" name="${escape(item.name)}">${item.failure ? `<failure message="${escape(item.failure)}"/>` : ''}</testcase>`)
+    .join('\n');
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<testsuites>\n  <testsuite name="load (k6)" tests="${cases.length}" failures="${failures}" errors="0" skipped="0">\n${body}\n  </testsuite>\n</testsuites>\n`;
+}
+
 /** The result for the Summary of the job (a Markdown table) and a short text for the log. */
 export function handleSummary(data) {
   const duration = data.metrics.http_req_duration;
@@ -61,5 +90,6 @@ export function handleSummary(data) {
   return {
     stdout: `${markdown}\n`,
     '/results/summary.md': markdown,
+    '/results/load.xml': junit(data),
   };
 }

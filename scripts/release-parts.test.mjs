@@ -5,7 +5,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const scripts = join(root, '.github', 'scripts');
@@ -188,6 +188,8 @@ describe('ci-plan.sh', () => {
     return plan({ ...release(number), BASE: base, ...extra });
   };
 
+  const suitesOf = (outputs) => JSON.parse(outputs.suites).map((entry) => entry.suite);
+
   it('a part works on the commit of qa and builds the apps of the packages it touches', () => {
     const { result, outputs } = part(1, ['package.json', '.github/workflows/ci.yml', 'shared/src/a.ts', 'desktop/src/b.js']);
     expect(result.status, result.stderr).toBe(0);
@@ -218,9 +220,41 @@ describe('ci-plan.sh', () => {
     expect(outputs).toMatchObject({ turbo_args: '--filter=@yawar/shared' });
   });
 
-  it('plans no test: the suites do not depend on the files of the part', () => {
+  it('a part with shared and desktop plans only their tests: no web screens, no e2e of web, no load', () => {
+    const { outputs } = part(1, ['package.json', 'shared/src/a.ts', 'desktop/src/b.js']);
+    expect(suitesOf(outputs)).toEqual(['unit', 'functional', 'e2e-desktop']);
+    const [unit, functional] = JSON.parse(outputs.suites);
+    expect(unit).toMatchObject({ flags: '--project shared --project desktop --project scripts', coverage: false });
+    expect(functional.flags).toBe('--project shared-functional');
+    expect(Object.keys(JSON.parse(outputs.not_applicable))).toEqual(['load']);
+  });
+
+  it('a part with web plans the web suites, and the load test only with the files of the web image', () => {
+    const withoutImage = part(2, ['web/src/a.ts', 'web/src/a.tsx']);
+    expect(suitesOf(withoutImage.outputs)).toEqual(['unit', 'functional', 'e2e-web']);
+    expect(JSON.parse(withoutImage.outputs.suites)[0].flags).toBe('--project web-logic');
+    expect(JSON.parse(withoutImage.outputs.not_applicable).load).toContain('web/Dockerfile');
+
+    const withImage = part(3, ['web/Dockerfile', 'web/nginx.conf', 'web/src/a.ts']);
+    expect(suitesOf(withImage.outputs)).toEqual(['unit', 'functional', 'e2e-web', 'load']);
+    expect(JSON.parse(withImage.outputs.not_applicable)).toEqual({});
+  });
+
+  it('a part with only mobile plans only the e2e of mobile', () => {
+    const { outputs } = part(4, ['mobile/src/a.ts']);
+    expect(suitesOf(outputs)).toEqual(['e2e-mobile']);
+    expect(Object.keys(JSON.parse(outputs.not_applicable))).toEqual(['unit', 'functional', 'load']);
+  });
+
+  it('a part with only docs plans no test at all, so no test job is created', () => {
     const { outputs } = part(2, ['docs/a.md']);
-    for (const name of ['unit_flags', 'functional_flags', 'e2e', 'coverage']) expect(outputs, name).not.toHaveProperty(name);
+    expect(outputs.suites).toBe('[]');
+    expect(Object.keys(JSON.parse(outputs.not_applicable))).toEqual(['unit', 'functional', 'e2e', 'load']);
+  });
+
+  it('the plan names the kind of each suite so its check is "Results / <report>"', () => {
+    const { outputs } = part(5, ['web/src/a.ts', 'desktop/src/a.js', 'mobile/src/a.ts']);
+    expect(JSON.parse(outputs.suites).map((entry) => entry.report)).toEqual(['unit', 'functional', 'e2e web', 'e2e desktop', 'e2e mobile']);
   });
 
   it('the last part (qa -> production) is a normal promotion that builds what it touches', () => {
@@ -237,6 +271,7 @@ describe('ci-plan.sh', () => {
       build_desktop: 'false',
       turbo_args: '--filter=@yawar/web --filter=@yawar/mobile',
     });
+    expect(suitesOf(outputs)).toEqual(['unit', 'functional', 'e2e-web', 'e2e-mobile']);
   });
 
   it.each(['completed failure', 'in_progress null', 'null null', ''])('fails when a workflow of qa is %j', (answer) => {
@@ -258,6 +293,12 @@ describe('ci-plan.sh', () => {
     expect(readFileSync(calls, 'utf8')).toMatch(/workflows\/ci\.yml\/runs[\s\S]*workflows\/qa\.yml\/runs/);
   });
 
+  it('a change to dev or qa runs every suite with coverage, whatever it touches', () => {
+    const { outputs } = plan({ EVENT: 'pull_request', BASE_REF: 'dev', HEAD_REF: 'feature', BASE: git('rev-parse', 'production') });
+    expect(suitesOf(outputs)).toEqual(['unit', 'functional', 'e2e-web', 'e2e-desktop', 'e2e-mobile', 'load']);
+    expect(JSON.parse(outputs.suites).every((entry) => entry.coverage === true)).toBe(true);
+  });
+
   it('a normal pull request builds what changed and works on its own commit', () => {
     const base = git('rev-parse', 'production');
     const { outputs } = plan({ EVENT: 'pull_request', BASE_REF: 'dev', HEAD_REF: 'feature', BASE: base });
@@ -273,9 +314,16 @@ describe('ci-plan.sh', () => {
     });
   });
 
-  it.each(['refs/heads/qa', 'refs/heads/production'])('does not build the apps in ci on a push to %s (qa.yml does it for qa)', (ref) => {
-    const { outputs } = plan({ EVENT: 'push', GITHUB_REF: ref, GITHUB_SHA: git('rev-parse', 'qa'), BASE: '0'.repeat(40) }, 'feature');
+  it('does not build the apps in ci on a push to qa (qa.yml does it there) and runs every suite', () => {
+    const { outputs } = plan({ EVENT: 'push', GITHUB_REF: 'refs/heads/qa', GITHUB_SHA: git('rev-parse', 'qa'), BASE: '0'.repeat(40) }, 'feature');
     expect(outputs).toMatchObject({ desktop: 'true', build_desktop: 'false', build_android: 'false', turbo_args: '' });
+    expect(suitesOf(outputs)).toHaveLength(6);
+  });
+
+  it('does not build the apps in ci on a push to production, and chooses its tests by the files like a pull request', () => {
+    const { outputs } = plan({ EVENT: 'push', GITHUB_REF: 'refs/heads/production', GITHUB_SHA: git('rev-parse', 'qa'), BASE: '0'.repeat(40) }, 'feature');
+    expect(outputs).toMatchObject({ partial: 'false', build_desktop: 'false', build_android: 'false' });
+    expect(suitesOf(outputs)).toEqual([]);
   });
 });
 
@@ -372,7 +420,7 @@ describe('release-part.sh', () => {
   });
 });
 
-describe('require-tests.sh and require-load.sh', () => {
+describe('require-tests.sh', () => {
   const junit = (suites) => `<?xml version="1.0"?>\n<testsuites>\n${suites.join('\n')}\n</testsuites>\n`;
   const suite = (tests, failures = 0, errors = 0, skipped = 0) =>
     `  <testsuite name="a" tests="${tests}" failures="${failures}" errors="${errors}" skipped="${skipped}"></testsuite>`;
@@ -407,27 +455,124 @@ describe('require-tests.sh and require-load.sh', () => {
     expect(check(junit([suite(3, 0, 2)])).status).toBe(1);
     expect(check(junit([suite(3, 0, 0, 3)])).stdout).toContain('every test was skipped');
   });
+});
 
-  const load = (markdown) => {
-    const file = join(dir, 'summary.md');
-    if (markdown !== null) writeFileSync(file, markdown);
-    return spawnSync('bash', [join(scripts, 'require-load.sh'), file], { encoding: 'utf8' });
+describe('test-suites.sh', () => {
+  const suites = (files) => {
+    const result = spawnSync('bash', [join(scripts, 'test-suites.sh'), ...(files === null ? ['--all'] : [])], { encoding: 'utf8', input: files === null ? '' : `${files.join('\n')}\n` });
+    expect(result.status, result.stderr).toBe(0);
+    return JSON.parse(result.stdout);
   };
-  const summary = (verdict, requests, checks) =>
-    `### load (k6): ${verdict}\n\n50 users for 30 s against the web image: ${requests} requests, 0.00 % failed.\n\n| Metric | Value | Threshold |\n|---|---|---|\n| checks run | ${checks} | 0 failed |\n`;
+  const names = (plan) => plan.suites.map((entry) => entry.suite);
 
-  it('load passes with requests and checks, and fails without them', () => {
-    expect(load(summary('passed', 1500, 6000)).status).toBe(0);
-    expect(load(summary('passed', 0, 6000)).stdout).toContain('no request');
-    expect(load(summary('passed', 1500, 0)).stdout).toContain('no check');
-    expect(load(summary('FAILED', 1500, 6000)).stdout).toContain('thresholds failed');
-    expect(load(null).status).toBe(0 + 1);
+  it('runs every suite, with coverage, when asked for all', () => {
+    const plan = suites(null);
+    expect(names(plan)).toEqual(['unit', 'functional', 'e2e-web', 'e2e-desktop', 'e2e-mobile', 'load']);
+    expect(plan.suites.every((entry) => entry.coverage)).toBe(true);
+    expect(plan.not_applicable).toEqual({});
   });
 
-  it('the load script writes the totals that require-load.sh reads', () => {
-    const text = readFileSync(join(root, 'load-tests', 'web.js'), 'utf8');
-    expect(text).toContain('| checks run |');
-    expect(text).toMatch(/requests, /);
+  it.each([
+    [['shared/src/api.ts'], ['unit', 'functional'], '--project shared', '--project shared-functional'],
+    [['desktop/src/main.js'], ['unit', 'e2e-desktop'], '--project desktop', undefined],
+    [['scripts/target.mjs'], ['unit'], '--project scripts', undefined],
+    [['.github/workflows/ci.yml'], ['unit'], '--project scripts', undefined],
+    [['package.json'], ['unit'], '--project scripts', undefined],
+    [['web/src/a.ts'], ['unit', 'functional', 'e2e-web'], '--project web-logic', '--project web-screens'],
+    [['mobile/src/a.ts'], ['e2e-mobile'], undefined, undefined],
+  ])('the code of %j asks only for %j', (files, expected, unitFlags, functionalFlags) => {
+    const plan = suites(files);
+    expect(names(plan)).toEqual(expected);
+    if (unitFlags) expect(plan.suites.find((entry) => entry.suite === 'unit').flags).toBe(unitFlags);
+    if (functionalFlags) expect(plan.suites.find((entry) => entry.suite === 'functional').flags).toBe(functionalFlags);
+    expect(plan.suites.every((entry) => entry.coverage === false)).toBe(true);
+  });
+
+  it('needs both files of the web image for the load test, not one', () => {
+    expect(names(suites(['web/Dockerfile']))).not.toContain('load');
+    expect(names(suites(['web/nginx.conf']))).not.toContain('load');
+    expect(names(suites(['web/Dockerfile', 'web/nginx.conf']))).toContain('load');
+  });
+
+  it('gives the reason of each kind of test that does not apply, and nothing runs for docs', () => {
+    const plan = suites(['docs/BRANCHING.md', 'load-tests/web.js']);
+    expect(plan.suites).toEqual([]);
+    expect(Object.keys(plan.not_applicable)).toEqual(['unit', 'functional', 'e2e', 'load']);
+    for (const reason of Object.values(plan.not_applicable)) expect(reason).toMatch(/^the part /);
+  });
+});
+
+describe('test-evidence.sh', () => {
+  const evidence = (paths, results) => {
+    writeFileSync(join(dir, 'paths.txt'), `${paths.join('\n')}\n`);
+    const check_runs = Object.entries(results).map(([report, title]) => ({ name: `Results / ${report}`, output: { title } }));
+    writeFileSync(join(dir, 'runs.json'), JSON.stringify({ check_runs }));
+    const result = spawnSync('bash', [join(scripts, 'test-evidence.sh'), join(dir, 'paths.txt'), join(dir, 'runs.json')], { encoding: 'utf8' });
+    expect(result.status, result.stderr).toBe(0);
+    return result.stdout;
+  };
+
+  it('counts the tests that were executed and gives the reason of each kind that does not apply', () => {
+    const table = evidence(['shared/src/api.ts', 'desktop/src/main.js'], {
+      unit: '82 passed, 0 failed and 1 skipped',
+      functional: '14 passed, 0 failed and 0 skipped',
+      'e2e desktop': '3 passed, 0 failed and 0 skipped',
+    });
+    expect(table).toContain('| unit | executed, 83 tests (0 failed, 1 skipped) |');
+    expect(table).toContain('| functional | executed, 14 tests (0 failed, 0 skipped) |');
+    expect(table).toContain('| e2e | desktop: executed, 3 tests (0 failed, 0 skipped) |');
+    expect(table).toMatch(/\| load \(k6\) \| not applicable: the part does not bring web\/Dockerfile and web\/nginx\.conf/);
+  });
+
+  it('lists the e2e of each app and says pending for a result that is not there yet', () => {
+    const table = evidence(['web/src/a.ts', 'mobile/src/a.ts'], { 'e2e web': '7 passed, 0 failed and 0 skipped' });
+    expect(table).toContain('| e2e | web: executed, 7 tests (0 failed, 0 skipped); mobile: pending (no result yet) |');
+    expect(table).toContain('| unit | pending (no result yet) |');
+  });
+
+  it('says not applicable for everything when the part brings no code to test', () => {
+    const table = evidence(['docs/a.md'], {});
+    expect(table.match(/not applicable/g)).toHaveLength(4);
+    expect(table).not.toContain('executed');
+  });
+});
+
+describe('the JUnit report of k6', () => {
+  const report = async (data) => {
+    vi.doMock('k6/http', () => ({ default: {} }));
+    vi.doMock('k6', () => ({ check: () => {}, sleep: () => {} }));
+    globalThis.__ENV = {};
+    const { junit } = await import('../load-tests/web.js');
+    const file = join(dir, 'load.xml');
+    writeFileSync(file, junit(data));
+    return spawnSync('bash', [join(scripts, 'require-tests.sh'), file, 'load (k6)'], { encoding: 'utf8' });
+  };
+  const data = (overrides = {}) => ({
+    metrics: {
+      http_reqs: { values: { count: 1500 } },
+      http_req_duration: { thresholds: { 'p(95)<500': { ok: true } } },
+      http_req_failed: { thresholds: { 'rate==0': { ok: true } } },
+      checks: { thresholds: { 'rate==1': { ok: true } } },
+      ...overrides.metrics,
+    },
+    root_group: { checks: [{ name: 'index is 200', passes: 500, fails: 0 }, { name: 'config.js is 200', passes: 500, fails: 0 }] },
+    ...overrides.root,
+  });
+
+  it('turns the requests, the thresholds and the checks into cases that pass', async () => {
+    const result = await report(data());
+    expect(result.status, result.stdout).toBe(0);
+    expect(result.stdout).toContain('load (k6): 6 tests, 0 failed');
+  });
+
+  it('fails a threshold that was crossed, a check that failed and a run with no request', async () => {
+    const slow = await report(data({ metrics: { http_req_duration: { thresholds: { 'p(95)<500': { ok: false } } } } }));
+    expect(slow.status).toBe(1);
+    const failed = await report(data({ root: { root_group: { checks: [{ name: 'index is 200', passes: 1, fails: 2 }] } } }));
+    expect(failed.status).toBe(1);
+    const idle = await report(data({ metrics: { http_reqs: { values: { count: 0 } } } }));
+    expect(idle.status).toBe(1);
+    expect(idle.stdout).toContain('1 tests failed');
   });
 });
 
@@ -446,32 +591,32 @@ describe('workflows', () => {
     expect(job(text, 'version')).not.toMatch(/git tag|gh release/);
   });
 
-  it('ci.yml has one job per kind of test and a gate named ci that needs all of them', () => {
+  it('ci.yml creates the test jobs from the plan and has a gate named ci that needs all of them', () => {
     const text = workflow('ci.yml');
     for (const [id, name] of [
       ['lint-and-security', 'lint and security'],
-      ['unit', 'unit'],
-      ['functional', 'functional'],
-      ['e2e', 'e2e'],
-      ['load', 'load (k6)'],
       ['build-desktop', 'build desktop'],
       ['build-android', 'build android'],
     ]) {
       expect(job(text, id), id).toContain(`name: ${name}\n`);
-    }
-    const gate = job(text, 'ci');
-    expect(gate).toContain('needs: [plan, lint-and-security, unit, functional, e2e, load, build-desktop, build-android]');
-    expect(gate).toContain('if: ${{ always() }}');
-    expect(gate).toContain('[ "$result" = success ]');
-    // The jobs never skip: the check list of a pull request has no "skipped" in it.
-    for (const id of ['plan', 'lint-and-security', 'unit', 'functional', 'e2e', 'load', 'build-desktop', 'build-android']) {
       expect(job(text, id), id).not.toMatch(/^ {4}if:/m);
     }
+    // One job per suite of the plan, and none at all when the plan has no suite: a kind of test that does not apply is not created.
+    const tests = job(text, 'tests');
+    expect(tests).toContain('name: ${{ matrix.name }}');
+    expect(tests).toContain("if: ${{ needs.plan.outputs.suites != '[]' }}");
+    expect(tests).toContain('include: ${{ fromJSON(needs.plan.outputs.suites) }}');
+    for (const old of ['unit', 'functional', 'e2e', 'load']) expect(text, old).not.toMatch(new RegExp(`^ {2}${old}:$`, 'm'));
+    const gate = job(text, 'ci');
+    expect(gate).toContain('needs: [plan, lint-and-security, tests, build-desktop, build-android]');
+    expect(gate).toContain('if: ${{ always() }}');
+    expect(gate).toContain('[ "$result" = success ]');
+    expect(gate).toContain("[ \"$SUITES\" = '[]' ]");
   });
 
   it('ci.yml works on the commit of qa for a part, and publishes and deploys nothing', () => {
     const text = workflow('ci.yml');
-    for (const id of ['unit', 'functional', 'e2e', 'load', 'build-desktop', 'build-android']) {
+    for (const id of ['tests', 'build-desktop', 'build-android']) {
       expect(job(text, id), id).toContain('ref: ${{ needs.plan.outputs.ref ||');
     }
     expect(job(text, 'lint-and-security')).toContain('path: qa-src');
@@ -483,41 +628,38 @@ describe('workflows', () => {
     expect(text.match(/needs\.plan\.outputs\.partial != 'true'\s*}}\n\s+uses: actions\/upload-artifact/g).length).toBe(2);
   });
 
-  it('every test job runs its full suite and can not be green without tests', () => {
-    const text = workflow('ci.yml');
-    const guards = { unit: 'require-tests.sh test-results/unit.xml unit', functional: 'require-tests.sh test-results/functional.xml functional', e2e: 'require-tests.sh test-results/e2e.xml e2e', load: 'require-load.sh load-results/summary.md' };
-    for (const [name, guard] of Object.entries(guards)) {
-      const body = job(text, name);
-      expect(body, name).toContain(guard);
-      // Nothing decides to skip the suite: the only conditions are on the reports, always().
-      expect(body, name).not.toMatch(/needs\.plan\.outputs\.(e2e|unit_flags|functional_flags|coverage)/);
-      expect(body, name).not.toMatch(/Nothing to test|Not in this part/);
-    }
-    expect(job(text, 'unit')).toContain('--project shared --project desktop --project scripts --project web-logic');
-    expect(job(text, 'functional')).toContain('--project web-screens');
-    expect(job(text, 'e2e')).toContain('npm run e2e:mock --workspace @yawar/web');
-    expect(job(text, 'load')).toContain('grafana/k6');
+  it('a test job runs its suite, can not be green without tests and publishes its results', () => {
+    const tests = job(workflow('ci.yml'), 'tests');
+    expect(tests).toContain('run: .github/suites/${{ matrix.suite }}.sh');
+    expect(tests).toContain('require-tests.sh "test-results/${{ matrix.suite }}.xml" "${{ matrix.name }}"');
+    expect(tests).toMatch(/permissions:\n\s+contents: read\n\s+checks: write/);
+    expect(tests).toContain('name: Results / ${{ matrix.report }}');
+    expect(tests).toContain('path: test-results/${{ matrix.suite }}.xml');
+    // Nothing in the job decides to skip the suite.
+    expect(tests).not.toMatch(/needs\.plan\.outputs\.(e2e|unit_flags|functional_flags|coverage)/);
+    const uses = workflow('ci.yml').match(/uses: dorny\/test-reporter@\S+/g);
+    expect(uses.length).toBe(1);
+    expect(uses[0]).toMatch(/@[0-9a-f]{40}\s+# v[\d.]+$|@[0-9a-f]{40}$/);
   });
 
-  it('the tests are published as checks with dorny/test-reporter pinned by SHA, even when they fail', () => {
-    const text = workflow('ci.yml');
-    const uses = text.match(/uses: dorny\/test-reporter@\S+/g);
-    expect(uses.length).toBe(3);
-    for (const line of uses) expect(line, line).toMatch(/@[0-9a-f]{40}\s+# v[\d.]+$|@[0-9a-f]{40}$/);
-    for (const id of ['unit', 'functional', 'e2e']) {
-      const body = job(text, id);
-      expect(body).toMatch(/permissions:\n\s+contents: read\n\s+checks: write/);
-      if (id !== 'e2e') expect(body).toContain('--reporter=junit');
-      expect(body).toContain(`name: Results / ${id}\n`);
-      expect(body).toContain("if: ${{ always() && hashFiles('test-results/");
-    }
+  it.each([
+    ['unit', 'vitest run', 'test-results/unit.xml'],
+    ['functional', 'vitest run', 'test-results/functional.xml'],
+    ['e2e-web', '@yawar/web', 'e2e-web.xml'],
+    ['e2e-desktop', 'xvfb-run', 'e2e-desktop.xml'],
+    ['e2e-mobile', '@yawar/mobile', 'e2e-mobile.xml'],
+    ['load', 'grafana/k6', 'test-results/load.xml'],
+  ])('the suite %s runs for real and writes its JUnit report', (suite, command, report) => {
+    const script = readFileSync(join(root, '.github', 'suites', `${suite}.sh`), 'utf8');
+    expect(script).toContain(command);
+    expect(script).toContain(report);
+    expect(script).toMatch(/^set -euo pipefail$/m);
   });
 
   it('load (k6) builds the web image and runs 50 users against it, with a p95 threshold and no failed request', () => {
-    const load = job(workflow('ci.yml'), 'load');
+    const load = readFileSync(join(root, '.github', 'suites', 'load.sh'), 'utf8');
     expect(load).toContain('docker build -f web/Dockerfile');
     expect(load).toMatch(/grafana\/k6:\d+\.\d+\.\d+ run \/scripts\/web\.js/);
-    expect(load).toContain('require-load.sh load-results/summary.md');
     expect(load).not.toContain('docker push');
     const script = readFileSync(join(root, 'load-tests', 'web.js'), 'utf8');
     expect(script).toContain('vus: 50');

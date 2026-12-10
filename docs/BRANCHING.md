@@ -45,24 +45,30 @@ part is merged the next one is the next slice of the same order.
 - **Every part but the last** is only verified: no apps are uploaded, no web image, no publishing, no tag and no
   Release. Every job of `ci` except gitleaks and Trivy works on the commit of `origin/qa` whose `ci` and `qa` workflows
   are green (the files are identical, the guard checks it): `.github/scripts/ci-plan.sh` finds it.
-- **Every part runs the full suites** (`ci-plan.sh` only decides the commit and the builds): `unit` (shared, desktop,
-  scripts and the web logic), `functional` (the web screens), `e2e` (Playwright of web with the API simulated) and
-  `load (k6)` (the web image, 50 users for 30 s), all on the commit of `qa`, the same as for any change. The apps are
-  built only for the packages the part touches (`build desktop`, `build android`). A test job can never be green
-  without having run tests: `.github/scripts/require-tests.sh` fails it when the JUnit report is missing, has no test,
-  has failures or has every test skipped, and `.github/scripts/require-load.sh` does the same for the k6 summary
-  (requests and checks). Each job prints its totals in its Summary and `unit`, `functional` and `e2e` publish
-  `Results / unit`, `Results / functional` and `Results / e2e`.
-- **Checks of a pull request** (`ci`): one job per kind of test, so the list shows what ran and nothing as "skipped".
-  `plan` decides what the others work on; `lint and security` (ESLint, gitleaks, Trivy and the Turborepo build);
-  `unit` (Vitest of the logic: shared, desktop, scripts and the web `.ts` files); `functional` (Vitest of the web
-  screens with Testing Library); `e2e` (Playwright of web in Chromium, with Keycloak and the API simulated by
-  `page.route`, no backend; the HTML report is an artifact; `Results / e2e` check; the scenarios against the real stack
-  and against qa are not run in CI); `load (k6)` (builds the web image, starts it and applies k6 with 50 users for
-  30 s: p95 under 500 ms and 0 % failed requests; the result is in the job Summary); `build desktop` and `build android` (when the change touches them; otherwise they say so
-  in their Summary); and `ci`, the gate the rulesets require, which needs all of them. `unit`, `functional` and `e2e`
-  also publish their results as a check (`Results / unit`, `Results / functional`, `Results / e2e`, with
-  `dorny/test-reporter` and a JUnit report) that lists the failed and skipped tests by name.
+- **A part runs only the tests of the code it brings**, on the commit of `qa` (`.github/scripts/test-suites.sh` reads the
+  paths of the PR; `ci-plan.sh` passes the answer to the `tests` job). A kind of test that does not apply has no job: it is
+  not created, so there is no empty green check. The suites are the scripts of `.github/suites`:
+
+  | Suite (check) | Runs when the part brings | What it executes |
+  |---|---|---|
+  | `unit` | `shared/`, `desktop/`, `web/`, or `scripts/`, `.github/` and root files | the Vitest projects of those packages |
+  | `functional` | `web/` and/or `shared/` | web screens with Testing Library; the `shared` client against a real HTTP server (ETag/If-Match, 412, 401, problem+json, downloads) |
+  | `e2e web` | `web/` | Playwright in Chromium, Keycloak and the API simulated |
+  | `e2e desktop` | `desktop/` | the Electron app on a virtual display (xvfb), Keycloak and the API simulated |
+  | `e2e mobile` | `mobile/` | the web bundle of the Android app in a phone profile of Chromium, Keycloak and the API simulated (no emulator; the emulator scenarios against the real stack are `mobile/e2e`) |
+  | `load (k6)` | both `web/Dockerfile` and `web/nginx.conf` | the web image, 50 users for 30 s; each threshold and check is a JUnit case |
+
+  Every change to `dev` and `qa` runs all the suites with the 70 % coverage gate. A test job can never be green without
+  having run tests: `.github/scripts/require-tests.sh` fails it when the JUnit report is missing, has no test, has failures
+  or has every test skipped. Each job prints its totals in its Summary and publishes `Results / <suite>` as a check.
+- **"Test evidence" in the description of a part**: a table with unit / functional / e2e / load, each either executed with
+  its number of tests or "not applicable" with the reason. `.github/scripts/test-evidence.sh <paths-file> <check-runs.json>`
+  writes it from the paths of the PR and its `Results / ...` checks.
+- **Checks of a pull request** (`ci`): `plan` decides the commit, the builds and the suites; `lint and security` (ESLint,
+  gitleaks, Trivy and the Turborepo build); one job per suite of the table above (`unit`, `functional`, `e2e web`,
+  `e2e desktop`, `e2e mobile`, `load (k6)`) with its `Results / ...` check; `build desktop` and `build android` (when the
+  change touches them; otherwise they say so in their Summary); and `ci`, the gate the rulesets require, which needs all
+  of them (the tests job may be absent when the change has no code to test). The HTML reports of Playwright are artifacts.
 - **`qa.yml`** runs only on a push to qa: the web image to ECR (`publish`), `app-target` and the apps that point at qa.
   Every part needs `ci` **and** `qa` green on the commit of `origin/qa`.
 - **The last part** follows the normal flow: `release` creates `v1.0.0` and its Release with the `.exe`, the `.apk`
