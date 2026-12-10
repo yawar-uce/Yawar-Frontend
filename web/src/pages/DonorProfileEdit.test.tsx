@@ -114,7 +114,7 @@ describe('DonorProfileEdit', () => {
     expect((screen.getByLabelText('Teléfono (opcional)') as HTMLInputElement).value).toBe(
       '+593990000000',
     );
-    expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1 }));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1 })));
     expect(localStorage.length).toBe(0);
     expect(sessionStorage.length).toBe(0);
   });
@@ -133,7 +133,7 @@ describe('DonorProfileEdit', () => {
       'Indica tu fecha de nacimiento.',
     );
     expect(document.getElementById('sex-error')?.textContent).toBe('Elige una opción.');
-    expect(document.activeElement).toBe(birthDate);
+    await waitFor(() => expect(document.activeElement).toBe(birthDate));
     expect(methodsOf(fetchMock)).not.toContain('PUT');
   });
 
@@ -149,7 +149,7 @@ describe('DonorProfileEdit', () => {
     await waitFor(() => expect(document.getElementById('weightKg-error')).not.toBeNull());
     expect(document.getElementById('phone-error')).not.toBeNull();
     expect(document.getElementById('telegramUsername-error')).not.toBeNull();
-    expect(document.activeElement).toBe(screen.getByLabelText('Peso en kg (opcional)'));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText('Peso en kg (opcional)')));
     expect(methodsOf(fetchMock)).not.toContain('PUT');
   });
 

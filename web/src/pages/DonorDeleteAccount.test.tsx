@@ -242,7 +242,7 @@ describe('DonorDeleteAccount', () => {
 
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toContain('Nada se eliminó');
-    expect(document.activeElement).toBe(alert);
+    await waitFor(() => expect(document.activeElement).toBe(alert));
     expect(button().hasAttribute('disabled')).toBe(false);
     expect(logout).not.toHaveBeenCalled();
 
