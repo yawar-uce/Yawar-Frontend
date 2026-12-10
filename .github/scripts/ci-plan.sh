@@ -14,7 +14,7 @@
 #   turbo_args     what the build of the workspaces gets: --affected, or the filters of the packages touched, or nothing
 #   desktop, mobile   the workspaces the change touches (Turborepo; for production, the paths of the files)
 #   build_desktop, build_android   what ci builds: not on a push to qa (qa.yml builds the apps there, pointing at qa)
-#                  and not on a push to production (it is not built, its environment needs the approval of the professor)
+#                  and not on a push to production (it is not built, its environment asks for an approval)
 #   scm_base       the base Turborepo compared with, empty when everything counts as changed
 #
 # Env: EVENT, BASE_REF, HEAD_REF, BASE (the commit to compare with), GITHUB_REF, GITHUB_SHA, GITHUB_REPOSITORY and gh
