@@ -42,7 +42,8 @@ Direct pushes, force pushes and deletion are blocked on the three branches.
   `unit` (Vitest of the logic: shared, desktop, scripts and the web `.ts` files); `functional` (Vitest of the web
   screens with Testing Library); `e2e` (Playwright of web in Chromium, with Keycloak and the API simulated by
   `page.route`, no backend; the HTML report is an artifact; `Results / e2e` check; the scenarios against the real stack
-  and against qa are not run in CI); `build desktop` and `build android` (when the change touches them; otherwise they say so
+  and against qa are not run in CI); `load (k6)` (builds the web image, starts it and applies k6 with 50 users for
+  30 s: p95 under 500 ms and 0 % failed requests; the result is in the job Summary); `build desktop` and `build android` (when the change touches them; otherwise they say so
   in their Summary); and `ci`, the gate the rulesets require, which needs all of them. `unit` and `functional` also
   publish their results as a check (`Results / unit`, `Results / functional`, with `dorny/test-reporter` and a JUnit
   report) that lists the failed and skipped tests by name.
