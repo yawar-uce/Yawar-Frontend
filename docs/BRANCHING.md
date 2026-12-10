@@ -4,14 +4,14 @@
 
 ```
 feature/YAW-xx-name ──PR──▶ dev ──PR──▶ qa ──PR──▶ production
-   (from dev)            (In DEV)    (QA)        (Done, approved by professor)
+   (from dev)            (In DEV)    (QA)        (Done)
 ```
 
 | Branch | Who merges | Requirements | Jira status after deploy |
 |---|---|---|---|
 | `dev` | team | PR, `ci` + `branch-guard` green, Jira key and commit/PR format (see below) | In DEV |
 | `qa` | team | PR only from `dev`, `ci` + `branch-guard` green | QA |
-| `production` | **@JuanGuevara90** approves | PR only from `qa` (or, for the first release, `release/production-<n>` parts of 40 to 50 files: see "Promoting production in parts"), one approving review on the latest commit (branch ruleset, not a CI check), QA report | Done |
+| `production` | approver | PR only from `qa` (or, for the first release, `release/production-<n>` parts of 40 to 50 files: see "Promoting production in parts"), one approving review on the latest commit (branch ruleset, not a CI check), QA report | Done |
 
 Direct pushes, force pushes and deletion are blocked on the three branches.
 
@@ -64,7 +64,7 @@ part is merged the next one is the next slice of the same order.
   Every part needs `ci` **and** `qa` green on the commit of `origin/qa`.
 - **The last part** follows the normal flow: `release` creates `v1.0.0` and its Release with the `.exe`, the `.apk`
   and `SHA256SUMS`; the notes cover all the parts. The repository variable `PRODUCTION_PUBLIC_URL` must exist before it.
-- Merge the parts in order with the professor's approval each time. If `qa` moves on, the parts that are left (the last
+- Merge the parts in order with an approval each time. If `qa` moves on, the parts that are left (the last
   one included) carry the difference.
 
 ## Commit and PR format
@@ -150,8 +150,3 @@ branch and push with `--force-with-lease`.
 | Build fixed | → In Review |
 
 Requires the **GitHub for Jira** app and GitHub environments named `dev`, `qa`, `production`.
-
-## Professor approval (production only)
-It is not a CI check: the `production` ruleset (`.github/rulesets/production.json`) requires one approving review and
-dismisses it when new commits are pushed (the last push must be approved by someone else). @JuanGuevara90 is the one
-who approves; no workflow requests his review or reports a check for it.
