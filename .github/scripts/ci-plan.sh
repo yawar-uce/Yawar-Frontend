@@ -6,11 +6,13 @@
 #   ref            for a partial promotion the commit of qa whose ci and qa workflows are green: every job of ci checks it
 #                  out and works on it, because the files of the part alone are not a whole repository. Empty otherwise
 #                  (the jobs check out the commit of the event)
-#   unit_flags, functional_flags   the Vitest projects of the unit job and of the functional job (a part has its own: part 1
-#                  shared, desktop and scripts; part 2 the web logic and the web screens). Empty: nothing to run
-#   e2e            true when the Playwright scenarios of web run (part 1 has no web)
-#   turbo_args     what the build of the workspaces gets: --affected, or the filters of a part, or nothing (everything)
-#   desktop, mobile   the workspaces the change touches (Turborepo); a part has fixed ones: part 1 desktop, part 2 web
+#   unit_flags, functional_flags   the Vitest projects of the unit job and of the functional job. A pull request to
+#                  production (a part, or the last one) runs only the tests of the packages its files touch: shared,
+#                  desktop, the scripts (root files, .github, scripts), the web logic and the web screens. Empty: nothing to run
+#   e2e            true when the Playwright scenarios and the load test of web run (the files touch web)
+#   coverage       false when only some of the projects run: the 70 % gate is measured by the runs of dev and qa
+#   turbo_args     what the build of the workspaces gets: --affected, or the filters of the packages touched, or nothing
+#   desktop, mobile   the workspaces the change touches (Turborepo; for production, the paths of the files)
 #   build_desktop, build_android   what ci builds: not on a push to qa (qa.yml builds the apps there, pointing at qa)
 #                  and not on a push to production (it is not built, its environment needs the approval of the professor)
 #   scm_base       the base Turborepo compared with, empty when everything counts as changed
@@ -45,23 +47,42 @@ elif [ "$event" = push ] && [ "${GITHUB_REF:-}" = refs/heads/production ]; then
   head_ref=$("$here/promotion-kind.sh" branch "${GITHUB_SHA:?GITHUB_SHA is required}")
 fi
 
-partial=false part='' ref='' scm_base='' turbo_args='' e2e=true
+partial=false part='' ref='' scm_base='' turbo_args='' e2e=true coverage=true
 unit_flags='--project shared --project desktop --project scripts --project web-logic' functional_flags='--project web-screens'
+
+# The tests and builds a list of files asks for (stdin: one path per line): one kind of test per package touched.
+select_by_files() {
+  local files filters=() flags=()
+  files=$(cat)
+  has() { grep -qE "$1" <<<"$files"; }
+  desktop=false mobile=false e2e=false functional_flags='' coverage=false
+  if has '^shared/'; then flags+=(--project shared); filters+=(--filter=@yawar/shared); fi
+  if has '^desktop/'; then flags+=(--project desktop); filters+=(--filter=@yawar/desktop); desktop=true; fi
+  if has '^(scripts|\.github)/|^[^/]+$'; then flags+=(--project scripts); fi
+  if has '^web/'; then
+    flags+=(--project web-logic); filters+=(--filter=@yawar/web); functional_flags='--project web-screens'; e2e=true
+  fi
+  if has '^mobile/'; then filters+=(--filter=@yawar/mobile); mobile=true; fi
+  unit_flags=${flags[*]:-}
+  # Only docs, CI or root files: the smallest workspace still proves the toolchain.
+  turbo_args=${filters[*]:---filter=@yawar/shared}
+}
+
+# The commit to compare with for a production change: the base of the pull request, or what production had before the push.
+changed_files() {
+  local base=${BASE:-}
+  if [ -z "$base" ] || [[ $base =~ ^0+$ ]] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then base=origin/production; fi
+  git diff --name-only --no-renames "$base" HEAD
+}
+
 if [ -n "$head_ref" ] && [ "$("$here/promotion-kind.sh" pr "$head_ref")" = partial ]; then
   partial=true
   part=${head_ref#release/production-}
-  case $part in
-    1)
-      desktop=true mobile=false
-      unit_flags='--project shared --project desktop --project scripts' functional_flags='' e2e=false
-      turbo_args='--filter=@yawar/shared --filter=@yawar/desktop' ;;
-    2)
-      desktop=false mobile=false
-      unit_flags='--project web-logic' functional_flags='--project web-screens' e2e=true
-      turbo_args='--filter=@yawar/web' ;;
-    *) fail "part '$part' has no plan: only parts 1 and 2 are prepared as release/production-<n>." ;;
-  esac
+  select_by_files < <(changed_files)
   ref=$(qa_sha)
+elif [ "$event" = pull_request ] && [ "${BASE_REF:-}" = production ]; then
+  # The last part (qa -> production): what is left, chosen the same way.
+  select_by_files < <(changed_files)
 else
   read -ra turbo <<<"${TURBO:-npx turbo}"
   base=${BASE:-}
@@ -88,6 +109,8 @@ if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
     echo
     if [ "$partial" = true ]; then
       echo "Part $part of the promotion to production: every job works on the commit of qa \`$ref\` (the files of the part alone are not a whole repository)."
+      echo
+      echo "Tests chosen by the packages the part touches: unit=\`${unit_flags:-none}\`, functional=\`${functional_flags:-none}\`, e2e and load=$e2e, desktop=$desktop, mobile=$mobile."
     else
       echo "Workspaces touched (Turborepo): desktop=$desktop mobile=$mobile"
     fi
@@ -96,4 +119,4 @@ fi
 
 printf '%s\n' "partial=$partial" "part=$part" "ref=$ref" "desktop=$desktop" "mobile=$mobile" \
   "build_desktop=$build_desktop" "build_android=$build_android" "scm_base=$scm_base" "turbo_args=$turbo_args" \
-  "unit_flags=$unit_flags" "functional_flags=$functional_flags" "e2e=$e2e"
+  "unit_flags=$unit_flags" "functional_flags=$functional_flags" "e2e=$e2e" "coverage=$coverage"

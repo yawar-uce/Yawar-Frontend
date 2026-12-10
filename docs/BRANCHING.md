@@ -11,32 +11,45 @@ feature/YAW-xx-name ──PR──▶ dev ──PR──▶ qa ──PR──▶
 |---|---|---|---|
 | `dev` | team | PR, `ci` + `branch-guard` green, Jira key and commit/PR format (see below) | In DEV |
 | `qa` | team | PR only from `dev`, `ci` + `branch-guard` green | QA |
-| `production` | **@JuanGuevara90** approves | PR only from `qa` (or, for the first release, `release/production-<n>`: see "Promoting production in parts"), `professor-approval` check (his approval on the latest commit), QA report | Done |
+| `production` | **@JuanGuevara90** approves | PR only from `qa` (or, for the first release, `release/production-<n>` parts of 40 to 50 files: see "Promoting production in parts"), `professor-approval` check (his approval on the latest commit), QA report | Done |
 
 Direct pushes, force pushes and deletion are blocked on the three branches.
 
 ## Promoting production in parts (first release, v1.0.0)
 
-`production` is far behind `qa`, so the first promotion goes up in three PRs of at most ~65 files, with a single tag
-(`v1.0.0`) at the end. The paths of each part:
+`production` is far behind `qa`, so the first promotion goes up as **N pull requests of 40 to 50 files** (never more
+than 50), one at a time, with a single tag (`v1.0.0`) at the end. The files that differ between `origin/production` and
+`origin/qa` are put in this order and cut in slices:
 
-| Part | PR | Paths (differences between `origin/production` and `origin/qa`) | CI on production |
+1. CI and root configuration: root files, `.github/`, `scripts/` and `docs/`, together with `shared/`;
+2. `desktop/`;
+3. `web/` (as many parts as it needs);
+4. any other path, and last `mobile/`.
+
+| Part | PR | Size | CI on production |
 |---|---|---|---|
-| 1. Base and desktop | `release/production-1` → `production` | root files (`package.json`, `package-lock.json`, `turbo.json`, `eslint.config.js`, `vitest.config.ts`, `tsconfig.base.json`, `README.md`, `.gitignore`, `.dockerignore`), `.github/`, `scripts/`, `shared/`, `docs/`, `desktop/` | verifies only |
-| 2. Web | `release/production-2` → `production` | `web/` | verifies only |
-| 3. Everything else | `qa` → `production` (the normal PR) | whatever is left: `mobile/` and anything new in `qa` | normal flow: apps, tag, Release |
+| 1 to N-1 | `release/production-<n>` → `production` | 40 to 50 files, as even as possible (the first slices of the order above) | verifies only |
+| N (last) | `qa` → `production` (the normal PR) | what is left: at most 50 files, with the end of `mobile/` | normal flow: apps, tag, Release |
 
-- **Prepare a part** (local branch only; you push and open the PR): `scripts/release-part.sh 1` (then `2` after part 1
-  is merged). It creates `release/production-<n>` from `origin/production`, runs
-  `git checkout origin/qa -- <paths of the part>` and commits. `scripts/release-part.sh --list` prints the file count of
-  each part; the script refuses a part above 65 files.
+With the files of today (159) that is 4 parts: 40, 40, 40 and 39. The cut is made again with what is left, so after a
+part is merged the next one is the next slice of the same order.
+
+- **Prepare a part** (local branch only; you push and open the PR): `scripts/release-part.sh` creates
+  `release/production-<n>` from `origin/production` (`<n>` is the merged parts + 1), runs
+  `git checkout origin/qa -- <paths of the part>`, commits and checks that every file equals `origin/qa`.
+  `scripts/release-part.sh --list` prints the parts that are left with their file count and theme. The last part is not
+  prepared: it is the normal `qa` → `production` PR, and the script says so.
 - **Guard** (`branch-guard`): besides `qa`, `production` accepts the head `release/production-<n>` (same repository), but
   only if every file that differs from `production` is identical to the one in `origin/qa` (content and mode, deletions
   included) and the `ci` and `qa` workflows of the current `origin/qa` are green. Otherwise the check fails. There is no way to skip it.
-- **Parts 1 and 2** are only verified: no apps are uploaded, no web image, no publishing, no tag and no Release. Every
-  job of `ci` except gitleaks and Trivy works on the commit of `origin/qa` whose `ci` and `qa` workflows are green
-  (the files are identical, the guard checks it): `.github/scripts/ci-plan.sh` finds it and decides what each part
-  runs (part 1: `shared`, `desktop` and the scripts, with the desktop app; part 2: the web logic and screens).
+- **Every part but the last** is only verified: no apps are uploaded, no web image, no publishing, no tag and no
+  Release. Every job of `ci` except gitleaks and Trivy works on the commit of `origin/qa` whose `ci` and `qa` workflows
+  are green (the files are identical, the guard checks it): `.github/scripts/ci-plan.sh` finds it.
+- **Tests chosen by the packages a part touches** (`ci-plan.sh` reads the paths of the PR, the last part included):
+  `shared/` runs the shared unit tests; `desktop/` the desktop unit tests and the desktop build; root files, `.github/`
+  and `scripts/` the tests of the scripts; `web/` the web logic (unit), the web screens (functional), e2e and load
+  (k6); `mobile/` the Android build. The coverage gate (70 %) is measured by `dev` and `qa`, not by the parts. A kind of
+  test the part does not need still runs as a job and says so in its Summary: none is skipped.
 - **Checks of a pull request** (`ci`): one job per kind of test, so the list shows what ran and nothing as "skipped".
   `plan` decides what the others work on; `lint and security` (ESLint, gitleaks, Trivy and the Turborepo build);
   `unit` (Vitest of the logic: shared, desktop, scripts and the web `.ts` files); `functional` (Vitest of the web
@@ -44,15 +57,15 @@ Direct pushes, force pushes and deletion are blocked on the three branches.
   `page.route`, no backend; the HTML report is an artifact; `Results / e2e` check; the scenarios against the real stack
   and against qa are not run in CI); `load (k6)` (builds the web image, starts it and applies k6 with 50 users for
   30 s: p95 under 500 ms and 0 % failed requests; the result is in the job Summary); `build desktop` and `build android` (when the change touches them; otherwise they say so
-  in their Summary); and `ci`, the gate the rulesets require, which needs all of them. `unit` and `functional` also
-  publish their results as a check (`Results / unit`, `Results / functional`, with `dorny/test-reporter` and a JUnit
-  report) that lists the failed and skipped tests by name.
+  in their Summary); and `ci`, the gate the rulesets require, which needs all of them. `unit`, `functional` and `e2e`
+  also publish their results as a check (`Results / unit`, `Results / functional`, `Results / e2e`, with
+  `dorny/test-reporter` and a JUnit report) that lists the failed and skipped tests by name.
 - **`qa.yml`** runs only on a push to qa: the web image to ECR (`publish`), `app-target` and the apps that point at qa.
-  Parts 1 and 2 need `ci` **and** `qa` green on the commit of `origin/qa`.
-- **Part 3** follows the normal flow: `release` creates `v1.0.0` and its Release with the `.exe`, the `.apk`
-  and `SHA256SUMS`; the notes cover the three parts.
-- Merge the parts in order (1, 2, 3) with the professor's approval each time. If `qa` moves on, part 3 carries the
-  difference.
+  Every part needs `ci` **and** `qa` green on the commit of `origin/qa`.
+- **The last part** follows the normal flow: `release` creates `v1.0.0` and its Release with the `.exe`, the `.apk`
+  and `SHA256SUMS`; the notes cover all the parts. The repository variable `PRODUCTION_PUBLIC_URL` must exist before it.
+- Merge the parts in order with the professor's approval each time. If `qa` moves on, the parts that are left (the last
+  one included) carry the difference.
 
 ## Commit and PR format
 

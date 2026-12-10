@@ -18,9 +18,10 @@ env:
   TURBO_TELEMETRY_DISABLED: '1'
 
 jobs:
-  # What the other jobs work on. The first production release goes up in parts (release/production-1 and -2, files
+  # What the other jobs work on. The first production release goes up in parts (release/production-<n>, 40 to 50 files
   # identical to qa): the jobs then work on the commit of qa whose ci and qa workflows are green, because the files of a
-  # part alone are not a whole repository. Nothing is published from a part.
+  # part alone are not a whole repository, and only run the tests of the packages the part touches. Nothing is published
+  # from a part.
   plan:
     name: plan
     runs-on: ubuntu-latest
@@ -35,6 +36,7 @@ jobs:
       unit_flags: ${{ steps.plan.outputs.unit_flags }}
       functional_flags: ${{ steps.plan.outputs.functional_flags }}
       e2e: ${{ steps.plan.outputs.e2e }}
+      coverage: ${{ steps.plan.outputs.coverage }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -119,14 +121,18 @@ jobs:
           node-version: '22'
       # Coverage (70 %) of the files these tests are about; the rest of web is measured by the functional job.
       - name: Vitest (logic of web, shared, desktop and the scripts)
+        if: ${{ needs.plan.outputs.unit_flags != '' }}
         env:
           FLAGS: ${{ needs.plan.outputs.unit_flags }}
-          # Coverage was already checked in qa for a part.
-          COVERAGE: ${{ needs.plan.outputs.partial == 'true' && '--coverage.enabled=false' || '--coverage --coverage.include=desktop/src/**/*.js --coverage.include=shared/src/roles.ts --coverage.include=scripts/target.mjs --coverage.include=web/src/{config,auth/keycloakAuth,auth/returnTo,pages/deleteConfirm,pages/profileForm,pages/saveFile}.ts' }}
+          # Coverage was already checked in qa for a promotion to production, which only runs some projects.
+          COVERAGE: ${{ needs.plan.outputs.coverage != 'true' && '--coverage.enabled=false' || '--coverage --coverage.include=desktop/src/**/*.js --coverage.include=shared/src/roles.ts --coverage.include=scripts/target.mjs --coverage.include=web/src/{config,auth/keycloakAuth,auth/returnTo,pages/deleteConfirm,pages/profileForm,pages/saveFile}.ts' }}
         run: |
           npm ci
           # shellcheck disable=SC2086
           npx vitest run $FLAGS $COVERAGE --reporter=default --reporter=junit --outputFile.junit=test-results/unit.xml
+      - name: Nothing to test in this part
+        if: ${{ needs.plan.outputs.unit_flags == '' }}
+        run: echo "The part touches no package with logic tests (shared, desktop, scripts or web)." >> "$GITHUB_STEP_SUMMARY"
       - name: Results / unit
         if: ${{ always() && hashFiles('test-results/unit.xml') != '' }}
         uses: dorny/test-reporter@cfe4f467e06cc05e761e95598cef167f4cdde525  # v3.3.1
@@ -157,14 +163,14 @@ jobs:
         if: ${{ needs.plan.outputs.functional_flags != '' }}
         env:
           FLAGS: ${{ needs.plan.outputs.functional_flags }}
-          COVERAGE: ${{ needs.plan.outputs.partial == 'true' && '--coverage.enabled=false' || '--coverage --coverage.include=web/src/**/*.tsx' }}
+          COVERAGE: ${{ needs.plan.outputs.coverage != 'true' && '--coverage.enabled=false' || '--coverage --coverage.include=web/src/**/*.tsx' }}
         run: |
           npm ci
           # shellcheck disable=SC2086
           npx vitest run $FLAGS $COVERAGE --reporter=default --reporter=junit --outputFile.junit=test-results/functional.xml
       - name: Nothing to test in this part
         if: ${{ needs.plan.outputs.functional_flags == '' }}
-        run: echo "The screens of web are in another part of the promotion." >> "$GITHUB_STEP_SUMMARY"
+        run: echo "The part does not touch web, so it has no screens to test." >> "$GITHUB_STEP_SUMMARY"
       - name: Results / functional
         if: ${{ always() && hashFiles('test-results/functional.xml') != '' }}
         uses: dorny/test-reporter@cfe4f467e06cc05e761e95598cef167f4cdde525  # v3.3.1
@@ -193,7 +199,7 @@ jobs:
     steps:
       - name: Not in this part
         if: ${{ needs.plan.outputs.e2e != 'true' }}
-        run: echo "Web is in another part of the promotion." >> "$GITHUB_STEP_SUMMARY"
+        run: echo "The change does not touch web, so there is no e2e or load to run." >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/checkout@v4
         if: ${{ needs.plan.outputs.e2e == 'true' }}
@@ -234,7 +240,7 @@ jobs:
 
   # Load (YAW-223): the web image is built from web/Dockerfile, started like in production (the address of the API and of
   # Keycloak come from the environment) and 50 users open the app for 30 seconds with k6. It fails when the p95 is over
-  # 500 ms or any request fails; the table is in the Summary of the job. Web is in part 2 of a promotion.
+  # 500 ms or any request fails; the table is in the Summary of the job. It only runs when the change touches web.
   load:
     name: load (k6)
     needs: plan
@@ -243,7 +249,7 @@ jobs:
     steps:
       - name: Not in this part
         if: ${{ needs.plan.outputs.e2e != 'true' }}
-        run: echo "Web is in another part of the promotion." >> "$GITHUB_STEP_SUMMARY"
+        run: echo "The change does not touch web, so there is no e2e or load to run." >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/checkout@v4
         if: ${{ needs.plan.outputs.e2e == 'true' }}
