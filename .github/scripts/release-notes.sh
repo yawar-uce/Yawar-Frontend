@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# Markdown notes of a release (YAW-223): the PRs merged since the previous version tag, then their commits by type.
+#
+# Usage: release-notes.sh <commit> <version>
+set -euo pipefail
+
+commit=${1:?usage: $0 <commit> <version>}
+version=${2:?version}
+last=$(git describe --tags --abbrev=0 --match 'v[0-9]*.[0-9]*.[0-9]*' "$commit" 2>/dev/null || true)
+range=${last:+$last..}$commit
+repo=${GITHUB_REPOSITORY:-}
+
+echo "## $version"
+echo
+echo "Commit \`$(git rev-parse --short "$commit")\`${last:+, changes since $last}. Deployed to production and verified in qa first."
+echo
+# The first release goes up in parts (YAW-223): the notes cover the partial promotions and the final one.
+parts=$(git log --merges --format=%s "$range" | grep -cE 'from [^/]*/release/production-[0-9]+$' || true)
+if [ "$parts" -gt 0 ]; then
+  echo "Promoted to production in $((parts + 1)) parts: $parts partial promotions (\`release/production-<n>\`, files identical to qa) and the final qa → production. These notes cover all of them."
+  echo
+fi
+echo "### Pull requests"
+git log --merges --format=%s "$range" |
+  sed -n 's/^Merge pull request #\([0-9]*\) from [^/]*\/\(.*\)$/\1 \2/p' |
+  grep -vE ' (dev|qa)$' |
+  while read -r number branch; do
+    if [ -n "$repo" ]; then echo "- [#$number](https://github.com/$repo/pull/$number) \`$branch\`"; else echo "- #$number \`$branch\`"; fi
+  done
+echo
+section() { # <title> <regex of the type>
+  local lines
+  lines=$(git log --no-merges --format=%s "$range" | grep -E "^[^ ]+ ($2)(\([a-z0-9-]+\))?!?: " || true)
+  [ -n "$lines" ] || return 0
+  echo "### $1"
+  while IFS= read -r line; do echo "- $line"; done <<<"$lines"
+  echo
+}
+section "Features" "feat"
+section "Fixes" "fix"
+section "Tests" "test"
+section "CI, build and infrastructure" "ci|build"
+section "Other" "docs|style|refactor|perf|chore|revert"
