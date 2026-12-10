@@ -199,7 +199,7 @@ jobs:
     steps:
       - name: Not in this part
         if: ${{ needs.plan.outputs.e2e != 'true' }}
-        run: echo "The change does not touch web: no e2e or load to run." >> "$GITHUB_STEP_SUMMARY"
+        run: echo "The change does not touch web, so there is no e2e or load to run." >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/checkout@v4
         if: ${{ needs.plan.outputs.e2e == 'true' }}
@@ -249,7 +249,7 @@ jobs:
     steps:
       - name: Not in this part
         if: ${{ needs.plan.outputs.e2e != 'true' }}
-        run: echo "The change does not touch web: no e2e or load to run." >> "$GITHUB_STEP_SUMMARY"
+        run: echo "The change does not touch web, so there is no e2e or load to run." >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/checkout@v4
         if: ${{ needs.plan.outputs.e2e == 'true' }}
