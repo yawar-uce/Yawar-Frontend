@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { closeDonationPoint, getDonationPoint, listDonationPoints, parseProblem, type PointResponse } from '@yawar/shared';
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router';
 import { useApi } from '../api/context';
 import { useAuth } from '../auth/context';
@@ -40,28 +40,10 @@ import {
   pointsOf,
   retryDelayMs,
 } from './pointsView';
+import { useWideScreen } from './useWideScreen';
 import './donor.css';
 import './points.css';
 import './pointsAdmin.css';
-
-/** From this width the points are a table; below it each point is a card (a table of five columns does not fit a phone). */
-const WIDE_QUERY = '(min-width: 60rem)';
-
-function subscribeWide(onChange: () => void) {
-  if (typeof window.matchMedia !== 'function') return () => {};
-  const query = window.matchMedia(WIDE_QUERY);
-  query.addEventListener('change', onChange);
-  return () => query.removeEventListener('change', onChange);
-}
-
-/** True on a wide screen. Where matchMedia does not exist (the tests of the logic) it is true: the table. */
-function useWideScreen(): boolean {
-  return useSyncExternalStore(
-    subscribeWide,
-    () => (typeof window.matchMedia === 'function' ? window.matchMedia(WIDE_QUERY).matches : true),
-    () => true,
-  );
-}
 
 type CloseHandler = (point: PointResponse) => void;
 
