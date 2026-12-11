@@ -173,6 +173,20 @@ describe('DonorProfileEdit', () => {
     expect(methodsOf(fetchMock)).not.toContain('PUT');
   });
 
+  it('reads the partial entry of the date control at submit, even when no input event was fired', async () => {
+    const { fetchMock } = renderEdit({
+      get: () => Response.json({ ...incomplete, birthDate: '1990-01-02' }, { headers: { ETag: '"3"' } }),
+    });
+    const birthDate = (await screen.findByLabelText('Fecha de nacimiento')) as HTMLInputElement;
+    // Chrome fires no event while a date is half typed: the only sign is `validity.badInput` when the form is sent.
+    Object.defineProperty(birthDate, 'validity', { configurable: true, value: { badInput: true } });
+
+    save();
+
+    expect(await screen.findByText('Escribe una fecha válida.')).toBeDefined();
+    expect(methodsOf(fetchMock)).not.toContain('PUT');
+  });
+
   it('does not save a partial date as "no date": the stored date stays and the field asks for a valid one', async () => {
     const { fetchMock } = renderEdit({
       get: () => Response.json({ ...incomplete, birthDate: '1990-01-02' }, { headers: { ETag: '"3"' } }),
