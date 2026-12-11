@@ -44,6 +44,11 @@ npm run e2e --workspace @yawar/desktop
 Set `DESKTOP_APP_PATH` to a packaged `Yawar.exe` to test the Windows build instead of the sources.
 Each run leaves a fictional `e2e.desktop.*@example.test` account in the local realm.
 
+The scenarios with Keycloak and the API simulated need no stack (`e2e-mock/`: sign-in, profile, and booking, rescheduling and
+cancelling an appointment against the stateful simulation of `web/e2e-mock/appointmentsBackend.ts`). Electron needs a
+display on Linux: `xvfb-run -a npm run e2e:mock --workspace @yawar/desktop`, or inside the Playwright image with `Xvfb`
+started and `DISPLAY` set. Build first.
+
 ## Known limits
 - Google sign-in is not verified: Google may refuse to sign in inside an embedded window. Email and
   password work.
