@@ -576,6 +576,79 @@ Profile, edit profile, consents, export, delete account and sign-up are built wi
   `page` and `size` and answers 400 `invalid-request` for a size outside 1 to 50, like the gateway. It also checks reflow
   at 320 px and the text spacing of WCAG 1.4.12.
 
+### Staff points management (`/staff/points`, HU-10, YAW-238)
+
+Recruitment and administrator create, edit and close donation points (`RequireRole`; any other role sees the
+unauthorized page and the screen sends no request). Code: `StaffPoints.tsx` (list and close dialog), `StaffPointForm.tsx`
+(create and edit), logic and wording in `pointsAdminView.ts` and `pointForm.ts`, layout in `pointsAdmin.css`; the API calls
+are in `@yawar/shared` (`points.ts`) and the validation of a point in `@yawar/shared/pointDraft`, a subpath on purpose: only
+the staff forms import it, so it is not in the entry chunk every visitor downloads.
+
+- List: the base `Table` from 60 rem, stacked `Card`s below. "Nuevo punto", "Editar <name>" and "Cerrar punto <name>"
+  (the name is visually hidden text, so each control is unique to a screen reader). The note says that closed points and
+  drives that have ended are not listed (the API does not return them), so the list is not taken for complete; there is no
+  "Estado" column because every listed point is open. "Cargar más" and the loading, empty, error, 401 and 403 states work as
+  on the donor screen. The cards "Puntos de donación" of the recruitment and the administrator dashboards link here.
+- Form: name, address, type (radios with the `.choice` pattern; plain text in a description list when editing, the API
+  never changes it), the validity dates of a drive, latitude and longitude as plain numbers (digits only; a comma or a point
+  as decimal separator; a pair copied from a map, "-0.2102, -78.5043", pasted into Latitud fills both) with a "Ver en el
+  mapa" link, and the weekly schedule as one `fieldset` per window (legend "Horario n"; each label repeats the row, e.g.
+  "Abre del horario 2"; every control is marked "(obligatorio)"). The times are Ecuador local time and are never converted:
+  "8:00" is read as 08:00, and a stored time with seconds keeps them. From 360 px the fields of a row pair up (opens and
+  closes, minutes and persons); at 320 px they stack.
+- Windows: a point needs at least one. The only row has no "Quitar"; a stored point that has none is told "Agrega al menos
+  un horario." next to the "Agregar horario" button, which the summary link and the server field `schedules` also point to.
+- Rules: the same as the API (`validatePoint`) run before sending; one summary `Alert` lists the problems with links to the
+  controls, and each control has its own message. The server is the authority.
+- Saving: POST for a new point; PUT with `If-Match` set to the ETag read with the point (`GET /donation-points/{id}`, the
+  list has no ETags). Saving shows the button `loading` state and a second submit is ignored, also when it comes from a
+  retry button. A success goes back to the list with a notice that is announced (a status region mounted empty, then filled).
+- Answers: 400 `fields` are shown on their controls (an unknown field goes to the summary); 422 shows a Spanish message with
+  the Spanish `detail` of the API (the English `reason` is never shown); 409 says nothing was saved and offers "Guardar de
+  nuevo"; 422 `point-closed`, 403 and 404 offer to go back; 401 offers to sign in again; 428 offers to load the current version.
+- 412 (somebody else saved first): what the user typed stays on screen, unsaved, so it can be copied; the only way on is
+  "Descartar mis cambios y cargar la versión actual". There is no "save anyway": it would silently overwrite the other
+  person's edit, the lost update `If-Match` exists to prevent. Pressing "Guardar cambios" again sends the same ETag and is
+  refused again.
+- A create has no `Idempotency-Key` (see the open questions), so when no answer comes (no connection, timeout, 502, 504) the
+  point may exist: the form says "Puede que el punto se haya creado. Revisa la lista antes de volver a intentarlo.", links
+  to the list in a new tab (what was typed is kept) and only after that offers a secondary "Intentar de nuevo". A PUT carries
+  `If-Match`, so "Guardar de nuevo" is safe for an edit.
+- Closing: "Cerrar punto" opens the base `Modal` (focus on "Cancelar", Escape and Cancelar close it and return the focus to the
+  button, the confirm button is `danger`; the X is named "Cerrar diálogo" and is disabled while the request is out).
+  Confirming reads the point (data and ETag) and sends the PUT with `status: CLOSED` and that ETag; a 412, 409, 403, 404 or
+  5xx is told inside the dialog, which stays open, and a new press reads the point again. A 400 or a 422 `invalid-point` (a
+  stored point the service no longer accepts) says to edit the point first. On success the row leaves the list, the focus
+  goes to the title and the notice "Punto cerrado." is announced. The dialog says what the API guarantees: the point is
+  closed for good, no longer offered to donors, and cannot be edited or reopened. It says nothing about the appointments
+  already booked, either way: whether closing cancels them and notifies the donors (RN-04, HU-10 scenario 2, YAW-239) is an
+  open question below.
+- Tests: `web/e2e-mock/pointsAdmin.mock.spec.ts` runs the flow against `mockBackend.managePoints()`, an in-memory store. Its
+  rules are written by hand from the contract and the behaviour of the service, not from the client's own validation (the
+  test would check the client against itself): the body is validated against `contracts/ms-appointments.openapi.yaml` and
+  the rules the snapshot leaves out (at least one window, `slotMinutes` and `capacity` required, no dates on a FIXED point,
+  windows after opening, multiple of the slot and not overlapping), in the order body (400), closed point (422
+  `point-closed`, before `If-Match`), `If-Match` (428, 412), business rules (422). A test can fail or drop the next save,
+  and lose the answer of a save that was applied. Its clock is fixed (`MOCK_NOW`, `setNow`): the list leaves out a drive
+  whose last day is before today in America/Guayaquil on that clock, so no test depends on the date it runs. Axe runs in
+  both themes on the list, the form (new, edit and after a 412) and the dialog; widths 320 to 1440 have no horizontal
+  scroll and the targets are 44 px.
+- Modal: `donor.css` zeroes the margin of the children of `.donor-page` but leaves dialogs out, because a modal dialog is
+  centred by its own `margin: auto`. `Modal` has `closeLabel` (default "Cerrar") and `closeDisabled`.
+
+Open questions for the backend and YAW-DOC (found while building this; nothing is invented in the client, and the list is in
+`contracts/README.md`):
+- HU-10 scenario 2 says closing a point with booked appointments cancels them and notifies the donors, while the OpenAPI
+  description of the PUT says the slots with bookings are kept. After YAW-239, does closing cancel the future BOOKED
+  appointments and notify the donors? The description should say. The dialog promises nothing until it is answered.
+- The snapshot says `schedules` may be empty and `slotMinutes` and `capacity` optional, but the service rejects a point
+  with no schedules and requires both. The client requires them.
+- No `Idempotency-Key` is documented for `POST /donation-points`; the form never retries a create blindly.
+- The order of the errors on a closed point (422 `point-closed` before 412?), a way for staff to list closed or expired
+  points and ETags in the list (edit and close need one extra `GET /donation-points/{id}`), and whether closing validates the
+  stored data again are also open.
+- The text says `validFrom`/`validTo` are null for a fixed point but the schema is not nullable, so the client omits them.
+
 ## 13. Visual regression
 
 Playwright compares the main screens with baseline images (`toHaveScreenshot`) in `web/e2e-mock/visual.mock.spec.ts`,
