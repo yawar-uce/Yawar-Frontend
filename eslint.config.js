@@ -44,7 +44,8 @@ export default tseslint.config(
           paths: [
             {
               name: '@playwright/test',
-              importNames: ['test'],
+              // `test` by name, the default import (the same `test`) and, through ESLint, a namespace import of them.
+              importNames: ['test', 'default'],
               message: "Import `test` from the e2e-mock fixtures file so a contract violation of the mock fails the test.",
             },
           ],
