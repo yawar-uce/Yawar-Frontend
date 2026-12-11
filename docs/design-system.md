@@ -846,7 +846,9 @@ The temperature chart (`web/src/ui/chart/`, hand-written SVG, no chart library) 
 whose limits are labelled on the axis and in the key («Rango permitido 2–6 °C», read from the API, never hard-coded),
 hairline grid and axis, text in the text tokens (never in the colour of the series), a time axis in America/Guayaquil whose
 midnight tick says the date («14 dic») instead of 00:00. It draws raw readings (one point each) or 5-minute buckets (the
-average as the line, the minimum to the maximum as a quiet spread, «Promedio cada 5 minutos» in the key). The points are
+average as the line, the minimum to the maximum as a quiet spread, «Promedio cada 5 minutos» in the key). A bucket arrives late
+and is an average, so the summary of the figure calls the last one «Último tramo: promedio …», never «Último valor» (the
+screen takes the last value of a unit from the server). The points are
 cleaned first (`prepareSeries`): an instant that is not one or a value that is not a number is dropped, `from <= t < to` is the
 same interval the API uses, an instant that appears twice keeps one point, and the arrays are memoised.
 
