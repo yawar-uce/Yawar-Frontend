@@ -1,5 +1,4 @@
 import { CalendarCheck, MapPin, Network, Snowflake, Tent, UserPlus, type LucideIcon } from 'lucide-react';
-import { Link } from 'react-router';
 import { useAuth } from '../auth/context';
 import { HeroArt } from '../brand/HeroArt';
 import { Button, ButtonLink, Card, Icon } from '../ui';
@@ -45,41 +44,21 @@ const STEPS: ReadonlyArray<{ title: string; text: string }> = [
 ];
 
 /**
- * Landing page for visitors, or a short entry to the right portal for a signed-in user. Visitors never trigger an API
- * call here: the list of donation points does not exist yet (YAW-238), so the page only says what is coming.
+ * The start page. One hero for everybody (same eyebrow, same h1, same lede, same boxes), then the sections for visitors.
+ * What depends on the session is only the block of calls to action and the password hint under it:
+ *  - while the session is checked the page is already the visitor's, and the block of calls to action is a hidden box of
+ *    the same size (the buttons only redirect, but a signed-in user must not see them and then lose them);
+ *  - a visitor gets the sign-up and sign-in buttons, a signed-in user the button to their portal.
+ * So when the answer arrives nothing in the hero moves, and a signed-in user never sees the landing swapped for another
+ * page (CLS). The sections below the hero are not rendered for a signed-in user; they are below the first screen.
  *
- * The calls to action are worded differently from the header's "Crear cuenta" and "Iniciar sesión" on purpose: each
- * control of the page keeps a unique accessible name.
+ * Visitors never trigger an API call here: the list of donation points does not exist yet (YAW-238), so the page only
+ * says what is coming. The calls to action are worded differently from the header's "Crear cuenta" and "Iniciar sesión" on
+ * purpose: each control of the page keeps a unique accessible name.
  */
 export function Home() {
-  const { state } = useAuth();
-
-  if (state.status === 'authenticated') {
-    return (
-      <section className="home-member">
-        <h1>Yawar</h1>
-        <p className="home-member__gloss">Yawar significa sangre en kichwa.</p>
-        <p className="home-member__lede">Red de gestión de donación de sangre del Ecuador.</p>
-        <p className="home-member__actions">
-          {state.session.roles.includes('donor') ? (
-            <Link className="button" to="/donor">
-              Ir a mi portal de donante
-            </Link>
-          ) : (
-            <Link className="button" to="/staff">
-              Ir al portal del personal
-            </Link>
-          )}
-        </p>
-      </section>
-    );
-  }
-
-  return <Landing />;
-}
-
-function Landing() {
-  const { login } = useAuth();
+  const { state, login } = useAuth();
+  const signedIn = state.status === 'authenticated';
 
   return (
     <div className="home">
@@ -93,23 +72,61 @@ function Landing() {
             Yawar conecta a donantes, hospitales y bancos de sangre en una sola red, para que cada donación llegue a
             quien la necesita.
           </p>
-          <div className="home-actions">
-            <ButtonLink to="/signup" size="lg" icon={<Icon icon={UserPlus} />}>
-              Crear mi cuenta de donante
-            </ButtonLink>
-            <Button variant="secondary" size="lg" onClick={() => void login('/')}>
-              Ya tengo cuenta: entrar
-            </Button>
+          {/* One box for every state, so it is the same element before and after the answer. */}
+          <div className="home-actions" aria-hidden={state.status === 'loading' ? true : undefined}>
+            {state.status === 'loading' && (
+              // Two boxes like the two buttons of a visitor.
+              <>
+                <span className="home-actions__ghost" />
+                <span className="home-actions__ghost" />
+              </>
+            )}
+            {state.status === 'anonymous' && (
+              <>
+                <ButtonLink to="/signup" size="lg" icon={<Icon icon={UserPlus} />}>
+                  Crear mi cuenta de donante
+                </ButtonLink>
+                <Button variant="secondary" size="lg" onClick={() => void login('/')}>
+                  Ya tengo cuenta: entrar
+                </Button>
+              </>
+            )}
+            {state.status === 'authenticated' && (
+              <>
+                {state.session.roles.includes('donor') ? (
+                  <ButtonLink to="/donor" size="lg">
+                    Ir a mi portal de donante
+                  </ButtonLink>
+                ) : (
+                  <ButtonLink to="/staff" size="lg">
+                    Ir al portal del personal
+                  </ButtonLink>
+                )}
+                <span className="home-actions__ghost" aria-hidden="true" />
+              </>
+            )}
           </div>
-          <p className="home-hero__hint" id="password-recovery">
-            ¿Olvidaste tu contraseña? En la página de inicio de sesión elige «¿Olvidaste tu contraseña?» y te
-            enviaremos un enlace por correo. El enlace sirve una sola vez y vence en 30 minutos. Si te registraste con
-            Google, entra con «Continuar con Google».
-          </p>
+          {!signedIn && (
+            <p className="home-hero__hint" id="password-recovery">
+              ¿Olvidaste tu contraseña? En la página de inicio de sesión elige «¿Olvidaste tu contraseña?» y te
+              enviaremos un enlace por correo. El enlace sirve una sola vez y vence en 30 minutos. Si te registraste con
+              Google, entra con «Continuar con Google».
+            </p>
+          )}
         </div>
         <HeroArt className="home-hero__art" />
       </section>
 
+      {!signedIn && <VisitorSections />}
+    </div>
+  );
+}
+
+function VisitorSections() {
+  const { login } = useAuth();
+
+  return (
+    <>
       <section className="home-section" aria-labelledby="home-what">
         <h2 id="home-what" className="home-section__title">
           Qué es Yawar
@@ -183,6 +200,6 @@ function Landing() {
           </Button>
         </div>
       </section>
-    </div>
+    </>
   );
 }

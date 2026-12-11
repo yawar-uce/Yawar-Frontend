@@ -1,9 +1,9 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
 import { expectNoSeriousA11yViolations } from './a11y';
 
-// A slow or unreachable Keycloak must not keep the app waiting for ever (YAW-247, ADR-031): after the bounded wait of the app
-// (5 s, auth/initTimeout.ts) the visitor is anonymous and a notice says the sign-in service did not answer. Nothing here uses
-// mockBackend: the identity service is the thing that is broken.
+// A slow or unreachable Keycloak must not keep the app waiting for ever (YAW-247, ADR-031): the public pages render at once,
+// and after the bounded wait of the app (5 s, auth/initTimeout.ts) the visitor is anonymous and a notice says the sign-in
+// service did not answer. Nothing here uses mockBackend: the identity service is the thing that is broken.
 //
 // The waits are driven by the Playwright clock, not by the wall clock: the timers of the page are frozen after the load and
 // move only with `clock.runFor`, so the 5 s bound is checked to the millisecond and the suite does not depend on how fast the
@@ -44,6 +44,20 @@ function stuckSilentFrame() {
 
 const notice = (page: Page) => page.locator('.auth-notice');
 
+/** Starts counting layout shifts (CLS, without those right after a user input) before the page's own scripts run. */
+async function countLayoutShifts(page: Page) {
+  await page.addInitScript(() => {
+    const state = { cls: 0 };
+    (window as unknown as { __cls: typeof state }).__cls = state;
+    new PerformanceObserver((list) => {
+      for (const entry of list.getEntries() as unknown as Array<{ value: number; hadRecentInput: boolean }>) {
+        if (!entry.hadRecentInput) state.cls += entry.value;
+      }
+    }).observe({ type: 'layout-shift', buffered: true });
+  });
+  return () => page.evaluate(() => (window as unknown as { __cls: { cls: number } }).__cls.cls);
+}
+
 /** Opens the page with the timers frozen at the moment it loads: nothing waits for real time from here on. */
 async function open(page: Page, path: string, answer: (route: Route) => Promise<void>) {
   await page.clock.install({ time: 0 });
@@ -54,9 +68,34 @@ async function open(page: Page, path: string, answer: (route: Route) => Promise<
 
 for (const { name, answer } of BROKEN) {
   test.describe(`Keycloak ${name}`, () => {
+    test('the landing renders at once, with the timers frozen: no loading state, no notice, no serious a11y violation', async ({ page }) => {
+      await open(page, '/', answer);
+      const h1 = page.getByRole('heading', { level: 1 });
+
+      // The timers of the page are frozen, so "at once" does not depend on how fast this machine is.
+      await expect(h1).toBeVisible();
+      await expect(h1).toContainText('Dona sangre en Ecuador');
+      await expect(page.getByText(/^Cargando/)).toHaveCount(0);
+      await expect(notice(page)).toHaveCount(0);
+      // The calls to action are hidden same-size boxes until the session is known.
+      await expect(page.getByRole('button', { name: 'Ya tengo cuenta: entrar' })).toHaveCount(0);
+      await page.clock.resume();
+      await expectNoSeriousA11yViolations(page);
+    });
+
+    test('the calls to action replace their boxes once the wait is over', async ({ page }) => {
+      await open(page, '/', answer);
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+
+      await page.clock.runFor(BOUND_MS + JUST_AFTER_MS);
+
+      await expect(page.getByRole('button', { name: 'Ya tengo cuenta: entrar' })).toBeVisible();
+      await expect(page.getByRole('link', { name: 'Crear mi cuenta de donante' })).toBeVisible();
+    });
+
     test('after the bounded wait the visitor is anonymous, the header offers sign-in and a notice explains it', async ({ page }) => {
       await open(page, '/', answer);
-      await expect(page.getByRole('status').filter({ hasText: 'Cargando' })).toBeVisible();
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
 
       await page.clock.runFor(BOUND_MS + JUST_AFTER_MS);
 
@@ -95,12 +134,12 @@ for (const { name, answer } of BROKEN) {
 }
 
 test.describe('Keycloak answers the cookie check but never the silent frame', () => {
-  test('the notice waits for the 5 s of the app, not the 4 s of keycloak-js', async ({ page }) => {
+  test('the landing renders at once, and the notice waits for the 5 s of the app, not the 4 s of keycloak-js', async ({ page }) => {
     const stuck = stuckSilentFrame();
     await open(page, '/', stuck.answer);
 
-    // Timers frozen: the session is still being checked and there is no notice yet.
-    await expect(page.getByRole('status').filter({ hasText: 'Cargando' })).toBeVisible();
+    // Timers frozen: the landing is there and there is no notice yet.
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('Dona sangre en Ecuador');
     await stuck.silentFrameRequested;
     await expect(notice(page)).toHaveCount(0);
 
@@ -130,7 +169,7 @@ test.describe('Keycloak answers the cookie check but never the silent frame', ()
 test('at 360 px the notice does not hide the end of the page: the body reserves its height', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 640 });
   await open(page, '/', never);
-  await expect(page.getByRole('status').filter({ hasText: 'Cargando' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
   await page.clock.runFor(BOUND_MS + JUST_AFTER_MS);
   await expect(notice(page)).toBeVisible();
 
@@ -159,3 +198,21 @@ test.describe('real time', () => {
     await expect(notice(page)).toBeVisible({ timeout: 20_000 });
   });
 });
+
+for (const { width, height } of [
+  { width: 390, height: 844 },
+  { width: 1440, height: 900 },
+]) {
+  test(`Keycloak never answers: the whole fallback of the landing (placeholders replaced, notice shown) shifts nothing at ${width}x${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    const layoutShift = await countLayoutShifts(page);
+    await open(page, '/', never);
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await page.clock.runFor(BOUND_MS + JUST_AFTER_MS);
+    await expect(notice(page)).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Ya tengo cuenta: entrar' })).toBeVisible();
+
+    expect(await layoutShift()).toBeLessThan(0.1);
+  });
+
+}

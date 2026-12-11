@@ -19,7 +19,12 @@ interface Props {
  * timeout and a failure comes first.
  */
 export function AuthProvider({ client, timeoutMs = AUTH_INIT_TIMEOUT_MS, children }: Props) {
-  const [state, setState] = useState<AuthState>({ status: 'loading' });
+  // Starts from the answer when the session check (started early, in main.tsx) has already settled: no "loading" frame.
+  const [state, setState] = useState<AuthState>(() => {
+    const settled = client.snapshot?.();
+    if (!settled) return { status: 'loading' };
+    return settled.session ? { status: 'authenticated', session: settled.session } : { status: 'anonymous' };
+  });
 
   useEffect(() => {
     let active = true;

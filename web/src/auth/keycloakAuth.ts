@@ -22,6 +22,7 @@ export function createKeycloakAuth(
 ): AuthClient {
   const listeners = new Set<() => void>();
   let started: Promise<Session | null> | undefined;
+  let settled: { session: Session | null } | undefined;
 
   keycloak.onAuthLogout = () => listeners.forEach((listener) => listener());
 
@@ -69,7 +70,8 @@ export function createKeycloakAuth(
 
   return {
     // keycloak-js accepts a single init call, and React Strict Mode runs effects twice.
-    init: () => (started ??= start()),
+    init: () => (started ??= start().then((session) => ((settled = { session }), session))),
+    snapshot: () => settled,
     login: (returnTo) => keycloak.login(redirectOptions(returnTo)),
     register: (returnTo, email) =>
       keycloak.register({ ...redirectOptions(returnTo), loginHint: email }),

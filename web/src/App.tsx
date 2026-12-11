@@ -77,83 +77,90 @@ export function App() {
         </nav>
       </header>
       <main>
-        {/* The wait is bounded (AuthProvider): a slow or unreachable Keycloak ends in "anonymous" with a notice. */}
-        {state.status === 'loading' && <LoadingState />}
-        {/* Routes wait for Keycloak, which reads the login response from the URL. */}
-        {(state.status === 'anonymous' || state.status === 'authenticated') && (
-          <Routes>
-            <Route path="/" element={<Home />} />
-            <Route path={CALLBACK_PATH} element={<CallbackReturn />} />
-            <Route path="/design-system" element={<DesignSystem />} />
-            <Route
-              path="/signup"
-              element={state.status === 'anonymous' ? <SignUp /> : <Navigate to="/" replace />}
-            />
-            <Route
-              path="/donor"
-              element={
-                <RequireRole allowed={['donor']}>
-                  <DonorHome />
-                </RequireRole>
-              }
-            />
-            <Route
-              path="/donor/profile"
-              element={
-                <RequireRole allowed={['donor']}>
-                  <DonorProfile />
-                </RequireRole>
-              }
-            />
-            <Route
-              path="/donor/profile/edit"
-              element={
-                <RequireRole allowed={['donor']}>
-                  <DonorProfileEdit />
-                </RequireRole>
-              }
-            />
-            <Route
-              path="/donor/consents"
-              element={
-                <RequireRole allowed={['donor']}>
-                  <DonorConsents />
-                </RequireRole>
-              }
-            />
-            <Route
-              path="/donor/export"
-              element={
-                <RequireRole allowed={['donor']}>
-                  <DonorExport />
-                </RequireRole>
-              }
-            />
-            <Route
-              path="/donor/delete-account"
-              element={
-                <RequireRole allowed={['donor']}>
-                  <DonorDeleteAccount />
-                </RequireRole>
-              }
-            />
-            <Route
-              path="/staff"
-              element={
-                <RequireRole allowed={STAFF_ROLES}>
-                  <StaffDashboard />
-                </RequireRole>
-              }
-            />
-            <Route path="*" element={<h1>Página no encontrada</h1>} />
-          </Routes>
-        )}
+        {/*
+          Only the pages that need the session wait for it (RequireRole, /signup and /callback, which must not leave before
+          keycloak-js reads the login response from the URL). The others render at once: a slow or unreachable Keycloak never
+          keeps the landing page waiting (AuthProvider bounds the wait and falls back to anonymous).
+        */}
+        <Routes>
+          <Route path="/" element={<Home />} />
+          <Route path={CALLBACK_PATH} element={<CallbackReturn />} />
+          <Route path="/design-system" element={<DesignSystem />} />
+          <Route path="/signup" element={<SignUpEntry />} />
+          <Route
+            path="/donor"
+            element={
+              <RequireRole allowed={['donor']}>
+                <DonorHome />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/donor/profile"
+            element={
+              <RequireRole allowed={['donor']}>
+                <DonorProfile />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/donor/profile/edit"
+            element={
+              <RequireRole allowed={['donor']}>
+                <DonorProfileEdit />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/donor/consents"
+            element={
+              <RequireRole allowed={['donor']}>
+                <DonorConsents />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/donor/export"
+            element={
+              <RequireRole allowed={['donor']}>
+                <DonorExport />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/donor/delete-account"
+            element={
+              <RequireRole allowed={['donor']}>
+                <DonorDeleteAccount />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/staff"
+            element={
+              <RequireRole allowed={STAFF_ROLES}>
+                <StaffDashboard />
+              </RequireRole>
+            }
+          />
+          <Route path="*" element={<h1>Página no encontrada</h1>} />
+        </Routes>
       </main>
-      {/* Not while the session is checked: nothing below the header moves when the page appears. */}
-      {state.status !== 'loading' && <SiteFooter />}
+      <SiteFooter />
       <AuthNotice />
     </>
   );
+}
+
+/**
+ * Sign-up is for visitors. A signed-in user is sent away, so the form must not flash for them while the session is still
+ * being checked: a neutral loading state stands in until the answer is known, then the form or the redirect.
+ */
+function SignUpEntry() {
+  const { state } = useAuth();
+
+  if (state.status === 'loading') return <LoadingState />;
+  return state.status === 'authenticated' ? <Navigate to="/" replace /> : <SignUp />;
 }
 
 /**
@@ -164,6 +171,8 @@ export function App() {
  */
 function CallbackReturn() {
   const { state, login } = useAuth();
+
+  if (state.status === 'loading') return <LoadingState />;
 
   if (state.status === 'anonymous' && state.unavailable) {
     return (

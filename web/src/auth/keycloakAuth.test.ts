@@ -107,6 +107,35 @@ describe('createKeycloakAuth', () => {
     expect(localStorage.length + sessionStorage.length).toBe(0);
   });
 
+  describe('snapshot of an init that already settled', () => {
+    it('is undefined until init answers, then the session, readable synchronously', async () => {
+      const auth = authFor(fakeKeycloak());
+      expect(auth.snapshot?.()).toBeUndefined();
+
+      const pending = auth.init();
+      expect(auth.snapshot?.()).toBeUndefined();
+      await pending;
+
+      expect(auth.snapshot?.()).toEqual({ session: { name: 'Ana Torres', roles: ['donor'] } });
+    });
+
+    it('holds "no session" as an answer, which is not the same as "not yet"', async () => {
+      const auth = authFor(fakeKeycloak({ init: vi.fn().mockResolvedValue(false) }));
+
+      await auth.init();
+
+      expect(auth.snapshot?.()).toEqual({ session: null });
+    });
+
+    it('stays undefined when init fails', async () => {
+      const auth = authFor(fakeKeycloak({ init: vi.fn().mockRejectedValue(new Error('down')) }));
+
+      await expect(auth.init()).rejects.toThrow('down');
+
+      expect(auth.snapshot?.()).toBeUndefined();
+    });
+  });
+
   it('can start without the silent check, only completing a returning sign-in', async () => {
     const keycloak = fakeKeycloak();
 

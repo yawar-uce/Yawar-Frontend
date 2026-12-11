@@ -26,6 +26,12 @@ const initTimeoutMs = initTimeoutFor(window.location);
 
 applyStoredTheme();
 
+// The session check starts now, before React renders: the request to Keycloak is under way while the first render happens
+// (and, if it has already settled when AuthProvider is created, the provider starts from its answer: see
+// AuthClient.snapshot). AuthProvider reads the same memoized call and handles its failure; the rejection is only silenced
+// here so it is not reported twice.
+auth.init().catch(() => {});
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>

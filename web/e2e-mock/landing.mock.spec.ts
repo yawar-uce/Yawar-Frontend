@@ -14,6 +14,9 @@ async function openLanding(page: Page) {
   const backend = await mockBackend(page, ['donor'], undefined, { startSignedIn: false });
   await page.goto('/');
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  // The hero paints before the session answers, with hidden boxes where the buttons go and no visitor links in the footer:
+  // the page is the visitor's page once the header offers "Iniciar sesión".
+  await expect(page.getByRole('banner').getByRole('button', { name: 'Iniciar sesión' })).toBeVisible();
   return backend;
 }
 

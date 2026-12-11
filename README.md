@@ -37,6 +37,11 @@ moves nothing; it closes with its button or Escape) says the sign-in service did
 because they only redirect. An answer that arrives later is adopted. The return from the sign-in form (`/callback`) is
 different: it skips the silent check, so keycloak-js reads the response at once, and the app waits up to 20 s for the
 code exchange before it says so, with "Reintentar" and "Ingresar de nuevo".
+The public pages (`/`, `/design-system`, not found) render at once, whatever the state of Keycloak; the session check is
+started before React renders (`main.tsx`) and, if it has already settled, `AuthProvider` starts from its answer. Only
+`/donor/*`, `/staff`, `/signup` (a signed-in user is sent away from it) and `/callback` wait for the session. On `/` the
+hero is the same for everybody and the buttons are same-size hidden boxes until the session is known, so a signed-in user
+sees no flash and no shift.
 Password recovery is Keycloak's page, linked from its login page (single-use link, expires in 30 minutes); the home says so.
 
 ## Sign-up and donor home

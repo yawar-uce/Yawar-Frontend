@@ -18,10 +18,15 @@ const pendingApi = createApiClient({
   fetch: () => new Promise(() => {}),
 });
 
-function renderApp(path: string, init: () => Promise<Session | null>, { timeoutMs }: { timeoutMs?: number } = {}) {
+function renderApp(
+  path: string,
+  init: () => Promise<Session | null>,
+  { timeoutMs, snapshot }: { timeoutMs?: number; snapshot?: AuthClient['snapshot'] } = {},
+) {
   let endSession = () => {};
   const client: AuthClient = {
     init,
+    snapshot,
     login: vi.fn().mockResolvedValue(undefined),
     logout: vi.fn().mockResolvedValue(undefined),
     register: vi.fn(),
@@ -54,10 +59,103 @@ beforeEach(() => sessionStorage.clear());
 afterEach(cleanup);
 
 describe('App', () => {
-  it('shows a loading status while the session is checked', () => {
-    renderApp('/', () => new Promise(() => {}));
+  it('shows a loading status on a guarded page while the session is checked', () => {
+    renderApp('/donor', () => new Promise(() => {}));
 
     expect(screen.getByText('Cargando…').closest('[role="status"]')).not.toBeNull();
+    expect(screen.queryByRole('heading', { level: 1 })).toBeNull();
+  });
+
+  it('renders the landing at once, while the session is still being checked, with hidden boxes where the buttons go', () => {
+    renderApp('/', () => new Promise(() => {}));
+
+    expect(screen.getByRole('heading', { level: 1, name: /Dona sangre en Ecuador/ })).toBeDefined();
+    expect(screen.queryByText('Cargando…')).toBeNull();
+    expect(screen.queryByRole('button', { name: /entrar|Iniciar sesión/ })).toBeNull();
+    expect(document.querySelector('.home-hero .home-actions')?.getAttribute('aria-hidden')).toBe('true');
+  });
+
+  it.each([
+    ['/design-system', 'Sistema de diseño'],
+    ['/nope', 'Página no encontrada'],
+  ])('renders the public page %s while the session is still being checked', async (path, title) => {
+    renderApp(path, () => new Promise(() => {}));
+
+    expect(await heading(title)).toBeDefined();
+  });
+
+  it('keeps the header placeholders (same size, hidden) while the session is checked, then the controls', async () => {
+    let answer: (session: Session | null) => void = () => {};
+    renderApp('/', () => new Promise((resolve) => (answer = resolve)));
+    const header = screen.getByRole('banner');
+
+    expect(header.querySelectorAll('.header-placeholder')).toHaveLength(2);
+    expect(within(header).queryByRole('button', { name: 'Iniciar sesión' })).toBeNull();
+
+    await act(async () => answer(null));
+
+    expect(header.querySelectorAll('.header-placeholder')).toHaveLength(0);
+    expect(within(header).getByRole('button', { name: 'Iniciar sesión' })).toBeDefined();
+  });
+
+  it('keeps the same hero node for a signed-in user: the answer only fills the calls to action', async () => {
+    let answer: (session: Session | null) => void = () => {};
+    renderApp('/', () => new Promise((resolve) => (answer = resolve)));
+    const title = screen.getByRole('heading', { level: 1 });
+    const actions = document.querySelector('.home-hero .home-actions');
+
+    await act(async () => answer({ name: 'Ana Torres', roles: ['donor'] }));
+
+    expect(screen.getByRole('heading', { level: 1 })).toBe(title);
+    expect(document.querySelector('.home-hero .home-actions')).toBe(actions);
+    expect(screen.getByRole('link', { name: 'Ir a mi portal de donante' })).toBeDefined();
+    expect(screen.queryByRole('heading', { level: 2 })).toBeNull();
+  });
+
+  it('starts from the answer when the session check had already settled: no loading frame at all', () => {
+    renderApp('/', () => new Promise(() => {}), { snapshot: () => ({ session: { name: 'Ana Torres', roles: ['donor'] } }) });
+
+    expect(screen.getByRole('link', { name: 'Ir a mi portal de donante' })).toBeDefined();
+    expect(document.querySelectorAll('.header-placeholder, .home-actions__ghost[aria-hidden]').length).toBe(1);
+    expect(within(screen.getByRole('banner')).getByRole('button', { name: 'Cerrar sesión' })).toBeDefined();
+  });
+
+  it('starts as a visitor when the settled answer was "no session"', () => {
+    renderApp('/', () => new Promise(() => {}), { snapshot: () => ({ session: null }) });
+
+    expect(within(screen.getByRole('banner')).getByRole('button', { name: 'Iniciar sesión' })).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Ya tengo cuenta: entrar' })).toBeDefined();
+  });
+
+  it('does not show the sign-up form to a signed-in user: a loading state first, then the redirect', async () => {
+    let answer: (session: Session | null) => void = () => {};
+    renderApp('/signup', () => new Promise((resolve) => (answer = resolve)));
+
+    expect(screen.getByText('Cargando…').closest('[role="status"]')).not.toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Crea tu cuenta de donante' })).toBeNull();
+
+    await act(async () => answer({ name: 'Ana Torres', roles: ['donor'] }));
+
+    expect(await screen.findByRole('link', { name: 'Ir a mi portal de donante' })).toBeDefined();
+    expect(screen.queryByRole('heading', { name: 'Crea tu cuenta de donante' })).toBeNull();
+  });
+
+  it('shows the sign-up form to a visitor once the session is known', async () => {
+    renderApp('/signup', anonymous);
+
+    expect(await heading('Crea tu cuenta de donante')).toBeDefined();
+  });
+
+  it('does not leave /callback before the login response is read, then follows it', async () => {
+    saveReturnTo('/donor');
+    let answer: (session: Session | null) => void = () => {};
+    renderApp('/callback', () => new Promise((resolve) => (answer = resolve)));
+
+    expect(screen.getByText('Cargando…').closest('[role="status"]')).not.toBeNull();
+
+    await act(async () => answer({ name: 'Ana Torres', roles: ['donor'] }));
+
+    expect(await heading('Portal del donante')).toBeDefined();
   });
 
   it('keeps the home link named "Yawar, inicio" around the logo', async () => {
@@ -104,10 +202,13 @@ describe('App', () => {
     expect(footer.queryByRole('button')).toBeNull();
   });
 
-  it('shows no footer while the session is checked', () => {
+  it('shows the footer without visitor links while the session is checked', () => {
     renderApp('/', () => new Promise(() => {}));
 
-    expect(screen.queryByRole('contentinfo')).toBeNull();
+    const footer = within(screen.getByRole('contentinfo'));
+
+    expect(footer.getByText('Red de gestión de donación de sangre del Ecuador.')).toBeDefined();
+    expect(footer.queryByRole('link')).toBeNull();
   });
 
   describe('when the identity service does not answer', () => {
@@ -376,7 +477,7 @@ describe('App', () => {
 
   it('does not show the recovery hint to a signed-in user', async () => {
     renderApp('/', signedIn('donor'));
-    await heading('Yawar');
+    await screen.findByRole('link', { name: 'Ir a mi portal de donante' });
 
     expect(screen.queryByText(/Olvidaste tu contraseña/)).toBeNull();
   });
@@ -401,7 +502,7 @@ describe('App', () => {
   it('sends a signed-in user away from sign-up', async () => {
     renderApp('/signup', signedIn('donor'));
 
-    expect(await heading('Yawar')).toBeDefined();
+    expect(await screen.findByRole('link', { name: 'Ir a mi portal de donante' })).toBeDefined();
   });
 
   it('shows a not found page for unknown routes', async () => {
