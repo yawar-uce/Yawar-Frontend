@@ -117,7 +117,17 @@ import { setThemePreference } from './theme';
 setThemePreference('dark'); // 'light' | 'dark' | 'system'
 ```
 
-The saved theme is applied at startup by `applyStoredTheme()` (no inline script, to keep the CSP strict). There is no toggle UI yet; it comes with the base components branch.
+The saved theme is applied at startup by `applyStoredTheme()` (no inline script, to keep the CSP strict).
+
+### Theme selector
+
+`ThemeToggle` (`web/src/ui/ThemeToggle.tsx`) is rendered at the end of the header `nav` in `App.tsx`, for
+anonymous and signed-in users. It is a native `<select>` with the options Claro, Oscuro and Sistema, labelled
+"Tema" (the label is linked with a `useId()` id). Changing it calls `setThemePreference()`, so the choice
+applies at once and persists.
+
+- Keyboard and screen readers get the native select behaviour; the control is at least 44 x 44 px and keeps the global focus ring.
+- At 30 rem (480 px) and narrower the visible "Tema" label is visually hidden but remains the accessible name, and the header wraps so the controls are never squashed (checked at 360 px, anonymous and signed in).
 
 Only the theme choice is stored in `localStorage` (key `yawar.theme`); `'system'` removes the key. No tokens
 or personal data are stored. If storage is blocked, the choice applies for the session only.
