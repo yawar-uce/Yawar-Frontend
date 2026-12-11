@@ -2,6 +2,9 @@ import { ApiError } from '@yawar/shared';
 import { POINT_CLOSED, POINT_FIXED, POINT_TEMPORARY } from '@yawar/shared/testing';
 import { describe, expect, it } from 'vitest';
 import {
+  CLOSE_DIALOG_TITLE,
+  closeDescription,
+  closeFailureMessage,
   CLOSED_NOT_LISTED,
   editPointPath,
   NEW_POINT_PATH,
@@ -75,5 +78,34 @@ describe('staffPointsErrorMessage', () => {
     expect(staffPointsErrorMessage(new ApiError(403))).toBe('Tu cuenta no tiene permiso para gestionar puntos de donación.');
     expect(staffPointsErrorMessage(new ApiError(401))).toBe('Tu sesión expiró. Vuelve a ingresar.');
     expect(staffPointsErrorMessage(new ApiError(0))).toContain('El servicio no está disponible');
+  });
+});
+
+describe('closing', () => {
+  it('names the point and says only what the API guarantees, and nothing about the booked appointments', () => {
+    expect(CLOSE_DIALOG_TITLE).toBe('¿Cerrar este punto?');
+    const text = closeDescription('Cruz Roja Quito');
+
+    expect(text).toContain('«Cruz Roja Quito»');
+    expect(text).toContain('Es definitivo');
+    expect(text).toContain('ya no se ofrece a los donantes');
+    expect(text).toContain('no se puede editar ni volver a abrir');
+    // The contract does not say whether closing cancels the appointments: the text promises neither that they are kept
+    // nor that they are cancelled.
+    expect(text).not.toMatch(/cita|reserva|respet|cancel|notific/i);
+  });
+
+  it.each([
+    [{ status: 412, code: 'stale-point' }, 'Otra persona modificó este punto mientras lo cerrabas.'],
+    [{ status: 409, code: 'concurrent-change' }, 'No se cerró nada: vuelve a intentarlo.'],
+    [{ status: 404, code: 'point-not-found' }, 'Este punto ya no existe.'],
+    [{ status: 403 }, 'no tiene permiso para cerrar puntos'],
+    [{ status: 401 }, 'Tu sesión expiró.'],
+    [{ status: 429 }, 'demasiadas solicitudes'],
+    [{ status: 503 }, 'No pudimos cerrar el punto.'],
+    [{ status: 0 }, 'No pudimos cerrar el punto.'],
+    [{ status: 409, code: 'other' }, 'No pudimos cerrar el punto.'],
+  ])('words %j', (problem, text) => {
+    expect(closeFailureMessage(problem)).toContain(text);
   });
 });

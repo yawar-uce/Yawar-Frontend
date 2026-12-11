@@ -1,4 +1,4 @@
-import { parseProblem, summarizeSchedule, type PointResponse } from '@yawar/shared';
+import { parseProblem, summarizeSchedule, type ParsedProblem, type PointResponse } from '@yawar/shared';
 import { capitalizeFirst, pointsErrorMessage, validityLabel } from './pointsView';
 
 /** Routes of the staff screens that manage the donation points (HU-10). */
@@ -43,4 +43,27 @@ export function scheduleLines(point: Pick<PointResponse, 'schedules'>): string[]
 export function staffPointsErrorMessage(error: unknown): string {
   if (parseProblem(error).status === 403) return 'Tu cuenta no tiene permiso para gestionar puntos de donación.';
   return pointsErrorMessage(error);
+}
+
+export const CLOSE_DIALOG_TITLE = '¿Cerrar este punto?';
+
+/**
+ * What closing does, as far as the API guarantees it: the point is closed for good, no longer offered to donors, and cannot
+ * be edited or reopened. Nothing is promised about the appointments already booked, either way: whether closing cancels
+ * them and notifies the donors (RN-04, HU-10 scenario 2, YAW-239) is an open question of the contract (contracts/README.md).
+ */
+export function closeDescription(name: string): string {
+  return `Vas a cerrar «${name}». Es definitivo: un punto cerrado ya no se ofrece a los donantes, no se puede editar ni volver a abrir, y desaparece de esta lista.`;
+}
+
+/** Spanish text for a failed close. Branches on the status and the code, never on the text of the service. */
+export function closeFailureMessage(problem: Pick<ParsedProblem, 'status' | 'code'>): string {
+  const { status, code } = problem;
+  if (status === 412) return 'Otra persona modificó este punto mientras lo cerrabas. No se cerró. Vuelve a intentarlo: se usará su versión actual.';
+  if (status === 409 && code === 'concurrent-change') return 'El punto se estaba modificando al mismo tiempo. No se cerró nada: vuelve a intentarlo.';
+  if (status === 404) return 'Este punto ya no existe.';
+  if (status === 403) return 'Tu cuenta no tiene permiso para cerrar puntos de donación.';
+  if (status === 401) return 'Tu sesión expiró. Vuelve a ingresar.';
+  if (status === 429) return 'Hiciste demasiadas solicitudes. Espera un minuto e inténtalo de nuevo.';
+  return 'No pudimos cerrar el punto. El servicio no está disponible en este momento; inténtalo de nuevo.';
 }
