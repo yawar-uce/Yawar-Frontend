@@ -59,7 +59,7 @@ function bigFleet(): FridgeDashboardItem[] {
   return [FRIDGE_RED, ...clones];
 }
 
-test('el panel con una excursión: logistics sees the open one first, opens the unit and finds the chart and the table showing it', async ({ page }) => {
+test('the panel with an open excursion: logistics sees the open one first, opens the unit and finds the chart and the table showing it', async ({ page }) => {
   const api = await setup(page);
   await openColdChain(page);
 
@@ -113,7 +113,8 @@ test('el panel con una excursión: logistics sees the open one first, opens the 
   await page.keyboard.press('ArrowLeft');
   await expect(STATUS(page)).toHaveText(`09:58, 7,7${NBSP}°C, por encima del rango`);
   await page.getByRole('radio', { name: '24 h' }).focus();
-  await expect(STATUS(page)).toHaveText(SUMMARY);
+  // The chart lost the focus: the polite region is left empty, it does not say the summary again.
+  await expect(STATUS(page)).toHaveText('');
 
   // Closing returns the focus to the «Ver detalle» that opened it and cleans the address.
   await page.getByRole('button', { name: 'Cerrar detalle' }).click();
@@ -129,7 +130,7 @@ test('a unit in excursion whose sensor is silent stays «En excursión», with a
   const card = page.getByRole('region', { name: 'Excursiones abiertas' }).getByRole('article', { name: WHOLE });
   await expect(card).toContainText('En excursión desde hoy 08:21');
   await expect(card).toContainText('sin lecturas desde hoy 09:20');
-  await expect(card).toContainText('Superado: las unidades quedaron en cuarentena');
+  await expect(card).toContainText('Tiempo permitido superado');
   await expect(card).not.toContainText('Sin datos');
 
   const row = page.getByRole('row').filter({ hasText: WHOLE });
@@ -211,7 +212,8 @@ test('the pages of readings are assembled into one chart and one table: 340 read
 
   await page.getByRole('radio', { name: '24 h' }).check();
   await expect(page.getByRole('figure', { name: `Temperatura de ${RED}, las últimas 24 horas` })).toBeVisible();
-  await expect(page.getByText(/tramos de 5 minutos/)).toBeVisible();
+  await expect(page.getByText('Los tramos de 5 minutos llegan con hasta 10 min de retraso.')).toBeVisible();
+  await expect(page.getByText(/^285 tramos de 5 minutos, de/)).toBeVisible();
   const buckets = api.readingRequests().filter((call) => call.query.resolution === '5min');
   expect(buckets.length).toBeGreaterThanOrEqual(6);
   expect(new Set(buckets.map((call) => call.query.from))).toEqual(new Set(['2026-12-13T15:00:00.000Z']));
