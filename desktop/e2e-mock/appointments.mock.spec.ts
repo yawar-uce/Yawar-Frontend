@@ -58,6 +58,20 @@ test('book in three steps: choose the slot, confirm, read the appointment', asyn
   expect(api.violations()).toEqual([]);
 });
 
+test('«Ver mis citas» is an in-app navigation: it stays in the window and opens no other', async () => {
+  await open('/donor/points');
+  await page.getByRole('button', { name: SLOT_0800 }).click();
+  await dialog('Confirma tu reserva').getByRole('button', { name: 'Confirmar reserva' }).click();
+
+  await dialog('Tu cita está reservada').getByRole('link', { name: 'Ver mis citas' }).click();
+
+  // The navigation guard of the main process only lets the app's own origin load in the window (and sends other links to
+  // the system browser): the route changes in the same window.
+  await expect(page.getByRole('heading', { level: 1, name: 'Mis citas' })).toBeFocused();
+  expect(page.url()).toBe(`${APP}/donor/appointments`);
+  expect(app.windows()).toHaveLength(1);
+});
+
 test('409 slot-full: the last place goes to another donor between choosing and confirming', async () => {
   const api = await open('/donor/points');
   await page.getByRole('button', { name: SLOT_0830 }).click();
