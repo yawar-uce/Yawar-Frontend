@@ -6,6 +6,9 @@
   "exports": {
     ".": "./src/index.ts",
     "./appointmentReference": "./src/appointmentReference.ts",
+    "./coldChain": "./src/coldChain.ts",
+    "./coldChainLive": "./src/coldChainLive.ts",
+    "./coldChainView": "./src/coldChainView.ts",
     "./intake": "./src/intake.ts",
     "./intakeDays": "./src/intakeDays.ts",
     "./intakeFailure": "./src/intakeFailure.ts",
@@ -13,6 +16,7 @@
     "./preferredPoint": "./src/preferredPoint.ts",
     "./testing": "./src/testing/appointmentsFixtures.ts",
     "./testing/booking": "./src/testing/bookingFixtures.ts",
+    "./testing/coldChain": "./src/testing/coldChainFixtures.ts",
     "./testing/donors": "./src/testing/donorsFixtures.ts",
     "./testing/intake": "./src/testing/intakeFixtures.ts"
   },
