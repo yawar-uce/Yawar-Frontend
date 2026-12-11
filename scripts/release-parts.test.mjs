@@ -235,7 +235,7 @@ describe('ci-plan.sh', () => {
     const withoutImage = part(2, ['web/src/a.ts', 'web/src/a.tsx']);
     expect(suitesOf(withoutImage.outputs)).toEqual(['unit', 'functional', 'e2e-web']);
     expect(entries(withoutImage.outputs, 'test')[0].flags).toBe('--project web-logic');
-    expect(JSON.parse(withoutImage.outputs.not_applicable).load).toContain('web/Dockerfile');
+    expect(JSON.parse(withoutImage.outputs.not_applicable).load).toContain('web/Dockerfile with web/nginx.conf');
 
     const withImage = part(3, ['web/Dockerfile', 'web/nginx.conf', 'web/src/a.ts']);
     expect(suitesOf(withImage.outputs)).toEqual(['unit', 'functional', 'e2e-web', 'load']);
@@ -506,8 +506,24 @@ describe('test-suites.sh', () => {
     expect(names(suites(['web/Dockerfile', 'web/nginx.conf']))).toContain('load');
   });
 
+  it.each([
+    'web/docker/yawar-security-headers.inc',
+    'web/docker/40-yawar-config.sh',
+    'scripts/precompress.mjs',
+    'scripts/check-web-image.sh',
+    'load-tests/web.js',
+  ])('plans the load test for a change to %s alone: it is part of the web image or of its test', (path) => {
+    expect(names(suites([path]))).toContain('load');
+  });
+
+  it('does not plan the load test for files that look alike but are not the image', () => {
+    for (const path of ['scripts/precompress.test.mjs', 'scripts/check-bundle-size.mjs', 'web/src/docker/a.ts', 'docs/load-tests/web.md']) {
+      expect(names(suites([path]))).not.toContain('load');
+    }
+  });
+
   it('gives the reason of each kind of test that does not apply, and nothing runs for docs', () => {
-    const plan = suites(['docs/BRANCHING.md', 'load-tests/web.js']);
+    const plan = suites(['docs/BRANCHING.md']);
     expect(plan.suites).toEqual([]);
     expect(Object.keys(plan.not_applicable)).toEqual(['unit', 'functional', 'e2e', 'load']);
     for (const reason of Object.values(plan.not_applicable)) expect(reason).toMatch(/^the part /);
@@ -533,7 +549,7 @@ describe('test-evidence.sh', () => {
     expect(table).toContain('| unit | executed, 83 tests (0 failed, 1 skipped) |');
     expect(table).toContain('| functional | executed, 14 tests (0 failed, 0 skipped) |');
     expect(table).toContain('| e2e | desktop: executed, 3 tests (0 failed, 0 skipped) |');
-    expect(table).toMatch(/\| load \(k6\) \| not applicable: the part does not bring web\/Dockerfile and web\/nginx\.conf/);
+    expect(table).toMatch(/\| load \(k6\) \| not applicable: the part does not bring web\/Dockerfile with web\/nginx\.conf/);
   });
 
   it('lists the e2e of each app and says pending for a result that is not there yet', () => {
@@ -717,9 +733,16 @@ describe('workflows', () => {
   it('load (k6) builds the web image, checks what it sends and runs load, stress and spike against it with a pinned k6', () => {
     const load = readFileSync(join(root, '.github', 'suites', 'load.sh'), 'utf8');
     expect(load).toContain('docker build -f web/Dockerfile');
-    expect(load).toMatch(/k6_image=\$\{K6_IMAGE:-grafana\/k6:\d+\.\d+\.\d+\}/);
+    expect(load).toMatch(/k6_image=\$\{K6_IMAGE:-grafana\/k6:\d+\.\d+\.\d+@sha256:[0-9a-f]{64}\}/);
     expect(load).toContain('run /scripts/web.js');
     expect(load).toContain('scripts/check-web-image.sh');
+    // Every curl of the suite has a bound, and the header check is merged into the same JUnit report as k6.
+    for (const line of load.split('\n').filter((text) => /\bcurl\b/.test(text) && !text.trimStart().startsWith('#'))) {
+      expect(line).toMatch(/--max-time/);
+      expect(line).toMatch(/--connect-timeout/);
+    }
+    expect(load).toContain('JUNIT_FILE=load-results/web-image.xml');
+    expect(load).toContain('WEB_CONTAINER=$name');
     expect(load).toContain('--cpus');
     expect(load).not.toContain('docker push');
     const script = readFileSync(join(root, 'load-tests', 'web.js'), 'utf8');

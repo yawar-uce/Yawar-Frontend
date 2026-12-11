@@ -56,7 +56,7 @@ part is merged the next one is the next slice of the same order.
   | `e2e web` | `web/` | Playwright in Chromium, Keycloak and the API simulated |
   | `e2e desktop` | `desktop/` | the Electron app on a virtual display (xvfb), Keycloak and the API simulated |
   | `e2e mobile` | `mobile/` | the web bundle of the Android app in a phone profile of Chromium, Keycloak and the API simulated (no emulator; the emulator scenarios against the real stack are `mobile/e2e`) |
-  | `load (k6)` | both `web/Dockerfile` and `web/nginx.conf` | the web image: its headers (`scripts/check-web-image.sh`), then k6 load (50 users, 30 s), stress (up to 300) and spike (up to 400); each threshold and check is a JUnit case |
+  | `load (k6)` | `web/Dockerfile` with `web/nginx.conf`, or any file of `web/docker/`, `scripts/precompress.mjs`, `scripts/check-web-image.sh` or `load-tests/` | the web image: its headers (`scripts/check-web-image.sh`), then k6 load (50 users, 30 s), stress (up to 300) and spike (up to 400); each header expectation, k6 threshold and k6 check is a JUnit case |
 
   Every change to `dev` and `qa` runs all the suites with the 70 % coverage gate. A test job can never be green without
   having run tests: `.github/scripts/require-tests.sh` fails it when the JUnit report is missing, has no test, has failures
