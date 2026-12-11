@@ -508,3 +508,43 @@ Profile, edit profile, consents, export, delete account and sign-up are built wi
 - The irreversible-deletion warning is a static `danger` Alert with its own heading outline; it does not announce on load.
 - The legacy rules in `styles.css` that only these screens used are gone. What remains is for the header, the role
   guard and the home page (`button`, `.button`, `button.secondary`, the hand-written `[role='alert']` box).
+
+## 13. Visual regression
+
+Playwright compares the main screens with baseline images (`toHaveScreenshot`) in `web/e2e-mock/visual.mock.spec.ts`,
+with Keycloak and the API simulated: landing (signed out), donor portal, profile, edit profile and the logistics
+dashboard, each at 390 x 844 (mobile) and 1440 x 900 (desktop), full page, light theme. The render is made
+reproducible: theme stored as light, time zone UTC, locale `es-EC`, animations and caret off, fonts loaded
+(`document.fonts.ready`), the sign-in controls of the header shown (a public page may paint before the session is
+known, and the header keeps same-size placeholders until then), fixed profile data.
+
+**Tolerance** (`expect.toHaveScreenshot` in `playwright.mock.config.ts`): `maxDiffPixels: 100`, `threshold: 0.1`
+(colour distance per pixel, YIQ), animations disabled, caret hidden. That is at most 100 pixels that differ by more
+than 10 % in colour, about 0.01 % of a full-page desktop image; it only absorbs text anti-aliasing. There is no
+ratio-based tolerance: a ratio grows with the page and would let a whole component change pass.
+
+- The baselines are **Linux + Chromium** images in `web/e2e-mock/__screenshots__/` (no platform suffix in the
+  names, `snapshotPathTemplate` in `playwright.mock.config.ts`). A Windows or macOS render differs and fails.
+- **How they were made.** In the official image of the installed Playwright (1.65.1), as the host user, with the repo
+  mounted (the host `node_modules` is Linux x64, so no `npm ci` inside):
+  `docker run --rm --user "$(id -u):$(id -g)" --ipc=host -e HOME=/tmp -v "$PWD":/work -w /work/web
+  mcr.microsoft.com/playwright:v1.65.1-noble bash -c 'VISUAL=1 npx playwright test --config playwright.mock.config.ts
+  --update-snapshots=missing'` (after deleting the PNGs to regenerate; `--update-snapshots` alone keeps a file that
+  still matches). The render in the container and the render in WSL Ubuntu (Playwright's own Chromium) were compared
+  byte by byte: the 10 images are identical (0 different pixels at threshold 0 and 0.1), and the 10 tests pass in
+  both places.
+- **Not yet confirmed on GitHub.** Nothing is pushed, so the baselines have not been run on the `ubuntu-latest` runner
+  (Ubuntu with another font set and GPU-less Chromium). The first CI run of `e2e web` must confirm them; if it fails
+  only by anti-aliasing, regenerate them with the command above (same image as the runner's Playwright version) instead
+  of raising the tolerance.
+- It is separate from the functional scenarios: `npm run e2e:mock` ignores it; `VISUAL=1` runs only it, with no retries.
+  CI runs it as the last step of the job "e2e web" (`.github/suites/visual-web.sh`, called by `e2e-web.sh`); the
+  report with expected, actual and diff is in the artifact `web/playwright-report/visual`.
+- Run: `cd web && VISUAL=1 npx playwright test --config playwright.mock.config.ts`.
+- Update the baselines only when the change of the screen is intended:
+  `VISUAL=1 npx playwright test --config playwright.mock.config.ts --update-snapshots`, look at each changed PNG
+  (`git diff --stat`, open it) and commit the images in the same pull request that changes the screen.
+- **Does the suite catch a change?** Mutation check (token changed, suite run, token reverted). `--accent` from
+  `#a3132b` to `#1d4ed8` fails 6 of the 10 screenshots: landing, profile and edit profile, at both sizes (10 000 to
+  37 000 different pixels each). Donor portal and logistics dashboard do not fail: they show no accent-coloured pixel.
+  Those two are a known gap of whole-screen shots.
