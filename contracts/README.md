@@ -310,9 +310,10 @@ Questions for the backend:
    from `chore/YAW-243-cold-chain-e2e` of the backend checkout; it must be vendored again (or this work merged) after the
    backend merges it.
 2. **A larger page, or another way, for the charts.** Raw readings come at most 50 per page, so a 6-hour chart needs
-   several requests (one reading per minute is 360 readings, 8 pages) and the client reads them one page at a time, with a
-   hard bound. Could the readings accept a larger `size` (for example 500), or could the aggregate (`5min`) serve the
-   6-hour window as well, so the chart needs one request?
+   several requests (one reading per minute is 360 readings, 8 pages; one every 10 seconds is 2,160, 44 pages) and the
+   client reads them with at most two requests in flight and a hard bound of 12 pages: past it the chart keeps the newest
+   contiguous part and says what is missing before it. Could the readings accept a larger `size` (for example 500), or could
+   the aggregate (`5min`) serve the 6-hour window as well, so the chart needs one request?
 3. **`§6.1` of YAW-DOC-07 lists 3 operations, the file has 6.** The document names `GET /fridges`, `POST /fridges` and
    `GET /fridges/{id}/readings`; the OpenAPI adds the summary, the detail and the excursion history. The document, the
    gateway routes and the OpenAPI must say the same (the same gap as question 35 of `ms-appointments`). Until the document
@@ -338,4 +339,6 @@ Questions for the backend:
    as always present.
 9. **`5min` buckets and the open bucket.** The aggregate lags by up to about 10 minutes and leaves the open bucket out, so
    the last readings of a 24-hour chart are missing and the last point can be older than the status of the fridge. The
-   chart says so; is there a way to fill the tail (the last raw hour) in the same answer?
+   screen says «Los tramos de 5 minutos llegan con hasta 10 min de retraso.» next to the 24-hour chart and takes the last
+   value of the header from `lastReading` of the fridge (the server), never from the last bucket. Is there a way to fill
+   the tail (the last raw hour) in the same answer?
