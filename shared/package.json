@@ -8,6 +8,7 @@
     "./appointmentReference": "./src/appointmentReference.ts",
     "./coldChain": "./src/coldChain.ts",
     "./coldChainLive": "./src/coldChainLive.ts",
+    "./coldChainReadings": "./src/coldChainReadings.ts",
     "./coldChainView": "./src/coldChainView.ts",
     "./intake": "./src/intake.ts",
     "./intakeDays": "./src/intakeDays.ts",
