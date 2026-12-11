@@ -303,6 +303,13 @@ export function responseSchemaOf(operation: OpenApiOperation, status: string, me
   return schema;
 }
 
+/** The schema of the request body of the operation for a media type, as written; throws when the operation takes none. */
+export function requestSchemaOf(operation: OpenApiOperation, mediaType: string): OpenApiSchema {
+  const schema = operation.requestBody?.content?.[mediaType]?.schema;
+  if (!schema) throw new Error(`The operation does not declare a ${mediaType} request body`);
+  return schema;
+}
+
 /** The names of the headers a response declares (compared without case, as HTTP does). */
 export function responseHeaderNames(operation: OpenApiOperation, status: string): string[] {
   return Object.keys(operation.responses?.[status]?.headers ?? {}).map((name) => name.toLowerCase());

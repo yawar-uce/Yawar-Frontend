@@ -3,22 +3,37 @@ import { createRequire } from 'node:module';
 import { describe, expect, it, vi } from 'vitest';
 import type { ApiClient, ProblemDetail } from './api';
 import {
+  closeDonationPoint,
+  createDonationPoint,
   DAYS_OF_WEEK,
   getDonationPoint,
   listDonationPoints,
   POINT_STATUSES,
   POINT_TYPES,
+  toUpdatePointRequest,
+  updateDonationPoint,
+  type CreatePointRequest,
   type FreeSlot,
   type PointPageResponse,
   type PointResponse,
   type PointSchedule,
+  type UpdatePointRequest,
 } from './points';
-import { POINT_FIXED, POINT_TEMPORARY, POINTS_PAGE_FIRST, PROBLEM_INVALID_REQUEST } from './testing/appointmentsFixtures';
-import { CONTRACT_FIXTURES, OPERATION_FIXTURES, POINT_PATH, POINTS_PATH } from './testing/contractFixtures';
+import {
+  POINT_CLOSED,
+  POINT_CREATE_FIXED,
+  POINT_FIXED,
+  POINT_TEMPORARY,
+  POINT_UPDATE,
+  POINTS_PAGE_FIRST,
+  PROBLEM_INVALID_REQUEST,
+} from './testing/appointmentsFixtures';
+import { CONTRACT_FIXTURES, OPERATION_FIXTURES, POINT_PATH, POINTS_PATH, REQUEST_FIXTURES } from './testing/contractFixtures';
 import {
   assertSupportedDocument,
   operationOf,
   parameterOf,
+  requestSchemaOf,
   resolveSchema,
   responseHeaderNames,
   responseSchemaOf,
@@ -38,6 +53,8 @@ const schemas = spec.components?.schemas ?? {};
 
 const listOperation = operationOf(spec, 'get', POINTS_PATH);
 const oneOperation = operationOf(spec, 'get', POINT_PATH);
+const createOperation = operationOf(spec, 'post', POINTS_PATH);
+const updateOperation = operationOf(spec, 'put', POINT_PATH);
 
 /**
  * Every member of the types the client declares, as the compiler sees them: adding or removing a member of an interface
@@ -67,6 +84,26 @@ const MODELED = {
     capacity: true,
   } satisfies Record<keyof PointSchedule, true>,
   FreeSlot: { id: true, startsAt: true, capacity: true, free: true } satisfies Record<keyof FreeSlot, true>,
+  CreatePointRequest: {
+    name: true,
+    address: true,
+    lat: true,
+    lon: true,
+    type: true,
+    validFrom: true,
+    validTo: true,
+    schedules: true,
+  } satisfies Record<keyof CreatePointRequest, true>,
+  UpdatePointRequest: {
+    name: true,
+    address: true,
+    lat: true,
+    lon: true,
+    status: true,
+    validFrom: true,
+    validTo: true,
+    schedules: true,
+  } satisfies Record<keyof UpdatePointRequest, true>,
   Problem: {
     type: true,
     title: true,
@@ -93,8 +130,18 @@ const CLIENT_READS = {
     always: ['id', 'name', 'address', 'lat', 'lon', 'type', 'schedules', 'freeSlots'],
     optional: ['validFrom', 'validTo'],
   } satisfies Reads<PointResponse>,
-  PointSchedule: { always: ['dayOfWeek', 'opens', 'closes'], optional: [] } satisfies Reads<PointSchedule>,
+  // The point screens and the edit form read and write every member of a window; the API makes the last two optional.
+  PointSchedule: { always: ['dayOfWeek', 'opens', 'closes'], optional: ['slotMinutes', 'capacity'] } satisfies Reads<PointSchedule>,
   FreeSlot: { always: ['id', 'startsAt', 'free'], optional: [] } satisfies Reads<FreeSlot>,
+  // What staff send: every member, the dates only for a TEMPORARY point.
+  CreatePointRequest: {
+    always: ['name', 'address', 'lat', 'lon', 'type', 'schedules'],
+    optional: ['validFrom', 'validTo'],
+  } satisfies Reads<CreatePointRequest>,
+  UpdatePointRequest: {
+    always: ['name', 'address', 'lat', 'lon', 'schedules'],
+    optional: ['status', 'validFrom', 'validTo'],
+  } satisfies Reads<UpdatePointRequest>,
   Problem: {
     always: ['type', 'title', 'detail'],
     optional: ['fields', 'reason', 'nextEligibleDate'],
@@ -160,7 +207,108 @@ describe('the operations the client calls are documented', () => {
   });
 });
 
+describe('the operations staff call to manage points are documented', () => {
+  it('documents POST /api/v1/donation-points and PUT /api/v1/donation-points/{id}', () => {
+    expect(Object.keys(spec.paths?.[POINTS_PATH] ?? {})).toContain('post');
+    expect(Object.keys(spec.paths?.[POINT_PATH] ?? {})).toContain('put');
+  });
+
+  it('builds the method, the path and the headers the snapshot documents', async () => {
+    const request = vi.fn<(path: string, options?: { method?: string; headers?: Record<string, string> }) => Promise<{ status: number; data: undefined }>>(() =>
+      Promise.resolve({ status: 200, data: undefined }),
+    );
+    const api = { request } as unknown as ApiClient;
+
+    await createDonationPoint(api, POINT_CREATE_FIXED);
+    await updateDonationPoint(api, 'some-id', POINT_UPDATE, '"1"');
+    await closeDonationPoint(api, POINT_FIXED, '"1"');
+
+    const [created, updated, closed] = request.mock.calls;
+    expect([created[0], created[1]?.method]).toEqual([POINTS_PATH, 'POST']);
+    expect([updated[0], updated[1]?.method]).toEqual([POINT_PATH.replace('{id}', 'some-id'), 'PUT']);
+    expect([closed[0], closed[1]?.method]).toEqual([POINT_PATH.replace('{id}', POINT_FIXED.id), 'PUT']);
+    expect(updated[1]?.headers).toEqual({ 'If-Match': '"1"' });
+    expect(closed[1]?.headers).toEqual({ 'If-Match': '"1"' });
+  });
+
+  it('takes the request bodies the client sends, as JSON', () => {
+    expect(resolveSchema(spec, requestSchemaOf(createOperation, 'application/json'))).toBe(schemas.CreatePointRequest);
+    expect(resolveSchema(spec, requestSchemaOf(updateOperation, 'application/json'))).toBe(schemas.UpdatePointRequest);
+  });
+
+  it('requires If-Match on the PUT, as the client always sends it', () => {
+    expect(parameterOf(spec, updateOperation, 'header', 'If-Match')).toMatchObject({ required: true, schema: { type: 'string' } });
+    expect(parameterOf(spec, updateOperation, 'path', 'id').schema).toMatchObject({ format: 'uuid' });
+  });
+
+  it('does not let the PUT change the type, and does not ask the POST for a status', () => {
+    expect(Object.keys(propertiesOf('UpdatePointRequest'))).not.toContain('type');
+    expect(Object.keys(propertiesOf('CreatePointRequest'))).not.toContain('status');
+  });
+
+  it('declares the limits the client checks before sending (pointDraft.ts)', () => {
+    expect(propertiesOf('CreatePointRequest')).toMatchObject({
+      name: { maxLength: 120 },
+      address: { maxLength: 250 },
+      lat: { minimum: -90, maximum: 90 },
+      lon: { minimum: -180, maximum: 180 },
+      schedules: { maxItems: 28 },
+    });
+    expect(propertiesOf('UpdatePointRequest')).toMatchObject({
+      name: { maxLength: 120 },
+      address: { maxLength: 250 },
+      lat: { minimum: -90, maximum: 90 },
+      lon: { minimum: -180, maximum: 180 },
+      schedules: { maxItems: 28 },
+    });
+    expect(propertiesOf('PointSchedule')).toMatchObject({
+      slotMinutes: { minimum: 5, maximum: 240 },
+      capacity: { minimum: 1, maximum: 500 },
+    });
+    expect(propertiesOf('UpdatePointRequest').status?.enum).toEqual([...POINT_STATUSES]);
+    expect(propertiesOf('CreatePointRequest').type?.enum).toEqual([...POINT_TYPES]);
+  });
+
+  it('answers 201 with the point and its ETag and Location, 200 with the point and a new ETag', () => {
+    expect(resolveSchema(spec, responseSchemaOf(createOperation, '201', 'application/json'))).toBe(schemas.PointResponse);
+    expect(responseHeaderNames(createOperation, '201')).toEqual(expect.arrayContaining(['etag', 'location']));
+    expect(resolveSchema(spec, responseSchemaOf(updateOperation, '200', 'application/json'))).toBe(schemas.PointResponse);
+    expect(responseHeaderNames(updateOperation, '200')).toContain('etag');
+  });
+
+  it.each([
+    ['POST', createOperation, ['400', '422']],
+    ['PUT', updateOperation, ['400', '404', '409', '412', '422', '428']],
+  ])('answers the errors of %s with a problem', (_method, operation, statuses) => {
+    for (const status of statuses) {
+      expect(resolveSchema(spec, responseSchemaOf(operation, status, 'application/problem+json')), status).toBe(schemas.Problem);
+    }
+  });
+
+  it('documents 403 and 401 without a body for both operations', () => {
+    for (const operation of [createOperation, updateOperation]) {
+      expect(operation.responses?.['403']?.content).toBeUndefined();
+      expect(operation.responses?.['401']?.content).toBeUndefined();
+    }
+  });
+});
+
 describe('the fixtures satisfy the ms-appointments OpenAPI snapshot', () => {
+  it.each(REQUEST_FIXTURES.flatMap(({ method, path, mediaType, payloads }) => payloads.map(([label, payload]) => ({ method, path, mediaType, label, payload }))))(
+    '$label is a valid body of $method $path',
+    ({ method, path, mediaType, label, payload }) => {
+      const schema = requestSchemaOf(operationOf(spec, method, path), mediaType);
+
+      expect(validateSchema(spec, schema, payload), label).toEqual([]);
+    },
+  );
+
+  it('accepts the PUT body that keeps a point as it is, for a fixed, a temporary and a closed point', () => {
+    for (const point of [POINT_FIXED, POINT_TEMPORARY, POINT_CLOSED]) {
+      expect(validateAgainstSchema(spec, 'UpdatePointRequest', toUpdatePointRequest(point, 'CLOSED')), point.name).toEqual([]);
+    }
+  });
+
   it.each(OPERATION_FIXTURES.flatMap(({ method, path, status, mediaType, payloads }) => payloads.map(([label, payload]) => ({ method, path, status, mediaType, label, payload }))))(
     '$label is a valid $method $path $status ($mediaType)',
     ({ method, path, status, mediaType, label, payload }) => {
@@ -244,6 +392,39 @@ describe('a broken fixture fails the contract', () => {
     delete problem.type;
 
     expect(validateAgainstSchema(spec, 'Problem', problem)).toContain('$.type: required but missing');
+  });
+
+  it('fails when a PUT body carries the type, which never changes, or a null date', () => {
+    const body = { ...clone(POINT_UPDATE), type: 'FIXED', validFrom: null } as unknown as Record<string, unknown>;
+
+    expect(validateAgainstSchema(spec, 'UpdatePointRequest', body)).toEqual(
+      expect.arrayContaining(['$.type: not declared by the schema', '$.validFrom: expected string, got null']),
+    );
+  });
+
+  it('fails when a POST body breaks a limit or misses a required member', () => {
+    const body = clone(POINT_CREATE_FIXED) as unknown as Record<string, unknown> & { schedules: Record<string, unknown>[] };
+    body.name = 'a'.repeat(121);
+    body.lat = 91;
+    body.schedules[0].slotMinutes = 4;
+    body.schedules[0].capacity = 501;
+    delete body.type;
+
+    expect(validateAgainstSchema(spec, 'CreatePointRequest', body)).toEqual(
+      expect.arrayContaining([
+        '$.name: longer than 120',
+        '$.lat: above 90',
+        '$.schedules[0].slotMinutes: below 5',
+        '$.schedules[0].capacity: above 500',
+        '$.type: required but missing',
+      ]),
+    );
+  });
+
+  it('fails when a POST body has more than 28 windows', () => {
+    const body = { ...clone(POINT_CREATE_FIXED), schedules: Array.from({ length: 29 }, () => clone(POINT_CREATE_FIXED.schedules[0])) };
+
+    expect(validateAgainstSchema(spec, 'CreatePointRequest', body)).toContain('$.schedules: more than 28 items');
   });
 
   it('fails when a value has the wrong type, format or enum', () => {

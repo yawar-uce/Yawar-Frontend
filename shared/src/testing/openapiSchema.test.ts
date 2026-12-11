@@ -4,6 +4,7 @@ import {
   assertSupportedKeywords,
   operationOf,
   parameterOf,
+  requestSchemaOf,
   resolveSchema,
   responseHeaderNames,
   responseSchemaOf,
@@ -214,6 +215,29 @@ describe('operations of a document', () => {
     expect(responseSchemaOf(operation, '200', 'application/json')).toEqual({ $ref: '#/components/schemas/Item' });
     expect(responseHeaderNames(operation, '200')).toEqual(['etag']);
     expect(responseHeaderNames(operation, '404')).toEqual([]);
+  });
+
+  it('finds the schema of a request body, and says when the operation takes none', () => {
+    const withBody: OpenApiDocument = {
+      paths: {
+        '/things': {
+          post: { requestBody: { content: { 'application/json': { schema: { $ref: '#/components/schemas/Item' } } } } },
+          get: {},
+        },
+      },
+    };
+
+    expect(requestSchemaOf(operationOf(withBody, 'post', '/things'), 'application/json')).toEqual({ $ref: '#/components/schemas/Item' });
+    expect(() => requestSchemaOf(operationOf(withBody, 'get', '/things'), 'application/json')).toThrow('request body');
+    expect(() => requestSchemaOf(operationOf(withBody, 'post', '/things'), 'text/plain')).toThrow('text/plain');
+  });
+
+  it('reads whether a header parameter is required', () => {
+    const withHeader: OpenApiDocument = {
+      paths: { '/things': { put: { parameters: [{ name: 'If-Match', in: 'header', required: true, schema: { type: 'string' } }] } } },
+    };
+
+    expect(parameterOf(withHeader, operationOf(withHeader, 'put', '/things'), 'header', 'If-Match')).toMatchObject({ required: true });
   });
 
   it('throws when the path, the method, the parameter or the response is not documented', () => {
