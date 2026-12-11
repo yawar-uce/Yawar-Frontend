@@ -1,4 +1,4 @@
-import type { DayOfWeek, PointSchedule } from './points';
+import { DAYS_OF_WEEK, type DayOfWeek, type PointSchedule } from './points';
 
 /**
  * Time of a donation point. The API sends slot starts as UTC instants, while points open, close and count their days in
@@ -81,7 +81,7 @@ export function scheduleTime(time: string): string {
   return match ? `${match[1]}:${match[2]}` : time;
 }
 
-const WEEK: readonly DayOfWeek[] = ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY'];
+const WEEK: readonly DayOfWeek[] = DAYS_OF_WEEK;
 
 const DAY_NAMES: Readonly<Record<DayOfWeek, string>> = {
   MONDAY: 'lunes',

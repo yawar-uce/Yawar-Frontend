@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { ApiError, createApiClient } from './api';
-import { getDonationPoint, listDonationPoints } from './points';
+import { DAYS_OF_WEEK, getDonationPoint, listDonationPoints, POINT_STATUSES, POINT_TYPES } from './points';
 import { parseProblem } from './problem';
 import {
   POINT_FIXED,
@@ -99,5 +99,15 @@ describe('getDonationPoint', () => {
       status: 404,
       code: 'point-not-found',
     });
+  });
+});
+
+describe('the enum lists of the client', () => {
+  it('list every value once, the week starting on Monday', () => {
+    expect(DAYS_OF_WEEK).toHaveLength(7);
+    expect(DAYS_OF_WEEK[0]).toBe('MONDAY');
+    expect(new Set(DAYS_OF_WEEK).size).toBe(7);
+    expect(POINT_TYPES).toEqual(['FIXED', 'TEMPORARY']);
+    expect(POINT_STATUSES).toEqual(['ACTIVE', 'CLOSED']);
   });
 });
