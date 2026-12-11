@@ -348,11 +348,15 @@ test('edit: a stale ETag answers 412, what was typed stays, and the user can loa
 
   const alert = page.getByRole('alert');
   await expect(alert).toContainText('Otra persona modificó este punto mientras lo editabas. No se guardó nada.');
+  await expect(alert).toContainText('Tus cambios siguen en el formulario, sin guardar: puedes copiarlos desde ahí.');
   await expect(page.getByLabel(/Nombre del punto/)).toHaveValue('Mi nombre');
   expect(backend.calls.filter((call) => call.method === 'PUT').map((call) => call.ifMatch)).toEqual(['"0"']);
+  // Overwriting the other person's edit is not offered, and neither is loading without saying that it discards.
+  await expect(page.getByRole('button', { name: /de todos modos/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Cargar la versión actual', exact: true })).toHaveCount(0);
   await expectNoSeriousA11yViolations(page);
 
-  await page.getByRole('button', { name: 'Cargar la versión actual' }).click();
+  await page.getByRole('button', { name: 'Descartar mis cambios y cargar la versión actual' }).click();
 
   await expect(page.getByLabel(/Nombre del punto/)).toHaveValue('Nombre de otra persona');
   await expect(page.getByText('Cargamos la versión actual del punto.')).toBeVisible();
@@ -361,16 +365,19 @@ test('edit: a stale ETag answers 412, what was typed stays, and the user can loa
   expect(backend.calls.filter((call) => call.method === 'PUT').map((call) => call.ifMatch)).toEqual(['"0"', '"1"']);
 });
 
-test('edit: after a 412 the user may keep their changes over the current version', async ({ page }) => {
-  const { points } = await openForm(page, `/staff/points/${POINT_FIXED.id}/edit`);
+test('edit: after a 412 saving again never overwrites the other person: the same ETag is refused again', async ({ page }) => {
+  const { backend, points } = await openForm(page, `/staff/points/${POINT_FIXED.id}/edit`);
   await page.getByLabel(/Nombre del punto/).fill('Mi nombre');
   points.editElsewhere(POINT_FIXED.id, { address: 'Dirección de otra persona' });
   await page.getByRole('button', { name: 'Guardar cambios' }).click();
   await expect(page.getByRole('alert')).toContainText('Otra persona modificó');
 
-  await page.getByRole('button', { name: 'Guardar mis cambios de todos modos' }).click();
+  await page.getByRole('button', { name: 'Guardar cambios' }).click();
 
-  await expect(row(page, 'Mi nombre')).toBeVisible();
+  await expect(page.getByRole('alert')).toContainText('Otra persona modificó');
+  await expect(page.getByLabel(/Nombre del punto/)).toHaveValue('Mi nombre');
+  expect(backend.calls.filter((call) => call.method === 'PUT').map((call) => call.ifMatch)).toEqual(['"0"', '"0"']);
+  expect(points.all().find((point) => point.id === POINT_FIXED.id)).toMatchObject({ name: 'Cruz Roja Quito', address: 'Dirección de otra persona' });
 });
 
 test('the other answers of a save: 409 repeat, 422 with the detail, 403, and a 503', async ({ page }) => {
@@ -396,9 +403,104 @@ test('the other answers of a save: 409 repeat, 422 with the detail, 403, and a 5
   await expect(page).toHaveURL(/\/staff\/points$/);
 });
 
-test('the simulated API answers like the contract: 428 without If-Match, 412 when stale, 400 with the fields', async ({ page }) => {
-  const { points } = await openForm(page, '/staff/points');
-  const send = (init: { method: string; headers?: Record<string, string>; body: unknown }, id = POINT_FIXED.id) =>
+test('an edit whose answer is lost can be saved again: the PUT carries If-Match, so a second one is safe', async ({ page }) => {
+  const { backend, points } = await openForm(page, `/staff/points/${POINT_FIXED.id}/edit`);
+  await expect(page.getByLabel(/Nombre del punto/)).toHaveValue('Cruz Roja Quito');
+  await page.getByLabel(/Nombre del punto/).fill('Cruz Roja Quito Norte');
+  points.loseNextAnswer();
+
+  await page.getByRole('button', { name: 'Guardar cambios' }).click();
+
+  await expect(page.getByRole('alert')).toContainText('No pudimos guardar el punto.');
+  await expect(page.getByRole('alert')).not.toContainText('Puede que el punto se haya creado');
+  // The first PUT was applied: the same ETag is now stale, so the retry is refused and nothing is saved twice.
+  await page.getByRole('button', { name: 'Guardar de nuevo' }).click();
+  await expect(page.getByRole('alert')).toContainText('Otra persona modificó este punto');
+  expect(backend.calls.filter((call) => call.method === 'PUT').map((call) => call.ifMatch)).toEqual(['"0"', '"0"']);
+  expect(points.all().filter((point) => point.name === 'Cruz Roja Quito Norte')).toHaveLength(1);
+});
+
+test('create: when the answer is lost the point may exist, so the user is sent to the list before trying again', async ({ page }) => {
+  const { backend, points } = await openForm(page, '/staff/points/new');
+  await fillBasics(page, 'Punto de Prueba Red');
+  points.loseNextAnswer();
+
+  await page.getByRole('button', { name: 'Crear punto' }).click();
+
+  const alert = page.getByRole('alert');
+  await expect(alert).toContainText('Puede que el punto se haya creado. Revisa la lista antes de volver a intentarlo.');
+  await expect(page.getByRole('button', { name: 'Guardar de nuevo' })).toHaveCount(0);
+  await expect(page.getByLabel(/Nombre del punto/)).toHaveValue('Punto de Prueba Red');
+  await expectNoSeriousA11yViolations(page);
+  // The point is there: it was created and only the answer was lost.
+  expect(points.all().filter((point) => point.name === 'Punto de Prueba Red')).toHaveLength(1);
+  // The link opens the list in another tab, so what was typed is not lost; the form offers an explicit second attempt.
+  const link = alert.getByRole('link', { name: /Ver la lista de puntos/ });
+  await expect(link).toHaveAttribute('href', '/staff/points');
+  await expect(link).toHaveAttribute('target', '_blank');
+  await expect(page.getByRole('button', { name: 'Intentar de nuevo' })).toBeVisible();
+  expect(backend.calls.filter((call) => call.method === 'POST')).toHaveLength(1);
+  await page.goto('/staff/points');
+  await expect(row(page, 'Punto de Prueba Red')).toBeVisible();
+});
+
+test('create: a 504 of the gateway gets the same warning as a dropped connection', async ({ page }) => {
+  const { points } = await openForm(page, '/staff/points/new');
+  await fillBasics(page);
+  points.failNextSave(504);
+
+  await page.getByRole('button', { name: 'Crear punto' }).click();
+
+  await expect(page.getByRole('alert')).toContainText('Puede que el punto se haya creado.');
+  await page.getByRole('button', { name: 'Intentar de nuevo' }).click();
+  await expect(page).toHaveURL(/\/staff\/points$/);
+  expect(points.all().filter((point) => point.name === 'Cruz Roja Cuenca')).toHaveLength(1);
+});
+
+test('the server refusing the schedules (400, field schedules) is shown on the control that adds a row', async ({ page }) => {
+  const { points } = await openForm(page, '/staff/points/new');
+  await fillBasics(page);
+  points.failNextSave(400, ['schedules']);
+
+  await page.getByRole('button', { name: 'Crear punto' }).click();
+
+  const alert = page.getByRole('alert');
+  await expect(alert).toContainText('El servidor no aceptó los horarios. Agrega al menos uno y revisa los demás.');
+  await alert.getByRole('link', { name: /El servidor no aceptó los horarios/ }).click();
+  await expect(page.getByRole('button', { name: 'Agregar horario' })).toBeFocused();
+  await expectNoSeriousA11yViolations(page);
+});
+
+test('a stored point without windows cannot be saved until it gets one: nothing is sent', async ({ page }) => {
+  const { backend } = await openForm(page, `/staff/points/${POINT_FIXED.id}/edit`, ['recruitment'], [{ ...POINT_FIXED, schedules: [] }]);
+  await expect(page.getByLabel(/Nombre del punto/)).toHaveValue('Cruz Roja Quito');
+
+  await page.getByRole('button', { name: 'Guardar cambios' }).click();
+
+  await expect(page.getByRole('alert')).toContainText('Agrega al menos un horario.');
+  expect(backend.calls.filter((call) => call.method === 'PUT')).toHaveLength(0);
+  await page.getByRole('button', { name: 'Agregar horario' }).click();
+  await page.getByRole('button', { name: 'Guardar cambios' }).click();
+  await expect(page).toHaveURL(/\/staff\/points$/);
+  expect(backend.calls.filter((call) => call.method === 'PUT')).toHaveLength(1);
+});
+
+test('the only row of a new point has no Quitar, and the first row of several can be removed', async ({ page }) => {
+  await openForm(page, '/staff/points/new');
+  await expect(page.getByRole('button', { name: /^Quitar/ })).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Agregar horario' }).click();
+  await expect(page.getByRole('button', { name: /^Quitar/ })).toHaveCount(2);
+  await page.getByRole('button', { name: 'Quitar horario 1' }).click();
+
+  await expect(page.getByRole('group', { name: /Horario \d/ })).toHaveCount(1);
+  await expect(page.getByRole('button', { name: /^Quitar/ })).toHaveCount(0);
+});
+
+test('the simulated API answers like the service: 400 first, then a closed point, then If-Match, then the rules', async ({ page }) => {
+  const closed = { ...POINT_NO_SLOTS, id: '3f1b6a52-8c1e-4d6f-9a57-0b6f6c1d2a99', status: 'CLOSED' as const };
+  const { points } = await openForm(page, '/staff/points', ['recruitment'], [POINT_FIXED, POINT_TEMPORARY, closed]);
+  const send = (init: { method: string; headers?: Record<string, string>; body: unknown }, id: string | '' = POINT_FIXED.id) =>
     page.evaluate(
       async ({ init, id }) => {
         const response = await fetch(`http://localhost:8000/api/v1/donation-points${id ? `/${id}` : ''}`, {
@@ -410,14 +512,46 @@ test('the simulated API answers like the contract: 428 without If-Match, 412 whe
       },
       { init, id },
     );
-  const body = { name: 'X', address: 'Y', lat: 0, lon: 0, schedules: [] };
+  const window = { dayOfWeek: 'MONDAY', opens: '08:00:00', closes: '12:00:00', slotMinutes: 30, capacity: 4 };
+  const body = { name: 'X', address: 'Y', lat: 0, lon: 0, schedules: [window] };
+  const current = () => ({ 'If-Match': points.etagOf(POINT_FIXED.id)! });
 
+  // If-Match: 428 without it, 412 when stale.
   expect((await send({ method: 'PUT', body })).status).toBe(428);
   expect((await send({ method: 'PUT', headers: { 'If-Match': '"7"' }, body })).status).toBe(412);
-  expect((await send({ method: 'PUT', headers: { 'If-Match': points.etagOf(POINT_FIXED.id)! }, body: { ...body, type: 'FIXED' } })).problem).toMatchObject({ status: 400, fields: ['type'] });
+
+  // The body is checked before If-Match: an invalid one answers 400 whether or not the header is right.
+  expect((await send({ method: 'PUT', body: { ...body, type: 'FIXED' } })).problem).toMatchObject({ status: 400, fields: ['type'] });
+  expect((await send({ method: 'PUT', headers: { 'If-Match': '"7"' }, body: { ...body, schedules: [] } })).problem).toMatchObject({ status: 400, fields: ['schedules'] });
   expect((await send({ method: 'POST', body: { ...body, lat: 91, type: 'FIXED' } }, '')).problem).toMatchObject({ status: 400, fields: ['lat'] });
-  expect((await send({ method: 'POST', body: { ...body, type: 'TEMPORARY' } }, '')).problem).toMatchObject({ status: 422, type: expect.stringContaining('invalid-point') });
-  expect((await send({ method: 'PUT', headers: { 'If-Match': points.etagOf(POINT_FIXED.id)! }, body })).status).toBe(200);
+
+  // The service wants a window, with slotMinutes and capacity, although the snapshot lists them as optional.
+  const bare = { dayOfWeek: 'MONDAY', opens: '08:00:00', closes: '12:00:00' };
+  expect((await send({ method: 'POST', body: { ...body, type: 'FIXED', schedules: [] } }, '')).problem).toMatchObject({ status: 400, fields: ['schedules'] });
+  expect((await send({ method: 'POST', body: { ...body, type: 'FIXED', schedules: [window, bare] } }, '')).problem).toMatchObject({
+    status: 400,
+    fields: ['schedules[1].capacity', 'schedules[1].slotMinutes'],
+  });
+  expect((await send({ method: 'PUT', headers: current(), body: { ...body, schedules: [bare] } })).problem).toMatchObject({ status: 400 });
+
+  // A closed point: 422 point-closed before it looks at If-Match, but a valid body first; closing it again is 200.
+  expect((await send({ method: 'PUT', headers: { 'If-Match': '"7"' }, body }, closed.id)).problem).toMatchObject({ status: 422, type: expect.stringContaining('point-closed') });
+  expect((await send({ method: 'PUT', body }, closed.id)).problem).toMatchObject({ status: 422, type: expect.stringContaining('point-closed') });
+  expect((await send({ method: 'PUT', body: { ...body, schedules: [] } }, closed.id)).problem).toMatchObject({ status: 400 });
+  expect((await send({ method: 'PUT', headers: { 'If-Match': '"7"' }, body: { ...body, status: 'CLOSED' } }, closed.id)).status).toBe(200);
+
+  // The business rules (422 invalid-point), by hand: dates of a FIXED point, drives, windows.
+  const rule = async (changes: object, type: 'FIXED' | 'TEMPORARY' = 'FIXED') =>
+    (await send({ method: 'POST', body: { ...body, type, ...changes } }, '')).problem;
+  expect(await rule({ validFrom: '2099-01-01', validTo: '2099-01-02' })).toMatchObject({ status: 422, type: expect.stringContaining('invalid-point') });
+  expect(await rule({}, 'TEMPORARY')).toMatchObject({ status: 422 });
+  expect(await rule({ validFrom: '2099-01-05', validTo: '2099-01-02' }, 'TEMPORARY')).toMatchObject({ status: 422 });
+  expect(await rule({ validFrom: '2026-12-01', validTo: '2026-12-10' }, 'TEMPORARY')).toMatchObject({ status: 422 });
+  expect(await rule({ schedules: [{ ...window, closes: '08:00:00' }] })).toMatchObject({ status: 422 });
+  expect(await rule({ schedules: [{ ...window, closes: '12:10:00' }] })).toMatchObject({ status: 422 });
+  expect(await rule({ schedules: [window, { ...window, opens: '11:00:00', closes: '13:00:00' }] })).toMatchObject({ status: 422 });
+
+  expect((await send({ method: 'PUT', headers: current(), body })).status).toBe(200);
 });
 
 test('guards: a donor and the other staff roles cannot open the form', async ({ page }) => {
@@ -471,3 +605,41 @@ for (const width of [320, 360, 768, 1024, 1440]) {
     expect(small).toEqual([]);
   });
 }
+
+for (const theme of ['Claro', 'Oscuro']) {
+  test(`a11y: the edit form, and after a 412, has no serious violations in the ${theme} theme`, async ({ page }) => {
+    const { points } = await openForm(page, `/staff/points/${POINT_FIXED.id}/edit`);
+    await expect(page.getByLabel(/Nombre del punto/)).toHaveValue('Cruz Roja Quito');
+    await page.getByLabel('Tema').selectOption({ label: theme });
+    await expectNoSeriousA11yViolations(page);
+
+    points.editElsewhere(POINT_FIXED.id, { name: 'Nombre de otra persona' });
+    await page.getByRole('button', { name: 'Guardar cambios' }).click();
+    await expect(page.getByRole('alert')).toContainText('Otra persona modificó');
+    await expectNoSeriousA11yViolations(page);
+
+    await page.setViewportSize({ width: 360, height: 800 });
+    await expectNoSeriousA11yViolations(page);
+  });
+}
+
+test('mobile: a row of the schedule is one column at 320 px and pairs its fields from a wider phone, without overflow', async ({ page }) => {
+  const columns = () =>
+    page.locator('.point-window__grid').first().evaluate((grid) => getComputedStyle(grid).gridTemplateColumns.split(' ').length);
+  await page.setViewportSize({ width: 320, height: 800 });
+  await openForm(page, '/staff/points/new');
+  expect(await columns()).toBe(1);
+  expect(await noHorizontalScroll(page)).toBe(true);
+
+  for (const width of [360, 390, 430]) {
+    await page.setViewportSize({ width, height: 800 });
+    expect(await columns(), `${width} px`).toBe(2);
+    expect(await noHorizontalScroll(page), `${width} px`).toBe(true);
+    // Every control of the row stays inside the row and as wide as its text needs.
+    const boxes = await page.locator('.point-window__grid input, .point-window__grid select').evaluateAll((controls) =>
+      controls.map((control) => ({ id: control.id, width: control.getBoundingClientRect().width, scroll: control.scrollWidth > control.clientWidth })),
+    );
+    expect(boxes.filter((box) => box.scroll), `${width} px`).toEqual([]);
+    expect(Math.min(...boxes.map((box) => box.width)), `${width} px`).toBeGreaterThan(110);
+  }
+});
