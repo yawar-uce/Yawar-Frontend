@@ -5,7 +5,7 @@ vendored here because GitHub CI cannot read the backend repository.
 
 | Snapshot | Backend file | Used by |
 |---|---|---|
-| `ms-appointments.openapi.yaml` | `docs/openapi/ms-appointments.yaml` | `shared/src/appointments.contract.test.ts` |
+| `ms-appointments.openapi.yaml` | `docs/openapi/ms-appointments.yaml` | `shared/src/appointments.contract.test.ts` (points), `shared/src/appointmentOps.contract.test.ts` (appointments) |
 
 ## What they are for
 
@@ -18,6 +18,12 @@ satisfy in `shared/src/testing/contractFixtures.ts`, and the contract test valid
   (200 and 400 of the list, 200 and 404 of one point, 201, 400 and 422 of the POST, 200, 400, 404, 409, 412, 422 and 428
   of the PUT), `page` and `size` exist with `size` from 1 to 50 and the defaults the client sends, and the ETag header of
   the single point, of the 201 and of the PUT is declared;
+- the appointment operations (YAW-239) are pinned the same way in `appointmentOps.contract.test.ts`: `POST /appointments`
+  declares `Idempotency-Key` as a required header (8 to 64 characters of `A-Za-z0-9._:-`), `PUT /appointments/{id}`
+  declares `If-Match`, each documented status of the five operations exists (201, 400, 404, 409, 422 and 503 of the POST
+  with `Retry-After` on the 409 and the 503; 200, 400, 404, 409, 412, 422, 428 and 503 of the PUT; 204, 404, 409, 422 and
+  503 of the DELETE), the problem codes the client maps are named by the descriptions, and `status` and `cancelReason`
+  equal the lists the client exports;
 - the request bodies the client sends (`REQUEST_FIXTURES`, and the PUT body built from a point) are validated against
   `CreatePointRequest` and `UpdatePointRequest` taken from `requestBody` of the operations, `If-Match` is declared as a
   required header of the PUT, and the limits of `pointDraft.ts` (name 120, address 250, coordinates, 28 windows, slot 5 to
@@ -114,3 +120,29 @@ a question to answer in `ms-appointments` (or the gateway) so the contract says 
 13. **Does closing re-validate the stored data?** A point stored before today's rules (for example a legacy point without
     schedules) may fail to close with 422 `invalid-point` because the PUT body is validated like an edit. Should closing
     skip the validation of the data, or is the legacy data migrated?
+
+Appointments (HU-07, HU-08, YAW-239):
+
+14. **`cancelReason`: null or omitted?** The schema types it `["string", "null"]` but its `enum` lists `DONOR`,
+    `POINT_CLOSED` and `RESCHEDULED` without null, so a literal `null` fails the enum. The fixtures omit it unless the
+    appointment is cancelled, and the client accepts both. Which one does the service send?
+15. **FALTA EN API: the next eligible date.** The API gives `nextEligibleDate` only in the 422 `not-eligible` answer of a
+    booking attempt. There is no operation to read it (HU-12 asks for it), so «Puedes donar desde <fecha>» appears only after
+    an attempt and the client never works it out from the interval rules (RN-01). Is a read operation planned (for example
+    in `GET /donors/me` or a new `GET /appointments/eligibility`)?
+16. **Can `GET /appointments/me` filter?** It lists newest first with no `status` or `from` parameter, so the client reads
+    pages and splits "upcoming" from "history" itself. A donor with a long history needs several pages to find the next
+    appointment when it is not on the first one. A filter (`status=BOOKED`, `from=<instant>`) would avoid that.
+17. **How long does an `Idempotency-Key` live?** The client keeps one key per booking intent and repeats the same request
+    with it while the answer is unknown. For how long does the service remember a key, and what answers a repeat after
+    that: 201 again, or a second booking (or 409 `already-booked`)?
+18. **What happens to the key after a final answer?** After 409 `slot-full`, 409 `already-booked` or 422 `not-eligible`
+    the client drops the key and makes a new one for the next attempt. Does the service store the key with those answers
+    (so the same key repeated returns the same 409), or only with a 201? The client does not depend on it.
+19. **`donor-not-ready` and the gateway.** The first answer of every donor is 409 `donor-not-ready` until the donor profile
+    reaches `ms-appointments` (the eligibility projection is fed), and the gateway has no route for the appointments yet.
+    The client repeats the same request three times after the `Retry-After` (clamped to 1 to 10 s) and then offers a
+    manual retry. Is `Retry-After: 5` fixed, and is three repeats enough for the projection to arrive?
+20. **`already-booked` on a move.** The description of the PUT lists 409 `already-booked` without saying when it can
+    happen (the donor has one active appointment, which is the one being moved). Does it mean another appointment on
+    the day of the new slot?
