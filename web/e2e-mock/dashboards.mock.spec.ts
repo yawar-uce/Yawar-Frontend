@@ -12,8 +12,8 @@ const STAFF = [
   { role: 'auditor', title: 'Panel de auditoría', cards: ['Registro de auditoría', 'Accesos a datos personales'] },
 ] as const;
 
-const DONOR_LINKS = ['Mi perfil', 'Mis consentimientos', 'Descargar mis datos', 'Eliminar mi cuenta'];
-const DONOR_SOON = ['Puntos de donación', 'Mis citas'];
+const DONOR_LINKS = ['Mi perfil', 'Mis consentimientos', 'Descargar mis datos', 'Eliminar mi cuenta', 'Puntos de donación'];
+const DONOR_SOON = ['Mis citas'];
 
 const h1 = (page: Page, name: string) => page.getByRole('heading', { level: 1, name });
 const noHorizontalScroll = (page: Page) =>

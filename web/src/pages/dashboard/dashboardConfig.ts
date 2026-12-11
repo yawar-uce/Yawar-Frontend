@@ -90,6 +90,7 @@ export const DASHBOARD_CARDS: Readonly<Record<Role, readonly DashboardCard[]>> =
       title: 'Puntos de donación',
       description: 'Mira los puntos fijos y temporales con sus horarios y cupos.',
       icon: MapPin,
+      to: '/donor/points',
     },
     // HU-07, HU-08
     {

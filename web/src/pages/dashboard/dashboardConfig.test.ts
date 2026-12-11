@@ -47,6 +47,7 @@ describe('dashboard config', () => {
       '/donor/consents',
       '/donor/export',
       '/donor/delete-account',
+      '/donor/points',
     ]);
   });
 
@@ -74,7 +75,7 @@ describe('dashboard config', () => {
     const soon = ROLES.flatMap((role) => DASHBOARD_CARDS[role].filter((card) => !card.to).map((card) => `${role}/${card.id}`));
 
     expect(soon).toEqual(
-      expect.arrayContaining(['donor/points', 'donor/appointments', 'logistics/cold-chain', 'hospital/requests']),
+      expect.arrayContaining(['donor/appointments', 'logistics/cold-chain', 'hospital/requests']),
     );
   });
 });
