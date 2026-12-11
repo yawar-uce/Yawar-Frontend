@@ -7,6 +7,7 @@ vendored here because GitHub CI cannot read the backend repository.
 |---|---|---|
 | `ms-appointments.openapi.yaml` | `docs/openapi/ms-appointments.yaml` of the backend checkout (see "Keep them in sync") | `shared/src/appointments.contract.test.ts` (points), `shared/src/appointmentOps.contract.test.ts` (appointments) |
 | `ms-donors.openapi.yaml` | `docs/openapi/ms-donors.yaml` of the backend checkout (the backend's YAW-43 work) | `shared/src/donors.contract.test.ts` (the preferred donation point of the profile, YAW-248) |
+| `ms-cold-chain.openapi.yaml` | `docs/openapi/ms-cold-chain.yaml` of the backend checkout (the backend's YAW-242 and YAW-244 work) | `shared/src/coldChain.contract.test.ts` (the five dashboard reads, YAW-249) |
 
 ## What they are for
 
@@ -283,3 +284,58 @@ back, and sending null clears it) with `If-Match` required, and answers 200 with
    include null.
 5. **412 and 404 have no code.** The descriptions of the 412, 428 and 404 name no problem `type`, only the 409 does
    (`concurrent-change`). The client branches on the status for them.
+
+### The ms-cold-chain snapshot (YAW-249)
+
+`ms-cold-chain.openapi.yaml` is the backend's `ms-cold-chain` OpenAPI as of its YAW-242 (readings) and YAW-244 (dashboard,
+detail, summary and excursion history) work. **That work is not on the backend's `dev` branch yet** (it is on feature
+branches of the backend repository), so the snapshot describes a contract that is not released: this change must merge
+after it, or the file must be vendored again from `dev` first. To compare, point `YAWAR_BACKEND_DIR` at a backend checkout
+that has the work and run `npm run contracts:check -- --strict`.
+
+The client reads five operations, all for the role logistics (403 with an empty body for every other role): `GET
+/api/v1/fridges` (status filter, pages of at most 50), `GET /api/v1/fridges/summary`, `GET /api/v1/fridges/{id}`, `GET
+/api/v1/fridges/{id}/excursions` and `GET /api/v1/fridges/{id}/readings` (`resolution=raw` for at most 24 hours or `5min`
+for at most 31 days, oldest first, pages of at most 50). The server decides the status, the last reading, the open excursion
+(`exceededAllowedTime`) and the silence of every fridge; the client derives none of them. The snapshot also has `POST
+/api/v1/fridges` (register a fridge, `Idempotency-Key`), which no screen uses yet.
+
+A file named `<service>.provisional.openapi.yaml` is still understood by the check (listed, never compared) for a service
+the backend has not published; but it is also a tripwire: when the backend has `docs/openapi/<service>.yaml`, the check
+fails and asks for the real file. There is none today.
+
+Questions for the backend:
+
+1. **Source of truth.** Which branch is the reference while YAW-242 and YAW-244 are not on `dev`? The snapshot was taken
+   from `chore/YAW-243-cold-chain-e2e` of the backend checkout; it must be vendored again (or this work merged) after the
+   backend merges it.
+2. **A larger page, or another way, for the charts.** Raw readings come at most 50 per page, so a 6-hour chart needs
+   several requests (one reading per minute is 360 readings, 8 pages) and the client reads them one page at a time, with a
+   hard bound. Could the readings accept a larger `size` (for example 500), or could the aggregate (`5min`) serve the
+   6-hour window as well, so the chart needs one request?
+3. **`§6.1` of YAW-DOC-07 lists 3 operations, the file has 6.** The document names `GET /fridges`, `POST /fridges` and
+   `GET /fridges/{id}/readings`; the OpenAPI adds the summary, the detail and the excursion history. The document, the
+   gateway routes and the OpenAPI must say the same (the same gap as question 35 of `ms-appointments`). Until the document
+   is updated the client uses the operations the contract describes.
+4. **The alert on `WS /ws`.** HU-14 and HU-16 ask for a real-time alert to logistics staff within 30 s, but no payload is
+   documented. The client has a typed seam (`shared/src/coldChainLive.ts`) that assumes `{ type, fridgeId, occurredAt }`
+   with `type` one of `TemperatureExcursionDetected`, `ExcursionClosed` and `SensorSilent`. What does ms-notifications
+   send, and is the label of the fridge in it? Socket.IO is not a dependency of this repository and no transport is
+   mounted, so **automatic alerts are not active on the screen yet**; the screen says so and has «Actualizar».
+5. **The staleness limit.** The description of `GET /fridges` says a sensor that reported nothing for longer than the
+   staleness limit (default one minute) is silent. RF-31 and HU-16 say three reporting intervals. Is the limit the same
+   (does it follow the interval of each sensor), and can the client read it (a field of the summary or the item)? Today the
+   client shows only what `silent` says and never computes it.
+6. **Time of the server.** `ExcursionItem.durationSeconds` and `OpenExcursion.durationSeconds` are counted to "the time of
+   the response", and `FridgeOverview.generatedAt` is the server instant of the counts, but the list and the detail carry
+   no timestamp of their own. The client uses the `Date` header of the response when the browser exposes it (CORS), else
+   `generatedAt` of the summary. Should every dashboard answer carry its `generatedAt`, and should the gateway expose
+   `Date` and `X-Data-Age`?
+7. **Nullable members.** `lastReading`, `openExcursion`, `endedAt` and `exceededAt` are described as null, but their schemas
+   have no `null` type. The client accepts null and absent alike; the contract test pins that the members exist.
+8. **No `required` lists.** None of the response schemas lists the members that are always present, so for the schema every
+   member is optional. The client reads `id`, `label`, `component`, `status`, `silent`, `tempMin`, `tempMax` and the counts
+   as always present.
+9. **`5min` buckets and the open bucket.** The aggregate lags by up to about 10 minutes and leaves the open bucket out, so
+   the last readings of a 24-hour chart are missing and the last point can be older than the status of the fridge. The
+   chart says so; is there a way to fill the tail (the last raw hour) in the same answer?
