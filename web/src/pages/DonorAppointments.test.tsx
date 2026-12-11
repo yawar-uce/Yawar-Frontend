@@ -13,7 +13,7 @@ import {
   PROBLEM_APPOINTMENT_BUSY,
   PROBLEM_INVALID_APPOINTMENT_REQUEST,
 } from '@yawar/shared/testing/booking';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiContext } from '../api/context';
@@ -73,7 +73,7 @@ describe('DonorAppointments', () => {
 
     expect(screen.getByText('Cargando tus citas…')).toBeDefined();
     expect((await screen.findAllByRole('article')).length).toBeGreaterThan(0);
-    expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1, name: 'Mis citas' }));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1, name: 'Mis citas' })));
   });
 
   it('asks the gateway for the first page of 20 and reads it once: no polling', async () => {
@@ -187,6 +187,66 @@ describe('DonorAppointments', () => {
 
     expect(first.fetchMock).toHaveBeenCalledTimes(1);
     expect(second.fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('DonorAppointments: a page left open past a start time', () => {
+  // Every timer is faked here (the screen waits for the next start with one timer), so time moves only when the test says so.
+  beforeEach(() => vi.useFakeTimers({ now: NOW }));
+  const settle = (milliseconds = 10) =>
+    act(async () => {
+      await vi.advanceTimersByTimeAsync(milliseconds);
+    });
+  const msUntil = (startsAt: string) => Date.parse(startsAt) - Date.now();
+  const keepForever = () => new QueryClient({ defaultOptions: { queries: { retryDelay: 0, gcTime: Infinity } } });
+
+  it('moves the appointment to the history when its hour arrives, without a new request', async () => {
+    const { fetchMock } = renderAppointments(() => Response.json({ ...APPOINTMENTS_PAGE_ONLY, items: [APPOINTMENT_BOOKED] }), keepForever());
+    await settle();
+    expect(screen.getByRole('heading', { level: 2, name: 'Tu próxima cita' })).toBeDefined();
+
+    await settle(msUntil(APPOINTMENT_BOOKED.startsAt) - 1000);
+    expect(screen.getByRole('heading', { level: 2, name: 'Tu próxima cita' })).toBeDefined();
+
+    await settle(2000);
+    expect(screen.queryByRole('heading', { level: 2, name: 'Tu próxima cita' })).toBeNull();
+    expect(screen.getByText('No tienes citas próximas.')).toBeDefined();
+    expect(within(screen.getByRole('region', { name: 'Historial' })).getByText('Reservada, la hora ya pasó')).toBeDefined();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('waits for each start in turn, the soonest first', async () => {
+    const items = [APPOINTMENT_BOOKED_SOUTH, APPOINTMENT_BOOKED].sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt));
+    renderAppointments(() => Response.json({ ...APPOINTMENTS_PAGE_ONLY, items }), keepForever());
+    await settle();
+    expect(screen.getByRole('heading', { level: 2, name: 'Tus próximas citas' })).toBeDefined();
+
+    await settle(msUntil(items[0].startsAt) + 1000);
+    expect(screen.getByRole('heading', { level: 2, name: 'Tu próxima cita' })).toBeDefined();
+    expect(within(screen.getByRole('region', { name: 'Tu próxima cita' })).getByRole('heading', { level: 3 }).textContent).toBe(items[1].pointName);
+
+    await settle(msUntil(items[1].startsAt) + 1000);
+    expect(screen.getByText('No tienes citas próximas.')).toBeDefined();
+  });
+
+  it('sets no timer when nothing is upcoming, and clears the one it set when the page closes', async () => {
+    renderAppointments(() => Response.json({ ...APPOINTMENTS_PAGE_ONLY, items: [APPOINTMENT_COMPLETED] }), keepForever());
+    await settle();
+    const withoutUpcoming = vi.getTimerCount();
+    cleanup();
+
+    renderAppointments(() => Response.json({ ...APPOINTMENTS_PAGE_ONLY, items: [APPOINTMENT_BOOKED] }), keepForever());
+    await settle();
+    const withUpcoming = vi.getTimerCount();
+    cleanup();
+
+    const afterClosing = vi.getTimerCount();
+
+    expect(withUpcoming).toBe(withoutUpcoming + 1);
+    expect(afterClosing).toBeLessThan(withUpcoming);
+    // Time passing after the page closed fires nothing that could still touch the screen.
+    await settle(msUntil(APPOINTMENT_BOOKED.startsAt) + 1000);
+    expect(vi.getTimerCount()).toBe(afterClosing);
   });
 });
 
