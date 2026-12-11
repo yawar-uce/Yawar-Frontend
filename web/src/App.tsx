@@ -34,6 +34,7 @@ const DonorHome = lazyRoute(() => import('./pages/DonorHome'), 'DonorHome');
 const StaffDashboard = lazyRoute(() => import('./pages/dashboard/RoleDashboard'), 'StaffDashboard');
 const DonorPoints = lazyRoute(() => import('./pages/DonorPoints'), 'DonorPoints');
 const StaffPoints = lazyRoute(() => import('./pages/StaffPoints'), 'StaffPoints');
+const StaffPointForm = lazyRoute(() => import('./pages/StaffPointForm'), 'StaffPointForm');
 const DonorProfile = lazyRoute(() => import('./pages/DonorProfile'), 'DonorProfile');
 const DonorProfileEdit = lazyRoute(() => import('./pages/DonorProfileEdit'), 'DonorProfileEdit');
 const DonorConsents = lazyRoute(() => import('./pages/DonorConsents'), 'DonorConsents');
@@ -163,6 +164,22 @@ export function App() {
             element={
               <RequireRole allowed={POINT_MANAGER_ROLES}>
                 <StaffPoints />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/staff/points/new"
+            element={
+              <RequireRole allowed={POINT_MANAGER_ROLES}>
+                <StaffPointForm />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/staff/points/:id/edit"
+            element={
+              <RequireRole allowed={POINT_MANAGER_ROLES}>
+                <StaffPointForm />
               </RequireRole>
             }
           />

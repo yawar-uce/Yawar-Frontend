@@ -133,3 +133,134 @@
     gap: var(--space-3);
   }
 }
+
+/* ---------- Form ---------- */
+
+.point-form {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.point-form > * {
+  margin: 0;
+}
+
+.point-form__notice:empty {
+  display: none;
+}
+
+.point-form__notice:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.point-form__notice > .ui-alert + .ui-alert {
+  margin-top: var(--space-3);
+}
+
+.point-form__summary {
+  margin: 0;
+  padding-left: var(--space-5);
+}
+
+.point-form__summary > li + li {
+  margin-top: var(--space-2);
+}
+
+.point-form__summary a {
+  overflow-wrap: anywhere;
+}
+
+.point-form__readonly {
+  margin: 0;
+}
+
+.point-form__choice-hint {
+  font-size: var(--step--1);
+  color: var(--text-muted);
+}
+
+/* Two controls side by side when there is room; one under the other on a phone. */
+.point-form__pair {
+  display: grid;
+  gap: var(--space-4);
+}
+
+@media (min-width: 40rem) {
+  .point-form__pair {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.point-form__schedule {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.point-form__schedule > * {
+  margin: 0;
+}
+
+.point-form__schedule > .ui-button {
+  justify-self: start;
+}
+
+.point-form__empty {
+  color: var(--text-muted);
+}
+
+/* One weekly window: its own bordered group, so the controls of a row read together. */
+.point-window {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+  margin: 0;
+  padding: var(--space-4);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+}
+
+.point-window legend {
+  padding: 0 var(--space-2);
+  font-weight: 700;
+}
+
+.point-window > .ui-button {
+  justify-self: start;
+}
+
+/* One control per row on a phone: a time field needs the room to show "08:00 a. m." whole. */
+.point-window__grid {
+  display: grid;
+  gap: var(--space-4);
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@media (min-width: 30rem) {
+  .point-window__grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .point-window__grid > :first-child {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (min-width: 40rem) {
+  .point-window__grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+
+  .point-window__grid > :first-child {
+    grid-column: auto;
+  }
+}
+
+.point-window > .ui-field__error {
+  margin: 0;
+}
+
+.points-admin > .ui-card:has(.point-form) {
+  max-width: 60rem;
+}
