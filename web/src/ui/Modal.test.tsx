@@ -192,6 +192,25 @@ describe('Modal', () => {
     expect(onCloseOuter).not.toHaveBeenCalled();
   });
 
+  it('ignores a late close event of a dialog that is open again (StrictMode mounts, unmounts and mounts again)', () => {
+    const onClose = vi.fn();
+    render(
+      <StrictMode>
+        <Modal open onClose={onClose} title="Título">
+          cuerpo
+        </Modal>
+      </StrictMode>,
+    );
+
+    // The browser fires the close of the first, programmatic close after the second mount opened the dialog again.
+    const dialog = screen.getByRole('dialog');
+    expect(dialog.hasAttribute('open')).toBe(true);
+    fireEvent(dialog, new Event('close', { bubbles: false }));
+
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog')).toBeDefined();
+  });
+
   it('releases the scroll lock, restores focus and calls onClose when the browser closes the dialog', () => {
     const onClose = vi.fn();
     const opener = document.createElement('button');
