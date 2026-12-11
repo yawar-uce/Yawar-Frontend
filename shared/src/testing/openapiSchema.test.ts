@@ -77,7 +77,7 @@ describe('the validator', () => {
 });
 
 describe('unsupported keywords', () => {
-  it.each(['oneOf', 'anyOf', 'allOf', 'not', 'const', 'multipleOf', 'uniqueItems', 'exclusiveMinimum', 'patternProperties', 'nullable'])(
+  it.each(['anyOf', 'allOf', 'not', 'const', 'multipleOf', 'uniqueItems', 'exclusiveMinimum', 'patternProperties', 'nullable'])(
     'throws on %s instead of ignoring it',
     (keyword) => {
       const schema = { type: 'object', [keyword]: [{ type: 'string' }] } as OpenApiSchema;
@@ -91,12 +91,12 @@ describe('unsupported keywords', () => {
     const wrapped: OpenApiDocument = {
       components: {
         schemas: {
-          Wrapper: { type: 'object', properties: { name: { oneOf: [{ type: 'string' }, { type: 'null' }] } as OpenApiSchema } },
+          Wrapper: { type: 'object', properties: { name: { anyOf: [{ type: 'string' }, { type: 'null' }] } as OpenApiSchema } },
         },
       },
     };
 
-    expect(() => validateAgainstSchema(wrapped, 'Wrapper', { name: 'x' })).toThrow('unsupported keyword "oneOf" in the schema at $.name');
+    expect(() => validateAgainstSchema(wrapped, 'Wrapper', { name: 'x' })).toThrow('unsupported keyword "anyOf" in the schema at $.name');
   });
 
   it('throws on a keyword inside a $ref target as well as next to the reference', () => {
@@ -145,6 +145,9 @@ describe('unsupported keywords', () => {
     );
     expect(bad((d) => (d.components!.schemas!.Item.additionalProperties = { const: 1 } as OpenApiSchema))).toThrow('unsupported keyword "const"');
     expect(bad((d) => (d.paths!['/things'].get.parameters![0].schema = { oneOf: [] } as OpenApiSchema))).toThrow('GET /things parameter size');
+    expect(bad((d) => (d.components!.schemas!.Item.properties!.n = { oneOf: [{ type: 'string' }, { anyOf: [] } as OpenApiSchema] } as OpenApiSchema))).toThrow(
+      'unsupported keyword "anyOf" in the schema at #/components/schemas/Item.n.oneOf[1]',
+    );
     expect(bad((d) => (d.paths!['/things'].get.responses!['200'].content!['application/json'].schema = { allOf: [] } as OpenApiSchema))).toThrow(
       'GET /things 200 application/json',
     );
@@ -152,6 +155,66 @@ describe('unsupported keywords', () => {
     expect(bad((d) => (d.paths!['/things'].get.requestBody = { content: { 'application/json': { schema: { not: {} } as OpenApiSchema } } }))).toThrow(
       'GET /things request application/json',
     );
+  });
+});
+
+describe('oneOf', () => {
+  const nullableItem: OpenApiDocument = {
+    components: {
+      schemas: {
+        Reading: { type: 'object', properties: { value: { type: 'number' } }, required: ['value'] },
+        Unit: {
+          type: 'object',
+          properties: {
+            last: { description: 'Null until the first reading', oneOf: [{ $ref: '#/components/schemas/Reading' }, { type: 'null' }] },
+          },
+        },
+      },
+    },
+  };
+
+  it('accepts the object branch and the null branch of a nullable reference', () => {
+    expect(validateAgainstSchema(nullableItem, 'Unit', { last: { value: 1.5 } })).toEqual([]);
+    expect(validateAgainstSchema(nullableItem, 'Unit', { last: null })).toEqual([]);
+    expect(validateAgainstSchema(nullableItem, 'Unit', {})).toEqual([]);
+  });
+
+  it('rejects a value that no branch accepts and tells what each branch said', () => {
+    expect(validateAgainstSchema(nullableItem, 'Unit', { last: 'x' })).toEqual([
+      '$.last: matches none of the oneOf branches ([0] $.last: expected object, got string; [1] $.last: expected null, got string)',
+    ]);
+    expect(validateAgainstSchema(nullableItem, 'Unit', { last: { value: 'x' } })).toEqual([
+      '$.last: matches none of the oneOf branches ([0] $.last.value: expected number, got string; [1] $.last: expected null, got object)',
+    ]);
+    expect(validateAgainstSchema(nullableItem, 'Unit', { last: {} })[0]).toContain('$.last.value: required but missing');
+    expect(validateAgainstSchema(nullableItem, 'Unit', { last: { value: 1, extra: true } })[0]).toContain('$.last.extra: not declared by the schema');
+  });
+
+  it('rejects a value that two branches accept: oneOf means exactly one', () => {
+    const overlapping: OpenApiSchema = { oneOf: [{ type: 'number' }, { type: 'integer' }] };
+
+    expect(validateSchema(doc, overlapping, 2)).toEqual(['$: matches 2 of the 2 oneOf branches, it must match exactly one']);
+    expect(validateSchema(doc, overlapping, 2.5)).toEqual([]);
+  });
+
+  it('resolves a $ref to a schema that is a oneOf', () => {
+    const referenced: OpenApiDocument = { components: { schemas: { Maybe: { oneOf: [{ type: 'string' }, { type: 'null' }] } } } };
+
+    expect(validateAgainstSchema(referenced, 'Maybe', null)).toEqual([]);
+    expect(validateAgainstSchema(referenced, 'Maybe', 3)).toHaveLength(1);
+  });
+
+  it('refuses a oneOf that is not a list of two branches or that has constraints beside it', () => {
+    expect(() => validateSchema(doc, { oneOf: [] }, 1)).toThrow('unsupported oneOf in the schema at $');
+    expect(() => validateSchema(doc, { oneOf: [{ type: 'string' }] }, 'x')).toThrow('at least two branches');
+    expect(() => validateSchema(doc, { type: 'string', oneOf: [{ type: 'string' }, { type: 'null' }] }, 'x')).toThrow(
+      'unsupported keyword "type" next to oneOf',
+    );
+    expect(() => validateSchema(doc, { oneOf: [{ type: 'string' }, { not: {} } as OpenApiSchema] }, 'x')).toThrow('unsupported keyword "not"');
+  });
+
+  it('assertSupportedDocument walks the branches of a oneOf', () => {
+    expect(() => assertSupportedDocument(nullableItem)).not.toThrow();
   });
 });
 

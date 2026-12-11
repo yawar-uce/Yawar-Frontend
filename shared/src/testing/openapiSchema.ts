@@ -2,12 +2,13 @@
  * A small validator of the subset of OpenAPI 3.1 schemas the Yawar services use, for the contract tests: `type` (also a
  * list such as ["string", "null"]), `properties`, `required`, `additionalProperties`, `enum`, `format` (uuid, date,
  * date-time, uri, int32, int64, float, double), `items`, `$ref` to #/components/schemas, minimum/maximum,
- * minLength/maxLength, minItems/maxItems and `pattern`.
+ * minLength/maxLength, minItems/maxItems, `pattern` and `oneOf` (the value must satisfy exactly one branch; the usual
+ * use is a nullable reference: `oneOf: [{ $ref }, { type: "null" }]`).
  *
  * It is strict on purpose:
  * - a property the schema does not declare is an error, so a field renamed by the backend (or in a fixture) cannot slip
  *   through;
- * - a keyword outside the lists below THROWS ("unsupported keyword"): a `oneOf`, `allOf`, `const`, `not`... that this
+ * - a keyword outside the lists below THROWS ("unsupported keyword"): an `anyOf`, `allOf`, `const`, `not`... that this
  *   validator would silently ignore must never make a contract test pass by doing nothing. Annotation keywords
  *   (description, example...) and `x-` extensions are known to change nothing;
  * - a `$ref` that cannot be resolved, or that loops back on itself, throws.
@@ -21,6 +22,7 @@ export interface OpenApiSchema {
   required?: string[];
   additionalProperties?: boolean | OpenApiSchema;
   items?: OpenApiSchema;
+  oneOf?: OpenApiSchema[];
   enum?: unknown[];
   format?: string;
   pattern?: string;
@@ -67,6 +69,7 @@ const VALIDATION_KEYWORDS: ReadonlySet<string> = new Set([
   'required',
   'additionalProperties',
   'items',
+  'oneOf',
   'enum',
   'format',
   'pattern',
@@ -140,6 +143,13 @@ export function assertSupportedKeywords(schema: OpenApiSchema, where = '$'): voi
     const sibling = Object.keys(schema).find((keyword) => keyword !== '$ref' && !isAnnotation(keyword));
     if (sibling !== undefined) throw new Error(`unsupported keyword "${sibling}" next to $ref in the schema at ${where}`);
   }
+  if (schema.oneOf !== undefined) {
+    if (!Array.isArray(schema.oneOf) || schema.oneOf.length < 2) {
+      throw new Error(`unsupported oneOf in the schema at ${where}: it needs a list of at least two branches`);
+    }
+    const sibling = Object.keys(schema).find((keyword) => keyword !== 'oneOf' && !isAnnotation(keyword));
+    if (sibling !== undefined) throw new Error(`unsupported keyword "${sibling}" next to oneOf in the schema at ${where}`);
+  }
   if (schema.format !== undefined && !KNOWN_FORMATS.has(schema.format)) {
     throw new Error(`unsupported format "${schema.format}" in the schema at ${where}`);
   }
@@ -150,12 +160,13 @@ function assertSupportedTree(schema: OpenApiSchema, where: string): void {
   assertSupportedKeywords(schema, where);
   for (const [name, member] of Object.entries(schema.properties ?? {})) assertSupportedTree(member, `${where}.${name}`);
   if (schema.items) assertSupportedTree(schema.items, `${where}[]`);
+  (Array.isArray(schema.oneOf) ? schema.oneOf : []).forEach((branch, index) => assertSupportedTree(branch, `${where}.oneOf[${index}]`));
   if (typeof schema.additionalProperties === 'object') assertSupportedTree(schema.additionalProperties, `${where}{}`);
 }
 
 /**
  * Throws when any schema of the document (components, parameters, request bodies, responses) uses a keyword that is not
- * supported, even in a branch no fixture reaches, so a snapshot refresh that introduces `oneOf` fails at once.
+ * supported, even in a branch no fixture reaches, so a snapshot refresh that introduces `anyOf` fails at once.
  */
 export function assertSupportedDocument(document: OpenApiDocument): void {
   for (const [name, schema] of Object.entries(document.components?.schemas ?? {})) {
@@ -198,6 +209,15 @@ export function resolveSchema(document: OpenApiDocument, schema: OpenApiSchema):
   return current;
 }
 
+/** `oneOf`: exactly one branch must accept the value; zero or several is a problem that lists what each branch said. */
+function validateOneOf(document: OpenApiDocument, branches: OpenApiSchema[], value: unknown, path: string): string[] {
+  const outcomes = branches.map((branch) => validateSchema(document, branch, value, path));
+  const accepted = outcomes.filter((problems) => problems.length === 0).length;
+  if (accepted === 1) return [];
+  if (accepted > 1) return [`${path}: matches ${accepted} of the ${branches.length} oneOf branches, it must match exactly one`];
+  return [`${path}: matches none of the oneOf branches (${outcomes.map((problems, index) => `[${index}] ${problems.join(', ')}`).join('; ')})`];
+}
+
 /** Problems of `value` against `schema`; an empty list means it satisfies the contract. */
 export function validateSchema(
   document: OpenApiDocument,
@@ -209,6 +229,7 @@ export function validateSchema(
   const resolved = resolveSchema(document, schema);
   assertSupportedKeywords(resolved, path);
   const kind = kindOf(value);
+  if (resolved.oneOf) return validateOneOf(document, resolved.oneOf, value, path);
   const wanted = resolved.type === undefined ? undefined : Array.isArray(resolved.type) ? resolved.type : [resolved.type];
 
   if (wanted && !wanted.some((type) => matchesType(type, kind))) {
