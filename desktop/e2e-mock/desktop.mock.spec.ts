@@ -1,7 +1,8 @@
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { _electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
+import { _electron, expect, type ElectronApplication, type Page } from '@playwright/test';
+import { test } from '../../web/e2e-mock/fixtures';
 import { mockBackend } from '../../web/e2e-mock/mockBackend';
 
 // The desktop app with Keycloak and the API simulated (see web/e2e-mock/mockBackend.ts): the Electron window loads the

@@ -1,5 +1,6 @@
 import { POINT_FIXED } from '@yawar/shared/testing';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
+import { test } from '../../web/e2e-mock/fixtures';
 import { appointmentsBackend } from '../../web/e2e-mock/appointmentsBackend';
 import { mockBackend } from '../../web/e2e-mock/mockBackend';
 

@@ -1,4 +1,5 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
+import { test } from './fixtures';
 import { mockBackend } from './mockBackend';
 
 // Component-level visual regression (YAW-247): each shot is one component of /design-system, so a token change that no

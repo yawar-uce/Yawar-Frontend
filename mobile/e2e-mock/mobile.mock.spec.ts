@@ -1,4 +1,5 @@
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
+import { test } from '../../web/e2e-mock/fixtures';
 import { mockBackend } from '../../web/e2e-mock/mockBackend';
 
 // The bundle of the Android app in a phone profile, with Keycloak and the API simulated (see web/e2e-mock/mockBackend.ts).
