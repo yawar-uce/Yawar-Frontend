@@ -1,22 +1,34 @@
 import { updatedText } from '@yawar/shared/coldChainView';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import type { FridgeDashboardItem } from '@yawar/shared/coldChain';
 import { useAuth } from '../auth/context';
 import { Alert, Button, ButtonLink, ErrorState } from '../ui';
-import { DEFAULT_DETAIL_HOURS, type DetailHours } from './coldChain/detailModel';
 import { OpenExcursions } from './coldChain/OpenExcursions';
 import { Summary } from './coldChain/Summary';
-import { UnitDetail } from './coldChain/UnitDetail';
 import { UnitsList } from './coldChain/UnitsList';
-import { ALERTS_INACTIVE, alertText, COLD_CHAIN_PATH, coldChainErrorMessage, NOTE_DIFFER, NOTE_TIME, summaryText, type StatusFilter } from './coldChain/coldChainText';
+import {
+  ALERTS_INACTIVE,
+  alertText,
+  COLD_CHAIN_PATH,
+  coldChainErrorMessage,
+  DEFAULT_DETAIL_HOURS,
+  NOTE_DIFFER,
+  NOTE_TIME,
+  summaryText,
+  type DetailHours,
+  type StatusFilter,
+} from './coldChain/coldChainText';
 import { useColdChain } from './coldChain/useColdChain';
-import { useFridgeDetail } from './coldChain/useFridgeDetail';
 import { isTransient, needsNewSignIn, statusOf } from './donorMessages';
 import { useColdChainTransport } from './coldChain/liveContext';
 import { useWideScreen } from './useWideScreen';
 import './coldChain/coldChain.css';
 import './donor.css';
+
+// The detail of a unit (its reads, the model of its window, the readings collector and the chart) is a chunk of its own: nobody who
+// only reads the list downloads it.
+const UnitDetailPanel = lazy(() => import('./coldChain/UnitDetailPanel').then((module) => ({ default: module.UnitDetailPanel })));
 
 /** Re-renders now and then so «Actualizado hace N s» keeps counting. It never reads the API: it only moves the text. */
 function useTicker(everyMs: number): number {
@@ -47,8 +59,10 @@ export function StaffColdChain() {
   const [params, setParams] = useSearchParams();
   const selectedId = params.get('unidad');
   const [hours, setHours] = useState<DetailHours>(DEFAULT_DETAIL_HOURS);
-  // What the keyboard is on in the chart, for the polite region; empty when it is not on the chart.
-  const [reading, setReading] = useState('');
+  // What the keyboard is on in the chart, for the polite region. `null`: the chart was never used, the region says the summary.
+  // `text` '' means the chart lost the focus: the region stays EMPTY (an empty region announces nothing) instead of saying the
+  // summary again, until the counts change (`summary` is the sentence the counts had when it was emptied).
+  const [reading, setReading] = useState<{ text: string; summary: string } | null>(null);
   // The «Ver detalle» that opened the detail, so closing it can give the focus back to it.
   const opener = useRef<HTMLElement | null>(null);
   const previousId = useRef<string | null>(null);
@@ -58,9 +72,10 @@ export function StaffColdChain() {
   const asOf = cold.asOf ?? new Date(now).toISOString();
   const age = cold.baseAgeSeconds + (cold.updatedAt === 0 ? 0 : Math.max(0, now - cold.updatedAt) / 1000);
 
-  const detail = useFridgeDetail(selectedId, hours, cold.asOf);
-  const selectedFridge: FridgeDashboardItem | undefined =
-    detail.fridge ?? units.find((unit) => unit.id === selectedId) ?? cold.open?.items.find((unit) => unit.id === selectedId);
+  // The unit as the list or the open excursions have it, for the detail to show while its own read is on its way.
+  const listedFridge: FridgeDashboardItem | undefined = units.find((unit) => unit.id === selectedId) ?? cold.open?.items.find((unit) => unit.id === selectedId);
+  const summary = overview ? summaryText(overview) : '';
+  const announce = (text: string) => setReading({ text, summary });
 
   // Focus is moved before the browser paints, so it is already in place when the view changes (and tests can rely on it).
   // With a unit open the detail takes it. On opening the screen the title does; on closing the detail, the «Ver detalle» that
@@ -74,7 +89,7 @@ export function StaffColdChain() {
   }, [selectedId]);
 
   const close = () => {
-    setReading('');
+    announce('');
     setParams({});
   };
   const detailLink = (fridge: FridgeDashboardItem) => (
@@ -90,7 +105,8 @@ export function StaffColdChain() {
     </ButtonLink>
   );
 
-  const statusText = loading ? 'Cargando la cadena de frío…' : overview ? reading || summaryText(overview) : '';
+  const showReading = reading !== null && (reading.text !== '' || reading.summary === summary);
+  const statusText = loading ? 'Cargando la cadena de frío…' : overview ? (showReading ? reading.text : summary) : '';
 
   return (
     <div className="donor-page cold-page">
@@ -156,19 +172,22 @@ export function StaffColdChain() {
           <Summary overview={overview} />
           <p className="donor-note">{NOTE_DIFFER}</p>
           {selectedId && (
-            <UnitDetail
-              key={selectedId}
-              fridge={selectedFridge}
-              detail={detail}
-              serverNow={asOf}
-              hours={hours}
-              onHours={(next) => {
-                setReading('');
-                setHours(next);
-              }}
-              onClose={close}
-              onAnnounce={setReading}
-            />
+            <Suspense fallback={<p className="donor-note">Cargando el detalle…</p>}>
+              <UnitDetailPanel
+                key={selectedId}
+                id={selectedId}
+                listed={listedFridge}
+                serverNow={cold.asOf}
+                asOf={asOf}
+                hours={hours}
+                onHours={(next) => {
+                  announce('');
+                  setHours(next);
+                }}
+                onClose={close}
+                onAnnounce={announce}
+              />
+            </Suspense>
           )}
           {cold.open ? (
             <OpenExcursions fridges={cold.open.items} total={cold.open.total} complete={cold.open.complete} summaryCount={overview.byStatus.excursion} now={asOf} action={detailLink} />

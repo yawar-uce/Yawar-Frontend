@@ -3,10 +3,10 @@ import type { ExcursionItem, FridgeDashboardItem, ReadingResolution, SeriesPoint
 import { formatDuration, formatSince } from '@yawar/shared/coldChainView';
 import type { ChartExcursion } from '../../ui/chart/chartMath';
 
-/** The two periods of the detail: 6 hours (default) and 24 hours. */
-export const DETAIL_HOURS = [6, 24] as const;
-export type DetailHours = (typeof DETAIL_HOURS)[number];
-export const DEFAULT_DETAIL_HOURS: DetailHours = 6;
+import { DEFAULT_DETAIL_HOURS, DETAIL_HOURS, type DetailHours } from './coldChainText';
+
+// The periods are defined in coldChainText.ts, which the list loads; the detail re-exports them for the code that models it.
+export { DEFAULT_DETAIL_HOURS, DETAIL_HOURS, type DetailHours };
 
 const HOUR_MS = 3_600_000;
 

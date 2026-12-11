@@ -1,13 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
-import {
-  collectReadings,
-  COLD_CHAIN_PAGE_SIZE_MAX,
-  getFridge,
-  listFridgeExcursions,
-  type CollectedReadings,
-  type ExcursionItem,
-  type FridgeDashboardItem,
-} from '@yawar/shared/coldChain';
+import { COLD_CHAIN_PAGE_SIZE_MAX, getFridge, listFridgeExcursions, type ExcursionItem, type FridgeDashboardItem } from '@yawar/shared/coldChain';
+import { collectReadings, type CollectedReadings } from '@yawar/shared/coldChainReadings';
 import { useMemo, useState } from 'react';
 import { useApi } from '../../api/context';
 import { isTransient, statusOf } from '../donorMessages';
@@ -15,7 +8,10 @@ import { retryDelayMs } from '../pointsView';
 import { COLD_CHAIN_QUERY_KEY, COLD_STALE_TIME_MS } from './coldChainText';
 import { resolutionOf, windowStartOf, type DetailHours } from './detailModel';
 
-/** No more than this many pages of readings are asked for a chart: 12 pages are 600 readings (a 6 h raw window is about 360). */
+/**
+ * No more than this many requests of readings are made for a chart: the first one learns the total and, when the period does not
+ * fit, is dropped, so the chart keeps the newest 11 pages (550 readings; a 6 h window of a sensor every minute is about 360).
+ */
 export const MAX_READING_PAGES = 12;
 /** The history of excursions starts this long before the window, so one that began before it and ended inside it is found. */
 const HISTORY_LEAD_MS = 24 * 3_600_000;
@@ -39,7 +35,10 @@ export interface FridgeDetail {
   /** More excursions exist than the one page holds. */
   historyTruncated: boolean;
   historyError: Error | null;
+  /** Reads everything of the detail again. */
   retry: () => void;
+  /** Reads only the history of excursions again (its own «Reintentar»). */
+  retryHistory: () => void;
 }
 
 /**
@@ -107,5 +106,6 @@ export function useFridgeDetail(id: string | null, hours: DetailHours, serverNow
       void readings.refetch();
       void history.refetch();
     },
+    retryHistory: () => void history.refetch(),
   };
 }

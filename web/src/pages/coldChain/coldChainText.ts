@@ -12,6 +12,14 @@ export const COLD_CHAIN_QUERY_KEY = ['cold-chain'] as const;
 /** How long what was read counts as fresh. The screen has no timer: it reads again on focus and on «Actualizar». */
 export const COLD_STALE_TIME_MS = 30_000;
 
+/** The two periods of the detail: 6 hours (default) and 24 hours. They live here, not in the detail, so the list does not load it. */
+export const DETAIL_HOURS = [6, 24] as const;
+export type DetailHours = (typeof DETAIL_HOURS)[number];
+export const DEFAULT_DETAIL_HOURS: DetailHours = 6;
+
+/** The 5-minute buckets of the 24-hour view are served up to about 10 minutes late (the aggregate leaves the open bucket out). */
+export const NOTE_BUCKET_LAG = 'Los tramos de 5 minutos llegan con hasta 10 min de retraso.';
+
 /** The icon of each status the server gives; the status is always icon plus words, never colour alone. */
 export const STATUS_ICON: Readonly<Record<FridgeStatus, LucideIcon>> = {
   IN_RANGE: CircleCheck,
