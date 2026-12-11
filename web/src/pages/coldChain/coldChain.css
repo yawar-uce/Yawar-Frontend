@@ -236,3 +236,99 @@
 .cold-more p {
   margin: 0;
 }
+
+/* The detail of a unit: title and close, state, period, then the chart, the excursions and the table of readings. */
+.cold-detail {
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.cold-detail__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.cold-detail__head h2 {
+  margin: 0;
+}
+
+.cold-detail__state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  margin: 0;
+}
+
+.cold-detail__range {
+  color: var(--text-muted);
+}
+
+.cold-range {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.cold-range legend {
+  margin-bottom: var(--space-2);
+  padding: 0;
+  font-weight: 650;
+}
+
+/* 6 h and 24 h side by side; the native radios stay visible inside the .choice rows of donor.css. */
+.cold-range__options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 12rem));
+  gap: var(--space-2);
+}
+
+.cold-range__options .choice + .choice {
+  margin-top: 0;
+}
+
+.cold-excursions {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cold-excursions li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--danger-fg);
+}
+
+.cold-reading {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.cold-reading--out {
+  color: var(--danger-fg);
+  font-weight: 650;
+}
+
+/* The table of readings stays three narrow columns on a phone: the state never wraps letter by letter. */
+.cold-readings th,
+.cold-readings td {
+  padding-inline: var(--space-2);
+}
+
+.cold-reading {
+  white-space: nowrap;
+}
+
+/* «Solo fuera de rango» sits between the note and the table, apart from the radios of the period. */
+.cold-detail .choice {
+  max-width: 20rem;
+}
