@@ -33,7 +33,7 @@ test('profile: a new donor sees the notice and their profile with empty values',
   for (const call of backend.calls) expect(call.authorization).toMatch(/^Bearer /);
 });
 
-test('edit: the mandatory fields are checked, then the whole profile is saved with its ETag', async ({ page }) => {
+test('edit: a typed value is checked for its format, then the whole profile is saved with its ETag', async ({ page }) => {
   const backend = await mockBackend(page);
   await openDonorHome(page);
 
@@ -41,12 +41,14 @@ test('edit: the mandatory fields are checked, then the whole profile is saved wi
   await expect(page).toHaveURL(/\/donor\/profile\/edit$/);
   await expectNoSeriousA11yViolations(page);
 
+  // Birth date and sex say they are needed for the first donation, not to save; a malformed value is still refused.
+  await expect(page.getByText('Necesario para registrar tu primera donación.')).toHaveCount(2);
+  await page.getByLabel('Teléfono (opcional)').fill('12-34');
   await page.getByRole('button', { name: 'Guardar cambios' }).click();
-  await expect(page.getByLabel('Fecha de nacimiento *')).toBeFocused();
-  await expect(page.getByText('Indica tu fecha de nacimiento.')).toBeVisible();
+  await expect(page.getByLabel('Teléfono (opcional)')).toBeFocused();
   expect(backend.calls.filter((call) => call.method === 'PUT')).toHaveLength(0);
 
-  await page.getByLabel('Fecha de nacimiento *').fill('1995-03-07');
+  await page.getByLabel('Fecha de nacimiento').fill('1995-03-07');
   await page.getByLabel('Femenino').check();
   await page.getByLabel('Teléfono (opcional)').fill('+593990000001');
   await page.getByRole('button', { name: 'Guardar cambios' }).click();
@@ -65,11 +67,28 @@ test('edit: the mandatory fields are checked, then the whole profile is saved wi
   await expect(page.getByText('7 de marzo de 1995')).toBeVisible();
 });
 
+test('edit: a donor with an incomplete profile saves just a phone, with no birth date and no sex (RF-03, RN-11)', async ({ page }) => {
+  const backend = await mockBackend(page);
+  await openDonorHome(page);
+  await page.getByRole('link', { name: 'Completar ahora' }).click();
+
+  await page.getByLabel('Teléfono (opcional)').fill('+593990000001');
+  await page.getByRole('button', { name: 'Guardar cambios' }).click();
+
+  await expect(page).toHaveURL(/\/donor\/profile$/);
+  await expect(page.getByText('Cambios guardados.')).toBeVisible();
+  await expect(page.getByText('+593990000001')).toBeVisible();
+  // Still incomplete: the profile says what is missing, and nothing blocked the save.
+  await expect(page.getByText('falta fecha de nacimiento y sexo')).toBeVisible();
+  const [put] = backend.calls.filter((call) => call.method === 'PUT');
+  expect(put.body).toMatchObject({ birthDate: null, sex: null, phone: '+593990000001' });
+});
+
 test('edit: a 412 reloads the current version and the donor saves again', async ({ page }) => {
   const backend = await mockBackend(page);
   await openDonorHome(page);
   await page.getByRole('link', { name: 'Completar ahora' }).click();
-  await page.getByLabel('Fecha de nacimiento *').fill('1995-03-07');
+  await page.getByLabel('Fecha de nacimiento').fill('1995-03-07');
   await page.getByLabel('Femenino').check();
 
   // Another session saved the profile after this page loaded it.
@@ -81,7 +100,7 @@ test('edit: a 412 reloads the current version and the donor saves again', async 
   expect(backend.calls.filter((call) => call.method === 'PUT')).toHaveLength(1);
 
   // The form was reloaded with the new version: the donor reviews the data and saves again.
-  await page.getByLabel('Fecha de nacimiento *').fill('1995-03-07');
+  await page.getByLabel('Fecha de nacimiento').fill('1995-03-07');
   await page.getByLabel('Femenino').check();
   await page.getByRole('button', { name: 'Guardar cambios' }).click();
   await expect(page.getByText('Cambios guardados.')).toBeVisible();

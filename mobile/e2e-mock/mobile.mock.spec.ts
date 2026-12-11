@@ -37,7 +37,7 @@ test('the profile is completed and saved with its ETag', async ({ page }) => {
   await page.goto('/donor/profile/edit');
   await page.getByRole('main').getByRole('button', { name: 'Iniciar sesión' }).click();
 
-  await page.getByLabel('Fecha de nacimiento *').fill('1995-03-07');
+  await page.getByLabel('Fecha de nacimiento').fill('1995-03-07');
   await page.getByLabel('Femenino').check();
   await page.getByRole('button', { name: 'Guardar cambios' }).click();
 

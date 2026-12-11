@@ -60,7 +60,7 @@ test('the profile is completed and saved with its ETag', async () => {
   const backend = await openDonorHome();
   await page.goto(`${APP}/donor/profile/edit`);
 
-  await page.getByLabel('Fecha de nacimiento *').fill('1995-03-07');
+  await page.getByLabel('Fecha de nacimiento').fill('1995-03-07');
   await page.getByLabel('Femenino').check();
   await page.getByRole('button', { name: 'Guardar cambios' }).click();
 

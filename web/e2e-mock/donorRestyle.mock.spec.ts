@@ -21,9 +21,12 @@ const SCREENS: Screen[] = [
     h1: 'Editar mi perfil',
     signedIn: true,
     prepare: async (page) => {
+      // Nothing is mandatory to save (RF-03): the errors shown are the ones of the format of what was typed.
+      await page.getByLabel('Teléfono (opcional)').fill('12-34');
+      await page.getByLabel('Usuario de Telegram (opcional)').fill('ab');
       await page.getByRole('button', { name: 'Guardar cambios' }).click();
-      await expect(page.getByText('Indica tu fecha de nacimiento.')).toBeVisible();
-      await expect(page.getByText('Elige una opción.')).toBeVisible();
+      await expect(page.getByText(/Escribe solo dígitos/)).toBeVisible();
+      await expect(page.getByText(/Usa de 5 a 32 letras/)).toBeVisible();
     },
   },
   { name: 'consents', path: '/donor/consents', h1: 'Mis consentimientos', signedIn: true },
