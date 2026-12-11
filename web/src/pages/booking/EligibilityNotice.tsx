@@ -10,8 +10,16 @@ import { eligibleFromText } from './bookingMessages';
  */
 export const ELIGIBILITY_QUERY_KEY = ['eligibility', 'next'] as const;
 
+/**
+ * The date has no way to be read again, so the entry must live until the page is closed, also while no component watches it
+ * (the dialog sets it, and the notice is mounted a moment later or not at all): never fresh-then-stale, never garbage collected.
+ */
+const KEEP_FOR_THE_PAGE = { staleTime: Infinity, gcTime: Infinity } as const;
+
 /** Keeps the date the API gave. */
 export function rememberEligibleFrom(client: QueryClient, date: string): void {
+  // The defaults apply to the entry from the moment it is created, whoever created it.
+  client.setQueryDefaults(ELIGIBILITY_QUERY_KEY, KEEP_FOR_THE_PAGE);
   client.setQueryData(ELIGIBILITY_QUERY_KEY, date);
 }
 
@@ -22,7 +30,7 @@ export function forgetEligibleFrom(client: QueryClient): void {
 
 /** The remembered date, or undefined. The query never fetches: it only reads (and watches) the cache. */
 export function useEligibleFrom(): string | undefined {
-  const { data } = useQuery<string>({ queryKey: ELIGIBILITY_QUERY_KEY, queryFn: skipToken, staleTime: Infinity });
+  const { data } = useQuery<string>({ queryKey: ELIGIBILITY_QUERY_KEY, queryFn: skipToken, ...KEEP_FOR_THE_PAGE });
   return data;
 }
 
