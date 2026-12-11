@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ApiError } from './api';
+import { ApiError, type ProblemDetail } from './api';
 import { parseProblem, problemCode } from './problem';
 
 describe('problemCode', () => {
@@ -59,6 +59,18 @@ describe('parseProblem', () => {
 
     expect(parseProblem(invalidRequest)).toMatchObject({ code: 'invalid-request', fields: ['page', 'size'] });
     expect(parseProblem(invalidPoint)).toMatchObject({ code: 'invalid-point', reason: 'valid-to-in-the-past' });
+  });
+
+  it('reads the invalid fields from `properties` too, where the schema of ms-donors declares them', () => {
+    // `properties` is not a member of ProblemDetail (ms-appointments has none), hence the casts.
+    const body = (value: object) => value as ProblemDetail;
+    const nested = new ApiError(400, body({ type: 'https://yawar.ec/problems/invalid-request', properties: { fields: ['preferredPointId', 3] } }));
+    const both = new ApiError(400, body({ fields: ['phone'], properties: { fields: ['preferredPointId'] } }));
+    const odd = new ApiError(400, body({ properties: null }));
+
+    expect(parseProblem(nested).fields).toEqual(['preferredPointId']);
+    expect(parseProblem(both).fields).toEqual(['phone']);
+    expect(parseProblem(odd).fields).toEqual([]);
   });
 
   it('carries Retry-After for busy-try-again', () => {
