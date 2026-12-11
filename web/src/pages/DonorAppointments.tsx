@@ -1,6 +1,6 @@
-import { useInfiniteQuery } from '@tanstack/react-query';
+import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { listMyAppointments, type AppointmentResponse } from '@yawar/shared';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { useApi } from '../api/context';
 import { useAuth } from '../auth/context';
@@ -18,10 +18,18 @@ import {
   statusLabel,
   whenLabel,
 } from './appointmentsView';
+import { canChange, canReschedule, REFRESHED_TEXT } from './appointments/appointmentActions';
+import type { CancelOutcome } from './appointments/CancelDialog';
+import type { RescheduleOutcome } from './appointments/RescheduleDialog';
+import { slotWhen } from './booking/bookingMessages';
 import { isTransient, needsNewSignIn, statusOf } from './donorMessages';
 import { oldestDataAge, retryDelayMs } from './pointsView';
 import './appointments.css';
 import './donor.css';
+
+// The dialogs are only needed once the donor asks to change an appointment: a chunk of their own each.
+const CancelDialog = lazy(() => import('./appointments/CancelDialog').then((module) => ({ default: module.CancelDialog })));
+const RescheduleDialog = lazy(() => import('./appointments/RescheduleDialog').then((module) => ({ default: module.RescheduleDialog })));
 
 const headingId = (appointmentId: string) => `appointment-${appointmentId}`;
 
@@ -48,8 +56,24 @@ function useNow(items: readonly AppointmentResponse[], readAt: number): number {
   return now;
 }
 
+type Dialog = { kind: 'cancel' | 'reschedule'; item: AppointmentResponse };
+
+/** What the page says after a dialog closed: announced in the persistent polite region. */
+interface Notice {
+  tone: 'success' | 'warning';
+  text: string;
+}
+
+interface Actions {
+  now: number;
+  onCancel: (item: AppointmentResponse) => void;
+  onReschedule: (item: AppointmentResponse) => void;
+}
+
 /** One appointment: where, when and how it stands. */
-function AppointmentCard({ item, now }: { item: AppointmentResponse; now: number }) {
+function AppointmentCard({ item, actions }: { item: AppointmentResponse; actions: Actions }) {
+  const { now } = actions;
+  const when = slotWhen(item.startsAt);
   return (
     <Card
       as="article"
@@ -65,16 +89,28 @@ function AppointmentCard({ item, now }: { item: AppointmentResponse; now: number
         <time dateTime={item.startsAt}>{whenLabel(item.startsAt)}</time>
       </p>
       <p className="appointment__address">{item.pointAddress}</p>
+      {canChange(item, now) && (
+        <div className="appointment__actions">
+          {canReschedule(item, now) && (
+            <Button variant="secondary" aria-label={`Reprogramar la cita ${when}`} onClick={() => actions.onReschedule(item)}>
+              Reprogramar
+            </Button>
+          )}
+          <Button variant="secondary" aria-label={`Cancelar cita ${when}`} onClick={() => actions.onCancel(item)}>
+            Cancelar cita
+          </Button>
+        </div>
+      )}
     </Card>
   );
 }
 
-function AppointmentList({ items, now }: { items: AppointmentResponse[]; now: number }) {
+function AppointmentList({ items, actions }: { items: AppointmentResponse[]; actions: Actions }) {
   return (
     <ul className="appointments-list">
       {items.map((item) => (
         <li key={item.id}>
-          <AppointmentCard item={item} now={now} />
+          <AppointmentCard item={item} actions={actions} />
         </li>
       ))}
     </ul>
@@ -84,6 +120,7 @@ function AppointmentList({ items, now }: { items: AppointmentResponse[]; now: nu
 /** The donor's appointments (HU-07, HU-08): the ones coming first, then the history. */
 export function DonorAppointments() {
   const api = useApi();
+  const queryClient = useQueryClient();
   const { login } = useAuth();
   const heading = useRef<HTMLHeadingElement>(null);
   const status = useRef<HTMLParagraphElement>(null);
@@ -91,6 +128,10 @@ export function DonorAppointments() {
   const focusTarget = useRef<{ appointmentId: string } | 'status' | null>(null);
   const [focusTick, setFocusTick] = useState(0);
   const [onlyRepeats, setOnlyRepeats] = useState(false);
+  const [dialog, setDialog] = useState<Dialog | null>(null);
+  const [notice, setNotice] = useState<Notice | null>(null);
+  // When the appointment that was acted on leaves "upcoming", the opener of the dialog is gone: the focus goes to the title.
+  const focusTitle = useRef(false);
 
   const { data, dataUpdatedAt, error, refetch, fetchNextPage, hasNextPage, isFetchingNextPage, isFetchNextPageError } = useInfiniteQuery({
     queryKey: APPOINTMENTS_QUERY_KEY,
@@ -113,6 +154,24 @@ export function DonorAppointments() {
   useLayoutEffect(() => {
     heading.current?.focus();
   }, []);
+
+  useEffect(() => {
+    if (dialog === null && focusTitle.current) {
+      focusTitle.current = false;
+      heading.current?.focus();
+    }
+  }, [dialog]);
+
+  function closeDialog(outcome: CancelOutcome | RescheduleOutcome) {
+    if (outcome.kind === 'dismissed') {
+      setDialog(null);
+      return;
+    }
+    if (outcome.kind === 'refresh') void queryClient.invalidateQueries({ queryKey: APPOINTMENTS_QUERY_KEY });
+    setNotice({ tone: outcome.kind === 'refresh' ? 'warning' : 'success', text: outcome.kind === 'refresh' ? `${outcome.text} ${REFRESHED_TEXT}` : outcome.text });
+    focusTitle.current = true;
+    setDialog(null);
+  }
 
   // The button that was pressed may disappear (last page) and would leave the focus on the page: it goes to the first
   // appointment the page added, or to the message that says why there is none. The target is used once. It stays a passive
@@ -139,6 +198,12 @@ export function DonorAppointments() {
     setFocusTick((tick) => tick + 1);
   }
 
+  const actions: Actions = {
+    now,
+    onCancel: (item) => setDialog({ kind: 'cancel', item }),
+    onReschedule: (item) => setDialog({ kind: 'reschedule', item }),
+  };
+
   return (
     <div className="donor-page appointments-page">
       <h1 ref={heading} tabIndex={-1}>
@@ -148,6 +213,14 @@ export function DonorAppointments() {
         <Link to="/donor">Volver al portal del donante</Link>
       </p>
       <p className="donor-note">Los horarios son hora de Ecuador.</p>
+      {/* Mounted empty with the page, so what a cancel or a reschedule says is announced politely. */}
+      <div role="status" className="appointments-notice">
+        {notice && (
+          <Alert tone={notice.tone} live={false}>
+            <p>{notice.text}</p>
+          </Alert>
+        )}
+      </div>
 
       {!data && !error && <LoadingState label="Cargando tus citas…" />}
 
@@ -185,13 +258,13 @@ export function DonorAppointments() {
                     No tienes citas próximas. <Link to="/donor/points">Ver puntos de donación</Link>
                   </p>
                 ) : (
-                  <AppointmentList items={upcoming} now={now} />
+                  <AppointmentList items={upcoming} actions={actions} />
                 )}
               </section>
               {history.length > 0 && (
                 <section aria-labelledby="appointments-history" className="appointments-section">
                   <h2 id="appointments-history">Historial</h2>
-                  <AppointmentList items={history} now={now} />
+                  <AppointmentList items={history} actions={actions} />
                 </section>
               )}
             </>
@@ -217,6 +290,16 @@ export function DonorAppointments() {
             </div>
           )}
         </>
+      )}
+
+      {dialog !== null && (
+        <Suspense fallback={null}>
+          {dialog.kind === 'cancel' ? (
+            <CancelDialog appointment={dialog.item} onClose={closeDialog} />
+          ) : (
+            <RescheduleDialog appointment={dialog.item} onClose={closeDialog} />
+          )}
+        </Suspense>
       )}
     </div>
   );

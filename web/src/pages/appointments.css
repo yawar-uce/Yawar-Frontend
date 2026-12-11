@@ -68,6 +68,22 @@
   margin: 0;
 }
 
+/* Status of a cancel or a reschedule: it takes no room while it is empty. */
+.appointments-notice:empty {
+  display: none;
+}
+
+.appointments-notice p {
+  margin: 0;
+}
+
+.appointment__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+
 .appointments-more {
   display: flex;
   justify-content: center;
