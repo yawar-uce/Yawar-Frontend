@@ -146,7 +146,7 @@ test('a donor books a slot, sees it in Mis citas, reschedules it and cancels it'
 
   await test.step('step 2: confirm; step 3: read the appointment', async () => {
     const booked = await confirmBooking(page, 'A');
-    await expect(booked.getByText(/^Tu cita quedó reservada en .+ \(hora de Ecuador\)\.$/)).toBeVisible();
+    await expect(booked.getByText(/^Tu cita quedó reservada en .+ \(hora de Ecuador\)\. Código de cita: .+\.$/)).toBeVisible();
     await booked.getByRole('link', { name: 'Ver mis citas' }).click();
   });
 

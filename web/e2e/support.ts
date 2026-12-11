@@ -2,6 +2,11 @@ import { expect, type APIRequestContext, type Page } from '@playwright/test';
 
 // Helpers of the real-stack scenarios that need accounts (appointments.spec.ts). donor.spec.ts keeps its own copies of the
 // sign-up and sign-in steps: it is the older file and is not touched here.
+//
+// Running them (from web/, local stack up): `E2E_KEYCLOAK_ADMIN_PASSWORD=<local admin password> npx playwright test e2e/appointments.spec.ts`.
+// Optional: E2E_KEYCLOAK_ADMIN_USER (default `admin`), E2E_KEYCLOAK_URL, E2E_MAILPIT_URL. The admin password is the one of the local
+// Keycloak container (read it from its environment); never write it in a file or commit it. The admin API is used only to create
+// and remove the `e2e.*@example.test` users of the run. Pass `--output /tmp/<dir>` if test-results is not writable.
 
 export const KEYCLOAK = process.env.E2E_KEYCLOAK_URL ?? 'http://localhost:8080';
 export const MAILPIT = process.env.E2E_MAILPIT_URL ?? 'http://localhost:8025';
@@ -86,6 +91,9 @@ export async function createStaffUser(request: APIRequestContext, account: Accou
       lastName: 'Staff',
       enabled: true,
       emailVerified: true,
+      // The realm's user profile requires the LOPDP consent (privacy_consent = accepted) from every user; without it Keycloak
+      // asks the account to be updated at the first sign-in. This user is fictional, so the test records it.
+      attributes: { privacy_consent: ['accepted'] },
       credentials: [{ type: 'password', value: account.password, temporary: false }],
     },
   });
