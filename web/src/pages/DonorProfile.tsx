@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { getMyDonorProfile, type DonorResponse } from '@yawar/shared';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router';
 import { useApi } from '../api/context';
 import { useAuth } from '../auth/context';
@@ -52,9 +52,18 @@ export function DonorProfile() {
     retry: (failures, failure) => failures < 1 && isTransient(statusOf(failure)),
   });
 
+  const [announced, setAnnounced] = useState(false);
+
   useEffect(() => {
     heading.current?.focus();
   }, []);
+
+  // Fill the (already mounted) status region a moment later: a region that appears with its text is not announced.
+  useEffect(() => {
+    if (!saved) return undefined;
+    const timer = setTimeout(() => setAnnounced(true), 100);
+    return () => clearTimeout(timer);
+  }, [saved]);
 
   const profile = data?.data;
   const missing = profile ? missingLabels(profile.missingFields) : [];
@@ -68,7 +77,14 @@ export function DonorProfile() {
         <Link to="/donor">Volver al portal del donante</Link>
       </p>
 
-      {saved && <Alert tone="success">Cambios guardados.</Alert>}
+      {/* The region is mounted empty and filled after the first render, so screen readers announce the message. */}
+      <div role="status">
+        {announced && (
+          <Alert tone="success" live={false}>
+            Cambios guardados.
+          </Alert>
+        )}
+      </div>
 
       {!data && !error && <LoadingState label="Cargando tu perfil…" />}
 

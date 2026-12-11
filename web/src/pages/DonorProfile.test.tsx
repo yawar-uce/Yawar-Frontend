@@ -37,7 +37,7 @@ const empty = {
   missingFields: ['birthDate', 'sex', 'somethingNew'],
 };
 
-function renderProfile(respond: () => Response) {
+function renderProfile(respond: () => Response, state?: { saved: boolean }) {
   const fetchMock = vi.fn<typeof fetch>(async () => respond());
   const api = createApiClient({
     baseUrl: 'http://gateway',
@@ -58,7 +58,7 @@ function renderProfile(respond: () => Response) {
     >
       <AuthContext.Provider value={auth}>
         <ApiContext.Provider value={api}>
-          <MemoryRouter>
+          <MemoryRouter initialEntries={[{ pathname: '/', state }]}>
             <DonorProfile />
           </MemoryRouter>
         </ApiContext.Provider>
@@ -145,7 +145,7 @@ describe('DonorProfile states', () => {
   it('shows a loading state until the profile arrives', async () => {
     renderProfile(() => Response.json(complete));
 
-    expect(screen.getByRole('status').textContent).toContain('Cargando tu perfil');
+    expect(screen.getByText(/Cargando/).closest('[role="status"]')).not.toBeNull();
     await screen.findByText('Femenino');
     expect(screen.queryByText('Cargando tu perfil…')).toBeNull();
   });
@@ -172,7 +172,7 @@ describe('DonorProfile states', () => {
     renderProfile(() => Response.json(complete, { headers: { 'X-Data-Age': '45' } }));
 
     expect(await screen.findByText('Actualizado hace 45 s.')).toBeDefined();
-    expect(screen.getByRole('status').textContent).toBe('Actualizado hace 45 s.');
+    expect(screen.getByText('Actualizado hace 45 s.').getAttribute('role')).toBe('status');
   });
 
   it('lists the data in a card with the account actions and keeps the three links', async () => {
@@ -199,6 +199,16 @@ describe('DonorProfile edit link', () => {
 
     expect(link.getAttribute('href')).toBe('/donor/profile/edit');
     expect(screen.queryByText('Cambios guardados.')).toBeNull();
+  });
+
+  it('announces the saved changes in a status region that was already mounted', async () => {
+    renderProfile(() => Response.json(complete), { saved: true });
+
+    const region = (await screen.findAllByRole('status'))[0] as HTMLElement;
+    expect(region.textContent).toBe('');
+    expect(await screen.findByText('Cambios guardados.')).toBeDefined();
+    expect(screen.getByText('Cambios guardados.').closest('[role="status"]')).toBe(region);
+    expect(region.querySelector('.ui-alert')?.hasAttribute('role')).toBe(false);
   });
 });
 
