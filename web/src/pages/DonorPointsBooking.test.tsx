@@ -11,6 +11,7 @@ import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiContext } from '../api/context';
 import { AuthContext, type AuthContextValue } from '../auth/context';
+import { forgetEligibleFrom, ELIGIBILITY_QUERY_KEY, rememberEligibleFrom } from './booking/EligibilityNotice';
 import { DonorPoints } from './DonorPoints';
 
 // Booking from the points screen (HU-07, YAW-239): choose the slot, confirm, read the result. The API is a fake gateway.
@@ -102,8 +103,9 @@ describe('DonorPoints: booking in three steps', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Cerrar' }));
 
     const notice = await screen.findByText('Tu cita quedó reservada en Cruz Roja Quito el lunes 14 de diciembre a las 08:00 (hora de Ecuador).');
-    expect(notice.closest('[role="status"]')).not.toBeNull();
-    expect(within(notice.closest('[role="status"]') as HTMLElement).getByRole('link', { name: 'Ver mis citas' }).getAttribute('href')).toBe('/donor/appointments');
+    // The dialog already announced this sentence: the page shows it, in no live region of its own.
+    expect(notice.closest('[role="status"], [role="alert"], [aria-live]')).toBeNull();
+    expect(within(notice.closest('.booking-notice') as HTMLElement).getByRole('link', { name: 'Ver mis citas' }).getAttribute('href')).toBe('/donor/appointments');
     await waitFor(() => expect(reads()).toHaveLength(2));
     await waitFor(() => expect(screen.queryByRole('button', { name: new RegExp(`^Reservar el ${MONDAY_0800}`) })).toBeNull());
     await waitFor(() => expect(document.activeElement?.textContent).toBe('Cruz Roja Quito'));
@@ -265,6 +267,48 @@ describe('DonorPoints: the eligibility notice', () => {
     await screen.findByRole('article', { name: 'Cruz Roja Quito' });
 
     expect(screen.queryByText(/Puedes donar desde/)).toBeNull();
+  });
+});
+
+describe('DonorPoints: the eligibility entry of the cache', () => {
+  afterEach(() => vi.useRealTimers());
+
+  it('is never collected while the page is open, whether or not a component watches it', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const client = new QueryClient();
+
+    rememberEligibleFrom(client, '2027-03-04');
+    vi.advanceTimersByTime(60 * 60 * 1000);
+
+    expect(client.getQueryCache().find({ queryKey: ELIGIBILITY_QUERY_KEY })?.options.gcTime).toBe(Infinity);
+    expect(client.getQueryData(ELIGIBILITY_QUERY_KEY)).toBe('2027-03-04');
+  });
+
+  it('is forgotten once the donor booked', () => {
+    const client = new QueryClient();
+    rememberEligibleFrom(client, '2027-03-04');
+
+    forgetEligibleFrom(client);
+
+    expect(client.getQueryData(ELIGIBILITY_QUERY_KEY)).toBeUndefined();
+  });
+});
+
+describe('DonorPoints: slots and schedule on a phone', () => {
+  const headings = () => within(screen.getByRole('article', { name: 'Cruz Roja Quito' })).getAllByRole('heading', { level: 3 }).map((heading) => heading.textContent);
+
+  it('puts the slots to book before the weekly schedule for a donor', async () => {
+    renderPage({ lists: [page(POINT_FIXED)], bookings: [created] });
+    await slotButton(MONDAY_0800);
+
+    expect(headings()).toEqual(['Cupos de los próximos días', 'Horario semanal (hora de Ecuador)']);
+  });
+
+  it('keeps the schedule first for staff, who only read', async () => {
+    renderPage({ lists: [page(POINT_FIXED)], bookings: [created] }, ['recruitment']);
+    await screen.findByRole('article', { name: 'Cruz Roja Quito' });
+
+    expect(headings()).toEqual(['Horario semanal (hora de Ecuador)', 'Cupos de los próximos días']);
   });
 });
 
