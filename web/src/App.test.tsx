@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { createApiClient, type Role } from '@yawar/shared';
+import { createApiClient, ROLES, type Role } from '@yawar/shared';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -8,6 +8,7 @@ import { App } from './App';
 import type { AuthClient, Session } from './auth/AuthClient';
 import { AuthProvider } from './auth/AuthProvider';
 import { saveReturnTo } from './auth/returnTo';
+import { DASHBOARD_CARDS } from './pages/dashboard/dashboardConfig';
 
 /** The pages have their own tests; here the gateway never answers. */
 const pendingApi = createApiClient({
@@ -157,10 +158,31 @@ describe('App', () => {
     expect(await heading('Acceso no autorizado')).toBeDefined();
   });
 
-  it('lets staff into the staff portal', async () => {
+  it('lets staff into the panel of their role', async () => {
     renderApp('/staff', signedIn('auditor'));
 
+    expect(await heading('Panel de auditoría')).toBeDefined();
+  });
+
+  it('groups the panels of a user with several staff roles under the staff portal', async () => {
+    renderApp('/staff', signedIn('donor', 'logistics', 'hospital'));
+
     expect(await heading('Portal del personal')).toBeDefined();
+    expect(screen.getByRole('heading', { level: 2, name: 'Panel de logística' })).toBeDefined();
+    expect(screen.getByRole('heading', { level: 2, name: 'Panel del hospital' })).toBeDefined();
+  });
+
+  it.each(ROLES)('opens every link of the %s dashboard on a registered route', async (role) => {
+    const linked = DASHBOARD_CARDS[role].filter((card) => card.to);
+    for (const card of linked) {
+      renderApp(card.to!, signedIn(role));
+
+      const title = (await heading(/./)).textContent;
+
+      expect(title, `${role}: ${card.to}`).not.toBe('Página no encontrada');
+      expect(title, `${role}: ${card.to}`).not.toBe('Acceso no autorizado');
+      cleanup();
+    }
   });
 
   it.each([

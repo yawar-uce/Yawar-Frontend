@@ -29,6 +29,7 @@ function lazyRoute<Name extends string>(load: () => Promise<Record<Name, Compone
 const DesignSystem = lazyRoute(() => import('./pages/DesignSystem'), 'DesignSystem');
 const SignUp = lazyRoute(() => import('./pages/SignUp'), 'SignUp');
 const DonorHome = lazyRoute(() => import('./pages/DonorHome'), 'DonorHome');
+const StaffDashboard = lazyRoute(() => import('./pages/dashboard/RoleDashboard'), 'StaffDashboard');
 const DonorProfile = lazyRoute(() => import('./pages/DonorProfile'), 'DonorProfile');
 const DonorProfileEdit = lazyRoute(() => import('./pages/DonorProfileEdit'), 'DonorProfileEdit');
 const DonorConsents = lazyRoute(() => import('./pages/DonorConsents'), 'DonorConsents');
@@ -145,7 +146,7 @@ export function App() {
               path="/staff"
               element={
                 <RequireRole allowed={STAFF_ROLES}>
-                  <h1>Portal del personal</h1>
+                  <StaffDashboard />
                 </RequireRole>
               }
             />
