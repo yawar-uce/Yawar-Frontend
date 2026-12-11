@@ -1,6 +1,6 @@
 import type { BrowserContext, Page, Route } from '@playwright/test';
-import type { PointPageResponse } from '../../shared/src/points';
-import { POINTS_PAGE_FIRST, POINTS_PAGE_LAST } from '../../shared/src/testing/appointmentsFixtures';
+import type { PointPageResponse } from '@yawar/shared';
+import { POINTS_PAGE_FIRST, POINTS_PAGE_LAST, PROBLEM_BUSY, PROBLEM_INVALID_REQUEST } from '@yawar/shared/testing';
 
 /**
  * The backend of the web app without a backend (YAW-223): Keycloak and the API Gateway are answered by `page.route`, so
@@ -48,9 +48,13 @@ export interface Backend {
   /** Another session saved the profile: the ETag the app holds is now stale. */
   changedElsewhere(): void;
   profile(): Profile;
-  /** The pages GET /api/v1/donation-points serves, by page number (default: the two canonical pages). */
+  /**
+   * The pages GET /api/v1/donation-points serves for the canonical size (default: the two canonical pages). Like the API,
+   * the mock reads `page` and `size`: another size cuts the same points into pages of that size, and a size outside 1..50
+   * or a page outside 0..10000 answers 400 invalid-request.
+   */
   servePoints(pages: PointPageResponse[]): void;
-  /** The next `count` reads of the points answer `status` (problem+json, or an empty body for 401). */
+  /** The next `count` reads of the points answer `status` (problem+json of the shared fixtures, or an empty body for 401). */
   failPoints(status: number, count?: number): void;
   /** Adds X-Data-Age (seconds) to the points answers, like the gateway serving cached data. */
   pointsDataAge(seconds: number | undefined): void;
@@ -189,23 +193,34 @@ export async function mockBackend(
     if (!headers.authorization?.startsWith('Bearer ')) return problem(route, 401, 'Unauthorized');
     // ms-appointments: any signed-in user reads the points (HU-06), whatever the role.
     if (path === '/api/v1/donation-points' && request.method() === 'GET') {
+      const problemJson = (status: number, body: unknown, extra: Record<string, string> = {}) =>
+        route.fulfill({ status, headers: { ...CORS, 'Content-Type': 'application/problem+json', ...extra }, body: JSON.stringify(body) });
+
       if (pointFailures.left > 0) {
         pointFailures.left -= 1;
-        if (pointFailures.status === 401) return route.fulfill({ status: 401, headers: CORS });
-        return route.fulfill({
-          status: pointFailures.status,
-          headers: { ...CORS, 'Content-Type': 'application/problem+json', 'Retry-After': '1' },
-          body: JSON.stringify({
-            type: 'https://yawar.ec/problems/busy-try-again',
-            title: 'Servicio ocupado',
-            status: pointFailures.status,
-            detail: 'Inténtalo de nuevo en unos segundos.',
-          }),
-        });
+        const { status } = pointFailures;
+        if (status === 401) return route.fulfill({ status, headers: CORS });
+        if (status === 400) return problemJson(status, PROBLEM_INVALID_REQUEST);
+        return problemJson(status, { ...PROBLEM_BUSY, status }, { 'Retry-After': '1' });
       }
-      const requested = Number(new URL(request.url()).searchParams.get('page') ?? 0);
-      const page = pointPages[requested] ?? { page: requested, size: 20, hasNext: false, items: [] };
-      return json(200, page, pointsAge === undefined ? {} : { 'X-Data-Age': String(pointsAge) });
+
+      const query = new URL(request.url()).searchParams;
+      const requested = Number(query.get('page') ?? 0);
+      const size = Number(query.get('size') ?? 20);
+      const invalid = [
+        ...(Number.isInteger(requested) && requested >= 0 && requested <= 10_000 ? [] : ['page']),
+        ...(Number.isInteger(size) && size >= 1 && size <= 50 ? [] : ['size']),
+      ];
+      if (invalid.length > 0) return problemJson(400, { ...PROBLEM_INVALID_REQUEST, fields: invalid });
+
+      const canonicalSize = pointPages[0]?.size ?? 20;
+      if (size === canonicalSize) {
+        const served = pointPages[requested] ?? { page: requested, size, hasNext: false, items: [] };
+        return json(200, served, pointsAge === undefined ? {} : { 'X-Data-Age': String(pointsAge) });
+      }
+      const items = pointPages.flatMap((entry) => entry.items);
+      const slice = { page: requested, size, hasNext: (requested + 1) * size < items.length, items: items.slice(requested * size, (requested + 1) * size) };
+      return json(200, slice, pointsAge === undefined ? {} : { 'X-Data-Age': String(pointsAge) });
     }
     // Donor endpoints reject any token with a staff role, like ms-donors.
     if (roles.some((role) => role !== 'donor')) return problem(route, 403, 'Forbidden');
