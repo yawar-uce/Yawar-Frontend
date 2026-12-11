@@ -154,6 +154,18 @@ describe('TemperatureChart', () => {
     expect(container.querySelectorAll('path.chart__spread').length).toBeGreaterThan(0);
   });
 
+  it('does not call the last bucket «el último valor»: it says it is the last average, and raw readings keep «Último valor»', () => {
+    const buckets = bucketsOf(FRIDGE_PLASMA.id, new Date(NOW.getTime() - 24 * HOUR), NOW).map((bucket) => ({ at: bucket.bucket, min: bucket.min, max: bucket.max, avg: bucket.avg }));
+    const { unmount } = render(<TemperatureChart {...chartProps(FRIDGE_PLASMA, 24, { points: buckets, resolution: '5min' })} />);
+
+    const name = frame().getAttribute('aria-label')!;
+    expect(name).toMatch(/Último tramo: promedio -?\d+,\d\u00a0°C desde las \d\d:\d\d, hora de Ecuador\./);
+    expect(name).not.toContain('Último valor');
+    unmount();
+    render(<TemperatureChart {...chartProps(FRIDGE_RED, 1)} />);
+    expect(frame().getAttribute('aria-label')).toContain('Último valor');
+  });
+
   it('marks a huge spike «fuera de escala» with a chevron and says so in the summary', () => {
     const points = [...rawSeries(FRIDGE_RED.id, 1), { at: at(30.5), min: 400, max: 400, avg: 400 }];
     const { container } = render(<TemperatureChart {...chartProps(FRIDGE_RED, 1, { points, excursions: [] })} />);
