@@ -36,6 +36,11 @@ export interface ApiResponse<T> {
   etag?: string;
   /** Present when the gateway serves degraded (cached) data. */
   dataAgeSeconds?: number;
+  /**
+   * The instant the server wrote in the `Date` header (ISO 8601, UTC), when the response has a usable one. A browser only
+   * reads it when the gateway exposes it (CORS); a screen that needs "now" prefers it to the clock of the device.
+   */
+  serverTime?: string;
 }
 
 /** A response delivered as a file, named by the server. */
@@ -173,11 +178,13 @@ export function createApiClient({
         isJson && response.status !== 204 ? await response.json().catch(() => undefined) : undefined;
 
       const age = response.headers.get('X-Data-Age');
+      const date = Date.parse(response.headers.get('Date') ?? '');
       return {
         status: response.status,
         data: data as T,
         etag: response.headers.get('ETag') ?? undefined,
         dataAgeSeconds: age === null ? undefined : Number(age),
+        serverTime: Number.isNaN(date) ? undefined : new Date(date).toISOString(),
       };
     },
 
