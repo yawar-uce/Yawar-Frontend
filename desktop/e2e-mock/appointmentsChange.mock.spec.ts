@@ -49,8 +49,8 @@ test('reschedule: choose another slot and confirm with If-Match', async () => {
 
   await page.getByRole('button', { name: 'Reprogramar la cita el lunes 14 de diciembre a las 08:00' }).click();
   await dialog('Reprograma tu cita').getByRole('button', { name: 'Reprogramar para el lunes 14 de diciembre a las 08:30, 1 cupo' }).click();
-  await dialog('Confirma el cambio').getByRole('button', { name: 'Confirmar cambio' }).click();
-  await expect(dialog('Tu cita se cambió')).toBeVisible();
+  await dialog('Confirma la reprogramación').getByRole('button', { name: 'Confirmar reprogramación' }).click();
+  await expect(dialog('Tu cita se reprogramó')).toBeVisible();
 
   expect(api.calls.find((call) => call.method === 'PUT')?.ifMatch).toBe('"0"');
   expect(api.active()[0].slotId).toBe(MON_0830.id);
