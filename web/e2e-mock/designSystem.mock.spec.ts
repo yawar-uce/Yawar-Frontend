@@ -167,3 +167,13 @@ test('touch targets: every button, select, input and link button is at least 44 
 
   expect(small).toEqual([]);
 });
+
+test('brand: the favicon is served as an SVG image and the page links it', async ({ page, request }) => {
+  await openPage(page);
+
+  const response = await request.get('/favicon.svg');
+
+  expect(response.status()).toBe(200);
+  expect(response.headers()['content-type']).toContain('image/svg+xml');
+  await expect(page.locator('link[rel="icon"]')).toHaveAttribute('href', '/favicon.svg');
+});

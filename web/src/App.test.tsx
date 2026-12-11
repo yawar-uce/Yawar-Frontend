@@ -58,6 +58,17 @@ describe('App', () => {
     expect(screen.getByRole('status').textContent).toBe('Cargando…');
   });
 
+  it('keeps the home link named "Yawar, inicio" around the logo', async () => {
+    renderApp('/', anonymous);
+    await heading('Yawar');
+
+    const home = screen.getByRole('link', { name: 'Yawar, inicio' });
+
+    expect(home.getAttribute('href')).toBe('/');
+    expect(home.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
+    expect(home.textContent).toBe('Yawar');
+  });
+
   it('explains that the identity service is unreachable', async () => {
     renderApp('/', () => Promise.reject(new Error('down')));
 

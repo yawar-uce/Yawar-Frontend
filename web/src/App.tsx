@@ -1,6 +1,7 @@
 import { STAFF_ROLES } from '@yawar/shared';
 import { lazy, Suspense } from 'react';
 import { Link, Navigate, Route, Routes } from 'react-router';
+import { Logo } from './brand/Logo';
 import { useAuth } from './auth/context';
 import { RequireRole } from './auth/RequireRole';
 import { readReturnTo } from './auth/returnTo';
@@ -25,10 +26,7 @@ export function App() {
       <header>
         <nav aria-label="Principal">
           <Link className="brand" to="/" aria-label="Yawar, inicio">
-            <svg viewBox="0 0 18 24" aria-hidden="true" focusable="false">
-              <path d="M9 0C9 0 0 10.5 0 15.5a9 9 0 0 0 18 0C18 10.5 9 0 9 0Z" />
-            </svg>
-            Yawar
+            <Logo />
           </Link>
           {state.status === 'authenticated' && (
             <>
