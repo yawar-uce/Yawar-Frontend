@@ -435,3 +435,24 @@ violation in the light and the dark theme (also with the Modal open), that the M
 backdrop and scroll lock, that the scrolling Table is keyboard reachable and that every control is at least
 44 x 44 px. The helper `expectNoSeriousA11yViolations(page)` in `web/e2e-mock/a11y.ts` is reusable: call it
 on every screen of every new e2e scenario.
+
+## 11. Dashboards
+
+Every role has a dashboard built from base components: `Card`, `Icon`, `EmptyState`, `LoadingState`, `ErrorState`
+and `Alert`. The code is in `web/src/pages/dashboard/`.
+
+| Piece | Role |
+|---|---|
+| `dashboardConfig.ts` | The one typed list, role -> cards (`title`, `description`, `icon`, optional `to`), and the h1 of each role |
+| `RoleDashboard.tsx` | `DashboardPage` (h1 and "Hola, {name}."), `CardGrid`, `RoleDashboard` and `StaffDashboard` (`/staff`) |
+| `dashboard.css` | Tokens only; cards flow from one column at 360 px |
+
+Rules:
+- A card with `to` is a link: the title (the h2) is the link, so its name is the plain task name, and a stretched
+  `::after` makes the whole card the target (at least 44 px). A card without `to` is a task whose screen is not built
+  yet: plain title, dashed flat card and a text badge "Próximamente", never a link or a button. Never link to a route
+  that does not exist (a test in `App.test.tsx` opens every `to`) and never show invented counts or statistics.
+- The h1 is "Portal del donante" for the donor and "Panel de ..." for each staff role. A user with several staff roles
+  gets "Portal del personal" with one `h2` group per role (fixed order) and the card titles as `h3`.
+- Cards are not list items, so a page keeps a single list of its own (the donor's consents).
+- To add a task, add a card to the config; when its screen ships, add `to` and the route in `App.tsx`.
