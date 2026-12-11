@@ -122,6 +122,24 @@ describe('DonorExport', () => {
     expect(downloads).toEqual([FILE_NAME]);
   });
 
+  it('shows the privacy warning as a static notice, not a live region', () => {
+    renderExport();
+
+    const notice = screen.getByText(/Guárdalo en un lugar seguro/).closest('.ui-alert') as HTMLElement;
+    expect(notice.hasAttribute('role')).toBe(false);
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('announces the start of the download through a live region that was already there', async () => {
+    renderExport();
+    const region = screen.getByRole('status');
+    expect(region.textContent).toBe('');
+
+    fireEvent.click(button());
+
+    await waitFor(() => expect(region.textContent).toBe('La descarga comenzó.'));
+  });
+
   it('tells a donor without profile to open it first', async () => {
     renderExport(() => problem(404));
 

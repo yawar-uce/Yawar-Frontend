@@ -3,8 +3,10 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { useApi } from '../api/context';
 import { useAuth } from '../auth/context';
+import { Alert, Button, ButtonLink, Card } from '../ui';
 import { exportErrorMessage, isTransient, needsNewSignIn, statusOf } from './donorMessages';
 import { saveFile } from './saveFile';
+import './donor.css';
 
 const STARTED_MESSAGE = 'La descarga comenzó.';
 
@@ -37,54 +39,69 @@ export function DonorExport() {
   }
 
   return (
-    <>
+    <div className="donor-page">
       <h1 ref={heading} tabIndex={-1}>
         Descargar mis datos
       </h1>
       <p>
         <Link to="/donor/profile">Volver a mi perfil</Link>
       </p>
-      <p>Puedes descargar una copia de los datos que Yawar guarda sobre ti. El archivo incluye:</p>
-      <ul>
-        <li>tu perfil;</li>
-        <li>tus consentimientos, activos y retirados;</li>
-        <li>el historial de cambios de tu perfil;</li>
-        <li>tus solicitudes de corrección del tipo de sangre;</li>
-        <li>el correo y el nombre de tu cuenta.</li>
-      </ul>
-      <p className="notice">
-        Es un archivo personal con datos de salud. Guárdalo en un lugar seguro y no lo compartas.
-        Yawar no conserva ninguna copia en tu navegador.
-      </p>
 
-      <div role="status">{started && <p>{STARTED_MESSAGE}</p>}</div>
+      <Card
+        footer={
+          <Button disabled={downloading} loading={downloading} onClick={() => void download()}>
+            {downloading ? 'Preparando el archivo…' : 'Descargar mis datos'}
+          </Button>
+        }
+      >
+        <p>Puedes descargar una copia de los datos que Yawar guarda sobre ti. El archivo incluye:</p>
+        <ul className="donor-list">
+          <li>tu perfil;</li>
+          <li>tus consentimientos, activos y retirados;</li>
+          <li>el historial de cambios de tu perfil;</li>
+          <li>tus solicitudes de corrección del tipo de sangre;</li>
+          <li>el correo y el nombre de tu cuenta.</li>
+        </ul>
+        <Alert tone="warning" live={false}>
+          <p>
+            Es un archivo personal con datos de salud. Guárdalo en un lugar seguro y no lo compartas.
+            Yawar no conserva ninguna copia en tu navegador.
+          </p>
+        </Alert>
+      </Card>
+
+      {/* The live region stays on the page; the message is put inside it, so it is announced. */}
+      <div className="donor-live" role="status">
+        {started && (
+          <Alert tone="success" live={false}>
+            <p>{STARTED_MESSAGE}</p>
+          </Alert>
+        )}
+      </div>
       {failedStatus !== null && (
-        <div role="alert">
+        <Alert tone="danger">
           <p>{exportErrorMessage(failedStatus)}</p>
-          {needsNewSignIn(failedStatus) && (
-            <button type="button" onClick={() => void login('/donor/export')}>
-              Ingresar de nuevo
-            </button>
+          {(needsNewSignIn(failedStatus) || failedStatus === 404 || isTransient(failedStatus)) && (
+            <div className="donor-actions">
+              {needsNewSignIn(failedStatus) && (
+                <Button variant="secondary" onClick={() => void login('/donor/export')}>
+                  Ingresar de nuevo
+                </Button>
+              )}
+              {failedStatus === 404 && (
+                <ButtonLink variant="secondary" to="/donor/profile">
+                  Abrir mi perfil
+                </ButtonLink>
+              )}
+              {isTransient(failedStatus) && (
+                <Button variant="secondary" onClick={() => void download()}>
+                  Reintentar
+                </Button>
+              )}
+            </div>
           )}
-          {failedStatus === 404 && <Link to="/donor/profile">Abrir mi perfil</Link>}
-          {isTransient(failedStatus) && (
-            <button type="button" onClick={() => void download()}>
-              Reintentar
-            </button>
-          )}
-        </div>
+        </Alert>
       )}
-
-      <p>
-        <button
-          type="button"
-          disabled={downloading}
-          aria-busy={downloading}
-          onClick={() => void download()}
-        >
-          {downloading ? 'Preparando el archivo…' : 'Descargar mis datos'}
-        </button>
-      </p>
-    </>
+    </div>
   );
 }
