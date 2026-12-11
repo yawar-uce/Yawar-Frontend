@@ -48,18 +48,18 @@ for (const role of ['recruitment', 'administrator']) {
   });
 }
 
-test('the list shows the type, validity, status and schedule of each point, in Ecuador time', async ({ page }) => {
+test('the list shows the type, validity and schedule of each point, in Ecuador time, without a status column', async ({ page }) => {
   await openList(page);
 
   const row = (name: string) => page.getByRole('row').filter({ has: page.getByRole('rowheader', { name: new RegExp(name) }) });
   await expect(row('Cruz Roja Quito')).toContainText('Fijo');
   await expect(row('Cruz Roja Quito')).toContainText('Permanente');
-  await expect(row('Cruz Roja Quito')).toContainText('Activo');
   await expect(row('Cruz Roja Quito')).toContainText('Lunes a jueves: 08:00 a 12:00');
   await expect(row('Cruz Roja Quito')).toContainText('Viernes: 08:00 a 12:00, 14:00 a 20:00');
   await expect(row('Jornada Universidad Central')).toContainText('Temporal');
   await expect(row('Jornada Universidad Central')).toContainText('Del 14 de diciembre de 2026 al 18 de diciembre de 2026');
-  await expect(page.getByText('Los puntos cerrados ya no aparecen en esta lista.')).toBeVisible();
+  await expect(page.getByRole('columnheader', { name: 'Estado' })).toHaveCount(0);
+  await expect(page.getByText('Los puntos cerrados y las jornadas que ya terminaron no aparecen en esta lista.')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Nuevo punto' })).toHaveAttribute('href', '/staff/points/new');
   await expect(page.getByRole('link', { name: 'Editar Cruz Roja Quito' })).toHaveAttribute('href', `/staff/points/${POINT_FIXED.id}/edit`);
 });
@@ -80,6 +80,26 @@ test('a closed point is not listed, and the open ones are', async ({ page }) => 
   await expect(page.getByRole('rowheader')).toHaveCount(1);
   await expect(page.getByRole('rowheader', { name: /Hospital Eugenio Espejo/ })).toHaveCount(0);
   expect(points.all()).toHaveLength(2);
+});
+
+test('a drive whose last day has passed in Ecuador is not listed, whatever the real date is', async ({ page }) => {
+  const { points } = await openList(page);
+  const drive = page.getByRole('rowheader', { name: /Jornada Universidad Central/ });
+  await expect(drive).toBeVisible();
+
+  // 22:00 of 18 December in Ecuador is already 19 December in UTC and Tokyo: the last day of the drive is not over.
+  points.setNow('2026-12-19T03:00:00Z');
+  await page.reload();
+  await expect(h1(page)).toBeVisible();
+  await expect(drive).toBeVisible();
+
+  // 01:00 of 19 December in Ecuador: the drive has ended, the permanent points stay.
+  points.setNow('2026-12-19T06:00:00Z');
+  await page.reload();
+  await expect(h1(page)).toBeVisible();
+  await expect(page.getByRole('rowheader', { name: /Cruz Roja Quito/ })).toBeVisible();
+  await expect(drive).toHaveCount(0);
+  expect(points.all()).toHaveLength(4);
 });
 
 test('load more: the next page is added, the focus moves to its first point and the button goes away', async ({ page }) => {

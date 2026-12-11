@@ -1,5 +1,5 @@
 import type { BrowserContext, Page, Route } from '@playwright/test';
-import type { PointPageResponse, PointResponse } from '@yawar/shared';
+import { ecuadorDayKey, type PointPageResponse, type PointResponse } from '@yawar/shared';
 import {
   POINT_FIXED,
   POINT_NO_SLOTS,
@@ -19,6 +19,11 @@ import {
  * If-Match like ms-donors.
  */
 const KEYCLOAK = 'http://localhost:8080/realms/yawar-dev/protocol/openid-connect';
+/**
+ * The instant the mock takes as "now" to expire a drive: a fixed one, so the scenarios do not start to fail the day after
+ * the canonical drive (14 to 18 December 2026) ends. It is 10:00 in Ecuador on the first day of that drive.
+ */
+export const MOCK_NOW = '2026-12-14T15:00:00Z';
 /** The Vite server of web; the desktop app (localhost:5180) and the mobile bundle pass their own origin. */
 const ORIGIN = 'http://localhost:5173';
 
@@ -61,6 +66,8 @@ export interface ManagedPoints {
   all(): PointResponse[];
   /** The ETag the API holds for the point now, or undefined when there is no such point. */
   etagOf(id: string): string | undefined;
+  /** Moves the clock the mock expires drives with (an instant, like '2026-12-19T06:00:00Z'). */
+  setNow(instant: string): void;
   /** Another session edited the point: its version moves on, so the ETag the app holds is stale. */
   editElsewhere(id: string, changes?: Partial<Pick<PointResponse, 'name' | 'address'>>): void;
 }
@@ -84,9 +91,10 @@ export interface Backend {
   /**
    * Keeps the points in memory for this test (default: the four canonical points, three of them open). The list serves
    * the open ones ordered by name, a closed one is never listed, and the staff read any point by its id; a donor gets 404
-   * for a closed one. The mock does not expire a drive by date, so the canonical drive stays listed on any day.
+   * for a closed one. Like the API, the list leaves out a drive whose `validTo` is before today in America/Guayaquil; "now"
+   * is `MOCK_NOW` unless `now` says otherwise, never the real clock.
    */
-  managePoints(initial?: PointResponse[]): ManagedPoints;
+  managePoints(initial?: PointResponse[], options?: { now?: string }): ManagedPoints;
   deleted(): boolean;
   signedIn(): boolean;
 }
@@ -163,6 +171,7 @@ export async function mockBackend(
   let pointsAge: number | undefined;
   // Set by managePoints: the stateful store the staff screens change.
   let store: Map<string, { point: PointResponse; version: number }> | null = null;
+  let mockNow = MOCK_NOW;
   const isPointStaff = roles.some((role) => role === 'recruitment' || role === 'administrator');
 
   // keycloak-js first asks an iframe of Keycloak whether the browser allows third-party cookies.
@@ -246,10 +255,12 @@ export async function mockBackend(
       if (invalid.length > 0) return problemJson(400, { ...PROBLEM_INVALID_REQUEST, fields: invalid });
 
       if (store) {
-        // Like the API: the points open for booking, by name, cut in pages of the size asked for.
+        // Like the API: the points open for booking (active, and for a drive its last day not yet over in Ecuador), by name,
+        // cut in pages of the size asked for.
+        const today = ecuadorDayKey(mockNow);
         const open = [...store.values()]
           .map((entry) => entry.point)
-          .filter((point) => point.status === 'ACTIVE')
+          .filter((point) => point.status === 'ACTIVE' && !(point.validTo && point.validTo < today))
           .sort((a, b) => a.name.localeCompare(b.name, 'es'));
         const slice = { page: requested, size, hasNext: (requested + 1) * size < open.length, items: open.slice(requested * size, (requested + 1) * size) };
         return json(200, slice, pointsAge === undefined ? {} : { 'X-Data-Age': String(pointsAge) });
@@ -332,11 +343,15 @@ export async function mockBackend(
     pointsDataAge: (seconds) => {
       pointsAge = seconds;
     },
-    managePoints: (initial = [POINT_FIXED, POINT_TEMPORARY, POINT_NO_SLOTS, POINT_SECOND_PAGE]) => {
+    managePoints: (initial = [POINT_FIXED, POINT_TEMPORARY, POINT_NO_SLOTS, POINT_SECOND_PAGE], { now = MOCK_NOW } = {}) => {
+      mockNow = now;
       store = new Map(initial.map((point) => [point.id, { point: structuredClone(point), version: 0 }]));
       const entries = store;
       return {
         all: () => [...entries.values()].map((entry) => entry.point),
+        setNow: (instant) => {
+          mockNow = instant;
+        },
         etagOf: (id) => (entries.has(id) ? `"${entries.get(id)!.version}"` : undefined),
         editElsewhere: (id, changes = {}) => {
           const entry = entries.get(id);
