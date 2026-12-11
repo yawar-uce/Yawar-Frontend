@@ -7,7 +7,7 @@ import { useAuth } from '../auth/context';
 import { Alert, Button, buttonClassName, Card, EmptyState, ErrorState, LoadingState } from '../ui';
 import type { BookingOutcome } from './booking/BookingDialog';
 import { createBookingIntents, DONATION_POINTS_QUERY_KEY } from './booking/bookingFlow';
-import { bookedText, refreshNotice } from './booking/bookingMessages';
+import { bookedText } from './booking/bookingMessages';
 import { EligibilityNotice } from './booking/EligibilityNotice';
 import { SlotPicker } from './booking/SlotPicker';
 import { isTransient, needsNewSignIn, statusOf } from './donorMessages';
@@ -52,6 +52,30 @@ function PointCard({ point, canBook, onPick }: { point: PointResponse; canBook: 
   const validity = validityLabel(point);
   const directions = directionsUrl(point.lat, point.lon);
 
+  const weekly = (
+    <>
+      <h3 className="point__subtitle">Horario semanal (hora de Ecuador)</h3>
+      {schedule.length === 0 ? (
+        <p>Este punto aún no tiene horario.</p>
+      ) : (
+        <dl className="point__schedule">
+          {schedule.map((line) => (
+            <div key={line.days}>
+              <dt>{capitalizeFirst(line.days)}</dt>
+              <dd>{line.windows.join(', ')}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+    </>
+  );
+  const slots = (
+    <>
+      <h3 className="point__subtitle">Cupos de los próximos días</h3>
+      <SlotPicker point={point} action={canBook ? 'Reservar' : undefined} onPick={(slot) => onPick(point, slot)} />
+    </>
+  );
+
   return (
     <Card
       as="article"
@@ -66,22 +90,9 @@ function PointCard({ point, canBook, onPick }: { point: PointResponse; canBook: 
       </p>
       <p className="point__address">{point.address}</p>
 
-      <h3 className="point__subtitle">Horario semanal (hora de Ecuador)</h3>
-      {schedule.length === 0 ? (
-        <p>Este punto aún no tiene horario.</p>
-      ) : (
-        <dl className="point__schedule">
-          {schedule.map((line) => (
-            <div key={line.days}>
-              <dt>{capitalizeFirst(line.days)}</dt>
-              <dd>{line.windows.join(', ')}</dd>
-            </div>
-          ))}
-        </dl>
-      )}
-
-      <h3 className="point__subtitle">Cupos de los próximos días</h3>
-      <SlotPicker point={point} action={canBook ? 'Reservar' : undefined} onPick={(slot) => onPick(point, slot)} />
+      {/* A donor came to book: on a phone the slots come before the weekly schedule, so they are not below a long list. */}
+      {canBook ? slots : weekly}
+      {canBook ? weekly : slots}
 
       {directions && (
         <p className="point__directions">
@@ -194,7 +205,7 @@ export function DonorPoints() {
       setNotice({ tone: 'success', text: bookedText(point.name, outcome.appointment.startsAt), link: true });
       moveFocusTo({ pointId: point.id });
     } else if (outcome.kind === 'refresh') {
-      setNotice({ tone: 'warning', text: refreshNotice(outcome.failure, point.name), link: false });
+      setNotice({ tone: 'warning', text: outcome.notice, link: false });
       // The slots on screen are out of date: read them again, then put the focus on what is left of the same point and day.
       await queryClient.invalidateQueries({ queryKey: DONATION_POINTS_QUERY_KEY });
       moveFocusTo({ slotsOf: { pointId: point.id, day: ecuadorDayKey(slot.startsAt) } });
@@ -214,10 +225,21 @@ export function DonorPoints() {
       </p>
 
       {isDonor && <EligibilityNotice />}
-      {/* Mounted with the page, empty, and filled after a booking: what it says is announced politely. */}
+      {/*
+        What the page says after the dialog closed. The booked text was already announced by the status of the dialog, so its
+        notice is visible but not live (a second announcement of the same sentence); the warning that the slots were read again
+        is news, and goes in a live region mounted with the page, empty, and filled afterwards.
+      */}
       <div role="status" className="booking-notice">
-        {notice && (
-          <Alert tone={notice.tone} live={false}>
+        {notice?.tone === 'warning' && (
+          <Alert tone="warning" live={false}>
+            <p>{notice.text}</p>
+          </Alert>
+        )}
+      </div>
+      <div className="booking-notice">
+        {notice?.tone === 'success' && (
+          <Alert tone="success" live={false}>
             <p>{notice.text}</p>
             {notice.link && <Link to="/donor/appointments">Ver mis citas</Link>}
           </Alert>
@@ -281,7 +303,14 @@ export function DonorPoints() {
 
       {isDonor && picked && (
         <Suspense fallback={null}>
-          <BookingDialog point={picked.point} slot={picked.slot} intents={intents} onClose={(outcome) => void closeBooking(outcome)} />
+          {/* One dialog per slot: another slot is another dialog, with its own state, never one reused by the browser. */}
+          <BookingDialog
+            key={picked.slot.id}
+            point={picked.point}
+            slot={picked.slot}
+            intents={intents}
+            onClose={(outcome) => void closeBooking(outcome)}
+          />
         </Suspense>
       )}
     </div>

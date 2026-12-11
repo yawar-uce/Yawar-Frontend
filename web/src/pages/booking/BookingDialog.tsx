@@ -8,14 +8,15 @@ import {
   type FreeSlot,
   type PointResponse,
 } from '@yawar/shared';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useApi } from '../../api/context';
 import { useAuth } from '../../auth/context';
 import { Alert, Button, ButtonLink, Modal } from '../../ui';
 import { APPOINTMENTS_QUERY_KEY } from '../appointmentsView';
 import { capitalizeFirst } from '../pointsView';
 import { bookWithRetries, DONATION_POINTS_QUERY_KEY, type BookingIntents, type BookingProgress } from './bookingFlow';
-import { BUSY_WAIT_TEXT, bookedText, failureView, PREPARING_TEXT, SENDING_TEXT } from './bookingMessages';
+import { BUSY_WAIT_TEXT, failureView, PREPARING_TEXT, refreshNotice, SENDING_TEXT } from './bookingFailures';
+import { bookedText } from './bookingMessages';
 import { forgetEligibleFrom, rememberEligibleFrom } from './EligibilityNotice';
 import './booking.css';
 
@@ -23,8 +24,11 @@ import './booking.css';
 export type BookingOutcome =
   | { kind: 'dismissed' }
   | { kind: 'booked'; appointment: AppointmentResponse }
-  /** The answer says the slots on screen are out of date: the page reads them again and says why. */
-  | { kind: 'refresh'; failure: AppointmentFailure };
+  /**
+   * The answer says the slots on screen are out of date: the page reads them again and says `notice`, which the dialog words
+   * (the texts of the failures stay in this lazy chunk, not in the page).
+   */
+  | { kind: 'refresh'; failure: AppointmentFailure; notice: string };
 
 export interface BookingDialogProps {
   point: PointResponse;
@@ -62,11 +66,21 @@ export function BookingDialog({ point, slot, intents, onClose }: BookingDialogPr
 
   const requestOut = view.phase === 'sending' && view.progress.kind === 'sending';
   const failure = view.phase === 'failed' ? failureView(view.failure) : null;
+  // The request may or may not have been applied, or nothing was done yet but the same one can be sent again: the donor may
+  // want to look at her appointments, and the lists on screen may be out of date.
+  const unsettled = view.phase === 'failed' && isRetryableWithSameKey(view.failure);
 
-  // The focus starts on the main action and follows it when the dialog changes what it offers.
-  useEffect(() => {
-    primary.current?.focus();
+  // The focus starts on the main action and follows it when the dialog changes what it offers. A change of view moves it before
+  // the browser paints, so it is already in place when the new view is shown. The first time it has to wait for the effect of
+  // Modal, which opens the dialog: a button of a dialog that is not open yet cannot take the focus.
+  const shown = useRef(false);
+  useLayoutEffect(() => {
+    if (shown.current) primary.current?.focus();
   }, [view.phase]);
+  useEffect(() => {
+    shown.current = true;
+    primary.current?.focus();
+  }, []);
 
   // Closing the dialog stops the waits between attempts; a request that is out is never cancelled.
   useEffect(() => () => waits.current?.abort(), []);
@@ -87,31 +101,43 @@ export function BookingDialog({ point, slot, intents, onClose }: BookingDialogPr
       },
     });
     running.current = false;
-    if (result.kind === 'aborted' || controller.signal.aborted) return;
 
+    // A 201 is never dropped, also when the dialog was closed or unmounted while the request was out (the donor left the page):
+    // the appointment exists, so the key is spent, the notice is stale and both lists must be read again. Only the screen of
+    // the dialog is skipped, because it is gone.
     if (result.kind === 'booked') {
-      intents.discard();
+      intents.discard(slot.id);
       forgetEligibleFrom(queryClient);
-      void queryClient.invalidateQueries({ queryKey: DONATION_POINTS_QUERY_KEY });
-      void queryClient.invalidateQueries({ queryKey: APPOINTMENTS_QUERY_KEY });
-      setView({ phase: 'done', appointment: result.appointment });
+      reconcile();
+      if (!controller.signal.aborted) setView({ phase: 'done', appointment: result.appointment });
       return;
     }
+    if (result.kind === 'aborted' || controller.signal.aborted) return;
 
     // A final answer ends the intent: the next confirmation is another one. A failure whose result is unknown keeps the key.
-    if (!isRetryableWithSameKey(result.failure)) intents.discard();
+    if (!isRetryableWithSameKey(result.failure)) intents.discard(slot.id);
     if (result.failure.kind === 'not-eligible' && result.failure.nextEligibleDate !== undefined) {
       rememberEligibleFrom(queryClient, result.failure.nextEligibleDate);
     }
     setView({ phase: 'failed', failure: result.failure });
   }
 
+  /** Reads the points and the appointments again: what is on screen may no longer be what the service holds. */
+  function reconcile() {
+    void queryClient.invalidateQueries({ queryKey: DONATION_POINTS_QUERY_KEY });
+    void queryClient.invalidateQueries({ queryKey: APPOINTMENTS_QUERY_KEY });
+  }
+
   function finish() {
     if (requestOut) return;
     waits.current?.abort();
+    // The donor leaves without knowing whether the booking exists (a lost answer, a busy service): the lists are read again,
+    // so a booking that did go through shows up and a slot that was taken does not.
+    if (unsettled) reconcile();
     if (view.phase === 'done') onClose({ kind: 'booked', appointment: view.appointment });
-    else if (failure?.action === 'refresh' && view.phase === 'failed') onClose({ kind: 'refresh', failure: view.failure });
-    else onClose({ kind: 'dismissed' });
+    else if (failure?.action === 'refresh' && view.phase === 'failed') {
+      onClose({ kind: 'refresh', failure: view.failure, notice: refreshNotice(view.failure, point.name) });
+    } else onClose({ kind: 'dismissed' });
   }
 
   const setPrimary = (element: HTMLElement | null) => {
@@ -153,9 +179,16 @@ export function BookingDialog({ point, slot, intents, onClose }: BookingDialogPr
   // "Cerrar" is the main action of a failure that has nothing else to offer: it needs no second button.
   const secondary =
     failure?.action === 'close' ? null : (
-      <Button variant="secondary" disabled={requestOut} onClick={finish}>
-        {view.phase === 'done' || view.phase === 'failed' ? 'Cerrar' : 'Volver'}
-      </Button>
+      <>
+        {unsettled && (
+          <ButtonLink variant="secondary" to="/donor/appointments" onClick={reconcile}>
+            Ver mis citas
+          </ButtonLink>
+        )}
+        <Button variant="secondary" disabled={requestOut} onClick={finish}>
+          {view.phase === 'done' || view.phase === 'failed' ? 'Cerrar' : 'Volver'}
+        </Button>
+      </>
     );
 
   const status =
