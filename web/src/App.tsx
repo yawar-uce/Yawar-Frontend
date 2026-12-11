@@ -12,7 +12,7 @@ import { DonorProfile } from './pages/DonorProfile';
 import { DonorProfileEdit } from './pages/DonorProfileEdit';
 import { Home } from './pages/Home';
 import { SignUp } from './pages/SignUp';
-import { LoadingState, ThemeToggle } from './ui';
+import { LoadingState, RouteErrorBoundary, ThemeToggle } from './ui';
 
 // Internal page, loaded on demand so it never weighs on the main bundle.
 const DesignSystem = lazy(() => import('./pages/DesignSystem').then((module) => ({ default: module.DesignSystem })));
@@ -69,9 +69,11 @@ export function App() {
             <Route
               path="/design-system"
               element={
-                <Suspense fallback={<LoadingState />}>
-                  <DesignSystem />
-                </Suspense>
+                <RouteErrorBoundary>
+                  <Suspense fallback={<LoadingState />}>
+                    <DesignSystem />
+                  </Suspense>
+                </RouteErrorBoundary>
               }
             />
             <Route
