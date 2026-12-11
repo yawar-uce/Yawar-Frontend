@@ -82,17 +82,44 @@ function displayShowing(rect, displays) {
  * work area it is on. `displays` and `primary` are Electron's `screen.getAllDisplays()` and `getPrimaryDisplay()`.
  */
 export function resolveBounds(saved, displays, primary) {
+  return place(saved, displays, primary).bounds;
+}
+
+/** The smallest height of a window on `area`: 600 px, or the whole work area when that is shorter (a small or scaled display). */
+export const minHeightFor = (area) => Math.min(MIN_HEIGHT, area.height);
+
+/**
+ * The bounds (see `resolveBounds`) and the work area the window opens on. The height never goes below `minHeightFor(area)`,
+ * so a window never opens taller than the display that shows it.
+ */
+function place(saved, displays, primary) {
   const fit = (width, height, area) => ({
-    width: clamp(width, MIN_WIDTH, Math.max(MIN_WIDTH, area.width)),
-    height: clamp(height, MIN_HEIGHT, Math.max(MIN_HEIGHT, area.height)),
+    area,
+    size: {
+      width: clamp(width, MIN_WIDTH, Math.max(MIN_WIDTH, area.width)),
+      height: clamp(height, minHeightFor(area), Math.max(minHeightFor(area), area.height)),
+    },
   });
-  if (!saved) return fit(DEFAULT_WIDTH, DEFAULT_HEIGHT, primary.workArea);
+  if (!saved) {
+    const { area, size } = fit(DEFAULT_WIDTH, DEFAULT_HEIGHT, primary.workArea);
+    return { area, bounds: size };
+  }
   if (saved.x !== undefined) {
     const rect = { x: saved.x, y: saved.y, width: Math.max(saved.width, MIN_WIDTH), height: Math.max(saved.height, MIN_HEIGHT) };
     const display = displayShowing(rect, displays);
-    if (display) return { x: saved.x, y: saved.y, ...fit(saved.width, saved.height, display.workArea) };
+    if (display) {
+      const { area, size } = fit(saved.width, saved.height, display.workArea);
+      return { area, bounds: { x: saved.x, y: saved.y, ...size } };
+    }
   }
-  return fit(saved.width, saved.height, primary.workArea);
+  const { area, size } = fit(saved.width, saved.height, primary.workArea);
+  return { area, bounds: size };
+}
+
+/** What `new BrowserWindow` takes for the geometry: the bounds plus the minimum size that fits the display it opens on. */
+export function windowGeometry(saved, displays, primary) {
+  const { area, bounds } = place(saved, displays, primary);
+  return { ...bounds, minWidth: MIN_WIDTH, minHeight: minHeightFor(area) };
 }
 
 /**

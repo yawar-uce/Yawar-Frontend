@@ -8,7 +8,7 @@ import { createMenuTemplate } from './menu.js';
 import { createNavigationPolicy } from './navigation.js';
 import { startServer } from './server.js';
 import { showWhenReady } from './showWindow.js';
-import { loadWindowState, MIN_HEIGHT, MIN_WIDTH, resolveBounds, STATE_FILE, trackWindowState } from './windowState.js';
+import { loadWindowState, STATE_FILE, trackWindowState, windowGeometry } from './windowState.js';
 
 /** Registered in the Keycloak client `yawar-desktop`; changing it requires changing the realm. */
 const PORT = 5180;
@@ -73,10 +73,8 @@ function createWindow(policy) {
   const saved = loadWindowState(stateFile);
   const window = new BrowserWindow({
     // Saved geometry, checked against the displays that exist now (windowState.js); the size is that of the content.
-    ...resolveBounds(saved, screen.getAllDisplays(), screen.getPrimaryDisplay()),
+    ...windowGeometry(saved, screen.getAllDisplays(), screen.getPrimaryDisplay()),
     useContentSize: true,
-    minWidth: MIN_WIDTH,
-    minHeight: MIN_HEIGHT,
     title: APP_NAME,
     icon: path.join(import.meta.dirname, '..', 'build', 'icon.png'),
     // Hidden until the first paint, with the colour of the page behind it: no white flash.

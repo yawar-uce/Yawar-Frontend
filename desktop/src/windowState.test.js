@@ -9,10 +9,12 @@ import {
   loadWindowState,
   MIN_HEIGHT,
   MIN_WIDTH,
+  minHeightFor,
   resolveBounds,
   sanitize,
   saveWindowState,
   trackWindowState,
+  windowGeometry,
 } from './windowState.js';
 
 const display = (x, y, width, height) => ({ workArea: { x, y, width, height } });
@@ -106,7 +108,24 @@ describe('resolveBounds', () => {
 
   it('shrinks the default to a small screen, but never below the minimum', () => {
     expect(resolveBounds(null, [display(0, 0, 1366, 728)], display(0, 0, 1366, 728))).toEqual({ width: 1100, height: 728 });
-    expect(resolveBounds(null, [display(0, 0, 320, 480)], display(0, 0, 320, 480))).toEqual({ width: MIN_WIDTH, height: MIN_HEIGHT });
+    expect(resolveBounds(null, [display(0, 0, 320, 480)], display(0, 0, 320, 480))).toEqual({ width: MIN_WIDTH, height: 480 });
+  });
+
+  it('never opens taller than a small or scaled display: the minimum height is the work area when that is under 600', () => {
+    const small = display(0, 0, 1280, 540);
+    expect(minHeightFor(small.workArea)).toBe(540);
+    expect(minHeightFor(primary.workArea)).toBe(MIN_HEIGHT);
+    expect(resolveBounds(null, [small], small)).toEqual({ width: 1100, height: 540 });
+    expect(resolveBounds(saved({ x: 0, y: 0, height: 100 }), [small], small)).toEqual({ x: 0, y: 0, width: 900, height: 540 });
+  });
+
+  it('gives the window a minimum height that fits the display it opens on', () => {
+    const small = display(0, 0, 1280, 540);
+    expect(windowGeometry(null, [small], small)).toEqual({ width: 1100, height: 540, minWidth: MIN_WIDTH, minHeight: 540 });
+    expect(windowGeometry(saved(), displays, primary)).toEqual({ x: 100, y: 80, width: 900, height: 700, minWidth: MIN_WIDTH, minHeight: MIN_HEIGHT });
+    // On the monitor where the saved window is, not on the primary one.
+    const tall = display(0, 0, 1920, 1040);
+    expect(windowGeometry(saved({ x: 2000, y: 50 }), [tall, display(1920, 0, 1024, 500)], tall)).toMatchObject({ height: 500, minHeight: 500 });
   });
 
   it('restores a window where it was, when a display shows it', () => {

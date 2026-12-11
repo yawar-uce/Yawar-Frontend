@@ -15,7 +15,9 @@ A minimal Electron wrapper over the web build (YAW-220): same screens, same API 
 
 ## The window
 - **Size.** It opens at 1100 x 800 (smaller if the screen is) and never gets smaller than 360 x 600, the narrowest layout
-  of the web app. The sizes are those of the content, so the minimum is the page's, not the frame's.
+  of the web app. The sizes are those of the content, so the minimum is the page's, not the frame's. On a display whose
+  work area is shorter than 600 px (a small or scaled one) the minimum height is that work area: the window never opens
+  taller than the screen. Zoom in is `Ctrl+Plus` and also `Ctrl+=` (a hidden twin of the menu item).
 - **Remembered between runs.** Position, size and whether it was maximised are written to `window-state.json` in the
   user data folder of the app (on Windows `%APPDATA%\Yawar`), a few hundred milliseconds after the last move or resize and
   when the window closes. The file holds those five values and nothing else (no account, address or page); a damaged
