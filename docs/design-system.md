@@ -839,6 +839,77 @@ Open questions of this screen are in `contracts/README.md` (identifying the dono
 administrator reading the list, the date window near midnight). The API has no operation to confirm the blood type or complete
 the donor's data at intake (HU-11 scenario 2, HU-03 scenario 3): the screen says the donor completes the profile in Yawar.
 
+### Chart tokens and the temperature chart (YAW-249)
+
+The temperature chart (`web/src/ui/chart/`, hand-written SVG, no chart library) follows the dataviz rules: one y axis in
+°C, one 2 px line (one series: no legend, the last value is labelled on the line), the allowed range as a recessive band
+whose limits are labelled on the axis and in the key («Rango permitido 2–6 °C», read from the API, never hard-coded),
+hairline grid and axis, text in the text tokens (never in the colour of the series), a time axis in America/Guayaquil whose
+midnight tick says the date («14 dic») instead of 00:00. It draws raw readings (one point each) or 5-minute buckets (the
+average as the line, the minimum to the maximum as a quiet spread, «Promedio cada 5 minutos» in the key). The points are
+cleaned first (`prepareSeries`): an instant that is not one or a value that is not a number is dropped, `from <= t < to` is the
+same interval the API uses, an instant that appears twice keeps one point, and the arrays are memoised.
+
+- **Out of range.** A point beyond the range (a bucket whose minimum or maximum is) gets a **triangle** (up above, down below)
+  of 11 px with a 2 px ring of the surface, in the status colour, so the meaning does not rest on colour; markers are spaced
+  at least 12 px apart and the extreme of each excursion always keeps one.
+- **Excursions come from the server.** The chart derives none: it shades and brackets the intervals it is given, an open one
+  up to the server's now. One that began before the window is cut at the left edge without a left cap (the screen words it
+  «desde antes de …»); an open one has no right cap.
+- **Silence.** A distance of more than 3 typical steps (the median spacing of the points, so no reporting interval is
+  assumed) breaks the line; it is never interpolated.
+- **A huge spike** is clamped: the scale holds the range and the data up to 3 spans of the range beyond each limit; a value
+  beyond that is drawn at the edge with a chevron and counted in the summary («N valores fuera de escala»; the table has the
+  real value), so one spike does not flatten the rest.
+- **The label of the last value** sits at marker radius + ring + 4 px (11.5 px) to the right of the point. If its text, estimated
+  at 0.6 em per character, would pass the edge of the figure it flips to the LEFT of the point (`text-anchor: end`), and its
+  y is kept inside the plot, so it is never clipped (the geometry is tested for «-18,0 °C», a last point at the top right and a
+  very narrow figure).
+- **Keyboard.** The figure is one tab stop (`role="group"`, the name is a summary with the number of points, the last value,
+  the excursions, the silences and the keys). The arrows move one reading; Re Pág and Av Pág one hour; Inicio and Fin the
+  ends; N and Mayús+N the next and the previous reading out of range (it says when there is none); Escape leaves. The keys are
+  said in the summary itself. Each stop is announced through the page (`onAnnounce`) after 250 ms without a key, so a held
+  key says one sentence, not one per point; a pointer gets a crosshair and a tooltip. The table of the same readings is the
+  complete alternative. `prefers-reduced-motion` removes transitions, and `forced-colors` swaps the palette for system colours
+  (the triangles, chevrons and text still carry the meaning).
+
+| Token | Light | Dark | Used for |
+|---|---|---|---|
+| `--chart-line` | `#257de0` | `#338ced` | the temperature line (slot 1 of the dataviz palette, light and dark steps) |
+| `--chart-out` | `#a3132b` (= `--danger`) | `#e5546b` | points out of range and excursions: the status red, always with a shape and text |
+| `--chart-band` | `#e9e7ee` | `#2c2640` | the allowed range (a neutral tint, never a hue) |
+| `--chart-grid` | `#e6e3eb` | `#332c47` | horizontal hairlines |
+| `--chart-axis` | `#b4aec4` | `#4f4668` | the baseline and the limit lines |
+
+`--chart-out` in the dark theme is **not** `--danger` (`#ff8d9b`): the validator rejected that step for a mark (OKLCH L 0.77,
+outside the dark band 0.48 to 0.70), so the dark mark has its own step. Validated with the skill's script against the chart
+surface of each theme (`--surface`):
+
+```
+node validate_palette.js "#257de0,#a3132b" --mode light --surface "#ffffff"
+Palette (light, surface #ffffff, categorical): 2 slots
+  [PASS] Lightness band         all 2 inside L 0.43–0.78
+  [PASS] Chroma floor           all 2 >= 0.1
+  [PASS] CVD separation         worst adjacent #a3132b↔#257de0 ΔE 26.8 (deutan) · tritan 32.6
+  [PASS] Normal-vision floor    worst adjacent #a3132b↔#257de0 ΔE 33.4 (normal)
+  [PASS] Contrast vs surface    all 2 >= 3:1
+
+  → ALL CHECKS PASS  (CVD in the 6–8 floor band is legal ONLY with secondary encoding: direct labels, gaps, or texture)
+
+node validate_palette.js "#338ced,#e5546b" --mode dark --surface "#1d1828"
+Palette (dark, surface #1d1828, categorical): 2 slots
+  [PASS] Lightness band         all 2 inside L 0.48–0.7
+  [PASS] Chroma floor           all 2 >= 0.1
+  [PASS] CVD separation         worst adjacent #e5546b↔#338ced ΔE 19.9 (protan) · tritan 33.5
+  [PASS] Normal-vision floor    worst adjacent #e5546b↔#338ced ΔE 30.2 (normal)
+  [PASS] Contrast vs surface    all 2 >= 3:1
+
+  → ALL CHECKS PASS  (CVD in the 6–8 floor band is legal ONLY with secondary encoding: direct labels, gaps, or texture)
+```
+
+`chartTokens.test.ts` pins the five tokens in the three blocks of `tokens.css`, 3:1 of the line and the mark against the
+surface in both themes, and that the grid is quieter than the axis and the axis quieter than the text.
+
 ### Contract guard of the mock e2e (YAW-248)
 
 Every mock spec takes `test` from `web/e2e-mock/fixtures.ts` (the desktop and mobile shells import it from
