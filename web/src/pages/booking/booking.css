@@ -69,3 +69,24 @@
 .booking-live + .ui-alert {
   margin-top: var(--space-3);
 }
+
+/* The choice of another slot when an appointment is moved: one section per point, the donor's own first. */
+.reschedule-points {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.reschedule-point > h3 {
+  margin: 0 0 var(--space-1);
+  overflow-wrap: anywhere;
+}
+
+.reschedule-point__same {
+  font-weight: 400;
+  color: var(--text-muted);
+}
+
+.reschedule-point__address {
+  margin: 0 0 var(--space-2);
+  overflow-wrap: anywhere;
+}
