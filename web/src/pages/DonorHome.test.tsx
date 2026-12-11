@@ -59,8 +59,9 @@ describe('DonorHome', () => {
       'Tratamiento de datos personales: política 2026-1',
     );
     expect(screen.getByText(/Tu perfil está incompleto/)).toBeDefined();
-    // The notice is a polite status of its own; only the loading message must be gone.
+    // The notice is not a live region: with no freshness line there is no status left once loading is gone.
     expect(screen.queryByText('Cargando tu perfil…')).toBeNull();
+    expect(screen.queryByRole('status')).toBeNull();
   });
 
   it('hides the incomplete profile notice after "Más tarde" without storing anything', async () => {

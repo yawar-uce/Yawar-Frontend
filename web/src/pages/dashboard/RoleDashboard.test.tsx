@@ -52,6 +52,19 @@ describe('CardGrid', () => {
     expect(card.querySelector('a, button, [tabindex]')).toBeNull();
   });
 
+  it('describes the heading of a pending card with its text and badge, so heading navigation announces the state', () => {
+    renderWith(<CardGrid cards={cards} />, ['donor']);
+
+    const heading = screen.getByRole('heading', { level: 2, name: 'Puntos de donación' });
+    const ids = (heading.getAttribute('aria-describedby') ?? '').split(' ');
+
+    expect(ids).toHaveLength(2);
+    expect(ids.map((id) => document.getElementById(id)?.textContent)).toEqual([
+      DASHBOARD_CARDS.donor[4].description,
+      'Próximamente',
+    ]);
+  });
+
   it('uses the heading level it is given', () => {
     renderWith(<CardGrid cards={cards} headingLevel={3} />, ['donor']);
 

@@ -30,28 +30,59 @@ export function DashboardPage({ title, children }: { title: string; children?: R
  */
 function TaskCard({ card, headingLevel }: { card: DashboardCard; headingLevel: 2 | 3 }) {
   const descriptionId = useId();
+  const badgeId = useId();
+  const headingId = useId();
   const { title, description, icon, to } = card;
+
+  if (!to) {
+    // Card does not let the caller describe its heading, so the markup of a pending card is written here with the same
+    // classes. With aria-describedby, heading navigation announces the title, the description and "Próximamente".
+    // TODO: replace by <Card> once it accepts a `headingDescribedBy` (restyle branch).
+    const Heading = `h${headingLevel}` as const;
+
+    return (
+      <article className="ui-card dash-card dash-card--soon" aria-labelledby={headingId}>
+        <Heading
+          className="ui-card__heading"
+          id={headingId}
+          aria-describedby={`${descriptionId} ${badgeId}`}
+        >
+          <span className="dash-card__head">
+            <span className="dash-card__icon" aria-hidden="true">
+              <Icon icon={icon} size={24} />
+            </span>
+            <span>{title}</span>
+          </span>
+        </Heading>
+        <div className="ui-card__body">
+          <p id={descriptionId} className="dash-card__text">
+            {description}
+          </p>
+        </div>
+        <div className="ui-card__footer">
+          <span id={badgeId} className="dash-card__badge">
+            Próximamente
+          </span>
+        </div>
+      </article>
+    );
+  }
 
   return (
     <Card
       as="article"
-      className={['dash-card', to ? 'dash-card--link' : 'dash-card--soon'].join(' ')}
+      className="dash-card dash-card--link"
       headingLevel={headingLevel}
       heading={
         <span className="dash-card__head">
           <span className="dash-card__icon" aria-hidden="true">
             <Icon icon={icon} size={24} />
           </span>
-          {to ? (
-            <Link className="dash-card__link" to={to} aria-describedby={descriptionId}>
-              {title}
-            </Link>
-          ) : (
-            <span>{title}</span>
-          )}
+          <Link className="dash-card__link" to={to} aria-describedby={descriptionId}>
+            {title}
+          </Link>
         </span>
       }
-      footer={to ? undefined : <span className="dash-card__badge">Próximamente</span>}
     >
       <p id={descriptionId} className="dash-card__text">
         {description}
