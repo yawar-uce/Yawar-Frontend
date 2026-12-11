@@ -282,13 +282,17 @@ describe('App', () => {
       const notice = await findNotice();
       const root = document.documentElement;
 
-      expect(root.classList.contains('has-auth-notice')).toBe(true);
-      expect(root.style.getPropertyValue('--auth-notice-inset')).toMatch(/^\d+px$/);
+      await waitFor(() => {
+        expect(root.classList.contains('has-auth-notice')).toBe(true);
+        expect(root.style.getPropertyValue('--auth-notice-inset')).toMatch(/^\d+px$/);
+      });
 
       fireEvent.click(within(notice).getByRole('button', { name: 'Cerrar aviso' }));
 
-      expect(root.classList.contains('has-auth-notice')).toBe(false);
-      expect(root.style.getPropertyValue('--auth-notice-inset')).toBe('');
+      await waitFor(() => {
+        expect(root.classList.contains('has-auth-notice')).toBe(false);
+        expect(root.style.getPropertyValue('--auth-notice-inset')).toBe('');
+      });
     });
 
     it('asks to sign in on a guarded page', async () => {
