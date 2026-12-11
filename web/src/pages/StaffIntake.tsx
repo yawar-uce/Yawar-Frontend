@@ -5,7 +5,7 @@ import { INTAKE_PAGE_SIZE_DEFAULT, listIntakeAppointments, type IntakeAppointmen
 import { intakeDays, type IntakeDayKey } from '@yawar/shared/intakeDays';
 import { intakeFailure } from '@yawar/shared/intakeFailure';
 import { CalendarCheck, CircleAlert, CircleCheck, CircleX, TriangleAlert, type LucideIcon } from 'lucide-react';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { useApi } from '../api/context';
 import { useAuth } from '../auth/context';
@@ -26,16 +26,21 @@ import {
   intakeLinesOf,
   intakeListErrorMessage,
   intakePointsErrorMessage,
+  lineIsToday,
   LOAD_MORE_INTAKE_ERROR,
+  NEW_DAY_TEXT,
   NO_APPOINTMENTS,
   NO_APPOINTMENTS_DETAIL,
   pointOptionLabel,
   POINTS_PAGE_ERROR,
+  recordAvailability,
   resultSummary,
   STAFF_INTAKE_PATH,
   STATUS_LABEL,
   type IntakeFlag,
 } from './intakeView';
+import { createRecordIntents } from './intake/recordFlow';
+import type { RecordOutcome } from './intake/RecordDonationDialog';
 import { oldestDataAge, POINTS_PAGE_SIZE, POINTS_STALE_TIME_MS, pointsOf, retryDelayMs } from './pointsView';
 import { useEcuadorClock } from './useEcuadorClock';
 import { useWideScreen } from './useWideScreen';
@@ -98,24 +103,63 @@ function Hour({ line }: { line: IntakeAppointmentResponse }) {
  */
 type Codes = ReadonlyMap<string, string>;
 
-const reference = (line: IntakeAppointmentResponse, codes: Codes) => (
-  <span className="intake__ref">{referenceLabel(line.appointmentId, codes.get(line.appointmentId)?.length)}</span>
-);
+const codeOf = (line: IntakeAppointmentResponse, codes: Codes) => referenceLabel(line.appointmentId, codes.get(line.appointmentId)?.length);
 
-function columnsFor(codes: Codes): ReadonlyArray<TableColumn<IntakeAppointmentResponse>> {
+const reference = (line: IntakeAppointmentResponse, codes: Codes) => <span className="intake__ref">{codeOf(line, codes)}</span>;
+
+interface Actions {
+  /**
+   * The moment the screen last read the clock of the device. A line is "today" when its own day, in Ecuador, is the day of this
+   * moment: the donation is recorded on the day of the appointment only, whichever day is selected.
+   */
+  now: Date;
+  codes: Codes;
+  onRecord: (line: IntakeAppointmentResponse) => void;
+}
+
+/**
+ * The action of a line: «Registrar donación» for a booked line of today, otherwise the reason there is none (another day, a flag
+ * of the service) and nothing for a closed line. The name of the button carries the hour and the code, so a list of buttons is
+ * told apart.
+ */
+function LineAction({ line, actions }: { line: IntakeAppointmentResponse; actions: Actions }) {
+  const availability = recordAvailability(line, lineIsToday(line, actions.now));
+  if (availability.kind === 'none') return null;
+  if (availability.kind === 'available') {
+    return (
+      <Button variant="secondary" onClick={() => actions.onRecord(line)}>
+        Registrar donación{' '}
+        <span className="visually-hidden">
+          de la cita de las {hourLabel(line)}, {codeOf(line, actions.codes)}
+        </span>
+      </Button>
+    );
+  }
+  return <p className="intake__why">{availability.text}</p>;
+}
+
+function columnsFor(actions: Actions): ReadonlyArray<TableColumn<IntakeAppointmentResponse>> {
   return [
     { key: 'hour', header: 'Hora (Ecuador)', render: (line) => <Hour line={line} /> },
-    { key: 'ref', header: 'Cita', render: (line) => reference(line, codes) },
+    { key: 'ref', header: 'Cita', render: (line) => reference(line, actions.codes) },
     { key: 'status', header: 'Estado', render: (line) => <StatusChip line={line} /> },
     { key: 'flags', header: 'Avisos', render: (line) => <Flags line={line} /> },
+    { key: 'action', header: 'Acción', render: (line) => <LineAction line={line} actions={actions} /> },
   ];
 }
 
-/** One line on a narrow screen: the same facts, stacked. */
-function LineCard({ line, codes }: { line: IntakeAppointmentResponse; codes: Codes }) {
+/** One line on a narrow screen: the same facts, stacked, with the action at the bottom. */
+function LineCard({ line, actions }: { line: IntakeAppointmentResponse; actions: Actions }) {
+  const action = recordAvailability(line, lineIsToday(line, actions.now)).kind !== 'none';
   return (
-    <Card as="article" className="intake__card" headingLevel={2} heading={<Hour line={line} />}>
-      <p className="intake__card-ref">{reference(line, codes)}</p>
+    <Card
+      as="article"
+      className="intake__card"
+      headingLevel={2}
+      heading={<Hour line={line} />}
+      footer={action ? <LineAction line={line} actions={actions} /> : undefined}
+    >
+      <p className="intake__card-ref">{reference(line, actions.codes)}</p>
       <p className="intake__card-status">
         <StatusChip line={line} />
       </p>
@@ -123,6 +167,18 @@ function LineCard({ line, codes }: { line: IntakeAppointmentResponse; codes: Cod
     </Card>
   );
 }
+
+/** What the screen says after the dialog closed: the result, in the one live region. */
+interface Notice {
+  tone: 'success' | 'info' | 'warning';
+  text: string;
+}
+
+/** Where the focus goes when the dialog ended with something to read: the line that was acted on, or the title. */
+const HEADING_TARGET = '#heading';
+
+// The dialog is only needed once the staff member asks to record a donation: a chunk of its own.
+const RecordDonationDialog = lazy(() => import('./intake/RecordDonationDialog').then((module) => ({ default: module.RecordDonationDialog })));
 
 /** The intake of a donation point (HU-11): the appointments of a point and day, for recruitment staff. */
 export function StaffIntake() {
@@ -137,11 +193,17 @@ export function StaffIntake() {
   const days = useMemo(() => intakeDays(now), [now]);
   const [dayKey, setDayKey] = useState<IntakeDayKey>('today');
   const [chosenPoint, setChosenPoint] = useState('');
-  // Where the focus goes once "Cargar más" has added lines: the first new one. Read once.
-  const focusTarget = useRef<string | null>(null);
-  const [focusTick, setFocusTick] = useState(0);
+  // Where the focus goes once "Cargar más" has added lines (the first new one) or a dialog has ended: a line, or the title. A new
+  // object per request, so asking for the same place twice moves the focus twice; the effect below uses it once.
+  const [focusRequest, setFocusRequest] = useState<{ target: string } | null>(null);
   // The list (point and day) that could not be read again before "Cargar más" (see loadMore); another list is another story.
   const [refreshFailedFor, setRefreshFailedFor] = useState<string | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
+  // The line whose donation is being confirmed, what the screen says about the last result, and the keys of the intents (in
+  // memory only: they survive a closed dialog so a retry after a lost answer reuses the same one).
+  const [recording, setRecording] = useState<IntakeAppointmentResponse | null>(null);
+  const [notice, setNotice] = useState<Notice | null>(null);
+  const [intents] = useState(createRecordIntents);
 
   const pointsQuery = useInfiniteQuery({
     // The same query as the staff points screen, so both share one cache entry and one invalidation.
@@ -179,7 +241,6 @@ export function StaffIntake() {
   });
   const lines = useMemo(() => (list.data ? intakeLinesOf(list.data.pages.map((page) => page.data)) : []), [list.data]);
   const codes = useMemo(() => referencesOf(lines.map((line) => line.appointmentId)), [lines]);
-  const columns = useMemo(() => columnsFor(codes), [codes]);
   const listFailure = list.error ? intakeFailure(list.error) : undefined;
   const age = oldestDataAge([
     ...(pointsQuery.data?.pages.map((page) => page.dataAgeSeconds) ?? []),
@@ -191,33 +252,77 @@ export function StaffIntake() {
     heading.current?.focus();
   }, []);
 
+  // A passive effect on purpose: when a dialog ends, Modal gives the focus back to the button that opened it in the cleanup of its
+  // own effect, and this one runs after it, so the focus ends on the line (the button may be gone: the line is completed).
   useEffect(() => {
-    const target = focusTarget.current;
-    focusTarget.current = null;
-    if (target === null) return;
-    (document.getElementById(lineId(target)) ?? heading.current)?.focus();
-  }, [focusTick]);
+    if (focusRequest === null) return;
+    const { target } = focusRequest;
+    (target === HEADING_TARGET ? heading.current : (document.getElementById(lineId(target)) ?? heading.current))?.focus();
+  }, [focusRequest]);
+
+  /**
+   * «Registrar donación»: the clock of the device is read again at this moment, not trusted from the last render. A screen left
+   * open past the midnight of Ecuador, in a tab that slept, must not open a confirmation for a line that is not today any more.
+   */
+  const startRecording = useCallback(
+    (line: IntakeAppointmentResponse) => {
+      const fresh = refreshNow();
+      if (lineIsToday(line, fresh)) {
+        setNotice(null);
+        setRecording(line);
+        return;
+      }
+      // The new day replaces the list, so the line the person pressed is gone: the focus goes to the title.
+      setNotice({ tone: 'warning', text: NEW_DAY_TEXT });
+      setFocusRequest({ target: HEADING_TARGET });
+    },
+    [refreshNow],
+  );
+
+  function closeRecording(outcome: RecordOutcome) {
+    const line = recording;
+    setRecording(null);
+    if (outcome.kind === 'dismissed' || line === null) return;
+    setNotice({ tone: outcome.kind === 'recorded' ? 'success' : outcome.tone, text: outcome.notice });
+    if (outcome.kind === 'refresh' && outcome.failure.kind === 'appointment-not-today') refreshNow();
+    // A line that may disappear after the list is read again (cancelled, gone) leaves the focus on the title.
+    const stays = outcome.kind === 'recorded' || outcome.failure.kind === 'donation-already-recorded' || outcome.failure.kind === 'appointment-not-today';
+    setFocusRequest({ target: stays ? line.appointmentId : HEADING_TARGET });
+  }
+
+  function refreshList() {
+    setNotice(null);
+    refreshNow();
+    void list.refetch();
+  }
+
+  const actions = useMemo<Actions>(() => ({ now, codes, onRecord: startRecording }), [now, codes, startRecording]);
+  const columns = useMemo(() => columnsFor(actions), [actions]);
 
   async function loadMore() {
     // The pages are read by offset: a line cancelled since the list was read would move the next page up and hide one line.
     // When what is loaded may be out of date it is read again first (all its pages, from the first), then the next one.
     setRefreshFailedFor(null);
-    let loaded = list.data;
-    // Checked against the clock now: the flag of the query is only updated by a timer.
-    if (list.isStale || Date.now() - list.dataUpdatedAt >= INTAKE_STALE_TIME_MS) {
-      const fresh = await list.refetch();
-      if (fresh.isError) {
-        setRefreshFailedFor(listKey);
-        return;
+    setLoadingMore(true);
+    try {
+      let loaded = list.data;
+      // Checked against the clock now: the flag of the query is only updated by a timer.
+      if (list.isStale || Date.now() - list.dataUpdatedAt >= INTAKE_STALE_TIME_MS) {
+        const fresh = await list.refetch();
+        if (fresh.isError) {
+          setRefreshFailedFor(listKey);
+          return;
+        }
+        loaded = fresh.data;
       }
-      loaded = fresh.data;
-    }
-    const before = loaded ? intakeLinesOf(loaded.pages.map((page) => page.data)).length : lines.length;
-    const result = await list.fetchNextPage();
-    const after = result.data ? intakeLinesOf(result.data.pages.map((page) => page.data)) : [];
-    if (!result.isError && after.length > before) {
-      focusTarget.current = after[before].appointmentId;
-      setFocusTick((tick) => tick + 1);
+      const before = loaded ? intakeLinesOf(loaded.pages.map((page) => page.data)).length : lines.length;
+      const result = await list.fetchNextPage();
+      const after = result.data ? intakeLinesOf(result.data.pages.map((page) => page.data)) : [];
+      if (!result.isError && after.length > before) {
+        setFocusRequest({ target: after[before].appointmentId });
+      }
+    } finally {
+      setLoadingMore(false);
     }
   }
 
@@ -248,10 +353,16 @@ export function StaffIntake() {
       {/* The one live region of the view: what is loading, how many lines there are, and the errors of a later page, so none of
           them is a second region. */}
       <div role="status" className="intake__status">
-        <p className="intake__status-text">
-          {(loadingPoints || loadingList) && <span className="ui-loading__spinner" aria-hidden="true" />}
-          {statusText}
-        </p>
+        {notice ? (
+          <Alert tone={notice.tone} live={false}>
+            <p>{notice.text}</p>
+          </Alert>
+        ) : (
+          <p className="intake__status-text">
+            {(loadingPoints || loadingList) && <span className="ui-loading__spinner" aria-hidden="true" />}
+            {statusText}
+          </p>
+        )}
         {pointsPageFailed && (
           <Alert tone="danger" live={false}>
             <p>{POINTS_PAGE_ERROR}</p>
@@ -292,7 +403,15 @@ export function StaffIntake() {
 
       {pointsQuery.data !== undefined && points.length > 0 && (
         <div className="intake__controls">
-          <Select label="Punto de donación" value={pointId} onChange={(event) => { refreshNow(); setChosenPoint(event.target.value); }}>
+          <Select
+            label="Punto de donación"
+            value={pointId}
+            onChange={(event) => {
+              refreshNow();
+              setNotice(null);
+              setChosenPoint(event.target.value);
+            }}
+          >
             {onlyPoint === '' && <option value="">Elige un punto</option>}
             {points.map((point) => (
               <option key={point.id} value={point.id}>
@@ -314,6 +433,7 @@ export function StaffIntake() {
                     checked={dayKey === key}
                     onChange={() => {
                       refreshNow();
+                      setNotice(null);
                       setDayKey(key);
                     }}
                   />
@@ -349,7 +469,12 @@ export function StaffIntake() {
 
       {list.data && (
         <section aria-labelledby="intake-list-title" className="intake__list">
-          <h2 id="intake-list-title">{dayHeading(date)}</h2>
+          <div className="intake__list-head">
+            <h2 id="intake-list-title">{dayHeading(date)}</h2>
+            <Button variant="secondary" loading={list.isFetching && !loadingMore} onClick={refreshList}>
+              Actualizar
+            </Button>
+          </div>
           {age !== undefined && <p className="donor-freshness">Actualizado hace {age} s.</p>}
 
           {lines.length === 0 ? (
@@ -368,7 +493,7 @@ export function StaffIntake() {
             <ul className="intake__cards">
               {lines.map((line) => (
                 <li key={line.appointmentId}>
-                  <LineCard line={line} codes={codes} />
+                  <LineCard line={line} actions={actions} />
                 </li>
               ))}
             </ul>
@@ -376,12 +501,24 @@ export function StaffIntake() {
 
           {list.hasNextPage && (
             <div className="intake__more">
-              <Button variant="secondary" loading={list.isFetching} onClick={() => void loadMore()}>
+              <Button variant="secondary" loading={loadingMore} onClick={() => void loadMore()}>
                 Cargar más
               </Button>
             </div>
           )}
         </section>
+      )}
+
+      {recording !== null && (
+        <Suspense fallback={null}>
+          <RecordDonationDialog
+            line={recording}
+            code={codeOf(recording, codes)}
+            pointName={points.find((point) => point.id === pointId)?.name ?? ''}
+            intents={intents}
+            onClose={closeRecording}
+          />
+        </Suspense>
       )}
     </div>
   );

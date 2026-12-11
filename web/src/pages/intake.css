@@ -82,6 +82,27 @@
   margin: 0;
 }
 
+/* The title of the day and the button that reads it again: side by side when there is room. */
+.intake__list-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+}
+
+.intake__list-head > h2 {
+  margin: 0;
+}
+
+/* Why a line has no button (another day, a flag of the service): plain text, never a disabled button. */
+.intake__why {
+  max-width: 22rem;
+  margin: 0;
+  font-size: var(--step--1);
+  color: var(--text-muted);
+}
+
 .intake__table td,
 .intake__table th {
   min-width: 0;
@@ -174,4 +195,42 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
     align-items: start;
   }
+}
+
+/* The confirmation of a donation (dialog): the code and the hour, large, so the staff member can match them with what the donor said. */
+.intake-confirm__id {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  margin: 0 0 var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  background: var(--surface);
+  border: 2px solid var(--border-strong);
+  border-radius: var(--radius-md);
+}
+
+.intake-confirm__code,
+.intake-confirm__hour {
+  font-size: var(--step-1);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.intake-confirm__zone {
+  font-size: var(--step--1);
+  font-weight: 400;
+  color: var(--text-muted);
+}
+
+.intake-confirm__check {
+  margin: 0 0 var(--space-3);
+}
+
+/* After a failure that can be retried the message takes the focus, so it is read before the button: show where it is. */
+.booking-live:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
 }

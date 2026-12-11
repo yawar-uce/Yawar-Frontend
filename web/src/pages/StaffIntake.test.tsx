@@ -199,7 +199,7 @@ describe('StaffIntake', () => {
     const table = await screen.findByRole('table', { name: 'Citas del 14 de diciembre de 2026' });
     const rows = within(table).getAllByRole('row');
 
-    expect(within(table).getAllByRole('columnheader').map((cell) => cell.textContent)).toEqual(['Hora (Ecuador)', 'Cita', 'Estado', 'Avisos']);
+    expect(within(table).getAllByRole('columnheader').map((cell) => cell.textContent)).toEqual(['Hora (Ecuador)', 'Cita', 'Estado', 'Avisos', 'Acción']);
     expect(rows).toHaveLength(1 + INTAKE_PAGE_ONLY.items.length);
     expect(rows.slice(1).map((row) => within(row).getByRole('rowheader').textContent)).toEqual(['08:00', '08:30', '09:00', '09:30', '10:00']);
     expect(within(rows[1]).getByText('Cita …000001')).toBeDefined();

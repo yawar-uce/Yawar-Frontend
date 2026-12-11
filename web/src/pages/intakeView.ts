@@ -1,5 +1,5 @@
 import type { InfiniteData } from '@tanstack/react-query';
-import { formatEcuadorHour, formatLocalDate, parseProblem, type ApiResponse, type PointResponse } from '@yawar/shared';
+import { ecuadorDayKey, formatEcuadorHour, formatLocalDate, parseProblem, type ApiResponse, type PointResponse } from '@yawar/shared';
 import type { IntakeAppointmentResponse, IntakePageResponse, IntakeStatus } from '@yawar/shared/intake';
 import { INTAKE_DAYS, type IntakeDayKey } from '@yawar/shared/intakeDays';
 import type { IntakeFailure } from '@yawar/shared/intakeFailure';
@@ -104,6 +104,18 @@ export type RecordAvailability =
 export const OTHER_DAY_TEXT = 'La donación se registra el día de la cita.';
 export const PROFILE_INCOMPLETE_TEXT = 'El donante debe completar su perfil en Yawar («Mi perfil»).';
 export const NOT_ELIGIBLE_TEXT = 'El donante todavía no cumple el intervalo entre donaciones.';
+
+/**
+ * Whether a line is of today, by the line itself: the Ecuador day of its start against the Ecuador day of `now` (the clock of the
+ * device, read again when the screen acts). It does not depend on which day is selected, so a screen left open past midnight
+ * stops offering yesterday's lines the moment the day changes. The server decides with its own clock; this only saves requests.
+ */
+export function lineIsToday(line: Pick<IntakeAppointmentResponse, 'startsAt'>, now: string | Date): boolean {
+  return ecuadorDayKey(line.startsAt) === ecuadorDayKey(now);
+}
+
+/** Said when the day changed between the list and the press of «Registrar donación»: nothing was sent. */
+export const NEW_DAY_TEXT = 'Pasó la medianoche en Ecuador: esta cita ya no es de hoy y no se puede registrar. Actualiza la lista.';
 
 /**
  * Whether the donation of a line can be recorded from the screen. Only a BOOKED line of today can: yesterday's and tomorrow's

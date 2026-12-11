@@ -12,6 +12,7 @@ import {
   intakeLinesOf,
   intakeListErrorMessage,
   intakePointsErrorMessage,
+  lineIsToday,
   markRecorded,
   pointOptionLabel,
   recordAvailability,
@@ -105,6 +106,26 @@ describe('labels', () => {
     expect(pointOptionLabel(points[0], points)).toBe('Cruz Roja (Quito)');
     expect(pointOptionLabel(points[1], points)).toBe('Cruz Roja (Cuenca)');
     expect(pointOptionLabel(points[2], points)).toBe('Hospital');
+  });
+});
+
+describe('lineIsToday', () => {
+  const line = { startsAt: '2026-12-14T13:00:00Z' }; // 08:00 of Monday 14 December in Ecuador
+
+  it('compares the Ecuador day of the line with the Ecuador day of now, whatever day is selected on the screen', () => {
+    expect(lineIsToday(line, '2026-12-14T15:00:00Z')).toBe(true);
+    expect(lineIsToday(line, new Date('2026-12-15T15:00:00Z'))).toBe(false);
+    expect(lineIsToday(line, '2026-12-13T15:00:00Z')).toBe(false);
+  });
+
+  it('counts the day in Ecuador, not in UTC: 22:00 there is already the next day in UTC', () => {
+    expect(lineIsToday({ startsAt: '2026-12-14T23:30:00Z' }, '2026-12-15T02:00:00Z')).toBe(true);
+    expect(lineIsToday({ startsAt: '2026-12-15T01:00:00Z' }, '2026-12-14T15:00:00Z')).toBe(true);
+  });
+
+  it('turns false at the midnight of Ecuador (05:00 UTC), not a second before', () => {
+    expect(lineIsToday(line, '2026-12-15T04:59:59Z')).toBe(true);
+    expect(lineIsToday(line, '2026-12-15T05:00:00Z')).toBe(false);
   });
 });
 
