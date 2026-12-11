@@ -53,6 +53,17 @@ describe('createBookingIntents', () => {
     expect(intents.keyFor(SLOT)).toBe('key-number-2');
   });
 
+  it('forgets the intent of a slot on request, and leaves the intent of another slot alone', () => {
+    const intents = createBookingIntents(counter());
+    intents.keyFor(OTHER);
+
+    intents.discard(SLOT);
+    expect(intents.keyFor(OTHER)).toBe('key-number-1');
+
+    intents.discard(OTHER);
+    expect(intents.keyFor(OTHER)).toBe('key-number-2');
+  });
+
   it('keeps the intent when the donor picks the same slot again, and forgets it when she picks another', () => {
     const intents = createBookingIntents(counter());
     intents.keyFor(SLOT);
@@ -182,6 +193,38 @@ describe('bookWithRetries', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1 + MAX_BUSY_RETRIES);
     expect(waits).toEqual([2000, 2000]);
     expect(new Set(keysSent())).toEqual(new Set([IDEMPOTENCY_KEY]));
+  });
+
+  it.each([
+    ['503 busy-try-again', () => busy('30'), { kind: 'busy', retryAfterSeconds: 30 }],
+    ['409 donor-not-ready', () => notReady('60'), { kind: 'donor-not-ready', retryAfterSeconds: 60 }],
+  ])('does not repeat early on %s with a Retry-After above the 10 s cap: the donor repeats by hand', async (_name, reply, failure) => {
+    const { api, fetchMock, onProgress, sleep, progress } = setup(reply, created);
+
+    const result = await bookWithRetries(api, SLOT, IDEMPOTENCY_KEY, { onProgress, sleep });
+
+    expect(result).toEqual({ kind: 'failed', failure });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(sleep).not.toHaveBeenCalled();
+    expect(progress).toEqual([{ kind: 'sending' }]);
+  });
+
+  it('still repeats by itself on a Retry-After of exactly the cap', async () => {
+    const { api, onProgress, sleep, waits } = setup(busy('10'), created);
+
+    const result = await bookWithRetries(api, SLOT, IDEMPOTENCY_KEY, { onProgress, sleep });
+
+    expect(result.kind).toBe('booked');
+    expect(waits).toEqual([10_000]);
+  });
+
+  it('reads a refused key as a programming error, not as an answer that may have been lost', async () => {
+    const { api, fetchMock, sleep } = setup(created);
+
+    const result = await bookWithRetries(api, SLOT, 'short', { sleep });
+
+    expect(result).toEqual({ kind: 'failed', failure: { kind: 'unknown', status: 0 } });
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it('counts the two waits apart: busy after donor-not-ready still has its own repeats', async () => {
