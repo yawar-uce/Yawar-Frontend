@@ -117,6 +117,34 @@ describe('the Android files', () => {
     expect(pngSize(files.get('mipmap-hdpi/ic_launcher.png'))).toEqual({ width: 72, height: 72 });
   });
 
+  it('have the exact pixel size of every density: 48 dp launchers and 108 dp layers', () => {
+    const files = androidIcons(source);
+    const launcher = { mdpi: 48, hdpi: 72, xhdpi: 96, xxhdpi: 144, xxxhdpi: 192 };
+    const layer = { mdpi: 108, hdpi: 162, xhdpi: 216, xxhdpi: 324, xxxhdpi: 432 };
+
+    expect(Object.keys(ANDROID_DENSITIES)).toEqual(Object.keys(launcher));
+    for (const density of Object.keys(launcher)) {
+      for (const name of ['ic_launcher', 'ic_launcher_round']) {
+        const { width, height } = pngSize(files.get(`mipmap-${density}/${name}.png`));
+        expect([name, density, width, height]).toEqual([name, density, launcher[density], launcher[density]]);
+      }
+      const { width, height } = pngSize(files.get(`mipmap-${density}/ic_launcher_foreground.png`));
+      expect([density, width, height]).toEqual([density, layer[density], layer[density]]);
+    }
+  });
+
+  it('are the legacy launcher icons committed in the Android project, byte for byte', async () => {
+    const files = androidIcons(source);
+    const res = path.join(root, 'mobile', 'android', 'app', 'src', 'main', 'res');
+
+    for (const density of Object.keys(ANDROID_DENSITIES)) {
+      for (const name of ['ic_launcher', 'ic_launcher_round']) {
+        const committed = await readFile(path.join(res, `mipmap-${density}`, `${name}.png`));
+        expect(committed.equals(files.get(`mipmap-${density}/${name}.png`)), `${density}/${name}.png is out of date`).toBe(true);
+      }
+    }
+  });
+
   it('cut the round icon to a circle and leave the foreground transparent but for the drop', () => {
     expect(pixel(circleSvg(source), 256, 4, 4)[3]).toBe(0);
     expect(pixel(circleSvg(source), 256, 128, 6)).toEqual([0xa3, 0x13, 0x2b, 255]);
