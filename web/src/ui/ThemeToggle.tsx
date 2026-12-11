@@ -1,4 +1,4 @@
-import { useState, type ChangeEvent } from 'react';
+import { useId, useState, type ChangeEvent } from 'react';
 import { getThemePreference, setThemePreference, type ThemePreference } from '../theme';
 
 const OPTIONS: ReadonlyArray<{ value: ThemePreference; label: string }> = [
@@ -13,6 +13,7 @@ export interface ThemeToggleProps {
 
 /** Native select labelled "Tema"; the choice is applied and persisted by ../theme. */
 export function ThemeToggle({ className }: ThemeToggleProps) {
+  const id = useId();
   const [preference, setPreference] = useState<ThemePreference>(getThemePreference);
 
   const onChange = (event: ChangeEvent<HTMLSelectElement>) => {
@@ -23,8 +24,8 @@ export function ThemeToggle({ className }: ThemeToggleProps) {
 
   return (
     <span className={['ui-theme-toggle', className].filter(Boolean).join(' ')}>
-      <label htmlFor="ui-theme-select">Tema</label>
-      <select id="ui-theme-select" value={preference} onChange={onChange}>
+      <label htmlFor={id}>Tema</label>
+      <select id={id} value={preference} onChange={onChange}>
         {OPTIONS.map((option) => (
           <option key={option.value} value={option.value}>
             {option.label}

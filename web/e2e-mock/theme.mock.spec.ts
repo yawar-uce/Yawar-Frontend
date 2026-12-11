@@ -35,7 +35,7 @@ test('theme: choosing Sistema removes the stored choice', async ({ page }) => {
 
   await page.getByLabel('Tema').selectOption({ label: 'Sistema' });
 
-  await expect(page.locator('html')).not.toHaveAttribute('data-theme', /.*/);
+  await expect(page.locator('html')).not.toHaveAttribute('data-theme');
   expect(await page.evaluate(() => window.localStorage.getItem('yawar.theme'))).toBeNull();
 });
 
@@ -52,4 +52,31 @@ test('theme: the selector is reachable with Tab and shows a focus outline', asyn
   await expect(selector).toBeFocused();
   const outlineStyle = await selector.evaluate((element) => getComputedStyle(element).outlineStyle);
   expect(outlineStyle).not.toBe('none');
+});
+
+test('theme: at 360 px the selector keeps a 44 px target and the page does not scroll sideways', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await mockBackend(page);
+  await openDonorHome(page);
+
+  const box = await page.getByLabel('Tema').boundingBox();
+
+  expect(box).not.toBeNull();
+  expect(box!.width).toBeGreaterThanOrEqual(44);
+  expect(box!.height).toBeGreaterThanOrEqual(44);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+});
+
+test('theme: at 360 px the anonymous header also fits', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await mockBackend(page);
+  await openDonorHome(page);
+  await page.getByRole('button', { name: 'Cerrar sesión' }).click();
+  await expect(page.getByRole('link', { name: 'Crear cuenta' })).toBeVisible();
+
+  const box = await page.getByLabel('Tema').boundingBox();
+
+  expect(box!.width).toBeGreaterThanOrEqual(44);
+  expect(box!.height).toBeGreaterThanOrEqual(44);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
 });
