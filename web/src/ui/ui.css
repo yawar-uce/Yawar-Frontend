@@ -373,3 +373,70 @@ select.ui-input:disabled {
     white-space: nowrap;
   }
 }
+
+/* ---------- Table ---------- */
+
+/* The wrapper scrolls horizontally so the page never does (reflow at 360 px, WCAG 1.4.10). */
+.ui-table-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.ui-table {
+  width: 100%;
+  color: var(--text);
+  font-size: var(--step--1);
+  border-collapse: collapse;
+}
+
+.ui-table__caption {
+  padding: var(--space-3) var(--space-4);
+  font-family: var(--font-display);
+  font-size: var(--step-0);
+  font-weight: 650;
+  text-align: start;
+}
+
+.ui-table th,
+.ui-table td {
+  padding: var(--space-3) var(--space-4);
+  text-align: start;
+  vertical-align: top;
+  border-bottom: 1px solid var(--border);
+}
+
+.ui-table thead th {
+  font-weight: 700;
+  white-space: nowrap;
+  background: var(--surface-raised);
+  border-bottom: 2px solid var(--border-strong);
+}
+
+.ui-table tbody th {
+  font-weight: 700;
+}
+
+.ui-table tbody tr:last-child > * {
+  border-bottom: 0;
+}
+
+.ui-table .ui-table__cell--center {
+  text-align: center;
+}
+
+.ui-table .ui-table__cell--end {
+  text-align: end;
+}
+
+.ui-table .ui-table__cell--numeric {
+  font-variant-numeric: tabular-nums;
+}
+
+.ui-table .ui-table__empty {
+  padding: var(--space-6) var(--space-4);
+  color: var(--text-muted);
+  text-align: center;
+}

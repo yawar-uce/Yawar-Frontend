@@ -19,3 +19,4 @@ export {
   type TextInputProps,
 } from './Field';
 export { ThemeToggle, type ThemeToggleProps } from './ThemeToggle';
+export { Table, type TableColumn, type TableProps } from './Table';
