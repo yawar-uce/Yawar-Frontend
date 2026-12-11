@@ -24,14 +24,17 @@ async function insideTheApp(page: Page) {
     window.pressBack = (state) => listener(state);
     (window as unknown as { Capacitor: unknown }).Capacitor = {
       isNativePlatform: () => true,
-      registerPlugin: (plugin: string) =>
-        new Proxy({}, {
-          get: (_target, method: string) => (...args: unknown[]) => {
-            if (plugin === 'App' && method === 'addListener' && args[0] === 'backButton') listener = args[1] as typeof listener;
-            window.nativeCalls.push(`${plugin}.${method}`);
-            return Promise.resolve();
-          },
-        }),
+      // As the bridge injected on a device: plugins by name in `Plugins`, and no `registerPlugin`.
+      Plugins: new Proxy({}, {
+        get: (_target, plugin: string) =>
+          new Proxy({}, {
+            get: (_t, method: string) => (...args: unknown[]) => {
+              if (plugin === 'App' && method === 'addListener' && args[0] === 'backButton') listener = args[1] as typeof listener;
+              window.nativeCalls.push(`${plugin}.${method}`);
+              return Promise.resolve();
+            },
+          }),
+      }),
     };
   });
 }
