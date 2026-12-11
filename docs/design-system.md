@@ -7,11 +7,11 @@ Internal reference for the web client. Source of truth: `web/src/tokens.css` (va
 
 | Principle | Rule |
 |---|---|
-| Blood-red accent | `--accent` family is the single brand colour; status colours are separate (section 6). |
-| WCAG 2.2 AA | Text pairs >= 4.5:1; form-control borders (`--border-strong`) and focus ring (`--focus`) >= 3:1. The header of `tokens.css` still says "2.1 AA"; the target is 2.2 AA (pending wording fix). |
+| Blood-red accent | `--accent` family is the single brand colour; status colours are separate (section 5). |
+| WCAG 2.2 AA | Text pairs >= 4.5:1; form-control borders (`--border-strong`) and focus ring (`--focus`) >= 3:1. |
 | Mobile-first | Design at 360 px, then 768, 1024 and 1440 px. |
 | Touch targets | Interactive elements are at least 44 x 44 px. |
-| Reduced motion | Honour `prefers-reduced-motion`: replace transitions with instant changes (pending: not yet implemented in the tokens). |
+| Reduced motion | Honour `prefers-reduced-motion`: implemented in `styles.css` (`@media (prefers-reduced-motion: reduce)`). |
 | Self-hosted fonts | Fonts ship with the app (no third-party CDN); see section 3. |
 | Spanish UI | Copy in Spanish, e.g. "Reservar cita"; code and docs in English. |
 
@@ -109,12 +109,15 @@ alias block in one change.
 | `ThemePreference` | `'light' \| 'dark' \| 'system'` |
 | `THEME_STORAGE_KEY` | `'yawar.theme'` |
 | `getThemePreference()` | Returns the stored choice; `'system'` if unset, invalid or storage blocked |
+| `applyStoredTheme()` | Called in `main.tsx` before the first render: sets `data-theme` from the stored choice; no-op for `'system'` |
 | `setThemePreference(pref)` | Sets `data-theme` on `<html>` (removed for `'system'`) and persists the choice |
 
 ```ts
 import { setThemePreference } from './theme';
 setThemePreference('dark'); // 'light' | 'dark' | 'system'
 ```
+
+The saved theme is applied at startup by `applyStoredTheme()` (no inline script, to keep the CSP strict). There is no toggle UI yet; it comes with the base components branch.
 
 Only the theme choice is stored in `localStorage` (key `yawar.theme`); `'system'` removes the key. No tokens
 or personal data are stored. If storage is blocked, the choice applies for the session only.
