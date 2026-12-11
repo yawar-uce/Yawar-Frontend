@@ -112,7 +112,7 @@ export function DonorDeleteAccount() {
             </Alert>
           )}
           {failure !== undefined && (
-            <Alert tone="danger" ref={alert} tabIndex={-1} className="donor-gap">
+            <Alert tone="danger" live={false} ref={alert} tabIndex={-1} className="donor-gap">
               <p>{deleteErrorMessage(failure)}</p>
               {needsNewSignIn(failure) && (
                 <Button variant="secondary" onClick={() => void login('/donor')}>

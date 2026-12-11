@@ -73,6 +73,16 @@ function renderPage(options: Options = {}) {
 }
 
 const button = () => screen.getByRole('button', { name: 'Eliminar mi cuenta definitivamente' });
+/** The failure notice takes the focus and has no live role: it is announced once, by the focus. */
+const findFailure = async () => {
+  const notice = await waitFor(() => {
+    const found = document.querySelector<HTMLElement>('.ui-alert--danger[tabindex="-1"]');
+    if (!found) throw new Error('no failure notice yet');
+    return found;
+  });
+  expect(notice.hasAttribute('role')).toBe(false);
+  return notice;
+};
 const emailInput = () => screen.getByLabelText(/escribe el correo de tu cuenta/i) as HTMLInputElement;
 const checkbox = () => screen.getByLabelText('Entiendo que es irreversible') as HTMLInputElement;
 
@@ -231,7 +241,7 @@ describe('DonorDeleteAccount', () => {
     fillConfirmation();
     fireEvent.click(button());
 
-    const alert = await screen.findByRole('alert');
+    const alert = await findFailure();
     expect(alert.textContent).toContain('No pudimos confirmar el correo');
     expect(alert.textContent).not.toContain(EMAIL);
     expect(document.body.textContent).not.toContain(EMAIL);
@@ -246,7 +256,7 @@ describe('DonorDeleteAccount', () => {
     fillConfirmation();
     fireEvent.click(button());
 
-    const alert = await screen.findByRole('alert');
+    const alert = await findFailure();
     expect(alert.textContent).toContain('Esta cuenta no se puede eliminar desde Yawar');
   });
 
@@ -259,7 +269,7 @@ describe('DonorDeleteAccount', () => {
     fillConfirmation();
     fireEvent.click(button());
 
-    const alert = await screen.findByRole('alert');
+    const alert = await findFailure();
     expect(alert.textContent).toContain('Nada se eliminó');
     await waitFor(() => expect(document.activeElement).toBe(alert));
     expect(button().hasAttribute('disabled')).toBe(false);
@@ -277,7 +287,7 @@ describe('DonorDeleteAccount', () => {
     fillConfirmation();
     fireEvent.click(button());
 
-    await screen.findByRole('alert');
+    await findFailure();
     fireEvent.click(screen.getByRole('button', { name: 'Ingresar de nuevo' }));
     expect(login).toHaveBeenCalledWith('/donor');
   });
@@ -292,7 +302,7 @@ describe('DonorDeleteAccount', () => {
     fillConfirmation();
     fireEvent.click(button());
 
-    const alert = await screen.findByRole('alert');
+    const alert = await findFailure();
     expect(alert.textContent).toContain('No pudimos completar la eliminación');
     expect(button().hasAttribute('disabled')).toBe(false);
   });
