@@ -5,8 +5,10 @@ import { mockBackend } from './mockBackend';
 // font; the metric-matched fallback faces of tokens.css (Arial scaled to the width and height of the web font) must make the
 // swap, or its absence, move nothing: CLS under 0.1 in all three cases, and no wait for the fonts before the first paint.
 //
-// The fallback faces are the local Arial or Liberation Sans. A machine with neither (a minimal Linux, Android) falls back to
-// another font and the swap shifts the text; the check needs one of them, so it skips itself there (CI has Liberation Sans).
+// The fallback faces exist for Arial (and Liberation Sans / Arimo), Roboto and DejaVu Sans, each with its own measured
+// overrides, so the check holds on any machine that has one of them (Windows, macOS, Linux, Android) without depending on
+// which: it does not look at the system fonts and does not skip. A machine with none of the three (a font set of its own)
+// uses the generic sans and may shift; that case is not supported and not tested.
 const FONTS: ReadonlyArray<{ name: string; handle: Parameters<Page['route']>[1] }> = [
   { name: 'fast', handle: (route) => route.continue() },
   {
@@ -18,19 +20,6 @@ const FONTS: ReadonlyArray<{ name: string; handle: Parameters<Page['route']>[1] 
   },
   { name: 'failing', handle: (route) => route.abort('failed') },
 ];
-
-/** True when the browser has Arial or its metric twin, by comparing the width of a text with a known generic font. */
-async function hasArialLikeFont(page: Page) {
-  return page.evaluate(() => {
-    const context = document.createElement('canvas').getContext('2d')!;
-    const width = (family: string) => {
-      context.font = `32px ${family}`;
-      return context.measureText('The quick brown fox jumps over the lazy dog 0123456789').width;
-    };
-    const reference = width('monospace');
-    return ['Arial', '"Liberation Sans"'].some((family) => width(`${family}, monospace`) !== reference);
-  });
-}
 
 for (const { name, handle } of FONTS) {
   test(`the landing at 390 px shifts nothing when the fonts are ${name}`, async ({ page }) => {
@@ -49,7 +38,6 @@ for (const { name, handle } of FONTS) {
 
     await page.goto('/', { waitUntil: 'commit' });
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-    test.skip(!(await hasArialLikeFont(page)), 'needs Arial or Liberation Sans on this machine');
     // Long enough for fonts that arrive after 2 s, and for the session answer, to have swapped in.
     await page.waitForTimeout(3500);
 
