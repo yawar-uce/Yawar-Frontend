@@ -175,10 +175,12 @@ Appointments (HU-07, HU-08, YAW-239):
     can send it. Is the answer 200 with no change, 409 `already-booked`, or 422?
 27. **`already-booked` on `PUT`.** See question 20: the client treats it like `slot-full` (back to the choice, with the
     message of the answer) because it cannot tell the two apart.
-28. **How does staff identify the donor without names?** The intake list has ids, no names and no contact data. The
-    screen shows a short reference of the appointment and says the donor is identified in person with their ID document,
-    but nothing links that document to the line. Is a field (initials, the last digits of the document) or another
-    operation planned? Until then the staff member cannot tell two lines of the same hour apart except by asking.
+28. **How does staff identify the donor without names?** The intake list has ids, no names and no contact data, so the
+    hour alone never says who is at the door. Until the service gives something better the clients use the end of the
+    appointment id as a code: the donor reads «Cita …a1b2c3» in «Mis citas» and on the booking confirmation, and staff
+    finds it on the line (longer than six characters only when two lines of the list share them), then verifies the
+    document in person. Is a donor-visible identifier planned (a field of the list and of `AppointmentResponse`, such as
+    a short booking code, initials or the last digits of the document), or is the end of the id acceptable?
 29. **Who sets `NO_SHOW`?** The list can return it and the screen shows «No asistió», but no operation sets it. Is it a
     job after the slot, and when? A booked line of a past day stays BOOKED until then, and the screen offers no action
     for it (the donation is recorded on the day only).
@@ -186,9 +188,12 @@ Appointments (HU-07, HU-08, YAW-239):
     route is guarded the same way (the administrator sees the unauthorized page). The administrator manages points and may
     need to see the day of a point.
 31. **Date window and the clock.** The window is today by the database clock, one day either side. The screen counts the
-    days with the clock of the device in Ecuador and answers 400 `invalid-request` (field `date`) with a message to read the
-    list again. Near midnight, or with a device whose clock is wrong, the two can differ; should the list also return
-    the day the service takes as today (a header or a field)?
+    days with the clock of the device in Ecuador (read again when the window gets the focus, when a button is pressed and
+    at the midnight of Ecuador) and answers 400 `invalid-request` (field `date`) with a message to read the list again.
+    Near midnight, or with a device whose clock is wrong, the two can differ; can the list return the day the service takes
+    as "today" (a header or a field), so the client never has to guess it? The same question decides what the client says
+    when `POST .../donation` answers 422 `appointment-not-today` for a line the device believes is today («La fecha de este
+    dispositivo no coincide con la del servidor.»).
 32. **Confirming the blood type and completing data at intake (HU-11 scenario 2, HU-03 scenario 3, RF-15).** The
     recording has no body, so the type cannot be confirmed from the screen, and there is no operation for staff to complete
     the donor's profile: `profile-incomplete` only says it is missing. The screen asks the donor to complete the profile in
@@ -196,6 +201,23 @@ Appointments (HU-07, HU-08, YAW-239):
 33. **`donor-not-ready` and `Retry-After: 5`.** The client repeats up to three times after the header (at most 10 s each),
     then lets the staff member retry with the same key. Is that enough for the projection to arrive, and is the same key
     safe to reuse after a 409 `donor-not-ready` (nothing stored)?
+34. **Does reading the intake list publish `PersonalDataAccessed` (RF-51)?** Every read of personal data by staff must be
+    audited. The list has no names, but it exposes the donor id, whether the profile is complete and whether the donor can
+    donate today, which are personal data about a person. Does `GET /api/v1/appointments` publish the event (one per
+    page read, or per line), and does `POST .../donation` publish it too? The client does nothing for it, but a screen
+    that polls or reloads often would flood the audit trail if each read counts.
+35. **`GET /api/v1/appointments` is not in the documented REST surface.** The 27 operations of the gateway
+    (`services.md` §6.1, ADR-019) do not list the intake list, and `POST /appointments/{id}/donation` is not there either,
+    although both are in the OpenAPI of `ms-appointments`. FALTA EN API del documento: the document, the gateway routes and
+    the OpenAPI must say the same. Until then the clients use both operations because the contract describes them.
+36. **Offset paging of a list that changes.** The intake list pages by `page` and `size` and a line leaves it when it is
+    cancelled, so the next page can skip a line that moved up. The client reads the loaded pages again before «Cargar más»
+    when they are older than 10 s, but the window between two requests remains. Is a cursor (or a stable order by start
+    and id, with the last seen value) possible?
+37. **Can `Retry-After` be an HTTP date?** The contract declares it as seconds (an integer) on the 409 `donor-not-ready` and
+    the 503 `busy-try-again`. The HTTP standard also allows a date (`Wed, 21 Oct 2026 07:28:00 GMT`), and a proxy or the
+    gateway may send one. The client reads only seconds and ignores a date (it then uses its own delay). Does any layer
+    send the date form, and should the contract say it cannot?
 
 Reception (YAW-240):
 
@@ -211,8 +233,8 @@ Reception (YAW-240):
 
 The snapshot is the current `ms-appointments` OpenAPI, taken from the `backend-ms-events` worktree (YAW-240). The copy
 in `backend-ms` is an older head and no longer matches, which is why `contracts:check` needs `YAWAR_BACKEND_DIR` pointing
-at `backend-ms-events` for now (see "Keep them in sync"). Against the previous snapshot it only adds two operations, both for the role `recruitment` and neither used by
-the donor screens:
+at `backend-ms-events` for now (see "Keep them in sync"). Against the previous snapshot it only adds two operations, both
+for the role `recruitment` and neither used by the donor screens:
 
 - `GET /api/v1/appointments` (`listIntakeAppointments`): the intake list of a point (`pointId`) and local day (`date`,
   America/Guayaquil; today by the database clock or one day either side, else 400 with the field `date`), without the

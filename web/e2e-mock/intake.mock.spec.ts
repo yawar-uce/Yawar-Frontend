@@ -77,7 +77,7 @@ test.describe('record the donation', () => {
     await expect(row(page, LINE_1)).toContainText('08:00');
     await expect(row(page, LINE_1)).toContainText('Reservada');
     await expect(page.getByText('Los horarios son hora de Ecuador.')).toBeVisible();
-    await expect(page.getByText('Identifica a cada persona en el momento, con su documento de identidad.')).toBeVisible();
+    await expect(page.getByText('Pide al donante el código de su cita y verifica su documento.')).toBeVisible();
 
     const confirm = await openDialogOf(page, LINE_1);
     await expect(confirm.getByText('Al confirmar, la cita se marca como completada y se registra la donación. Desde aquí no se puede deshacer.')).toBeVisible();
@@ -130,6 +130,44 @@ test.describe('record the donation', () => {
     await expect(page.getByRole('article', { name: 'Cruz Roja Quito' }).getByText('Completada', { exact: true })).toBeVisible();
   });
 
+  test('the code the donor sees (booking confirmation, «Mis citas») is the one reception finds on its list', async ({ page, context }) => {
+    await page.clock.setFixedTime(APPOINTMENTS_NOW);
+    await mockBackend(page, ['donor']);
+    const api = await appointmentsBackend(page, { now: APPOINTMENTS_NOW, points: [POINT_FIXED] });
+    used.push(api);
+    await page.goto('/donor/points');
+    await page.getByRole('button', { name: 'Reservar el lunes 14 de diciembre a las 08:00, 3 cupos' }).click();
+    await dialog(page, 'Confirma tu reserva').getByRole('button', { name: 'Confirmar reserva' }).click();
+    const booked = dialog(page, 'Tu cita está reservada');
+    await expect(booked).toBeVisible();
+
+    // The booking confirmation shows the code and what to do with it.
+    const code = (await booked.locator('.appointment-code__value').innerText()).trim();
+    expect(code).toMatch(/^Cita …[0-9a-f]{6}$/);
+    await expect(booked.getByText('Muestra este código al llegar al punto.')).toBeVisible();
+
+    // «Mis citas» shows the same code on the upcoming appointment.
+    await booked.getByRole('link', { name: 'Ver mis citas' }).click();
+    await expect(h1(page, 'Mis citas')).toBeFocused();
+    await expect(page.getByRole('article', { name: 'Cruz Roja Quito' }).locator('.appointment-code__value')).toHaveText(code);
+
+    // On Monday reception finds the donor's line by that very code, next to the hour, and the screen says how to use it.
+    api.setNow(MONDAY);
+    const staff = await context.newPage();
+    await staff.clock.setFixedTime(MONDAY);
+    await mockBackend(staff, ['recruitment']);
+    await api.attach(staff);
+    await openIntake(staff);
+    await expect(staff.getByText('Pide al donante el código de su cita y verifica su documento.')).toBeVisible();
+    await expect(row(staff, code)).toContainText('08:00');
+    await expect(row(staff, code)).toHaveCount(1);
+    // The confirmation repeats it, large, with the hour.
+    const confirm = await openDialogOf(staff, code);
+    await expect(confirm.locator('.intake-confirm__code')).toHaveText(code);
+    await expect(confirm.locator('.intake-confirm__hour')).toContainText('08:00');
+    await expect(confirm.getByText('Confirma que el donante te dijo este código y que verificaste su documento.')).toBeVisible();
+  });
+
   test('a colleague recorded it first: the answer is information, not an error, and the row shows it recorded', async ({ page }) => {
     const api = await setup(page);
     const [first] = seedToday(api);
@@ -156,9 +194,11 @@ test.describe('record the donation', () => {
 
     await confirm.getByRole('button', { name: 'Registrar donación' }).click();
 
-    const alert = page.getByRole('alert');
-    await expect(alert).toContainText('Faltan datos obligatorios del perfil del donante');
-    await expect(alert).toContainText('«Mi perfil»');
+    // Failures are said in the one live region of the dialog, not in an alert of their own.
+    const message = confirm.getByRole('status');
+    await expect(message).toContainText('Faltan datos obligatorios del perfil del donante');
+    await expect(message).toContainText('«Mi perfil»');
+    await expect(confirm.getByRole('alert')).toHaveCount(0);
     await confirm.getByRole('button', { name: 'Cerrar', exact: true }).click();
     expect(api.donations()).toHaveLength(0);
 
@@ -178,7 +218,7 @@ test.describe('record the donation', () => {
 
     await confirm.getByRole('button', { name: 'Registrar donación' }).click();
 
-    await expect(page.getByRole('alert')).toContainText('Puede donar desde el 4 de marzo de 2027.');
+    await expect(confirm.getByRole('status')).toContainText('Puede donar desde el 4 de marzo de 2027.');
     expect(api.donations()).toHaveLength(0);
     await confirm.getByRole('button', { name: 'Cerrar', exact: true }).click();
     await page.getByRole('button', { name: 'Actualizar' }).click();
@@ -194,7 +234,9 @@ test.describe('record the donation', () => {
     api.loseNextPostAnswer();
 
     await confirm.getByRole('button', { name: 'Registrar donación' }).click();
-    await expect(confirm.getByRole('alert')).toContainText('no sabemos si la donación quedó registrada');
+    await expect(confirm.getByRole('status')).toContainText('no sabemos si la donación quedó registrada');
+    // After a failure that can be retried the focus is on the message, so it is read before the retry is within reach.
+    await expect(confirm.getByRole('status')).toBeFocused();
     await confirm.getByRole('button', { name: 'Reintentar' }).click();
 
     await expect(confirm.getByText(/Donación registrada: Cita …000001/)).toBeVisible();
@@ -226,7 +268,7 @@ test.describe('record the donation', () => {
 
     const confirm = await openDialogOf(page, LINE_1);
     await confirm.getByRole('button', { name: 'Registrar donación' }).click();
-    await expect(page.getByRole('alert')).toContainText('todavía no llegaron al sistema', { timeout: 15_000 });
+    await expect(confirm.getByRole('status')).toContainText('todavía no llegaron al sistema', { timeout: 15_000 });
     const attempts = posts(api).length;
     expect(attempts).toBeGreaterThan(1);
     expect(attempts).toBeLessThanOrEqual(4);
@@ -441,8 +483,66 @@ test.describe('keyboard and accessibility', () => {
     const confirm = await openDialogOf(page, LINE_1);
     api.notEligibleToday('2027-03-04');
     await confirm.getByRole('button', { name: 'Registrar donación' }).click();
-    await expect(page.getByRole('alert')).toBeVisible();
+    await expect(confirm.getByRole('status')).toContainText('todavía no puede donar');
     await expectNoSeriousA11yViolations(page);
+  });
+});
+
+test.describe('the clock of the device against the clock of the service', () => {
+  test('left open past the midnight of Ecuador, the screen turns to the new day by itself and offers no action on the old lines', async ({ page }) => {
+    // 23:59:30 on Monday in Ecuador; the clock of the page runs, and the test skips ahead of the midnight.
+    const start = '2026-12-15T04:59:30Z';
+    await page.clock.install({ time: start });
+    await mockBackend(page, ['recruitment']);
+    const api = await appointmentsBackend(page, { now: start, points: [POINT_FIXED] });
+    used.push(api);
+    seedToday(api);
+    await openIntake(page);
+    await expect(page.getByRole('heading', { level: 2, name: /14 de diciembre de 2026/ })).toBeVisible();
+    await expect(row(page, LINE_1).getByRole('button', { name: RECORD })).toBeVisible();
+
+    api.setNow('2026-12-15T05:00:10Z');
+    await page.clock.runFor(40_000);
+
+    await expect(page.getByRole('heading', { level: 2, name: /15 de diciembre de 2026/ })).toBeVisible();
+    await expect(page.getByLabel('Hoy')).toBeChecked();
+    await expect(page.getByText('No hay citas para este día')).toBeVisible();
+    await page.getByLabel('Ayer').check();
+    await expect(row(page, LINE_1)).toContainText('08:00');
+    await expect(page.getByRole('button', { name: RECORD })).toHaveCount(0);
+    await expect(row(page, LINE_1)).toContainText('La donación se registra el día de la cita.');
+    expect(posts(api)).toHaveLength(0);
+  });
+
+  test('a device two days ahead of the service gets 400 on the date: the screen says so, and the retry counts the days again', async ({ page }) => {
+    // The device says Wednesday the 16th; the service says Monday the 14th, so the 16th is outside its window of three days.
+    const device = '2026-12-16T15:00:00Z';
+    await page.clock.setFixedTime(device);
+    await mockBackend(page, ['recruitment']);
+    const api = await appointmentsBackend(page, { now: MONDAY, points: [POINT_FIXED] });
+    used.push(api);
+    seedToday(api);
+    const asked: string[] = [];
+    page.on('request', (request) => {
+      const url = new URL(request.url());
+      if (url.pathname === '/api/v1/appointments' && request.method() === 'GET') asked.push(url.searchParams.get('date') ?? '');
+    });
+
+    await page.goto('/staff/intake');
+    await expect(h1(page, 'Recepción de donantes')).toBeFocused();
+
+    const alert = page.getByRole('alert');
+    await expect(alert).toContainText('Esa fecha ya no se puede consultar: solo están ayer, hoy y mañana.');
+    await expect(page.getByRole('table')).toHaveCount(0);
+    expect(asked[0]).toBe('2026-12-16');
+    await expectNoSeriousA11yViolations(page);
+
+    // The service clock was the one that was behind: the same day is accepted on the retry.
+    api.setNow(device);
+    await alert.getByRole('button', { name: 'Reintentar' }).click();
+    await expect(page.getByText('No hay citas para este día')).toBeVisible();
+    await expect(page.getByRole('alert')).toHaveCount(0);
+    expect(asked.at(-1)).toBe('2026-12-16');
   });
 });
 
