@@ -26,6 +26,8 @@ export interface FieldProps {
   hint?: ReactNode;
   /** Error text; marks the control aria-invalid and is announced (role="alert"). */
   error?: ReactNode;
+  /** Gives the error paragraph role="alert" (default). Pass false when a form summary announces the errors. */
+  announceError?: boolean;
   /** Adds the visible "(obligatorio)" marker and the required attribute. */
   required?: boolean;
   /** Control id; generated when omitted. */
@@ -35,7 +37,16 @@ export interface FieldProps {
   children: (control: FieldControlProps) => ReactNode;
 }
 
-export function Field({ label, hint, error, required, id, className, children }: FieldProps) {
+export function Field({
+  label,
+  hint,
+  error,
+  announceError = true,
+  required,
+  id,
+  className,
+  children,
+}: FieldProps) {
   const generated = useId();
   const controlId = id ?? generated;
   const hintId = hint ? `${controlId}-hint` : undefined;
@@ -60,7 +71,7 @@ export function Field({ label, hint, error, required, id, className, children }:
         required: required || undefined,
       })}
       {error && (
-        <p className="ui-field__error" id={errorId} role="alert">
+        <p className="ui-field__error" id={errorId} role={announceError ? 'alert' : undefined}>
           {error}
         </p>
       )}
@@ -68,16 +79,27 @@ export function Field({ label, hint, error, required, id, className, children }:
   );
 }
 
-type FieldWrapperProps = Pick<FieldProps, 'label' | 'hint' | 'error' | 'required'>;
+type FieldWrapperProps = Pick<FieldProps, 'label' | 'hint' | 'error' | 'announceError' | 'required'>;
 
 export type TextInputProps = FieldWrapperProps & Omit<InputHTMLAttributes<HTMLInputElement>, 'required'>;
 
 export const TextInput = forwardRef<HTMLInputElement, TextInputProps>(function TextInput(
-  { label, hint, error, required, id, className, type = 'text', 'aria-describedby': describedBy, ...rest },
+  {
+    label,
+    hint,
+    error,
+    announceError,
+    required,
+    id,
+    className,
+    type = 'text',
+    'aria-describedby': describedBy,
+    ...rest
+  },
   ref,
 ) {
   return (
-    <Field label={label} hint={hint} error={error} required={required} id={id}>
+    <Field label={label} hint={hint} error={error} announceError={announceError} required={required} id={id}>
       {(control) => (
         <input
           {...rest}
@@ -92,11 +114,22 @@ export const TextInput = forwardRef<HTMLInputElement, TextInputProps>(function T
 export type SelectProps = FieldWrapperProps & Omit<SelectHTMLAttributes<HTMLSelectElement>, 'required'>;
 
 export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select(
-  { label, hint, error, required, id, className, children, 'aria-describedby': describedBy, ...rest },
+  {
+    label,
+    hint,
+    error,
+    announceError,
+    required,
+    id,
+    className,
+    children,
+    'aria-describedby': describedBy,
+    ...rest
+  },
   ref,
 ) {
   return (
-    <Field label={label} hint={hint} error={error} required={required} id={id}>
+    <Field label={label} hint={hint} error={error} announceError={announceError} required={required} id={id}>
       {(control) => (
         <span className="ui-select">
           <select

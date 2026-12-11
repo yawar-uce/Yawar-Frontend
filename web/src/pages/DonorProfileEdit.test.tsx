@@ -125,22 +125,27 @@ describe('DonorProfileEdit', () => {
 
     save();
 
-    // The summary and the error of each invalid field are announced.
+    // One live region: only the summary is announced; each error is read through aria-describedby.
     const alerts = await screen.findAllByRole('alert');
-    expect(alerts.map((alert) => alert.textContent)).toEqual(
-      expect.arrayContaining([
-        expect.stringContaining('Revisa los campos'),
-        'Indica tu fecha de nacimiento.',
-        'Elige una opción.',
-      ]),
-    );
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0]?.textContent).toContain('Revisa los campos');
     const birthDate = screen.getByLabelText('Fecha de nacimiento *');
     expect(birthDate.getAttribute('aria-invalid')).toBe('true');
     expect(birthDate.getAttribute('aria-describedby')).toBe('birthDate-error');
     expect(document.getElementById('birthDate-error')?.textContent).toBe(
       'Indica tu fecha de nacimiento.',
     );
-    expect(document.getElementById('sex-error')?.textContent).toBe('Elige una opción.');
+    expect(document.getElementById('birthDate-error')?.hasAttribute('role')).toBe(false);
+    const sexError = document.getElementById('sex-error');
+    expect(sexError?.textContent).toBe('Elige una opción.');
+    expect(sexError?.hasAttribute('role')).toBe(false);
+    expect(screen.getByRole('group', { name: /Sexo/ }).getAttribute('aria-describedby')).toBe('sex-error');
+    for (const label of ['Femenino', 'Masculino']) {
+      const radio = screen.getByLabelText(label) as HTMLInputElement;
+      expect(radio.required).toBe(true);
+      expect(radio.getAttribute('aria-describedby')).toBe('sex-error');
+    }
+    expect((screen.getByLabelText('Fecha de nacimiento *') as HTMLInputElement).autocomplete).toBe('bday');
     await waitFor(() => expect(document.activeElement).toBe(birthDate));
     expect(methodsOf(fetchMock)).not.toContain('PUT');
   });

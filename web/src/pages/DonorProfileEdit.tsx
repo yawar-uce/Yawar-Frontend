@@ -122,12 +122,13 @@ function EditForm({ profile, etag, stale, onStale }: EditFormProps) {
         <p className="donor-note">Los campos con * son obligatorios para registrar una donación.</p>
 
         {/* The label keeps its "*" (the note above explains it); the control is natively required. */}
-        <Field label="Fecha de nacimiento *" id={fieldId('birthDate')} error={errors.birthDate}>
+        <Field label="Fecha de nacimiento *" id={fieldId('birthDate')} error={errors.birthDate} announceError={false}>
           {(control) => (
             <input
               {...control}
               className="ui-input"
               type="date"
+              autoComplete="bday"
               max={isoDate(new Date())}
               required
               value={values.birthDate}
@@ -151,7 +152,9 @@ function EditForm({ profile, etag, stale, onStale }: EditFormProps) {
                     name="sex"
                     value={value}
                     checked={values.sex === value}
+                    required
                     aria-invalid={errors.sex ? true : undefined}
+                    aria-describedby={errors.sex ? errorId('sex') : undefined}
                     onChange={() => change('sex', value)}
                   />
                   <label className="choice__label" htmlFor={id}>
@@ -162,7 +165,7 @@ function EditForm({ profile, etag, stale, onStale }: EditFormProps) {
             })}
           </fieldset>
           {errors.sex && (
-            <p id={errorId('sex')} className="ui-field__error" role="alert">
+            <p id={errorId('sex')} className="ui-field__error">
               {errors.sex}
             </p>
           )}
@@ -172,6 +175,7 @@ function EditForm({ profile, etag, stale, onStale }: EditFormProps) {
           label="Peso en kg (opcional)"
           id={fieldId('weightKg')}
           error={errors.weightKg}
+          announceError={false}
           type="text"
           inputMode="decimal"
           autoComplete="off"
@@ -183,6 +187,7 @@ function EditForm({ profile, etag, stale, onStale }: EditFormProps) {
           label="Teléfono (opcional)"
           id={fieldId('phone')}
           error={errors.phone}
+          announceError={false}
           type="tel"
           autoComplete="tel"
           placeholder="+593990000000"
@@ -194,6 +199,7 @@ function EditForm({ profile, etag, stale, onStale }: EditFormProps) {
           label="Usuario de Telegram (opcional)"
           id={fieldId('telegramUsername')}
           error={errors.telegramUsername}
+          announceError={false}
           type="text"
           autoComplete="off"
           autoCapitalize="none"
@@ -205,6 +211,7 @@ function EditForm({ profile, etag, stale, onStale }: EditFormProps) {
           label="Canal preferido para que te contactemos"
           id={fieldId('preferredChannel')}
           error={errors.preferredChannel}
+          announceError={false}
           value={values.preferredChannel}
           onChange={(event) =>
             change('preferredChannel', event.target.value as ProfileFormValues['preferredChannel'])
@@ -269,11 +276,14 @@ function BloodTypeSection({ profile }: { profile: DonorResponse }) {
                 Pedir corrección al personal
               </Button>
             </div>
-            {correction === 'sent' && (
-              <Alert tone="success">
-                <p>Enviamos tu solicitud. El personal revisará tu tipo de sangre.</p>
-              </Alert>
-            )}
+            {/* Always mounted, text swapped: this is what makes screen readers announce the result. */}
+            <div role="status">
+              {correction === 'sent' && (
+                <Alert tone="success" live={false}>
+                  <p>Enviamos tu solicitud. El personal revisará tu tipo de sangre.</p>
+                </Alert>
+              )}
+            </div>
             {typeof correction === 'object' && (
               <Alert tone="danger">
                 <p>{correctionErrorMessage(correction.failed)}</p>
