@@ -31,7 +31,9 @@ components:
         endedAt:
           description: First reading back in range after it; null while it is open
           format: date-time
-          type: string
+          type:
+          - string
+          - "null"
         exceededAllowedTime:
           description: True once it lasted the allowed time and the units were quarantined
             (RF-30)
@@ -39,7 +41,9 @@ components:
         exceededAt:
           description: When it exceeded the allowed time; null while it has not
           format: date-time
-          type: string
+          type:
+          - string
+          - "null"
         id:
           format: uuid
           type: string
@@ -107,14 +111,18 @@ components:
             \ it travels in alerts and events, so it holds no personal data"
           type: string
         lastReading:
-          $ref: "#/components/schemas/LastReading"
           description: Null until the first reading arrives
+          oneOf:
+          - $ref: "#/components/schemas/LastReading"
+          - type: "null"
         locationId:
           format: uuid
           type: string
         openExcursion:
-          $ref: "#/components/schemas/OpenExcursion"
           description: Null when no excursion is open
+          oneOf:
+          - $ref: "#/components/schemas/OpenExcursion"
+          - type: "null"
         silent:
           description: "True when there is no reading or the last one is older than\
             \ the staleness limit (the sensor is silent, RF-31), also when the status\
@@ -287,7 +295,9 @@ components:
         exceededAt:
           description: When it exceeded the allowed time; null while it has not
           format: date-time
-          type: string
+          type:
+          - string
+          - "null"
         id:
           format: uuid
           type: string

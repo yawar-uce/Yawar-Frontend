@@ -37,8 +37,10 @@ satisfy in `shared/src/testing/contractFixtures.ts`, and the contract test valid
 - the enum values of `PointResponse.type`, `PointResponse.status` and `PointSchedule.dayOfWeek` must equal the lists the
   client exports (`POINT_TYPES`, `POINT_STATUSES`, `DAYS_OF_WEEK`): a value added or removed fails.
 
-The validator (`shared/src/testing/openapiSchema.ts`) implements a subset of OpenAPI 3.1 and says so: a schema keyword it
-does not implement (`oneOf`, `anyOf`, `allOf`, `not`, `const`, `multipleOf`, `uniqueItems`...) or an unknown `format` makes
+The validator (`shared/src/testing/openapiSchema.ts`) implements a subset of OpenAPI 3.1 and says so. It supports `oneOf`
+(exactly one branch must accept the value, with no other constraint beside it: the backend writes a nullable reference as
+`oneOf: [{ $ref }, { type: "null" }]`) and `type` lists such as `["string", "null"]`. A schema keyword it does not
+implement (`anyOf`, `allOf`, `not`, `const`, `multipleOf`, `uniqueItems`...) or an unknown `format` makes
 the test **throw** `unsupported keyword`, anywhere in the snapshot, instead of passing by ignoring it. Annotations
 (`description`, `example`, `default`, `title`, `deprecated`...) and `x-` extensions are known to change nothing. A `$ref`
 that does not resolve or that loops back on itself throws as well. To see what a change of the contract does without
@@ -332,8 +334,9 @@ Questions for the backend:
    no timestamp of their own. The client uses the `Date` header of the response when the browser exposes it (CORS), else
    `generatedAt` of the summary. Should every dashboard answer carry its `generatedAt`, and should the gateway expose
    `Date` and `X-Data-Age`?
-7. **Nullable members.** `lastReading`, `openExcursion`, `endedAt` and `exceededAt` are described as null, but their schemas
-   have no `null` type. The client accepts null and absent alike; the contract test pins that the members exist.
+7. **Nullable members.** `lastReading` and `openExcursion` are `oneOf` a reference and `null`; `endedAt` and `exceededAt` are
+   `["string", "null"]` (the snapshot says so since the backend's re-publication, no longer a question). The client accepts
+   null and absent alike; the contract test checks the fixtures against those schemas.
 8. **No `required` lists.** None of the response schemas lists the members that are always present, so for the schema every
    member is optional. The client reads `id`, `label`, `component`, `status`, `silent`, `tempMin`, `tempMax` and the counts
    as always present.
