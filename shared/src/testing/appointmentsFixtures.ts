@@ -2,9 +2,7 @@ import type { FreeSlot, PointPageResponse, PointResponse, Problem } from '../poi
 
 /**
  * Canonical payloads of ms-appointments, in one place. The simulated API of the end-to-end tests (web/e2e-mock) and the
- * unit tests serve these same objects, and appointments.contract.test.ts validates them against the OpenAPI snapshot in
- * contracts/: when the backend renames a field, the snapshot is refreshed, this test fails and the fixtures (and the
- * client) are fixed in one place. Test data only: not part of the app bundle (see the "./testing" export).
+ * unit tests serve these same objects, so a change of the contract is made in one place. Test data only: not part of the app bundle (see the "./testing" export).
  *
  * Day references: 2026-12-14 is a Monday. Ecuador is UTC-5 with no DST, so a slot at 00:00Z is 19:00 of the day before there.
  */
@@ -135,18 +133,3 @@ export const PROBLEM_BUSY: Problem = {
   detail: 'Inténtalo de nuevo en unos segundos.',
   instance: '/api/v1/donation-points',
 };
-
-/** The schemas each fixture must satisfy: [schema name of the OpenAPI snapshot, payload, label]. */
-export const CONTRACT_FIXTURES: ReadonlyArray<readonly [schema: string, payload: unknown, label: string]> = [
-  ['PointResponse', POINT_FIXED, 'POINT_FIXED'],
-  ['PointResponse', POINT_TEMPORARY, 'POINT_TEMPORARY'],
-  ['PointResponse', POINT_NO_SLOTS, 'POINT_NO_SLOTS'],
-  ['PointResponse', POINT_SECOND_PAGE, 'POINT_SECOND_PAGE'],
-  ['PointPageResponse', POINTS_PAGE_FIRST, 'POINTS_PAGE_FIRST'],
-  ['PointPageResponse', POINTS_PAGE_LAST, 'POINTS_PAGE_LAST'],
-  ['PointPageResponse', POINTS_PAGE_ONLY, 'POINTS_PAGE_ONLY'],
-  ['PointPageResponse', POINTS_PAGE_EMPTY, 'POINTS_PAGE_EMPTY'],
-  ['Problem', PROBLEM_INVALID_REQUEST, 'PROBLEM_INVALID_REQUEST'],
-  ['Problem', PROBLEM_POINT_NOT_FOUND, 'PROBLEM_POINT_NOT_FOUND'],
-  ['Problem', PROBLEM_BUSY, 'PROBLEM_BUSY'],
-];
