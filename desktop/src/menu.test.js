@@ -3,7 +3,7 @@ import { createMenuTemplate } from './menu.js';
 
 const actions = () => ({ goHome: vi.fn(), showAbout: vi.fn() });
 const build = (isPackaged) => createMenuTemplate({ isPackaged, ...actions() });
-const labels = (submenu) => submenu.filter((entry) => entry.type !== 'separator').map((entry) => entry.label);
+const labels = (submenu) => submenu.filter((entry) => entry.type !== 'separator' && entry.visible !== false).map((entry) => entry.label);
 const flat = (template) => template.flatMap((menu) => menu.submenu);
 
 describe('the menu', () => {
@@ -61,6 +61,13 @@ describe('the menu', () => {
     expect(accelerator('togglefullscreen')).toBe('F11');
   });
 
+  it('zooms in with Ctrl+= too, through a hidden twin of Acercar (the "+" key needs Shift on most keyboards)', () => {
+    const zoomIn = flat(build(true)).filter((entry) => entry.role === 'zoomIn');
+
+    expect(zoomIn.map((entry) => entry.accelerator)).toEqual(['CmdOrCtrl+Plus', 'CmdOrCtrl+=']);
+    expect(zoomIn.map((entry) => entry.visible)).toEqual([undefined, false]);
+  });
+
   it('gives no two items the same shortcut', () => {
     const accelerators = flat(build(false)).map((entry) => entry.accelerator).filter(Boolean);
 
@@ -68,7 +75,7 @@ describe('the menu', () => {
   });
 
   it('is Spanish all through: every item has a label and none is an English role name', () => {
-    for (const entry of flat(build(false)).filter((item) => item.type !== 'separator')) {
+    for (const entry of flat(build(false)).filter((item) => item.type !== 'separator' && item.visible !== false)) {
       expect(entry.label, JSON.stringify(entry)).toMatch(/^[A-ZÁÉÍÓÚ][\p{L} ]+$/u);
     }
   });

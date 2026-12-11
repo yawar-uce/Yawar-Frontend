@@ -42,6 +42,8 @@ export function createMenuTemplate({ isPackaged, goHome, showAbout }) {
         { type: 'separator' },
         item('resetZoom', 'Tamaño real', 'CmdOrCtrl+0'),
         item('zoomIn', 'Acercar', 'CmdOrCtrl+Plus'),
+        // Hidden twin: on most keyboards "+" needs Shift, so Ctrl+= (the key that carries it) zooms in too.
+        { role: 'zoomIn', accelerator: 'CmdOrCtrl+=', visible: false },
         item('zoomOut', 'Alejar', 'CmdOrCtrl+-'),
         { type: 'separator' },
         item('togglefullscreen', 'Pantalla completa', 'F11'),
