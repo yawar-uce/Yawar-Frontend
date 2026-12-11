@@ -670,15 +670,22 @@ describe('workflows', () => {
     expect(script).toMatch(/^set -euo pipefail$/m);
   });
 
-  it('load (k6) builds the web image and runs 50 users against it, with a p95 threshold and no failed request', () => {
+  it('load (k6) builds the web image, checks what it sends and runs load, stress and spike against it with a pinned k6', () => {
     const load = readFileSync(join(root, '.github', 'suites', 'load.sh'), 'utf8');
     expect(load).toContain('docker build -f web/Dockerfile');
-    expect(load).toMatch(/grafana\/k6:\d+\.\d+\.\d+ run \/scripts\/web\.js/);
+    expect(load).toMatch(/k6_image=\$\{K6_IMAGE:-grafana\/k6:\d+\.\d+\.\d+\}/);
+    expect(load).toContain('run /scripts/web.js');
+    expect(load).toContain('scripts/check-web-image.sh');
+    expect(load).toContain('--cpus');
     expect(load).not.toContain('docker push');
     const script = readFileSync(join(root, 'load-tests', 'web.js'), 'utf8');
+    for (const scenario of ['load', 'stress', 'spike']) {
+      expect(script).toContain(`http_req_duration{scenario:\${name}}`);
+      expect(script).toContain(`${scenario}: {`);
+    }
     expect(script).toContain('vus: 50');
-    expect(script).toContain("http_req_duration: ['p(95)<500']");
-    expect(script).toContain("http_req_failed: ['rate==0']");
+    expect(script).toContain('`http_req_failed{scenario:${name}}`');
+    expect(script).toContain("'Accept-Encoding': 'gzip'");
   });
 
   it('qa.yml runs only on a push to qa and holds publish, app-target and the apps that point at qa', () => {
