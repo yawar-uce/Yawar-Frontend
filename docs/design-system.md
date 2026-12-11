@@ -356,3 +356,18 @@ button is a regular `Button` (44 x 44 px, global focus ring).
 ```tsx
 if (query.isError) return <ErrorState onRetry={() => query.refetch()} />;
 ```
+
+## 10. Internal page
+
+`/design-system` (`web/src/pages/DesignSystem.tsx`) shows every token and base component in each state, with
+sample data only. It is for the team: it is not linked from the navigation, it needs no sign-in, it asks
+search engines not to index it (`<meta name="robots" content="noindex">` while mounted) and it is loaded
+on demand (`React.lazy`), so it is not part of the main bundle.
+
+When you add or change a component, add its states to the page. The end-to-end suite
+(`web/e2e-mock/designSystem.mock.spec.ts`) opens it at 360, 768, 1024 and 1440 px and checks, in a real
+browser, that there is no horizontal page scroll, that axe finds no serious or critical WCAG 2.2 A/AA
+violation in the light and the dark theme (also with the Modal open), that the Modal handles focus, Esc,
+backdrop and scroll lock, that the scrolling Table is keyboard reachable and that every control is at least
+44 x 44 px. The helper `expectNoSeriousA11yViolations(page)` in `web/e2e-mock/a11y.ts` is reusable: call it
+on every screen of every new e2e scenario.
