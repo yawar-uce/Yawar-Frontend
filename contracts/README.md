@@ -6,6 +6,7 @@ vendored here because GitHub CI cannot read the backend repository.
 | Snapshot | Backend file | Used by |
 |---|---|---|
 | `ms-appointments.openapi.yaml` | `docs/openapi/ms-appointments.yaml` of the backend checkout (see "Keep them in sync") | `shared/src/appointments.contract.test.ts` (points), `shared/src/appointmentOps.contract.test.ts` (appointments) |
+| `ms-donors.openapi.yaml` | `docs/openapi/ms-donors.yaml` of the backend checkout | `shared/src/donors.contract.test.ts` (the preferred donation point of the profile, YAW-248) |
 
 ## What they are for
 
@@ -247,3 +248,33 @@ for the role `recruitment` and neither used by the donor screens:
   `nextEligibleDate`, `idempotency-key-reused`) and 503 `busy-try-again` with `Retry-After`.
 
 The client for them is in `shared/src/intake.ts` (YAW-240); its contract test pins both operations.
+
+### The ms-donors snapshot (YAW-248)
+
+`ms-donors.openapi.yaml` is the `ms-donors` OpenAPI of the `backend-ms-events` worktree. The copy in `backend-ms` is an
+older head and differs, so `contracts:check` is run with `YAWAR_BACKEND_DIR=../backend-ms-events` for now. Its contract
+test (`donors.contract.test.ts`) pins only what the preferred donation point reads and writes: `GET /api/v1/donors/me`
+returns `preferredPointId` (a uuid or null, "null until chosen") and an ETag; `PUT /api/v1/donors/me` takes the whole
+profile (`UpdateDonorRequest`: "a field left out or null is cleared", so a screen that does not edit the point must send it
+back, and sending null clears it) with `If-Match` required, and answers 200 with the profile and a new ETag, 400, 404, 409
+`concurrent-change`, 412, 422 (a blood type other than the confirmed one) and 428. Questions it leaves open:
+
+1. **Is the preferred point validated?** The contract names no answer for a point that does not exist, is closed or was a
+   drive that ended; the only candidate is the 400 "a value is not valid; the body names the fields", and the 422 is about
+   the blood type. Does the service accept any uuid? The client maps a 400 that names `preferredPointId` to the field and
+   shows a generic message otherwise; a saved point that closes later stays in the profile, and the screen keeps sending it
+   back until the donor changes it.
+2. **No name in the profile.** `DonorResponse` has the id only, and `GET /donation-points` lists open points only (a closed
+   one answers 404 on `GET /donation-points/{id}`), so the name of a closed preferred point is unknowable for the client.
+   It says «Punto guardado (ya no disponible)» and never invents a name. Could the profile carry `preferredPointName` and
+   its status, or could the point read return closed points to the donor who prefers them?
+3. **Where are the invalid fields of a 400?** `ProblemDetail` declares `type`, `title`, `status`, `detail`, `instance` and a
+   `properties` map, while the other services (and the code of the client) put `fields` at the top level. The client
+   reads `fields` from both places. Which one does `ms-donors` send? `instance` is `format: uri`; the appointments service
+   sends a path.
+4. **The nullable enums do not list null.** `sex`, `preferredChannel` and `bloodType` are typed `["string", "null"]` but
+   their `enum` has no null, so a strict reading refuses the profile of a donor who has not completed it (a Google sign-up)
+   and the PUT of one. The descriptions say "null until provided". The contract test pins the gap; the enums should
+   include null.
+5. **412 and 404 have no code.** The descriptions of the 412, 428 and 404 name no problem `type`, only the 409 does
+   (`concurrent-change`). The client branches on the status for them.
