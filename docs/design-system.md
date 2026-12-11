@@ -764,7 +764,10 @@ dashboard links here.
   of Ayer, Hoy (default) and Mañana, the window the API accepts. The days are counted in Ecuador, never by the device zone.
 - List: the base `Table` from 60 rem (Hora, Cita, Estado, Avisos, Acción), `Card`s below; one live region says the count
   and the result of a recording. Hours are always Ecuador time. The API gives no names, so each line has a code
-  («Cita …a1b2c3», the last six characters of the appointment id, longer only when two loaded lines share them). The donor
+  («a1b 2c3», the last six characters of the appointment id in lower case, in groups of three from the end, longer only
+  when two loaded lines share them; then the line says «Otra cita termina igual: confirma también la hora.» and the
+  confirmation does not claim the donor read out the extra characters). A screen reader hears the code spelled
+  («Código de cita: a 1 b 2 c 3») and never the ellipsis. The donor
   sees the same code (`appointments/AppointmentCode`, helper in `@yawar/shared/appointmentReference`) on the booking
   confirmation and on each upcoming card of «Mis citas», with «Muestra este código al llegar al punto.»; the reception
   screen says «Pide al donante el código de su cita y verifica su documento.». Flags («Perfil incompleto», «No puede donar
