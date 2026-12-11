@@ -4,9 +4,6 @@ import { Alert } from './Alert';
 
 afterEach(cleanup);
 
-/** Inner markup of each tone icon, to prove the four glyphs differ (WCAG 1.4.1). */
-const shapes = new Map<string, string>();
-
 describe('Alert', () => {
   it.each(['danger', 'warning'] as const)('announces %s assertively with role alert', (tone) => {
     render(<Alert tone={tone}>Mensaje</Alert>);
@@ -44,14 +41,25 @@ describe('Alert', () => {
     expect(container.querySelector('.ui-alert__icon')?.getAttribute('aria-hidden')).toBe('true');
   });
 
-  it.each(['info', 'success', 'warning', 'danger'] as const)('draws a distinct stroke icon for %s', (tone) => {
-    const { container } = render(<Alert tone={tone}>x</Alert>);
+  it('draws a stroke icon per tone and the four glyphs differ (WCAG 1.4.1)', () => {
+    const tones = ['info', 'success', 'warning', 'danger'] as const;
+    const { container } = render(
+      <>
+        {tones.map((tone) => (
+          <Alert key={tone} tone={tone}>
+            x
+          </Alert>
+        ))}
+      </>,
+    );
 
-    const svg = container.querySelector('.ui-alert__icon')!;
-    expect(svg.getAttribute('fill')).toBe('none');
-    expect(svg.getAttribute('width')).toBe('24');
-    shapes.set(tone, svg.innerHTML);
-    expect(new Set(shapes.values()).size).toBe(shapes.size);
+    const icons = Array.from(container.querySelectorAll('.ui-alert__icon'));
+    expect(icons).toHaveLength(4);
+    for (const svg of icons) {
+      expect(svg.getAttribute('fill')).toBe('none');
+      expect(svg.getAttribute('width')).toBe('24');
+    }
+    expect(new Set(icons.map((svg) => svg.innerHTML)).size).toBe(4);
   });
 
   it('hides the dismiss icon from assistive technology and keeps the dismiss button class', () => {

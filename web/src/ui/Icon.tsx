@@ -11,7 +11,7 @@ export interface IconProps {
   icon: LucideIcon;
   /** Defaults to 20. */
   size?: IconSize;
-  /** Accessible name. Without it the icon is decorative and hidden from assistive technology. */
+  /** Accessible name. Without it (or when empty) the icon is decorative and hidden from assistive technology. */
   label?: string;
   className?: string;
 }

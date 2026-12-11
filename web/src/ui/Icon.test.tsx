@@ -15,6 +15,15 @@ describe('Icon', () => {
     expect(screen.queryByRole('img')).toBeNull();
   });
 
+  it('treats an empty label as decorative', () => {
+    const { container } = render(<Icon icon={CalendarDays} label="" />);
+
+    const svg = container.querySelector('svg')!;
+    expect(svg.getAttribute('aria-hidden')).toBe('true');
+    expect(svg.getAttribute('role')).toBeNull();
+    expect(svg.hasAttribute('aria-label')).toBe(false);
+  });
+
   it('becomes an image named by its label', () => {
     render(<Icon icon={CalendarDays} label="Calendario" />);
 
