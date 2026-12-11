@@ -1,8 +1,37 @@
-import { cleanup, render, screen, within } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { act, cleanup, render, screen, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Table, type TableColumn } from './Table';
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  delete (HTMLElement.prototype as { scrollWidth?: number }).scrollWidth;
+  delete (HTMLElement.prototype as { clientWidth?: number }).clientWidth;
+});
+
+/** Makes every element report the given scroll/client widths (jsdom has no layout). */
+function stubSizes(sizes: { scrollWidth: number; clientWidth: number }) {
+  Object.defineProperty(HTMLElement.prototype, 'scrollWidth', { configurable: true, get: () => sizes.scrollWidth });
+  Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get: () => sizes.clientWidth });
+}
+
+/** Installs a ResizeObserver that lets the test trigger the callback. */
+function stubResizeObserver() {
+  const instances: { callback: () => void; observed: Element[]; disconnect: ReturnType<typeof vi.fn> }[] = [];
+  class FakeResizeObserver {
+    observed: Element[] = [];
+    disconnect = vi.fn();
+    constructor(public callback: () => void) {
+      instances.push(this);
+    }
+    observe(el: Element) {
+      this.observed.push(el);
+    }
+    unobserve() {}
+  }
+  vi.stubGlobal('ResizeObserver', FakeResizeObserver);
+  return instances;
+}
 
 interface Donor {
   id: string;
@@ -42,7 +71,22 @@ describe('Table', () => {
     expect(screen.getByRole('table', { name: 'Donantes' })).toBeDefined();
   });
 
-  it('wraps the table in a focusable region named by the caption', () => {
+  it('is a plain wrapper, not a tab stop, when it does not overflow', () => {
+    stubSizes({ scrollWidth: 300, clientWidth: 300 });
+    stubResizeObserver();
+    const { container } = renderTable();
+
+    const wrap = container.querySelector('.ui-table-wrap') as HTMLElement;
+    expect(wrap.hasAttribute('tabindex')).toBe(false);
+    expect(wrap.hasAttribute('role')).toBe(false);
+    expect(wrap.hasAttribute('aria-label')).toBe(false);
+    expect(screen.queryByRole('region')).toBeNull();
+    expect(screen.getByRole('table', { name: 'Donantes' })).toBeDefined();
+  });
+
+  it('is a focusable region named by the caption when it overflows', () => {
+    stubSizes({ scrollWidth: 900, clientWidth: 300 });
+    stubResizeObserver();
     renderTable();
 
     const region = screen.getByRole('region', { name: 'Donantes' });
@@ -51,10 +95,61 @@ describe('Table', () => {
     expect(within(region).getByRole('table')).toBeDefined();
   });
 
-  it('appends a custom className to the wrapper', () => {
-    renderTable({ className: 'extra' });
+  it('adds and removes the region when the size changes, and disconnects on unmount', () => {
+    const sizes = { scrollWidth: 300, clientWidth: 300 };
+    stubSizes(sizes);
+    const observers = stubResizeObserver();
+    const { unmount } = renderTable();
+    expect(screen.queryByRole('region')).toBeNull();
+    expect(observers).toHaveLength(1);
+    expect(observers[0].observed.map((el) => el.tagName)).toEqual(['DIV', 'TABLE']);
 
-    expect(screen.getByRole('region').className).toBe('ui-table-wrap extra');
+    sizes.scrollWidth = 900;
+    act(() => observers[0].callback());
+    expect(screen.getByRole('region', { name: 'Donantes' }).getAttribute('tabindex')).toBe('0');
+
+    sizes.scrollWidth = 300;
+    act(() => observers[0].callback());
+    expect(screen.queryByRole('region')).toBeNull();
+
+    unmount();
+    expect(observers[0].disconnect).toHaveBeenCalled();
+  });
+
+  it('measures once and does not fail where ResizeObserver is unavailable', () => {
+    stubSizes({ scrollWidth: 900, clientWidth: 300 });
+    vi.stubGlobal('ResizeObserver', undefined);
+    renderTable();
+
+    expect(screen.getByRole('region', { name: 'Donantes' })).toBeDefined();
+  });
+
+  it('is typed so that keys without render must be row properties and rowHeaderKey a column key', () => {
+    renderTable({
+      columns: [
+        { key: 'name', header: 'Nombre' },
+        { key: 'actions', header: 'Acciones', render: (r) => r.id },
+      ],
+      rowHeaderKey: 'actions',
+    });
+    expect(screen.getAllByRole('rowheader')).toHaveLength(2);
+
+    const typeChecks = () => {
+      // @ts-expect-error a column without render must use a key of the row
+      const bad: TableColumn<Donor> = { key: 'nope', header: 'X' };
+      return [
+        bad,
+        // @ts-expect-error rowHeaderKey must be one of the column keys
+        <Table caption="x" columns={[{ key: 'name', header: 'N' }]} rows={rows} getRowKey={(r) => r.id} rowHeaderKey="id" />,
+      ];
+    };
+    expect(typeChecks).toBeTypeOf('function');
+  });
+
+  it('appends a custom className to the wrapper', () => {
+    const { container } = renderTable({ className: 'extra' });
+
+    expect(container.querySelector('.ui-table-wrap')?.className).toBe('ui-table-wrap extra');
   });
 
   it('renders column headers with scope=col', () => {

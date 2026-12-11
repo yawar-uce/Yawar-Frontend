@@ -378,6 +378,7 @@ select.ui-input:disabled {
 
 /* The wrapper scrolls horizontally so the page never does (reflow at 360 px, WCAG 1.4.10). */
 .ui-table-wrap {
+  min-width: 0;
   max-width: 100%;
   overflow-x: auto;
   background: var(--surface);
