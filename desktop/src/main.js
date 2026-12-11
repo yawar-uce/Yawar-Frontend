@@ -2,10 +2,13 @@
 // The app itself (screens, sign-in, API calls) is the web build; nothing is duplicated here.
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { app, BrowserWindow, dialog, Menu, session, shell } from 'electron';
-import { APP_ID } from './appInfo.js';
+import { app, BrowserWindow, dialog, Menu, nativeTheme, screen, session, shell } from 'electron';
+import { aboutDetails, APP_ID, APP_NAME, backgroundFor } from './appInfo.js';
+import { createMenuTemplate } from './menu.js';
 import { createNavigationPolicy } from './navigation.js';
 import { startServer } from './server.js';
+import { showWhenReady } from './showWindow.js';
+import { loadWindowState, MIN_HEIGHT, MIN_WIDTH, resolveBounds, STATE_FILE, trackWindowState } from './windowState.js';
 
 /** Registered in the Keycloak client `yawar-desktop`; changing it requires changing the realm. */
 const PORT = 5180;
@@ -29,50 +32,25 @@ function guard(contents, policy) {
   });
 }
 
+const currentWindow = () => BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0];
+
 function goHome(window) {
   window?.loadURL(`${ORIGIN}/`);
 }
 
-/** Spanish menu; "Volver al inicio" is the way back from a sign-in page. */
+/** Spanish menu (see menu.js); "Volver al inicio" is the way back from a sign-in page. */
 function createMenu() {
-  const item = (role, label) => ({ role, label });
-  return Menu.buildFromTemplate([
-    {
-      label: 'Yawar',
-      submenu: [
-        {
-          id: 'home',
-          label: 'Volver al inicio',
-          accelerator: 'CmdOrCtrl+Shift+H',
-          click: () => goHome(BrowserWindow.getAllWindows()[0]),
-        },
-        item('reload', 'Recargar'),
-        { type: 'separator' },
-        item('quit', 'Salir'),
-      ],
-    },
-    {
-      label: 'Editar',
-      submenu: [
-        item('undo', 'Deshacer'),
-        item('redo', 'Rehacer'),
-        { type: 'separator' },
-        item('cut', 'Cortar'),
-        item('copy', 'Copiar'),
-        item('paste', 'Pegar'),
-        item('selectAll', 'Seleccionar todo'),
-      ],
-    },
-    {
-      label: 'Ver',
-      submenu: [
-        item('zoomIn', 'Acercar'),
-        item('zoomOut', 'Alejar'),
-        item('resetZoom', 'Tamaño real'),
-        item('togglefullscreen', 'Pantalla completa'),
-      ],
-    },
-  ]);
+  return Menu.buildFromTemplate(
+    createMenuTemplate({
+      isPackaged: app.isPackaged,
+      goHome: () => goHome(currentWindow()),
+      showAbout: () => {
+        const window = currentWindow();
+        const details = aboutDetails(app.getVersion());
+        return window ? dialog.showMessageBox(window, details) : dialog.showMessageBox(details);
+      },
+    }),
+  );
 }
 
 /** A page that cannot load (Keycloak unreachable, no network) offers the way back to the app. */
@@ -91,20 +69,31 @@ function offerWayBack(window) {
 }
 
 function createWindow(policy) {
+  const stateFile = path.join(app.getPath('userData'), STATE_FILE);
+  const saved = loadWindowState(stateFile);
   const window = new BrowserWindow({
-    width: 1100,
-    height: 800,
-    minWidth: 360,
-    minHeight: 600,
-    title: 'Yawar',
+    // Saved geometry, checked against the displays that exist now (windowState.js); the size is that of the content.
+    ...resolveBounds(saved, screen.getAllDisplays(), screen.getPrimaryDisplay()),
+    useContentSize: true,
+    minWidth: MIN_WIDTH,
+    minHeight: MIN_HEIGHT,
+    title: APP_NAME,
+    icon: path.join(import.meta.dirname, '..', 'build', 'icon.png'),
+    // Hidden until the first paint, with the colour of the page behind it: no white flash.
+    show: false,
+    backgroundColor: backgroundFor(nativeTheme.shouldUseDarkColors),
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
       // Chromium's spellchecker downloads dictionaries from a Google server on some systems.
       spellcheck: false,
+      // The developer tools only in a run from the sources.
+      devTools: !app.isPackaged,
     },
   });
+  trackWindowState(window, stateFile, { initial: saved ?? undefined });
+  showWhenReady(window, saved?.maximized === true);
   guard(window.webContents, policy);
   offerWayBack(window);
   goHome(window);
