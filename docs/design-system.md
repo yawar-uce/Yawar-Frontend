@@ -846,7 +846,11 @@ Every mock spec takes `test` from `web/e2e-mock/fixtures.ts` (the desktop and mo
 backends served or received breaks its OpenAPI snapshot (`reportViolation` in `contractGuard.ts`, called by
 `mockBackend.ts` and `appointmentsBackend.ts`, including the pages and points the mock serves). A violation fails the test
 even when the screen looked right. ESLint forbids importing `test` from `@playwright/test` in the three `e2e-mock`
-folders. The only gap let through is the `null` the ms-donors snapshot leaves out of the `sex`, `preferredChannel` and
+folders, by name, as the default import or through a namespace import (`scripts/mock-import-rule.test.mjs` pins it); the
+fixtures file and `*.tmp.*` scratch files are the exceptions, and `playwright.mock.config.ts` does not run `*.tmp.*`.
+The fixture also fails a test that STARTS with a violation already pending (a late request of the previous test in the
+same worker) and, before its final check, removes the routes and waits for the handlers in flight
+(`page.unrouteAll({ behavior: 'wait' })`), so nothing can report after the check. The only gap let through is the `null` the ms-donors snapshot leaves out of the `sex`, `preferredChannel` and
 `bloodType` enums; `assertEnumNullGapStillOpen` throws when the snapshot lists null there, so the filter cannot outlive
 the gap.
 
