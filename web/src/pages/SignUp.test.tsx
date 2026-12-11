@@ -59,6 +59,31 @@ describe('SignUp', () => {
     expect(auth.register).not.toHaveBeenCalled();
   });
 
+  it('links each error to its control and announces both when the form is empty', () => {
+    renderSignUp();
+
+    press('Continuar con correo');
+
+    const alerts = screen.getAllByRole('alert').map((alert) => alert.textContent);
+    expect(alerts).toEqual([
+      'Escribe un correo electrónico válido.',
+      'Necesitamos tu consentimiento para tratar tus datos (LOPDP) y crear tu cuenta.',
+    ]);
+    const email = screen.getByLabelText('Correo electrónico');
+    expect(email.getAttribute('aria-invalid')).toBe('true');
+    expect(email.getAttribute('aria-describedby')).toBe('email-error');
+    const consent = screen.getByRole('checkbox');
+    expect(consent.getAttribute('aria-invalid')).toBe('true');
+    expect(consent.getAttribute('aria-describedby')).toBe('consent-error');
+  });
+
+  it('shows no error before the first attempt', () => {
+    renderSignUp();
+
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByLabelText('Correo electrónico').hasAttribute('aria-invalid')).toBe(false);
+  });
+
   it('hu02_sc1 goes to Google without any mandatory form', () => {
     const auth = renderSignUp();
 
