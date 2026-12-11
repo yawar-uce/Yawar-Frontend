@@ -1,0 +1,25 @@
+/*
+ * The code of an appointment (YAW-240): the donor shows it on arrival. Tokens only; used by «Mis citas» and by the booking
+ * confirmation. It never relies on colour: the label is text, large and bold.
+ */
+
+.appointment-code {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: var(--space-3);
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+}
+
+.appointment-code__value {
+  font-size: var(--step-1);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.appointment-code__hint {
+  font-size: var(--step--1);
+  color: var(--text-muted);
+}
