@@ -41,7 +41,7 @@ async function open(roles = ['logistics']) {
   return api;
 }
 
-test('el panel con una excursión: the open one first, then the unit with its chart and its table', async () => {
+test('the panel with an open excursion: the open one first, then the unit with its chart and its table', async () => {
   const api = await open();
   await expect(page.getByRole('heading', { level: 1, name: 'Cadena de frío' })).toBeFocused();
   await expect(page.locator('.cold-status')).toHaveText('4 unidades: 1 en rango, 2 en excursión, 1 sin datos.');

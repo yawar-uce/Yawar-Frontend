@@ -23,7 +23,7 @@ async function openColdChain(page: Page, roles = ['logistics']) {
 
 const fits = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
 
-test('el panel con una excursión: cards on the phone, the unit with its chart and its table, nothing overflows', async ({ page }) => {
+test('the panel with an open excursion: cards on the phone, the unit with its chart and its table, nothing overflows', async ({ page }) => {
   const api = await openColdChain(page);
   await page.getByRole('link', { name: 'Cadena de frío' }).tap();
   await expect(page.getByRole('heading', { level: 1, name: 'Cadena de frío' })).toBeVisible();
