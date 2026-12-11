@@ -889,6 +889,34 @@ makes exactly three requests, none of them for readings.
   a 403 says the account has no access. A failed list of units or of excursions leaves the rest on screen with its own message,
   and a failed next page keeps the units already shown.
 
+#### Detail of a unit (`?unidad=<id>`, YAW-249)
+
+«Ver detalle» (a link with the unit in the address, so the back button closes it and a link reopens it) opens a section on the
+same screen, above the open excursions. Its title takes the focus (layout effect, keyed by the unit). **«Cerrar detalle» gives the
+focus back to the «Ver detalle» that opened it**, or to the title of the page when there is no such button (the address was typed).
+**Only the unit that is open is read**, with three requests:
+
+- `GET /fridges/{id}`: the unit as the server describes it (status, silence, last reading, open excursion);
+- `GET /fridges/{id}/readings`, from the server's now minus the period and **with no `to`** (the API ends the period at its own
+  now; the clock of the device is never sent). **6 h are `resolution=raw`** (about 360 readings), **24 h are `resolution=5min`**
+  (about 288 buckets) because a day of raw readings is 1,440 and a page holds at most 50. The pages are read by `collectReadings`:
+  the first says how many there are, the rest are read **newest first, two at a time, never more than 12 pages in all**. If the
+  bound is hit the detail says «Lista incompleta» with the pages read and the hour before which readings are missing, and
+  while it reads, «Páginas leídas: 3 de 7». This is a question to the backend (a larger page or a limit for charts, see
+  `contracts/README.md`);
+- `GET /fridges/{id}/excursions`, from a day before the window, one page of 50: it lists the excursions that STARTED in the
+  period, so a day of lead finds one that began before the window and ended inside it. The open excursion of the fridge covers
+  one that began even earlier; the same excursion counts once. Nothing is derived from the readings.
+
+In order: the state of the unit (icon and words, the silence note), its last reading and its range; «Periodo» with two native
+radios (6 h, 24 h); the **chart** (a lazy chunk, see below), whose excursions are shaded and bracketed; «Excursiones de las
+últimas 6 horas», a list in words («Desde hoy 09:02 hasta ahora (abierta, 58 min)», «Desde antes de hoy 04:00 hasta hoy 05:10 (70
+min)», and «Superó el tiempo permitido» when the server says so) with «Ver en la tabla las lecturas fuera de rango», which turns
+the filter of the table on and moves the focus to it; and the **table** of the same readings, newest first, 30 rows with «Mostrar
+más lecturas». A 5-minute table says «Hora de inicio», «Promedio», «Mínima», «Máxima». The checkbox **«Solo fuera de rango»**
+keeps the readings (or buckets) beyond the range, each with an icon and words («Sobre el rango», «Bajo el rango», «Sobre y bajo el
+rango»). The keyboard stops of the chart are said in the polite region of the page, never in the alert region.
+
 ### Chart tokens and the temperature chart (YAW-249)
 
 The temperature chart (`web/src/ui/chart/`, hand-written SVG, no chart library) follows the dataviz rules: one y axis in
