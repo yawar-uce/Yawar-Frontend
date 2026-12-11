@@ -38,6 +38,28 @@ only**, with a Vite plugin (`src/splash.js`); the web and mobile builds keep the
 image, font, script or address, so it appears with no network. The build fails if `web/index.html` stops having an empty
 root. It follows the system theme (the theme chosen inside the app applies once the app is up).
 
+## Offline screen
+The web app itself is local (the loopback server), so what can fail to load is what lives elsewhere: the Keycloak sign-in
+and Google's page. When such a navigation fails because of the network, the window shows an offline screen of the shell
+(`shell/offline.html`, served under `/_shell/` by the same loopback server) instead of an error box:
+
+- **«No hay conexión»** when the computer is offline (the system says so, or Chromium reports a disconnection);
+  **«El servicio no responde»** when the computer seems online but the server does not answer (refused, reset, timed out,
+  name not found). Any other failure (a certificate, a blocked page) keeps the error box with «Volver al inicio».
+- **«Reintentar»** goes back to the page that failed. The main process keeps that address; the screen only asks the loopback
+  server for `/_shell/retry`, which redirects to it (a web address only; anything else goes home). No address travels in
+  the URL of the screen, so a crafted link to it cannot make it redirect anywhere.
+- It tries again **once, by itself, when the system reports that the network is back** (the `online` event), and shows what it
+  is doing in a status region. It never polls: no timers, no requests while it waits.
+- The heading takes the focus on arrival, the button is the next stop of Tab and works with Enter and Space; text and
+  button have 4.5:1 contrast or better and the focus ring 3:1 or better, light and dark (WCAG 2.2 AA, checked by tests).
+- Mid-session failures of the API stay the business of the web app, which has its own error and retry states; a failed
+  *navigation* is the shell's.
+
+Security: the screen is a static page with a strict Content-Security-Policy (own scripts and styles only, no inline code, no
+connections, no framing, no forms), and the window keeps `contextIsolation`, `sandbox`, no `nodeIntegration` and the
+navigation guard. There is **no preload and no IPC**: pages get no bridge to the main process at all.
+
 ## Menu and shortcuts
 In Spanish, with the standard shortcuts (Ctrl on Windows and Linux, Cmd on macOS):
 
@@ -108,6 +130,10 @@ The scenarios with Keycloak and the API simulated need no stack (`e2e-mock/`: si
 cancelling an appointment against the stateful simulation of `web/e2e-mock/appointmentsBackend.ts`). Electron needs a
 display on Linux: `xvfb-run -a npm run e2e:mock --workspace @yawar/desktop`, or inside the Playwright image with `Xvfb`
 started and `DISPLAY` set. Build first.
+
+## Icons
+`build/icon.ico` (16 to 256 px) and `build/icon.png` (512 px) are generated from `web/public/icon-maskable.svg` by
+`node scripts/build-icons.mjs` ([ASSETS.md](../ASSETS.md#app-icons)); commit the files again after changing the source.
 
 ## Known limits
 - Google sign-in is not verified: Google may refuse to sign in inside an embedded window. Email and
