@@ -7,7 +7,7 @@ import { useAuth } from '../auth/context';
 import { Alert, Button, ButtonLink, Card, ErrorState, LoadingState } from '../ui';
 import { isTransient, needsNewSignIn, profileErrorMessage, statusOf } from './donorMessages';
 import { preferredPointText, PREFERRED_POINT_LABEL } from './preferredPointView';
-import { usePointCatalog } from './usePointCatalog';
+import { useSavedPoint } from './usePointCatalog';
 import './donor.css';
 
 const EMPTY = 'Sin registrar';
@@ -69,11 +69,11 @@ export function DonorProfile() {
 
   const profile = data?.data;
   const missing = profile ? missingLabels(profile.missingFields) : [];
-  // The profile holds the id only: the name comes from the open points, read only when there is a point to name.
+  // The profile holds the id only: the name comes from one read of that point, made only when there is a point to name.
   const savedPointId = profile?.preferredPointId ?? null;
-  const catalog = usePointCatalog(savedPointId !== null);
+  const savedPoint = useSavedPoint(savedPointId);
   const point = preferredPointText(
-    { status: catalog.status, catalog: catalog.data },
+    { status: savedPoint.status, point: savedPoint.data?.data, failure: savedPoint.error ? statusOf(savedPoint.error) : undefined },
     savedPointId,
   );
 

@@ -3,6 +3,9 @@ import { POINT_FIXED, POINT_TEMPORARY } from '@yawar/shared/testing';
 import { POINT_GONE_ID } from '@yawar/shared/testing/donors';
 import { describe, expect, it } from 'vitest';
 import {
+  type CatalogState,
+  CHOSEN_GONE_HINT,
+  CHOSEN_POINT,
   NO_PREFERENCE,
   POINT_GONE_HINT,
   POINTS_EMPTY_HINT,
@@ -76,25 +79,67 @@ describe('selectorView', () => {
   });
 });
 
+describe('selectorView with the value the form holds now', () => {
+  const CHOSEN = POINT_TEMPORARY.id;
+  const label = pointLabel(POINT_TEMPORARY);
+
+  it('adds nothing when the chosen point is the saved one, or is still listed, or nothing is chosen', () => {
+    expect(selectorView(ready, '', { id: '' }).options).toHaveLength(2);
+    expect(selectorView(ready, POINT_FIXED.id, { id: POINT_FIXED.id }).options).toHaveLength(2);
+    expect(selectorView(ready, '', { id: CHOSEN, label }).options.map((option) => option.id)).toEqual([POINT_FIXED.id, CHOSEN]);
+  });
+
+  it('keeps a chosen point that a later read no longer lists, under the name it had, and says it is gone', () => {
+    const later: CatalogState = { status: 'success', catalog: { points: [POINT_FIXED], complete: true } };
+
+    const view = selectorView(later, '', { id: CHOSEN, label });
+
+    expect(view.options[0]).toEqual({ id: CHOSEN, label: `${label} (ya no disponible)` });
+    expect(view.options.map((option) => option.id)).toEqual([CHOSEN, POINT_FIXED.id]);
+    expect(view.hint).toBe(CHOSEN_GONE_HINT);
+  });
+
+  it('keeps it too while the points are read again or the read failed, without claiming it is gone', () => {
+    for (const status of ['pending', 'error'] as const) {
+      expect(selectorView({ status }, '', { id: CHOSEN, label }).options).toEqual([{ id: CHOSEN, label }]);
+    }
+    expect(selectorView({ status: 'error' }, '', { id: CHOSEN }).options).toEqual([{ id: CHOSEN, label: CHOSEN_POINT }]);
+  });
+
+  it('does not claim it is gone when the reading stopped early', () => {
+    const view = selectorView({ status: 'success', catalog: { points: [POINT_FIXED], complete: false } }, '', { id: CHOSEN, label });
+
+    expect(view.options[0]).toEqual({ id: CHOSEN, label });
+    expect(view.hint).toBeUndefined();
+  });
+
+  it('keeps both the saved point that is gone and a chosen one that is gone, the saved one first', () => {
+    const view = selectorView(ready, POINT_GONE_ID, { id: 'a9e5d3a0-0000-4000-8000-000000000001', label: 'Cruz Roja Sur' });
+
+    expect(view.options.slice(0, 2).map((option) => option.label)).toEqual([SAVED_POINT_GONE, 'Cruz Roja Sur (ya no disponible)']);
+    expect(view.hint).toBe(POINT_GONE_HINT);
+  });
+});
+
 describe('preferredPointText', () => {
+  const READ = { status: 'success', point: { name: ` ${POINT_FIXED.name} `, address: POINT_FIXED.address } } as const;
+
   it('is «Sin preferencia» without a saved point, whatever the read says', () => {
     for (const status of ['pending', 'error', 'success'] as const) expect(preferredPointText({ status }, null)).toEqual({ text: NO_PREFERENCE });
   });
 
   it('names the point and gives its address', () => {
-    expect(preferredPointText(ready, POINT_FIXED.id)).toEqual({ text: POINT_FIXED.name, address: POINT_FIXED.address });
+    expect(preferredPointText(READ, POINT_FIXED.id)).toEqual({ text: POINT_FIXED.name, address: POINT_FIXED.address });
   });
 
-  it('says «ya no disponible» for a point that is not listed, without a name', () => {
-    expect(preferredPointText(ready, POINT_GONE_ID)).toEqual({ text: SAVED_POINT_GONE });
+  it('says «ya no disponible» when the point is not found (404), without a name', () => {
+    expect(preferredPointText({ status: 'error', failure: 404 }, POINT_GONE_ID)).toEqual({ text: SAVED_POINT_GONE });
   });
 
-  it('says it is loading, and that the name could not be loaded when the read failed', () => {
+  it('says it is loading, and that the name could not be loaded for any other failure', () => {
     expect(preferredPointText({ status: 'pending' }, POINT_FIXED.id)).toEqual({ text: 'Cargando…' });
-    expect(preferredPointText({ status: 'error' }, POINT_FIXED.id).text).toBe(`${SAVED_POINT} (no pudimos cargar su nombre)`);
-  });
-
-  it('does not say a point is gone when the reading stopped early', () => {
-    expect(preferredPointText({ status: 'success', catalog: { ...complete, complete: false } }, POINT_GONE_ID).text).toBe(`${SAVED_POINT} (no pudimos confirmar su nombre)`);
+    for (const failure of [0, 403, 500, 503, undefined]) {
+      expect(preferredPointText({ status: 'error', failure }, POINT_FIXED.id).text).toBe(`${SAVED_POINT} (no pudimos cargar su nombre)`);
+    }
   });
 });
