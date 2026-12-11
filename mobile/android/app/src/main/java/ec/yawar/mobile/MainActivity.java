@@ -1,5 +1,6 @@
 package ec.yawar.mobile;
 
+import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -47,7 +48,7 @@ public class MainActivity extends BridgeActivity {
             public void handleOnBackPressed() {
                 WebView webView = bridge.getWebView();
                 String url = webView.getUrl();
-                if (url == null || url.startsWith(bridge.getLocalUrl())) {
+                if (url == null || isAppOrigin(url, bridge.getLocalUrl())) {
                     setEnabled(false);
                     getOnBackPressedDispatcher().onBackPressed();
                     setEnabled(true);
@@ -58,5 +59,21 @@ public class MainActivity extends BridgeActivity {
                 }
             }
         });
+    }
+
+    /**
+     * Whether {@code url} is on the origin of the app: the same scheme and authority (host and port) as the local URL. Not a
+     * prefix test: "http://localhost.example.org/" starts with "http://localhost", and is not the app.
+     */
+    static boolean isAppOrigin(String url, String localUrl) {
+        if (url == null || localUrl == null) {
+            return false;
+        }
+        Uri page = Uri.parse(url);
+        Uri app = Uri.parse(localUrl);
+        return page.getScheme() != null
+            && page.getAuthority() != null
+            && page.getScheme().equalsIgnoreCase(app.getScheme())
+            && page.getAuthority().equalsIgnoreCase(app.getAuthority());
     }
 }

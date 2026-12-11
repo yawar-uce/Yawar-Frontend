@@ -80,6 +80,29 @@ describe('the manifest', () => {
     expect(activitySource).not.toMatch(/\bfinish(AndRemoveTask|Affinity)?\(/);
   });
 
+  it('tells the pages of the app from other ones by scheme and authority, not by a prefix of the address', () => {
+    const activitySource = readFileSync(path.join(main, 'java', 'ec', 'yawar', 'mobile', 'MainActivity.java'), 'utf8');
+
+    expect(activitySource).toContain('isAppOrigin(url, bridge.getLocalUrl())');
+    expect(activitySource).toContain('getScheme()');
+    expect(activitySource).toContain('getAuthority()');
+    expect(activitySource).not.toMatch(/startsWith\(bridge\.getLocalUrl\(\)\)/);
+  });
+
+  it('lets nothing out in a backup or a device transfer: no backup, and rules that exclude every domain of both', () => {
+    expect(attr(application, 'allowBackup')).toBe('false');
+    expect(attr(application, 'fullBackupContent')).toBe('false');
+    expect(attr(application, 'dataExtractionRules')).toBe('@xml/data_extraction_rules');
+
+    const rules = parse(path.join(res, 'xml', 'data_extraction_rules.xml'));
+    const domains = (section) => [...rules.getElementsByTagName(section)[0].children].map((entry) => `${entry.localName}:${entry.getAttribute('domain')}`);
+    const everything = ['root', 'file', 'database', 'sharedpref', 'external'].map((domain) => `exclude:${domain}`);
+    expect(rules.documentElement.localName).toBe('data-extraction-rules');
+    expect(domains('cloud-backup')).toEqual(everything);
+    expect(domains('device-transfer')).toEqual(expect.arrayContaining(everything));
+    expect(rules.getElementsByTagName('include')).toHaveLength(0);
+  });
+
   it('opens the app with the launch theme, the one of the splash screen', () => {
     expect(attr(activity, 'theme')).toBe('@style/AppTheme.NoActionBarLaunch');
     expect(attr(activity, 'exported')).toBe('true');
