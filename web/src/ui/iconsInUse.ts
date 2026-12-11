@@ -64,11 +64,11 @@ export const ICONS_IN_USE: ReadonlyArray<IconInUse> = [
   { name: 'Megaphone', icon: Megaphone, usage: 'Panel de reclutamiento: campañas' },
   { name: 'Boxes', icon: Boxes, usage: 'Panel de logística: inventario' },
   { name: 'Truck', icon: Truck, usage: 'Panel de logística: despacho' },
-  { name: 'ClipboardList', icon: ClipboardList, usage: 'Panel del hospital: solicitudes de sangre' },
+  { name: 'ClipboardList', icon: ClipboardList, usage: 'Paneles del hospital y de logística: solicitudes de sangre y registrar unidades' },
   { name: 'UsersRound', icon: UsersRound, usage: 'Panel de administración: cuentas del personal' },
   { name: 'Building2', icon: Building2, usage: 'Panel de administración: bancos de sangre y sedes' },
   { name: 'SlidersHorizontal', icon: SlidersHorizontal, usage: 'Panel de administración: umbrales de existencias' },
   { name: 'ScrollText', icon: ScrollText, usage: 'Panel de auditoría: registro de auditoría' },
   { name: 'UserSearch', icon: UserSearch, usage: 'Panel de auditoría: accesos a datos personales' },
-  { name: 'History', icon: History, usage: 'Panel de auditoría: historial de una unidad' },
+  { name: 'History', icon: History, usage: 'Panel de logística: historial de una unidad' },
 ];

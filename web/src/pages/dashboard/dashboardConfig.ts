@@ -52,6 +52,7 @@ export const DASHBOARD_TITLES: Readonly<Record<Role, string>> = {
  */
 export const DASHBOARD_CARDS: Readonly<Record<Role, readonly DashboardCard[]>> = {
   donor: [
+    // HU-03, HU-04
     {
       id: 'profile',
       title: 'Mi perfil',
@@ -59,6 +60,7 @@ export const DASHBOARD_CARDS: Readonly<Record<Role, readonly DashboardCard[]>> =
       icon: UserRound,
       to: '/donor/profile',
     },
+    // HU-05
     {
       id: 'consents',
       title: 'Mis consentimientos',
@@ -66,6 +68,7 @@ export const DASHBOARD_CARDS: Readonly<Record<Role, readonly DashboardCard[]>> =
       icon: ShieldCheck,
       to: '/donor/consents',
     },
+    // HU-05
     {
       id: 'export',
       title: 'Descargar mis datos',
@@ -73,6 +76,7 @@ export const DASHBOARD_CARDS: Readonly<Record<Role, readonly DashboardCard[]>> =
       icon: Download,
       to: '/donor/export',
     },
+    // HU-05
     {
       id: 'delete-account',
       title: 'Eliminar mi cuenta',
@@ -110,11 +114,11 @@ export const DASHBOARD_CARDS: Readonly<Record<Role, readonly DashboardCard[]>> =
       description: 'Confirma la donación real de quien acudió a su cita.',
       icon: ClipboardCheck,
     },
-    // HU-23
+    // HU-23: campaigns launch automatically on an actual or forecast shortage; staff follow them, they do not trigger them.
     {
       id: 'campaigns',
       title: 'Campañas',
-      description: 'Convoca a donantes cuando hay o se prevé escasez.',
+      description: 'Sigue las campañas que se lanzan ante una escasez real o prevista.',
       icon: Megaphone,
     },
   ],
@@ -126,6 +130,13 @@ export const DASHBOARD_CARDS: Readonly<Record<Role, readonly DashboardCard[]>> =
       description: 'Registra refrigeradores y vigila sus temperaturas.',
       icon: Snowflake,
     },
+    // HU-18
+    {
+      id: 'record-units',
+      title: 'Registrar unidades',
+      description: 'Registra las unidades obtenidas de una donación.',
+      icon: ClipboardList,
+    },
     // HU-19, HU-20
     {
       id: 'inventory',
@@ -133,11 +144,18 @@ export const DASHBOARD_CARDS: Readonly<Record<Role, readonly DashboardCard[]>> =
       description: 'Consulta las existencias y cambia el estado de una unidad.',
       icon: Boxes,
     },
+    // HU-38 (a logistics story: "As logistics staff, I want to see the complete history of a unit")
+    {
+      id: 'unit-history',
+      title: 'Historial de una unidad',
+      description: 'Sigue una unidad de sangre desde la donación hasta su destino.',
+      icon: History,
+    },
     // HU-21
     {
       id: 'dispatch',
       title: 'Despacho de solicitudes',
-      description: 'Atiende las solicitudes de los hospitales, primero lo que vence antes.',
+      description: 'Atiende las solicitudes de los hospitales y despacha primero las unidades que vencen antes.',
       icon: Truck,
     },
   ],
@@ -187,13 +205,6 @@ export const DASHBOARD_CARDS: Readonly<Record<Role, readonly DashboardCard[]>> =
       title: 'Accesos a datos personales',
       description: 'Consulta quién vio los datos de un donante y cuándo.',
       icon: UserSearch,
-    },
-    // HU-38
-    {
-      id: 'unit-history',
-      title: 'Historial de una unidad',
-      description: 'Sigue una unidad de sangre desde la donación hasta su destino.',
-      icon: History,
     },
   ],
 };

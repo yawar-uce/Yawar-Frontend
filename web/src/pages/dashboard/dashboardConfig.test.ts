@@ -50,6 +50,26 @@ describe('dashboard config', () => {
     ]);
   });
 
+  it('places each card in the role of its user story', () => {
+    const titles = (role: (typeof ROLES)[number]) => DASHBOARD_CARDS[role].map((card) => card.title);
+
+    expect(titles('recruitment')).toEqual(['Puntos de donación', 'Registrar donación', 'Campañas']);
+    expect(titles('logistics')).toEqual([
+      'Cadena de frío',
+      'Registrar unidades',
+      'Inventario',
+      'Historial de una unidad',
+      'Despacho de solicitudes',
+    ]);
+    expect(titles('hospital')).toEqual(['Solicitudes de sangre']);
+    expect(titles('administrator')).toEqual([
+      'Cuentas del personal',
+      'Bancos de sangre y sedes',
+      'Umbrales de existencias',
+    ]);
+    expect(titles('auditor')).toEqual(['Registro de auditoría', 'Accesos a datos personales']);
+  });
+
   it('leaves the screens that do not exist yet without a link', () => {
     const soon = ROLES.flatMap((role) => DASHBOARD_CARDS[role].filter((card) => !card.to).map((card) => `${role}/${card.id}`));
 

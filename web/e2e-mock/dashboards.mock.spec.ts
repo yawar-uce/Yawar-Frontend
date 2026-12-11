@@ -6,10 +6,10 @@ import { mockBackend } from './mockBackend';
 // exist yet, so their cards are "Próximamente"; the donor's cards link to the screens that do.
 const STAFF = [
   { role: 'recruitment', title: 'Panel de reclutamiento', cards: ['Puntos de donación', 'Registrar donación', 'Campañas'] },
-  { role: 'logistics', title: 'Panel de logística', cards: ['Cadena de frío', 'Inventario', 'Despacho de solicitudes'] },
+  { role: 'logistics', title: 'Panel de logística', cards: ['Cadena de frío', 'Registrar unidades', 'Inventario', 'Historial de una unidad', 'Despacho de solicitudes'] },
   { role: 'hospital', title: 'Panel del hospital', cards: ['Solicitudes de sangre'] },
   { role: 'administrator', title: 'Panel de administración', cards: ['Cuentas del personal', 'Bancos de sangre y sedes', 'Umbrales de existencias'] },
-  { role: 'auditor', title: 'Panel de auditoría', cards: ['Registro de auditoría', 'Accesos a datos personales', 'Historial de una unidad'] },
+  { role: 'auditor', title: 'Panel de auditoría', cards: ['Registro de auditoría', 'Accesos a datos personales'] },
 ] as const;
 
 const DONOR_LINKS = ['Mi perfil', 'Mis consentimientos', 'Descargar mis datos', 'Eliminar mi cuenta'];
