@@ -421,6 +421,19 @@ describe('what the client reads and models', () => {
     expect(Object.keys(propertiesOf(name)).sort(), name).toEqual(Object.keys(members).sort());
   });
 
+  // The snapshot declares NO `required` list for the response schemas: for the schema every member of an appointment and of a
+  // page is optional, so the contract does not guarantee that the members the client always reads (CLIENT_READS.always) are
+  // present. What is pinned instead is the fact itself: when the backend adds a list, this fails and the list must be compared
+  // with CLIENT_READS.always (and the optional members of the types reconsidered). The open question is in contracts/README.md.
+  it.each(['AppointmentResponse', 'AppointmentPageResponse'])('declares no required list for %s, so the contract does not guarantee what the client reads', (name) => {
+    expect(schemas[name], name).toBeDefined();
+    expect(schemas[name].required, name).toBeUndefined();
+  });
+
+  it('does declare what the client must send: the slot of a booking or a move', () => {
+    expect(schemas.AppointmentRequest.required).toEqual([...CLIENT_READS.AppointmentRequest.always]);
+  });
+
   it('serves every member the client always reads in each fixture', () => {
     for (const item of APPOINTMENTS_PAGE_ONLY.items) {
       expect(Object.keys(item), item.id).toEqual(expect.arrayContaining([...CLIENT_READS.AppointmentResponse.always]));
