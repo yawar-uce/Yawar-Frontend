@@ -13,6 +13,7 @@ import { apiUrl, keycloakConfig, silentSso } from './config';
 import '@fontsource-variable/atkinson-hyperlegible-next';
 import '@fontsource-variable/bricolage-grotesque/standard.css';
 import './styles.css';
+import './ui/ui.css';
 
 const queryClient = new QueryClient();
 const auth = createKeycloakAuth(new Keycloak(keycloakConfig), window.location.origin, {

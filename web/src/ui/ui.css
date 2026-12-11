@@ -1,7 +1,8 @@
 /*
  * Base component styles. Semantic tokens only (see ../tokens.css); no literal colours or durations.
- * Selectors are scoped with .ui-* and sit after the legacy element rules in styles.css, so they
- * win over `button`, `label` and `input[type='email']` without !important.
+ * Loaded from main.tsx after styles.css, so equal-specificity rules here win over the legacy
+ * element rules (`button`, `label`, `input[type='email']`) without !important. Where a legacy
+ * rule is more specific (`input[type='text']`, `button:hover`) the selectors below raise theirs.
  */
 
 /* ---------- Button ---------- */
@@ -56,32 +57,30 @@
   --button-border: var(--danger-fg);
 }
 
-.ui-button:hover {
+.ui-button:hover:not(:disabled, [aria-disabled='true']) {
   --button-bg: var(--accent-hover);
   --button-border: var(--accent-hover);
   --button-fg: var(--on-accent);
-}
 
-/* Re-state the properties on hover so the legacy `button:hover` / `a:hover` rules never win. */
-.ui-button:hover {
+  /* Re-state the properties so the legacy `button:hover` / `a:hover` rules never win. */
   color: var(--button-fg);
   background: var(--button-bg);
   border-color: var(--button-border);
 }
 
-.ui-button--secondary:hover {
+.ui-button--secondary:hover:not(:disabled, [aria-disabled='true']) {
   --button-bg: var(--bg);
   --button-fg: var(--text);
   --button-border: var(--text);
 }
 
-.ui-button--ghost:hover {
+.ui-button--ghost:hover:not(:disabled, [aria-disabled='true']) {
   --button-bg: var(--bg);
   --button-fg: var(--accent-text-hover);
   --button-border: transparent;
 }
 
-.ui-button--danger:hover {
+.ui-button--danger:hover:not(:disabled, [aria-disabled='true']) {
   --button-bg: var(--danger-bg);
   --button-fg: var(--danger-fg);
   --button-border: var(--danger-fg);
@@ -209,6 +208,11 @@ select.ui-input:disabled {
   transform: translateY(-70%) rotate(45deg);
 }
 
+/* Dim the chevron with its disabled select. */
+.ui-select:has(select:disabled)::after {
+  opacity: 0.6;
+}
+
 /* ---------- Card ---------- */
 
 .ui-card {
@@ -222,8 +226,10 @@ select.ui-input:disabled {
 
 .ui-card__heading {
   margin: 0 0 var(--space-3);
+  font-family: var(--font-display);
   font-size: var(--step-1);
   font-weight: 650;
+  line-height: 1.1;
 }
 
 .ui-card__body > :last-child {
@@ -242,7 +248,7 @@ select.ui-input:disabled {
 
 /* ---------- Alert ---------- */
 
-div.ui-alert[role] {
+.ui-alert {
   --alert-bg: var(--info-bg);
   --alert-fg: var(--info-fg);
   --alert-accent: var(--info);
@@ -257,19 +263,19 @@ div.ui-alert[role] {
   border-radius: var(--radius-md);
 }
 
-div.ui-alert--success[role] {
+.ui-alert--success {
   --alert-bg: var(--success-bg);
   --alert-fg: var(--success-fg);
   --alert-accent: var(--success);
 }
 
-div.ui-alert--warning[role] {
+.ui-alert--warning {
   --alert-bg: var(--warning-bg);
   --alert-fg: var(--warning-fg);
   --alert-accent: var(--warning);
 }
 
-div.ui-alert--danger[role] {
+.ui-alert--danger {
   --alert-bg: var(--danger-bg);
   --alert-fg: var(--danger-fg);
   --alert-accent: var(--danger);
