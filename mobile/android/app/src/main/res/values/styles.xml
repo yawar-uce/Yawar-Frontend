@@ -2,9 +2,9 @@
 <resources>
 
     <!--
-        Theme of the app. DayNight: it follows the night mode of the activity, which MainActivity sets from the theme the
-        donor chose in the web app (light, dark or the system one). The window colour is the bg token of the web app, so the
-        first frame, the strips under the system bars and the WebView before it paints are the colour of the page.
+        Theme of the app. DayNight: it follows the SYSTEM night mode (the phone's setting), so the splash screen, the window
+        and the WebView before it paints take the colour of the page (the bg token of the web app) in the phone's theme. Only
+        the system bars follow the theme the donor chose in the web app: AppThemePlugin repaints them once the shell tells it.
     -->
     <style name="AppTheme" parent="Theme.AppCompat.DayNight.NoActionBar">
         <item name="android:windowBackground">@color/yawar_bg</item>
