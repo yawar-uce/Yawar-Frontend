@@ -154,9 +154,15 @@ Base components live in `web/src/ui/` (exported from `index.ts`); their styles a
 | Field, TextInput, Select | implemented |
 | Card | implemented |
 | Alert | implemented |
-| Table | planned |
-| Modal | planned |
-| Empty / loading / error states | planned |
+| Table | implemented |
+| Modal | implemented |
+| EmptyState | implemented |
+| LoadingState, Skeleton | implemented |
+| ErrorState | implemented |
+
+Rule: every screen has loading, empty and error states built with these components (`LoadingState` or
+`Skeleton` while fetching, `EmptyState` or the `Table` `emptyMessage` when there is no data, `ErrorState`
+when the request fails). Do not hand-roll spinners or "no data" messages.
 
 ### Button and ButtonLink
 
@@ -198,3 +204,130 @@ The heading uses the display font.
 - `danger` and `warning` use `role="alert"` (assertive); `info` and `success` use `role="status"` (polite).
 - Each tone has its own icon shape, so meaning never depends on colour alone (WCAG 1.4.1).
 - `onDismiss` adds a "Cerrar aviso" button (44 x 44 px, with an accessible name).
+
+### Table
+
+`<Table caption columns rows getRowKey ...>`: generic over the row type. Wraps a native `<table>` in a scroll region.
+
+| Prop | Values | Notes |
+|---|---|---|
+| `caption` | string (required) | Accessible description of the table and accessible name of the scroll region |
+| `captionHidden` | boolean | Hides the caption visually; it stays available to assistive technology |
+| `columns` | `TableColumn<Row>[]` | `key`, `header`, optional `render(row)`, `align` (`start`, `center`, `end`), `numeric` |
+| `rows` | `Row[]` | |
+| `getRowKey` | `(row) => string` | Stable React key per row |
+| `rowHeaderKey` | column `key` | That column is rendered as `<th scope="row">` |
+| `emptyMessage` | node | Shown in a single full-width cell when `rows` is empty; default "No hay datos para mostrar." |
+| `className` | string | Added to the scroll region |
+
+Accessibility contract:
+- `caption` is required, so every table has a name; headers use `scope="col"`.
+- The table sits in a `role="region"` wrapper labelled by the caption with `overflow-x: auto` and
+  `max-width: 100%`: wide tables scroll inside the region and the page never scrolls horizontally (360 px).
+- The region has `tabIndex={0}` so keyboard users can scroll it (WCAG 2.1.1).
+- `numeric` columns are right-aligned with tabular figures unless `align` overrides it.
+- Without `render`, a cell shows `String(row[key])` (empty for `null`/`undefined`).
+
+```tsx
+<Table
+  caption="Mis citas"
+  rowHeaderKey="date"
+  getRowKey={(a) => a.id}
+  rows={appointments}
+  columns={[
+    { key: 'date', header: 'Fecha' },
+    { key: 'center', header: 'Centro' },
+    { key: 'units', header: 'Unidades', numeric: true },
+  ]}
+/>
+```
+
+### Modal
+
+`<Modal open onClose title description footer>` built on the native `<dialog>` opened with `showModal()`.
+
+| Prop | Values | Notes |
+|---|---|---|
+| `open` | boolean | Owned by the parent |
+| `onClose` | `() => void` | Called on Esc, backdrop click and the "Cerrar" button |
+| `title` | node | Rendered as `<h2>`; labels the dialog (`aria-labelledby`) |
+| `description` | node | Optional; linked with `aria-describedby` |
+| `footer` | node | Action buttons at the end of the dialog |
+| `children` | node | Body content |
+| `className` | string | |
+
+Accessibility contract:
+- The parent owns `open`: Esc (the `cancel` event is prevented) and backdrop clicks only call `onClose`; the
+  dialog closes when the parent sets `open` to false.
+- Native modal behaviour traps focus and makes the rest of the page inert; the close button has the accessible name "Cerrar".
+- Focus returns to the element that opened the dialog when it closes (or the Modal unmounts), if it is still in the DOM.
+- While open, `body` gets the `ui-modal-open` class, which sets `overflow: hidden` (scroll lock); it is removed on close.
+- Falls back to the plain `open` attribute where `showModal` is missing (jsdom).
+
+```tsx
+const [open, setOpen] = useState(false);
+<Button onClick={() => setOpen(true)}>Cancelar cita</Button>
+<Modal
+  open={open}
+  onClose={() => setOpen(false)}
+  title="Cancelar cita"
+  description="Esta acción no se puede deshacer."
+  footer={<Button variant="danger" onClick={confirm}>Confirmar</Button>}
+/>
+```
+
+### EmptyState
+
+`<EmptyState title description action illustration>`: shown when a request succeeded but there is nothing to list.
+
+| Prop | Values | Notes |
+|---|---|---|
+| `title` | node | Required; short statement |
+| `description` | node | Optional detail |
+| `action` | node | Call to action, usually a `Button` or `ButtonLink` |
+| `illustration` | node | Decorative; wrapped in `aria-hidden` |
+| `className` | string | |
+
+Accessibility contract: static content with no live-region role (it is the result of a completed load, not
+an event); meaning comes from the text, never from the illustration.
+
+```tsx
+<EmptyState
+  title="Aún no tienes citas"
+  description="Reserva tu primera donación."
+  action={<ButtonLink to="/citas/nueva">Reservar cita</ButtonLink>}
+/>
+```
+
+### LoadingState and Skeleton
+
+`<LoadingState label>` shows a spinner and a visible label (default "Cargando…"). `<Skeleton width height>`
+is a placeholder block (width defaults to full, height to one line of text).
+
+- `LoadingState` has `role="status"` (polite) and its spinner is `aria-hidden`.
+- `Skeleton` is `aria-hidden`: pair it with a `LoadingState` or a status message so screen readers still hear that content is loading.
+- Both accept `className`; `Skeleton` takes CSS lengths such as `"60%"` or `"8rem"`.
+
+```tsx
+if (query.isPending) return <LoadingState label="Cargando tus citas…" />;
+// or, for a layout-preserving placeholder:
+<Skeleton width="60%" height="1.5rem" />
+```
+
+### ErrorState
+
+`<ErrorState title detail onRetry>`: shown when a request fails.
+
+| Prop | Values | Notes |
+|---|---|---|
+| `title` | node | Default "No pudimos cargar la información" |
+| `detail` | node | Optional explanation |
+| `onRetry` | `() => void` | When set, renders a secondary "Reintentar" `Button` that calls it |
+| `className` | string | |
+
+Accessibility contract: `role="alert"` (assertive), so the failure is announced when it appears; the retry
+button is a regular `Button` (44 x 44 px, global focus ring).
+
+```tsx
+if (query.isError) return <ErrorState onRetry={() => query.refetch()} />;
+```
