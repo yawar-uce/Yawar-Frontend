@@ -59,7 +59,8 @@ describe('DonorHome', () => {
       'Tratamiento de datos personales: política 2026-1',
     );
     expect(screen.getByText(/Tu perfil está incompleto/)).toBeDefined();
-    expect(screen.queryByRole('status')).toBeNull();
+    // The notice is a polite status of its own; only the loading message must be gone.
+    expect(screen.queryByText('Cargando tu perfil…')).toBeNull();
   });
 
   it('hides the incomplete profile notice after "Más tarde" without storing anything', async () => {
@@ -137,5 +138,52 @@ describe('DonorHome notice actions', () => {
     const link = await screen.findByRole('link', { name: 'Completar ahora' });
 
     expect(link.getAttribute('href')).toBe('/donor/profile/edit');
+  });
+});
+
+describe('DonorHome dashboard', () => {
+  it('greets the donor under the h1 and offers each task as a card', async () => {
+    renderHome(() => Response.json(profile));
+
+    expect(screen.getByRole('heading', { level: 1, name: 'Portal del donante' })).toBeDefined();
+    expect(screen.getByText('Hola, Ana Torres.')).toBeDefined();
+    await screen.findByRole('listitem');
+
+    for (const [name, href] of [
+      ['Mi perfil', '/donor/profile'],
+      ['Mis consentimientos', '/donor/consents'],
+      ['Descargar mis datos', '/donor/export'],
+      ['Eliminar mi cuenta', '/donor/delete-account'],
+    ]) {
+      expect(screen.getByRole('link', { name }).getAttribute('href')).toBe(href);
+      expect(screen.getByRole('heading', { level: 2, name })).toBeDefined();
+    }
+  });
+
+  it('shows the tasks that are not built yet as "Próximamente", never as links or buttons', async () => {
+    renderHome(() => Response.json(profile));
+    await screen.findByRole('listitem');
+
+    for (const name of ['Puntos de donación', 'Mis citas']) {
+      expect(screen.getByRole('heading', { level: 2, name })).toBeDefined();
+      expect(screen.queryByRole('link', { name })).toBeNull();
+      expect(screen.queryByRole('button', { name })).toBeNull();
+    }
+    expect(screen.getAllByText('Próximamente')).toHaveLength(2);
+  });
+
+  it('shows no cards while the profile loads or when it fails', async () => {
+    renderHome(() => new Response(null, { status: 403 }));
+
+    expect(screen.queryByRole('link', { name: 'Mi perfil' })).toBeNull();
+    await alertText();
+    expect(screen.queryByRole('link', { name: 'Mi perfil' })).toBeNull();
+  });
+
+  it('says there are no active consents instead of showing an empty list', async () => {
+    renderHome(() => Response.json({ ...profile, consents: [] }));
+
+    expect(await screen.findByText('No tienes consentimientos activos')).toBeDefined();
+    expect(screen.queryByRole('listitem')).toBeNull();
   });
 });
