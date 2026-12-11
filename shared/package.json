@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./appointmentReference": "./src/appointmentReference.ts",
     "./intake": "./src/intake.ts",
     "./intakeDays": "./src/intakeDays.ts",
     "./intakeFailure": "./src/intakeFailure.ts",
