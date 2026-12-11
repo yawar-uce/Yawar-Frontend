@@ -56,7 +56,7 @@ test('the phone loses the network: «No hay conexión» covers the app, and it g
 
   await expect(screen(page)).toBeVisible();
   await expect(page.getByRole('heading', { level: 1, name: 'No hay conexión' })).toBeFocused();
-  await expect(screen(page)).toContainText('Revisa tu conexión a internet');
+  await expect(screen(page)).toContainText('Revisa tu conexión a internet. Yawar lo intentará de nuevo cuando vuelva la conexión, o pulsa «Reintentar».');
   await expect(page.locator('#root')).toHaveAttribute('inert', '');
 
   await context.setOffline(false);
@@ -149,6 +149,21 @@ test('error.html with no network says so, keeps the screen on «Reintentar», an
   await context.setOffline(false);
 
   await expect(page).toHaveURL(`${ORIGIN}/`);
+});
+
+test('back on error.html sends the app to the background instead of looping on the address that failed', async ({ page }) => {
+  await insideTheApp(page);
+  await mockBackend(page, [], ORIGIN);
+  await page.goto('/error.html');
+  await expect(page.getByRole('heading', { level: 1, name: 'El servicio no responde' })).toBeFocused();
+  // The shell has registered its listener for the back button once the plugin has been asked for it.
+  await expect.poll(() => page.evaluate(() => window.nativeCalls.includes('App.addListener'))).toBe(true);
+
+  // The WebView does have a history here (the failed address), as it does after a real failed load.
+  await page.evaluate(() => window.pressBack({ canGoBack: true }));
+
+  expect(await page.evaluate(() => window.nativeCalls.filter((call) => call === 'App.minimizeApp').length)).toBe(1);
+  await expect(page).toHaveURL(`${ORIGIN}/error.html`);
 });
 
 test('error.html follows the theme the donor chose, not the one of the phone', async ({ page }) => {

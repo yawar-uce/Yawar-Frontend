@@ -15,10 +15,20 @@ export function isRootPath(pathname) {
   return ROOT_PATHS.includes(path || '/');
 }
 
+/** The marker error.html carries: the page Capacitor loads after a failed main-frame load is itself the offline screen. */
+export const OFFLINE_PAGE = '[data-offline-page]';
+
+/**
+ * Whether the page is error.html. Going back from it would reload the address that failed, which fails again and lands on
+ * error.html again: a loop. It counts as the offline screen, so back sends the app to the background.
+ */
+export const isOfflinePage = (root) => root.querySelector(OFFLINE_PAGE) !== null;
+
 /**
  * What back does, first rule that applies:
  *  1. an open dialog is closed (it is on top of everything, and the page behind it must stay as it is),
- *  2. while the offline screen covers the app, back sends the app to the background (nothing beneath can be used),
+ *  2. while the offline screen covers the app (the overlay, or error.html which is the offline screen itself), back sends the
+ *     app to the background (nothing beneath can be used, and history back from error.html would loop on the failed address),
  *  3. on a starting point the app goes to the background, the way Android apps do: it does not walk back through the
  *     pages that led there (the sign-out, the sign-in) and does not do nothing,
  *  4. elsewhere it goes back in the history of the app,
@@ -51,11 +61,17 @@ export function closeDialog(dialog) {
 
 /**
  * Handles one press of back. `canGoBack` comes from the native side; `minimize` sends the app to the background and
- * `offlineScreen()` says whether the offline screen is showing. Returns the action taken.
+ * `offlineScreen()` says whether the overlay is showing; the page being error.html counts as well (see isOfflinePage). Returns
+ * the action taken.
  */
 export function handleBack({ canGoBack, document: page, location, history, minimize, offlineScreen = () => false }) {
   const dialog = topDialog(page);
-  const action = decideBack({ dialogOpen: dialog !== null, offlineScreen: offlineScreen(), atRoot: isRootPath(location.pathname), canGoBack });
+  const action = decideBack({
+    dialogOpen: dialog !== null,
+    offlineScreen: offlineScreen() || isOfflinePage(page),
+    atRoot: isRootPath(location.pathname),
+    canGoBack,
+  });
   if (action === CLOSE_DIALOG) closeDialog(dialog);
   else if (action === HISTORY_BACK) history.back();
   else minimize();

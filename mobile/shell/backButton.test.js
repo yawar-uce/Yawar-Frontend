@@ -1,6 +1,17 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { CLOSE_DIALOG, closeDialog, decideBack, handleBack, HISTORY_BACK, isRootPath, MINIMIZE, topDialog } from './backButton.js';
+import {
+  CLOSE_DIALOG,
+  closeDialog,
+  decideBack,
+  handleBack,
+  HISTORY_BACK,
+  isOfflinePage,
+  isRootPath,
+  MINIMIZE,
+  OFFLINE_PAGE,
+  topDialog,
+} from './backButton.js';
 
 afterEach(() => {
   document.body.replaceChildren();
@@ -133,5 +144,30 @@ describe('a press of back', () => {
 
     expect(action).toBe(MINIMIZE);
     expect(history.back).not.toHaveBeenCalled();
+  });
+
+  it('sends the app to the background on error.html, whatever the history says: going back would reload the failed address and loop', () => {
+    document.body.innerHTML = '<main class="offline" data-offline-page></main>';
+
+    for (const canGoBack of [true, false]) {
+      const { action, history, minimize } = press({ path: '/error.html', canGoBack });
+
+      expect(action).toBe(MINIMIZE);
+      expect(minimize).toHaveBeenCalledTimes(1);
+      expect(history.back).not.toHaveBeenCalled();
+    }
+  });
+
+  it('recognises error.html by its marker and no other page', () => {
+    expect(isOfflinePage(document)).toBe(false);
+    document.body.innerHTML = '<main data-offline-page></main>';
+    expect(isOfflinePage(document)).toBe(true);
+    expect(OFFLINE_PAGE).toBe('[data-offline-page]');
+  });
+
+  it('still goes back in the history on an ordinary page of the app', () => {
+    document.body.innerHTML = '<main id="root"></main>';
+
+    expect(press({ path: '/donor/appointments', canGoBack: true }).action).toBe(HISTORY_BACK);
   });
 });
