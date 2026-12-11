@@ -5,7 +5,8 @@
 //
 //   desktop (default)  desktop/build/icon.ico  7 sizes (16 24 32 48 64 128 256), every one a PNG, as electron-builder and NSIS take it
 //                      desktop/build/icon.png  512 x 512, for electron-builder (Linux, macOS) and the window of a run from sources
-//   android            <out>/mipmap-<density>/ic_launcher.png, ic_launcher_round.png and ic_launcher_foreground.png
+//   android            <out>/mipmap-<density>/ic_launcher.png and ic_launcher_round.png (the legacy icons, 48 dp: 48 72 96 144 192 px)
+//                      and ic_launcher_foreground.png (the adaptive layer, 108 dp: 108 162 216 324 432 px)
 //                      (default <out>: mobile/android/app/src/main/res); the adaptive background colour is ICON_BACKGROUND
 //
 // The source is web/public/icon-maskable.svg (a full-bleed red square with the drop inside the safe zone, see ASSETS.md).
