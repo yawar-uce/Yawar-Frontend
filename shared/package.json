@@ -10,6 +10,7 @@
     "./intakeDays": "./src/intakeDays.ts",
     "./intakeFailure": "./src/intakeFailure.ts",
     "./pointDraft": "./src/pointDraft.ts",
+    "./preferredPoint": "./src/preferredPoint.ts",
     "./testing": "./src/testing/appointmentsFixtures.ts",
     "./testing/booking": "./src/testing/bookingFixtures.ts",
     "./testing/donors": "./src/testing/donorsFixtures.ts",
