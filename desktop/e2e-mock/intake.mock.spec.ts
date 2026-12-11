@@ -13,7 +13,7 @@ const APP = 'http://localhost:5180';
 /** Monday 14 December 2026, 07:30 in Ecuador: the 08:00 slot of the fixture is today. */
 const MONDAY = '2026-12-14T12:30:00Z';
 const MON_0800 = POINT_FIXED.freeSlots[0];
-const LINE_1 = 'Cita …000001';
+const LINE_1 = '000 001';
 
 let userData: string;
 let app: ElectronApplication;
@@ -56,7 +56,7 @@ test('record a donation: choose the line, confirm, read the result; the row says
   await expect(dialog().getByText('Desde aquí no se puede deshacer.')).toBeVisible();
   await dialog().getByRole('button', { name: 'Registrar donación' }).click();
 
-  await expect(dialog().getByText('Donación registrada: Cita …000001, 08:00. La cita quedó completada.')).toBeVisible();
+  await expect(dialog().getByText('Donación registrada: código 0 0 0 0 0 1, 08:00. La cita quedó completada.')).toBeVisible();
   await dialog().getByRole('button', { name: 'Cerrar', exact: true }).click();
   await expect(row(LINE_1)).toContainText('Donación registrada');
   expect(api.donations()).toHaveLength(1);
@@ -74,7 +74,7 @@ test('a lost answer: the retry sends the same key and only one donation exists',
   await expect(dialog().getByRole('status')).toContainText('no sabemos si la donación quedó registrada');
   await dialog().getByRole('button', { name: 'Reintentar' }).click();
 
-  await expect(dialog().getByText(/Donación registrada: Cita …000001/)).toBeVisible();
+  await expect(dialog().getByText(/Donación registrada: código 0 0 0 0 0 1/)).toBeVisible();
   const keys = api.calls.filter((call) => call.method === 'POST').map((call) => call.idempotencyKey);
   expect(keys).toHaveLength(2);
   expect(keys[1]).toBe(keys[0]);

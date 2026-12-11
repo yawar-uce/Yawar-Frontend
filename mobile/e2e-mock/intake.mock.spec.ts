@@ -10,7 +10,7 @@ const ORIGIN = 'http://localhost:4174';
 /** Monday 14 December 2026, 07:30 in Ecuador: the 08:00 slot of the fixture is today. */
 const MONDAY = '2026-12-14T12:30:00Z';
 const MON_0800 = POINT_FIXED.freeSlots[0];
-const LINE_1 = 'Cita …000001';
+const LINE_1 = '000 001';
 
 /** Signs in (this build has no silent check) as recruitment and opens the reception from the dashboard card. */
 async function openIntake(page: Page, roles = ['recruitment']) {
@@ -39,7 +39,7 @@ test('record a donation in three taps: choose the line, confirm, read the result
   expect(await fits(page)).toBe(true);
   await dialog(page).getByRole('button', { name: 'Registrar donación' }).tap();
 
-  await expect(dialog(page).getByText('Donación registrada: Cita …000001, 08:00. La cita quedó completada.')).toBeVisible();
+  await expect(dialog(page).getByText('Donación registrada: código 0 0 0 0 0 1, 08:00. La cita quedó completada.')).toBeVisible();
   await dialog(page).getByRole('button', { name: 'Cerrar', exact: true }).tap();
   await expect(card(page, LINE_1)).toContainText('Donación registrada');
   expect(api.donations()).toHaveLength(1);
