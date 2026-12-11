@@ -461,7 +461,7 @@ body.ui-modal-open {
 }
 
 .ui-modal::backdrop {
-  background: rgb(0 0 0 / 0.6);
+  background: var(--scrim);
 }
 
 .ui-modal__panel {
