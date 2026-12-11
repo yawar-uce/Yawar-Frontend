@@ -86,11 +86,12 @@ describe('the Windows installer', () => {
     expect(buildDir.filter((name) => /^(license|eula)/.test(name))).toEqual([]);
   });
 
-  it('keeps the shortcuts and the data of the user: both shortcuts, no start menu folder, data kept on uninstall', () => {
+  it('keeps the shortcuts and the data of the user: both shortcuts, no start menu folder, data deleted on uninstall', () => {
     expect(config.nsis.createDesktopShortcut).toBe('always');
     expect(config.nsis.createStartMenuShortcut).toBe(true);
     expect(config.nsis.menuCategory).toBe(false);
-    expect(config.nsis.deleteAppDataOnUninstall).toBe(false);
+    // Privacy first: cookies and session data must not survive an uninstall.
+    expect(config.nsis.deleteAppDataOnUninstall).toBe(true);
   });
 
   it('uses the Yawar icon for the executable, the installer and the uninstaller: an ICO with the 256 px image', () => {

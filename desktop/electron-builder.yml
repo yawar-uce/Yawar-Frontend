@@ -44,7 +44,8 @@ nsis:
   uninstallDisplayName: Yawar
   menuCategory: false
   runAfterFinish: true
-  deleteAppDataOnUninstall: false
+  # Privacy first: uninstalling also removes the app data (cookies, session storage, window state).
+  deleteAppDataOnUninstall: true
   artifactName: Yawar-Setup-${version}-${arch}.${ext}
 portable:
   artifactName: Yawar-${version}-portable-${arch}.${ext}

@@ -40,7 +40,8 @@ origin `http://localhost:5180` (the chart of Yawar-Backend does).
 - An assisted installer in Spanish, for the current user by default (no administrator rights; the wizard also
   offers "all users"), with a choice of folder and **no licence page**. It creates the Start menu and desktop
   shortcuts «Yawar», an uninstall entry «Yawar» (Windows settings, "Aplicaciones") and an uninstaller. Uninstalling
-  keeps the user's data folder.
+  also deletes the app data folder (`deleteAppDataOnUninstall: true`): privacy comes first, so cookies and
+  session data do not survive an uninstall.
 - The icon of the installer, the uninstaller, the shortcuts and `Yawar.exe` is `build/icon.ico` (made by
   `scripts/build-icons.mjs`, see [ASSETS.md](../ASSETS.md#app-icons)).
 - **Name, description, publisher and version** are the `productName`, `description`, `author` and `version` of
@@ -77,3 +78,8 @@ started and `DISPLAY` set. Build first.
 - The Windows builds are not signed (SmartScreen warns on first run).
 - The portable `.exe` unpacks itself on every start, so it opens more slowly than the unzipped app.
 - No macOS or Linux packages yet.
+
+### Known dev-dependency advisories
+`npm audit` reports advisories (cross-spawn, tar, glob, minimatch) that come in through the build and lint tooling
+(electron-builder, `@capacitor/cli`, eslint). They are dev-only and predate this work, and nothing of them ships in the
+app: `npm audit --omit=dev` reports 0. They are left for a separate dependency update (no `npm audit fix` here).
