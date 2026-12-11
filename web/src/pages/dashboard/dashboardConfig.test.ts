@@ -51,6 +51,16 @@ describe('dashboard config', () => {
     ]);
   });
 
+  it('links the points card of recruitment and administrator to the staff screen, the roles the API allows', () => {
+    for (const role of ['recruitment', 'administrator'] as const) {
+      expect(DASHBOARD_CARDS[role].find((card) => card.id === 'points')?.to, role).toBe('/staff/points');
+    }
+    expect(ROLES.filter((role) => DASHBOARD_CARDS[role].some((card) => card.to === '/staff/points'))).toEqual([
+      'recruitment',
+      'administrator',
+    ]);
+  });
+
   it('places each card in the role of its user story', () => {
     const titles = (role: (typeof ROLES)[number]) => DASHBOARD_CARDS[role].map((card) => card.title);
 
@@ -67,6 +77,7 @@ describe('dashboard config', () => {
       'Cuentas del personal',
       'Bancos de sangre y sedes',
       'Umbrales de existencias',
+      'Puntos de donación',
     ]);
     expect(titles('auditor')).toEqual(['Registro de auditoría', 'Accesos a datos personales']);
   });
