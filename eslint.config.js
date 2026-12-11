@@ -33,6 +33,26 @@ export default tseslint.config(
     },
   },
   {
+    // The mock specs take `test` from the fixtures file: it asserts after each test that the simulated backends served nothing
+    // that breaks their contract (web/e2e-mock/contractGuard.ts). Importing Playwright's own `test` would skip that check.
+    files: ['web/e2e-mock/**/*.ts', 'desktop/e2e-mock/**/*.ts', 'mobile/e2e-mock/**/*.ts'],
+    ignores: ['web/e2e-mock/fixtures.ts', '**/*.tmp.spec.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            {
+              name: '@playwright/test',
+              importNames: ['test'],
+              message: "Import `test` from the e2e-mock fixtures file so a contract violation of the mock fails the test.",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     files: ['web/e2e/**/*.ts', 'web/e2e-mock/**/*.ts', 'web/playwright.config.ts', 'web/playwright.mock.config.ts', 'desktop/**/*.{js,mjs,ts}', 'mobile/**/*.{mjs,ts}', 'scripts/**/*.mjs'],
     languageOptions: { globals: globals.node },
   },

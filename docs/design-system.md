@@ -839,6 +839,17 @@ Open questions of this screen are in `contracts/README.md` (identifying the dono
 administrator reading the list, the date window near midnight). The API has no operation to confirm the blood type or complete
 the donor's data at intake (HU-11 scenario 2, HU-03 scenario 3): the screen says the donor completes the profile in Yawar.
 
+### Contract guard of the mock e2e (YAW-248)
+
+Every mock spec takes `test` from `web/e2e-mock/fixtures.ts` (the desktop and mobile shells import it from
+`../../web/e2e-mock/fixtures`). It adds an automatic fixture: after each test it asserts that nothing the simulated
+backends served or received breaks its OpenAPI snapshot (`reportViolation` in `contractGuard.ts`, called by
+`mockBackend.ts` and `appointmentsBackend.ts`, including the pages and points the mock serves). A violation fails the test
+even when the screen looked right. ESLint forbids importing `test` from `@playwright/test` in the three `e2e-mock`
+folders. The only gap let through is the `null` the ms-donors snapshot leaves out of the `sex`, `preferredChannel` and
+`bloodType` enums; `assertEnumNullGapStillOpen` throws when the snapshot lists null there, so the filter cannot outlive
+the gap.
+
 ## 13. Visual regression
 
 Playwright compares the main screens with baseline images (`toHaveScreenshot`) in `web/e2e-mock/visual.mock.spec.ts`,
