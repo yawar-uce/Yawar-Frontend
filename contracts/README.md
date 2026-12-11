@@ -94,3 +94,23 @@ a question to answer in `ms-appointments` (or the gateway) so the contract says 
 7. **Stable order across pages.** The description says "ordered by name". Two points with the same name could swap between
    page requests (a point repeated or lost while the donor loads more). Is the order name, then id? The client drops a
    repeated id when it appends a page, but cannot find a missing one.
+8. **Schedules and the optional fields of a window.** The snapshot says `schedules` has `minItems: 0` and leaves
+   `slotMinutes` and `capacity` optional, but the real service rejects a point with no schedules and requires both
+   fields. `schedules` should have `minItems: 1` and `PointSchedule` should list `slotMinutes` and `capacity` as
+   required. The client already requires a window (issue `no-windows`) and both fields; the snapshot is not edited until
+   the backend file changes.
+9. **What does closing a point do to booked appointments?** After YAW-239, does `PUT` with `status` CLOSED cancel the
+   future BOOKED appointments and notify their donors (RN-04, HU-10 scenario 2)? The description of the operation should
+   say so. Until it does, the client promises nothing about them.
+10. **Idempotency-Key on `POST /donation-points`.** The operation does not declare it, so a create that fails on the
+    network cannot be retried safely: a second POST may create a second point. The client tells the user to check the list
+    before trying again. Should the operation accept the header like `POST /appointments`?
+11. **Error precedence on a closed point.** Does a PUT to a closed point answer 422 `point-closed` before 412 (stale
+    `If-Match`) and before 400 (invalid body), or after? The client handles every one of them, but the order decides
+    which message the person sees.
+12. **Closed and expired points for staff, and ETags in the list.** `GET /donation-points` lists only points that are open
+    to donors; staff cannot list closed or expired ones, and the list items carry no ETag, so every edit needs a second
+    request for the single point. Is a staff view (a filter or another operation) planned?
+13. **Does closing re-validate the stored data?** A point stored before today's rules (for example a legacy point without
+    schedules) may fail to close with 422 `invalid-point` because the PUT body is validated like an edit. Should closing
+    skip the validation of the data, or is the legacy data migrated?
