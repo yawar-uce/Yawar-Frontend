@@ -11,6 +11,11 @@ export interface AlertProps {
   title?: ReactNode;
   /** Shows a "Cerrar aviso" button that calls this handler. */
   onDismiss?: () => void;
+  /**
+   * Announces the alert when it appears (`alert` for danger and warning, `status` otherwise). Defaults to true. Set it
+   * to false for a notice that is already on the page when it loads: it then has no role and is read in page order.
+   */
+  live?: boolean;
   className?: string;
   children?: ReactNode;
 }
@@ -23,13 +28,13 @@ const ICONS: Record<AlertTone, LucideIcon> = {
   danger: CircleX,
 };
 
-export function Alert({ tone = 'info', title, onDismiss, className, children }: AlertProps) {
+export function Alert({ tone = 'info', title, onDismiss, live = true, className, children }: AlertProps) {
   const urgent = tone === 'danger' || tone === 'warning';
 
   return (
     <div
       className={['ui-alert', `ui-alert--${tone}`, className].filter(Boolean).join(' ')}
-      role={urgent ? 'alert' : 'status'}
+      role={live ? (urgent ? 'alert' : 'status') : undefined}
     >
       <Icon className="ui-alert__icon" icon={ICONS[tone]} size={24} />
       <div className="ui-alert__content">

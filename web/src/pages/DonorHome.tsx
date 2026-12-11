@@ -1,10 +1,9 @@
 import { useQuery } from '@tanstack/react-query';
 import { getMyDonorProfile, type Consent } from '@yawar/shared';
-import { Info } from 'lucide-react';
 import { useState } from 'react';
 import { useApi } from '../api/context';
 import { useAuth } from '../auth/context';
-import { Button, ButtonLink, Card, EmptyState, ErrorState, Icon, LoadingState } from '../ui';
+import { Alert, Button, ButtonLink, Card, EmptyState, ErrorState, LoadingState } from '../ui';
 import { DASHBOARD_CARDS, DASHBOARD_TITLES } from './dashboard/dashboardConfig';
 import { CardGrid, DashboardPage } from './dashboard/RoleDashboard';
 import { isTransient, needsNewSignIn, profileErrorMessage, statusOf } from './donorMessages';
@@ -51,28 +50,21 @@ export function DonorHome() {
             </p>
           )}
           {!data.data.profileComplete && !noticeDismissed && (
-            // A persistent notice with three controls, not a status change: a plain container, not a live region
-            // (Alert would announce it as role="status"). It reuses the look of Alert through its classes.
-            <div className="ui-alert ui-alert--info">
-              <Icon className="ui-alert__icon" icon={Info} size={24} />
-              <div className="ui-alert__content">
-                <p className="ui-alert__title">Tu perfil está incompleto</p>
-                <div className="ui-alert__message">
-                  <p className="dash-notice__text">
-                    No es obligatorio para continuar: solo se necesita para registrar una donación.
-                  </p>
-                  <div className="dash__actions">
-                    <ButtonLink to="/donor/profile/edit">Completar ahora</ButtonLink>
-                    <ButtonLink variant="secondary" to="/donor/profile">
-                      Ver mi perfil
-                    </ButtonLink>
-                    <Button variant="secondary" onClick={() => setNoticeDismissed(true)}>
-                      Más tarde
-                    </Button>
-                  </div>
-                </div>
+            // A persistent notice with three controls, not a status change: static, so it is not announced as a live region.
+            <Alert live={false} title="Tu perfil está incompleto">
+              <p className="dash-notice__text">
+                No es obligatorio para continuar: solo se necesita para registrar una donación.
+              </p>
+              <div className="dash__actions">
+                <ButtonLink to="/donor/profile/edit">Completar ahora</ButtonLink>
+                <ButtonLink variant="secondary" to="/donor/profile">
+                  Ver mi perfil
+                </ButtonLink>
+                <Button variant="secondary" onClick={() => setNoticeDismissed(true)}>
+                  Más tarde
+                </Button>
               </div>
-            </div>
+            </Alert>
           )}
 
           <CardGrid cards={DASHBOARD_CARDS.donor} />

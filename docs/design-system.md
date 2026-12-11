@@ -255,13 +255,19 @@ generic `<Field>`, which takes a render function that receives the control props
 
 `<Card as heading headingLevel footer>`: `as` is `div` (default), `section` or `article`; the latter two are
 labelled by the heading (`aria-labelledby`). `headingLevel` (2 to 6, default 2) must fit the page outline.
-The heading uses the display font.
+The heading uses the display font. `headingProps` sets extra attributes on the heading element, e.g.
+`aria-describedby` so heading navigation also announces a description or a badge; `id` and `className` stay with
+the Card.
 
 ### Alert
 
-`<Alert tone title onDismiss>` with `tone` `info` (default), `success`, `warning` or `danger`.
+`<Alert tone title live onDismiss>` with `tone` `info` (default), `success`, `warning` or `danger`.
 
-- `danger` and `warning` use `role="alert"` (assertive); `info` and `success` use `role="status"` (polite).
+- By default (`live` true) `danger` and `warning` use `role="alert"` (assertive); `info` and `success` use
+  `role="status"` (polite). Use that for a message that appears after an action.
+- `live={false}` renders no role: a static notice that is already on the page when it loads (for example the
+  incomplete-profile notice, which carries links and buttons). Screen readers read it in page order instead of
+  announcing it on load.
 - Each tone has its own icon shape, so meaning never depends on colour alone (WCAG 1.4.1).
 - `onDismiss` adds a "Cerrar aviso" button (44 x 44 px, with an accessible name).
 
@@ -459,11 +465,9 @@ Rules:
 - Trade-off of the stretched link: the `::after` covers the card, so the text of a linked card cannot be selected with
   the mouse. We accept it: the cards are short task names, and the whole card as one 44 px target matters more.
 - A "Próximamente" card describes its heading with `aria-describedby` (description and badge), so heading navigation
-  announces the state. `Card` cannot pass that attribute yet, so `TaskCard` writes the markup with the same classes;
-  move it to `Card` when the component is restyled.
-- The incomplete-profile notice of the donor is a persistent notice with three controls, not a status change. It reuses
-  the `Alert` classes in a plain container instead of `Alert`, which is always a live region. Add `live={false}` to
-  `Alert` in the restyle branch and use it here.
+  announces the state; `TaskCard` passes it to `Card` with `headingProps`.
+- The incomplete-profile notice of the donor is a persistent notice with three controls, not a status change, so it is
+  an `<Alert live={false}>` (static, no role).
 - Role -> cards follow the story text: the unit history (HU-38) and recording units (HU-18) are logistics stories, the
   auditor has the audit log (HU-34) and the personal-data access check (HU-39), and campaigns (HU-23) are launched
   automatically, so recruitment only follows them.

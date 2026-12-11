@@ -9,7 +9,7 @@ export {
   type ButtonVariant,
 } from './Button';
 export { Icon, type IconProps, type IconSize } from './Icon';
-export { Card, type CardHeadingLevel, type CardProps } from './Card';
+export { Card, type CardHeadingLevel, type CardHeadingProps, type CardProps } from './Card';
 export {
   Field,
   Select,

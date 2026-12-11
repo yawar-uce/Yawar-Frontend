@@ -27,6 +27,34 @@ describe('Alert', () => {
     expect(screen.getByRole('status').classList.contains('ui-alert--info')).toBe(true);
   });
 
+  it.each(['info', 'success', 'warning', 'danger'] as const)(
+    'with live={false} a %s alert is a static notice: no role, still visible and styled',
+    (tone) => {
+      const { container } = render(
+        <Alert tone={tone} live={false} title="Aviso">
+          Mensaje
+        </Alert>,
+      );
+
+      expect(screen.queryByRole('alert')).toBeNull();
+      expect(screen.queryByRole('status')).toBeNull();
+      const root = container.firstElementChild as HTMLElement;
+      expect(root.hasAttribute('role')).toBe(false);
+      expect(root.classList.contains(`ui-alert--${tone}`)).toBe(true);
+      expect(root.textContent).toContain('Mensaje');
+    },
+  );
+
+  it('keeps the dismiss button of a static alert', () => {
+    render(
+      <Alert live={false} onDismiss={() => {}}>
+        x
+      </Alert>,
+    );
+
+    expect(screen.getByRole('button', { name: 'Cerrar aviso' })).toBeDefined();
+  });
+
   it('shows the title before the message', () => {
     render(<Alert title="Atención">Revisa tus datos</Alert>);
 
