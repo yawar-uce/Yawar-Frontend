@@ -13,10 +13,16 @@
   border-radius: var(--radius-md);
 }
 
+.appointment-code__label {
+  font-size: var(--step--1);
+  color: var(--text-muted);
+}
+
+/* Groups of three, so it is read out in two breaths; the spaces are real, so a wrap can only fall between groups. */
 .appointment-code__value {
   font-size: var(--step-1);
   font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
+  letter-spacing: 0.04em;
 }
 
 .appointment-code__hint {

@@ -115,9 +115,9 @@ describe('DonorAppointments', () => {
     const upcoming = within(screen.getByRole('region', { name: 'Tu próxima cita' }));
     const history = within(screen.getByRole('region', { name: 'Historial' }));
 
-    expect(upcoming.getByText('Cita …000001')).toBeDefined();
+    expect(upcoming.getByText('000 001')).toBeDefined();
     expect(upcoming.getByText('Muestra este código al llegar al punto.')).toBeDefined();
-    expect(history.queryByText(/^Cita …/)).toBeNull();
+    expect(history.queryByText(/^Código de cita: /)).toBeNull();
     expect(history.queryByText('Muestra este código al llegar al punto.')).toBeNull();
   });
 
@@ -126,20 +126,20 @@ describe('DonorAppointments', () => {
     renderAppointments(() => Response.json(page));
     await screen.findAllByRole('article');
 
-    expect(screen.getAllByRole('article').map((article) => within(article).getByText(/^Cita …/).textContent)).toEqual(['Cita …000001', 'Cita …000002']);
+    expect(screen.getAllByRole('article').map((article) => within(article).getByText(/^Código de cita: /).textContent)).toEqual(['Código de cita: 0 0 0 0 0 1', 'Código de cita: 0 0 0 0 0 2']);
   });
 
   it('removes the code with the appointment when its hour has passed and it moves to the history', async () => {
     renderAppointments(onlyPage);
     await screen.findAllByRole('article');
-    expect(screen.getAllByText(/^Cita …/)).toHaveLength(1);
+    expect(screen.getAllByText(/^Código de cita: /)).toHaveLength(1);
 
     cleanup();
     vi.setSystemTime(new Date('2026-12-14T14:00:00Z'));
     renderAppointments(onlyPage);
     await screen.findAllByRole('article');
 
-    expect(screen.queryByText(/^Cita …/)).toBeNull();
+    expect(screen.queryByText(/^Código de cita: /)).toBeNull();
   });
 
   it('tells the status of the history in words: who cancelled, completed and no-show, with no accusation', async () => {

@@ -130,19 +130,30 @@ describe('BookingDialog: step 3, the booking', () => {
     expect(init?.method).toBe('POST');
     expect(JSON.parse(String(init?.body))).toEqual({ slotId: slot.id });
     expect(isIdempotencyKey(keysSent()[0] ?? '')).toBe(true);
-    expect(screen.getByRole('status').textContent).toBe('Tu cita quedó reservada en Cruz Roja Quito el lunes 14 de diciembre a las 08:00 (hora de Ecuador).');
+    expect(screen.getByRole('status').textContent).toBe(
+      'Tu cita quedó reservada en Cruz Roja Quito el lunes 14 de diciembre a las 08:00 (hora de Ecuador). Código de cita: 0 0 0 0 0 1.',
+    );
   });
 
   it('shows the code to show on arrival once the appointment is booked, and not before', async () => {
     renderDialog(created);
-    expect(screen.queryByText(/^Cita …/)).toBeNull();
+    expect(screen.queryByText(/^Código de cita: /)).toBeNull();
 
     fireEvent.click(confirmButton());
 
-    expect(await screen.findByText('Cita …000001')).toBeDefined();
+    // Seen as «000 001» in the box, with the hint under it.
+    expect(await screen.findByText('000 001')).toBeDefined();
     expect(screen.getByText('Muestra este código al llegar al punto.')).toBeDefined();
-    // Outside the live region, which keeps saying only what was booked.
-    expect(screen.getByRole('status').textContent).not.toContain('Cita …');
+  });
+
+  it('announces the code spelled as part of the success sentence, so a screen reader user hears it', async () => {
+    renderDialog(created);
+    fireEvent.click(confirmButton());
+    await screen.findByText('000 001');
+
+    const live = screen.getByRole('status');
+
+    expect(live.textContent).toContain('Código de cita: 0 0 0 0 0 1.');
   });
 
   it('offers "Ver mis citas" and puts the focus on it, then "Cerrar" hands the appointment to the page', async () => {

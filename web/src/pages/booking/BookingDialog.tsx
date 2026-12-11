@@ -12,7 +12,9 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import { useApi } from '../../api/context';
 import { useAuth } from '../../auth/context';
 import { Alert, Button, ButtonLink, Modal } from '../../ui';
+import { appointmentReference } from '@yawar/shared/appointmentReference';
 import { AppointmentCode } from '../appointments/AppointmentCode';
+import { codeName } from '../appointments/codeDisplay';
 import { APPOINTMENTS_QUERY_KEY } from '../appointmentsView';
 import { capitalizeFirst } from '../pointsView';
 import { bookWithRetries, DONATION_POINTS_QUERY_KEY, type BookingIntents, type BookingProgress } from './bookingFlow';
@@ -199,7 +201,13 @@ export function BookingDialog({ point, slot, intents, onClose }: BookingDialogPr
       </Alert>
     ) : view.phase === 'done' ? (
       <Alert tone="success" live={false}>
-        <p>{bookedText(point.name, view.appointment.startsAt)}</p>
+        <p>
+          {bookedText(point.name, view.appointment.startsAt)}{' '}
+          {/* The code is part of the announced sentence, spelled; the eye finds it in the box below (see AppointmentCode). */}
+          <span className="visually-hidden">
+            {codeName(appointmentReference(view.appointment.id))}.
+          </span>
+        </p>
       </Alert>
     ) : null;
 
