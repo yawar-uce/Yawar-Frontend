@@ -1,0 +1,126 @@
+/*
+ * Base component styles. Semantic tokens only (see ../tokens.css); no literal colours or durations.
+ * Selectors are scoped with .ui-* and sit after the legacy element rules in styles.css, so they
+ * win over `button`, `label` and `input[type='email']` without !important.
+ */
+
+/* ---------- Button ---------- */
+
+.ui-button {
+  --button-bg: var(--accent);
+  --button-fg: var(--on-accent);
+  --button-border: var(--accent);
+  display: inline-flex;
+  gap: var(--space-2);
+  align-items: center;
+  justify-content: center;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  padding: var(--space-2) var(--space-4);
+  font: inherit;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--button-fg);
+  text-align: center;
+  text-decoration: none;
+  background: var(--button-bg);
+  border: 2px solid var(--button-border);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    border-color var(--duration-fast) var(--ease-standard);
+}
+
+.ui-button--lg {
+  min-height: 3.25rem;
+  padding: var(--space-3) var(--space-5);
+  font-size: var(--step-1);
+}
+
+.ui-button--secondary {
+  --button-bg: var(--surface);
+  --button-fg: var(--text);
+  --button-border: var(--border-strong);
+}
+
+.ui-button--ghost {
+  --button-bg: transparent;
+  --button-fg: var(--accent-text);
+  --button-border: transparent;
+}
+
+.ui-button--danger {
+  --button-bg: var(--surface);
+  --button-fg: var(--danger-fg);
+  --button-border: var(--danger-fg);
+}
+
+.ui-button:hover {
+  --button-bg: var(--accent-hover);
+  --button-border: var(--accent-hover);
+  --button-fg: var(--on-accent);
+}
+
+/* Re-state the properties on hover so the legacy `button:hover` / `a:hover` rules never win. */
+.ui-button:hover {
+  color: var(--button-fg);
+  background: var(--button-bg);
+  border-color: var(--button-border);
+}
+
+.ui-button--secondary:hover {
+  --button-bg: var(--bg);
+  --button-fg: var(--text);
+  --button-border: var(--text);
+}
+
+.ui-button--ghost:hover {
+  --button-bg: var(--bg);
+  --button-fg: var(--accent-text-hover);
+  --button-border: transparent;
+}
+
+.ui-button--danger:hover {
+  --button-bg: var(--danger-bg);
+  --button-fg: var(--danger-fg);
+  --button-border: var(--danger-fg);
+}
+
+.ui-button:disabled,
+.ui-button[aria-disabled='true'] {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.ui-button[aria-busy='true'] {
+  cursor: progress;
+}
+
+.ui-button__icon {
+  display: inline-flex;
+  flex: none;
+}
+
+.ui-button__icon svg {
+  width: 1.25em;
+  height: 1.25em;
+  fill: currentColor;
+}
+
+.ui-button__spinner {
+  flex: none;
+  width: 1.1em;
+  height: 1.1em;
+  border: 2px solid currentColor;
+  border-top-color: transparent;
+  border-radius: var(--radius-full);
+  animation: ui-spin calc(var(--duration-slow) * 2) linear infinite;
+}
+
+@keyframes ui-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
