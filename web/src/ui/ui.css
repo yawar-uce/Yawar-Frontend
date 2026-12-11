@@ -240,3 +240,86 @@ select.ui-input:disabled {
   border-top: 1px solid var(--border);
 }
 
+/* ---------- Alert ---------- */
+
+div.ui-alert[role] {
+  --alert-bg: var(--info-bg);
+  --alert-fg: var(--info-fg);
+  --alert-accent: var(--info);
+  display: flex;
+  gap: var(--space-3);
+  align-items: flex-start;
+  padding: var(--space-3) var(--space-4);
+  color: var(--alert-fg);
+  background: var(--alert-bg);
+  border: 1px solid var(--alert-accent);
+  border-left-width: 4px;
+  border-radius: var(--radius-md);
+}
+
+div.ui-alert--success[role] {
+  --alert-bg: var(--success-bg);
+  --alert-fg: var(--success-fg);
+  --alert-accent: var(--success);
+}
+
+div.ui-alert--warning[role] {
+  --alert-bg: var(--warning-bg);
+  --alert-fg: var(--warning-fg);
+  --alert-accent: var(--warning);
+}
+
+div.ui-alert--danger[role] {
+  --alert-bg: var(--danger-bg);
+  --alert-fg: var(--danger-fg);
+  --alert-accent: var(--danger);
+}
+
+.ui-alert__icon {
+  flex: none;
+  width: 1.5rem;
+  height: 1.5rem;
+  fill: currentColor;
+}
+
+.ui-alert__content {
+  flex: 1;
+  min-width: 0;
+}
+
+.ui-alert__title {
+  margin: 0;
+  font-weight: 700;
+}
+
+.ui-alert__title + .ui-alert__message {
+  margin-top: var(--space-1);
+}
+
+.ui-alert__message > :last-child {
+  margin-bottom: 0;
+}
+
+.ui-alert .ui-alert__dismiss {
+  flex: none;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  margin: calc(var(--space-3) * -1) calc(var(--space-4) * -1) calc(var(--space-3) * -1) 0;
+  padding: 0;
+  color: inherit;
+  background: transparent;
+  border: 0;
+}
+
+.ui-alert .ui-alert__dismiss:hover {
+  color: inherit;
+  background: transparent;
+  opacity: 0.75;
+}
+
+.ui-alert__dismiss svg {
+  width: 1.25rem;
+  height: 1.25rem;
+  fill: currentColor;
+}
+
