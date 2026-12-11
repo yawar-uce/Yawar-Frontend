@@ -1,12 +1,17 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { applyStoredTheme, getThemePreference, setThemePreference, THEME_STORAGE_KEY } from './theme';
+import { applyStoredTheme, getThemePreference, setThemePreference, THEME_COLORS, THEME_STORAGE_KEY } from './theme';
 
 const root = () => document.documentElement;
+
+const metas = () => Array.from(document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]'));
 
 beforeEach(() => {
   window.localStorage.clear();
   root().removeAttribute('data-theme');
+  document.head.innerHTML = `
+    <meta name="theme-color" content="${THEME_COLORS.light}" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="${THEME_COLORS.dark}" media="(prefers-color-scheme: dark)" />`;
 });
 
 afterEach(() => {
@@ -79,5 +84,34 @@ describe('theme preference', () => {
     expect(root().getAttribute('data-theme')).toBe('dark');
     expect(() => setThemePreference('system')).not.toThrow();
     expect(root().hasAttribute('data-theme')).toBe(false);
+  });
+});
+
+describe('theme-color meta', () => {
+  it.each(['light', 'dark'] as const)('an explicit %s choice sets every theme-color meta', (pref) => {
+    setThemePreference(pref);
+    expect(metas().map((m) => m.content)).toEqual([THEME_COLORS[pref], THEME_COLORS[pref]]);
+  });
+
+  it('system restores the media-based defaults', () => {
+    setThemePreference('dark');
+    setThemePreference('system');
+    expect(metas().map((m) => m.content)).toEqual([THEME_COLORS.light, THEME_COLORS.dark]);
+  });
+
+  it('applies the stored choice at startup', () => {
+    window.localStorage.setItem('yawar.theme', 'dark');
+    applyStoredTheme();
+    expect(metas().map((m) => m.content)).toEqual([THEME_COLORS.dark, THEME_COLORS.dark]);
+  });
+
+  it('leaves the defaults when nothing is stored', () => {
+    applyStoredTheme();
+    expect(metas().map((m) => m.content)).toEqual([THEME_COLORS.light, THEME_COLORS.dark]);
+  });
+
+  it('does not fail without theme-color metas', () => {
+    document.head.innerHTML = '';
+    expect(() => setThemePreference('dark')).not.toThrow();
   });
 });
