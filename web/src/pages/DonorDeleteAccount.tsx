@@ -1,0 +1,157 @@
+import { useQueryClient } from '@tanstack/react-query';
+import { deleteMyAccount } from '@yawar/shared';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { Link, useNavigate } from 'react-router';
+import { useApi } from '../api/context';
+import { useAuth } from '../auth/context';
+import { emailMatches } from './deleteConfirm';
+import { deleteErrorMessage, needsNewSignIn, statusOf } from './donorMessages';
+
+export function DonorDeleteAccount() {
+  const api = useApi();
+  const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  const { state, login, logout } = useAuth();
+  const heading = useRef<HTMLHeadingElement>(null);
+  const alert = useRef<HTMLDivElement>(null);
+  // Blocks a second DELETE between the click and the re-render that disables the button.
+  const inFlight = useRef(false);
+  const [typed, setTyped] = useState('');
+  const [understood, setUnderstood] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [failure, setFailure] = useState<number>();
+
+  useEffect(() => {
+    heading.current?.focus();
+  }, []);
+
+  useEffect(() => {
+    if (failure !== undefined) alert.current?.focus();
+  }, [failure]);
+
+  // The address to compare with comes from the session and stays in memory; it is never printed.
+  const expected = state.status === 'authenticated' ? state.session.email : undefined;
+  const matches = emailMatches(typed, expected);
+  const ready = matches && understood && !submitting;
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (!ready || inFlight.current) return;
+    inFlight.current = true;
+    setSubmitting(true);
+    setFailure(undefined);
+
+    try {
+      await deleteMyAccount(api, typed.trim());
+    } catch (error) {
+      // Nothing was deleted (or repeating the request is safe): let the donor try again.
+      inFlight.current = false;
+      setSubmitting(false);
+      setFailure(error instanceof Error ? statusOf(error) : 0);
+      return;
+    }
+
+    // The account is gone: drop what the app holds, end the session and go back to the start.
+    queryClient.clear();
+    try {
+      await logout();
+    } catch {
+      // The identity account no longer exists, so a failed sign-out changes nothing here.
+    }
+    navigate('/', { replace: true });
+  }
+
+  return (
+    <>
+      <h1 ref={heading} tabIndex={-1}>
+        Eliminar mi cuenta
+      </h1>
+      <p>
+        <Link to="/donor/profile">Volver a mi perfil</Link>
+      </p>
+
+      <section className="danger" aria-labelledby="delete-warning">
+        <h2 id="delete-warning">Esta acción es inmediata e irreversible</h2>
+        <p>
+          Cuando confirmes, tu cuenta se elimina al instante. No podremos recuperarla ni deshacerlo,
+          y tendrás que crear una cuenta nueva si quieres volver a donar con Yawar.
+        </p>
+        <h3>Qué se elimina</h3>
+        <ul>
+          <li>tus datos personales y de salud, incluido el tipo de sangre;</li>
+          <li>tu cuenta de acceso a Yawar;</li>
+          <li>tus consentimientos, que se retiran.</li>
+        </ul>
+        <h3>Qué se conserva</h3>
+        <ul>
+          <li>
+            el historial de donaciones, sin ningún dato que te identifique, para mantener la
+            trazabilidad de las unidades de sangre.
+          </li>
+        </ul>
+        <p>
+          Antes de continuar, quizá quieras{' '}
+          <Link to="/donor/export">descargar una copia de tus datos</Link>. Después de eliminar la
+          cuenta ya no podrás hacerlo.
+        </p>
+      </section>
+
+      <form onSubmit={(event) => void submit(event)} aria-describedby="delete-warning" noValidate>
+        {expected === undefined && (
+          <p role="alert">
+            No pudimos leer el correo de tu sesión. Cierra sesión, vuelve a ingresar e inténtalo de
+            nuevo.
+          </p>
+        )}
+        {failure !== undefined && (
+          <div role="alert" ref={alert} tabIndex={-1}>
+            <p>{deleteErrorMessage(failure)}</p>
+            {needsNewSignIn(failure) && (
+              <button type="button" onClick={() => void login('/donor')}>
+                Ingresar de nuevo
+              </button>
+            )}
+          </div>
+        )}
+
+        <label htmlFor="delete-email">Para confirmar, escribe el correo de tu cuenta</label>
+        <input
+          id="delete-email"
+          type="email"
+          autoComplete="off"
+          autoCapitalize="none"
+          spellCheck={false}
+          placeholder="Escribe tu correo"
+          value={typed}
+          disabled={submitting}
+          aria-describedby="delete-match"
+          onChange={(event) => setTyped(event.target.value)}
+        />
+        <p id="delete-match" aria-live="polite" className="meta">
+          {typed.trim() === ''
+            ? ''
+            : matches
+              ? 'El correo coincide.'
+              : 'El correo todavía no coincide con el de tu cuenta.'}
+        </p>
+
+        <div className="check">
+          <input
+            id="delete-understood"
+            type="checkbox"
+            checked={understood}
+            disabled={submitting}
+            onChange={(event) => setUnderstood(event.target.checked)}
+          />
+          <label htmlFor="delete-understood">Entiendo que es irreversible</label>
+        </div>
+
+        <p>
+          <button type="submit" className="danger-button" disabled={!ready} aria-busy={submitting}>
+            {submitting ? 'Eliminando…' : 'Eliminar mi cuenta definitivamente'}
+          </button>
+        </p>
+      </form>
+    </>
+  );
+}
