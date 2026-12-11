@@ -105,7 +105,7 @@ describe('closing a point', () => {
     ]);
   });
 
-  it('opens a dialog that says what the API guarantees and nothing about the booked appointments, with the focus on Cancelar', async () => {
+  it('opens a dialog that says the booked appointments are cancelled and promises no message, with the focus on Cancelar', async () => {
     renderList();
 
     const { dialog } = await openDialog();
@@ -113,7 +113,7 @@ describe('closing a point', () => {
     expect(dialog.hasAttribute('open')).toBe(true);
     const description = dialog.getAttribute('aria-describedby')!;
     expect(document.getElementById(description)?.textContent).toBe(
-      'Vas a cerrar «Cruz Roja Quito». Es definitivo: un punto cerrado ya no se ofrece a los donantes, no se puede editar ni volver a abrir, y desaparece de esta lista.',
+      'Vas a cerrar «Cruz Roja Quito». Es definitivo: un punto cerrado ya no se ofrece a los donantes, no se puede editar ni volver a abrir, y desaparece de esta lista. Las citas ya reservadas en este punto se cancelarán y cada donante lo verá en «Mis citas».',
     );
     expect(within(dialog).getByRole('button', { name: 'Cancelar' })).toBe(document.activeElement);
     // The X is named apart from the "Cerrar punto" action, and is available while nothing is pending.

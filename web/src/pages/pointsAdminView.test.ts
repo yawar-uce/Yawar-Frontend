@@ -82,7 +82,7 @@ describe('staffPointsErrorMessage', () => {
 });
 
 describe('closing', () => {
-  it('names the point and says only what the API guarantees, and nothing about the booked appointments', () => {
+  it('names the point, says the booked appointments are cancelled and seen in «Mis citas», and promises no message', () => {
     expect(CLOSE_DIALOG_TITLE).toBe('¿Cerrar este punto?');
     const text = closeDescription('Cruz Roja Quito');
 
@@ -90,9 +90,10 @@ describe('closing', () => {
     expect(text).toContain('Es definitivo');
     expect(text).toContain('ya no se ofrece a los donantes');
     expect(text).toContain('no se puede editar ni volver a abrir');
-    // The contract does not say whether closing cancels the appointments: the text promises neither that they are kept
-    // nor that they are cancelled.
-    expect(text).not.toMatch(/cita|reserva|respet|cancel|notific/i);
+    expect(text).toContain('Las citas ya reservadas en este punto se cancelarán');
+    expect(text).toContain('cada donante lo verá en «Mis citas»');
+    // There is no notifications service yet: no message, notice or e-mail is promised.
+    expect(text).not.toMatch(/notific|mensaje|aviso|correo|avisar|respet/i);
   });
 
   it.each([
