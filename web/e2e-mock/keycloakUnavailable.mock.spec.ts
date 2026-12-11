@@ -200,7 +200,9 @@ test.describe('real time', () => {
 });
 
 for (const { width, height } of [
+  { width: 360, height: 740 },
   { width: 390, height: 844 },
+  { width: 1024, height: 768 },
   { width: 1440, height: 900 },
 ]) {
   test(`Keycloak never answers: the whole fallback of the landing (placeholders replaced, notice shown) shifts nothing at ${width}x${height}`, async ({ page }) => {
@@ -215,4 +217,18 @@ for (const { width, height } of [
     expect(await layoutShift()).toBeLessThan(0.1);
   });
 
+
+  // The footer used to be in view while a guarded page loaded, and the answer pushed it down (CLS 0.112 here).
+  test(`Keycloak never answers: /donor loading, then "Inicia sesión", shifts nothing at ${width}x${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    const layoutShift = await countLayoutShifts(page);
+    await open(page, '/donor', never);
+    await expect(page.getByRole('status')).toContainText('Cargando');
+    await expect(page.getByRole('heading', { level: 1, name: 'Inicia sesión para continuar' })).toBeVisible({ timeout: FALLBACK_MS });
+    await expect(notice(page)).toBeVisible();
+
+    const cls = await layoutShift();
+    test.info().annotations.push({ type: 'CLS', description: cls.toFixed(4) });
+    expect(cls).toBeLessThan(0.1);
+  });
 }

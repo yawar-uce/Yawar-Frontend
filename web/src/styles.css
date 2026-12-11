@@ -135,6 +135,12 @@ main {
   max-width: 64rem;
   margin: 0 auto;
   padding: 2.5rem 1.25rem 4rem;
+  /*
+   * At least the first screen below the header, so the footer starts below the fold while a page is loading or short: the
+   * content that arrives later (a lazy page, the answer of the session) grows inside main and moves nothing in view. The
+   * header is about 4.4 rem tall (one row); 4.5 rem keeps the footer from showing at the bottom of a short page.
+   */
+  min-block-size: calc(100dvh - 4.5rem);
 }
 
 main > :where(h1, p, form, ul, div, section) {

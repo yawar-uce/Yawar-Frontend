@@ -41,7 +41,8 @@ The public pages (`/`, `/design-system`, not found) render at once, whatever the
 started before React renders (`main.tsx`) and, if it has already settled, `AuthProvider` starts from its answer. Only
 `/donor/*`, `/staff`, `/signup` (a signed-in user is sent away from it) and `/callback` wait for the session. On `/` the
 hero is the same for everybody and the buttons are same-size hidden boxes until the session is known, so a signed-in user
-sees no flash and no shift.
+sees no flash and no shift; the footer starts below the first screen (`main` has a minimum height), so a page that
+loads after the first paint grows above it without moving it.
 Password recovery is Keycloak's page, linked from its login page (single-use link, expires in 30 minutes); the home says so.
 
 ## Sign-up and donor home
