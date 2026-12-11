@@ -1,0 +1,219 @@
+/*
+ * Cold chain (YAW-249). Layout only: the frame comes from donor.css, the table, cards, buttons and fields from ../../ui/ui.css,
+ * colours and spacing from the tokens. Mobile first: one column at 320 px; the table appears from 60rem.
+ */
+.cold-page,
+.cold-page > :where(h1, p, div, ul, section) {
+  max-width: none;
+}
+
+.cold-page .donor-note {
+  max-width: var(--measure);
+}
+
+/* Both live regions keep their height so the text appearing in them never moves the page. */
+.cold-status p,
+.cold-alerts p {
+  margin: 0;
+  min-height: 1.5em;
+}
+
+.cold-alerts p {
+  color: var(--danger-fg);
+  font-weight: 650;
+}
+
+.cold-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.cold-section {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.cold-section > h2 {
+  margin: 0;
+}
+
+/* The numbers: label, icon and value; only an excursion draws attention, and it keeps its words and its icon. */
+.cold-summary {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+  margin: 0;
+}
+
+@media (min-width: 40rem) {
+  .cold-summary {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.cold-tile {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+
+.cold-tile dt {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text-muted);
+  font-size: var(--step--1);
+}
+
+.cold-tile dd {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--step-3);
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.cold-tile--alert {
+  border-color: var(--danger);
+  background: var(--danger-bg);
+  color: var(--danger-fg);
+}
+
+.cold-tile--alert dt {
+  color: var(--danger-fg);
+}
+
+.cold-open,
+.cold-cards {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+@media (min-width: 40rem) {
+  .cold-open {
+    grid-template-columns: repeat(auto-fill, minmax(20rem, 1fr));
+  }
+}
+
+.cold-open__card {
+  border-color: var(--danger);
+}
+
+.cold-open__since {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-3);
+  color: var(--danger-fg);
+}
+
+.cold-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: var(--space-2) var(--space-4);
+  margin: 0;
+}
+
+.cold-facts dt {
+  color: var(--text-muted);
+  font-size: var(--step--1);
+}
+
+.cold-facts dd {
+  margin: 0;
+  font-weight: 650;
+}
+
+.cold-units__head {
+  display: grid;
+  gap: var(--space-3);
+}
+
+@media (min-width: 40rem) {
+  .cold-units__head {
+    grid-template-columns: 1fr minmax(12rem, 16rem);
+    align-items: end;
+  }
+}
+
+.cold-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 0.125rem var(--space-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-full);
+  font-size: var(--step--1);
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.cold-chip--excursion {
+  border-color: var(--danger);
+  background: var(--danger-bg);
+  color: var(--danger-fg);
+}
+
+.cold-chip--in-range {
+  border-color: var(--success);
+  background: var(--success-bg);
+  color: var(--success-fg);
+}
+
+.cold-chip--no-data {
+  background: var(--surface);
+  color: var(--text);
+}
+
+/* The status and, apart from it, the note of a silent sensor: an open excursion keeps its words. */
+.cold-state {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-1);
+}
+
+.cold-silence {
+  color: var(--text-muted);
+  font-size: var(--step--1);
+}
+
+.cold-label__component {
+  display: block;
+  color: var(--text-muted);
+  font-size: var(--step--1);
+  font-weight: 400;
+}
+
+.cold-last {
+  display: grid;
+}
+
+.cold-last__time {
+  color: var(--text-muted);
+  font-size: var(--step--1);
+}
+
+.cold-card__status {
+  margin: 0 0 var(--space-3);
+}
+
+.cold-more {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.cold-more p {
+  margin: 0;
+}
