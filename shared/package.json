@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./intake": "./src/intake.ts",
     "./pointDraft": "./src/pointDraft.ts",
     "./testing": "./src/testing/appointmentsFixtures.ts",
     "./testing/booking": "./src/testing/bookingFixtures.ts"
