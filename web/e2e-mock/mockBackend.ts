@@ -1,5 +1,14 @@
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import type { BrowserContext, Page, Route } from '@playwright/test';
-import { ecuadorDayKey, type PointPageResponse, type PointResponse } from '@yawar/shared';
+import {
+  ecuadorDayKey,
+  type CreatePointRequest,
+  type PointPageResponse,
+  type PointResponse,
+  type UpdatePointRequest,
+} from '@yawar/shared';
+import { isPointValid, toApiTime, validatePoint } from '@yawar/shared/pointDraft';
 import {
   POINT_FIXED,
   POINT_NO_SLOTS,
@@ -8,9 +17,24 @@ import {
   POINTS_PAGE_FIRST,
   POINTS_PAGE_LAST,
   PROBLEM_BUSY,
+  PROBLEM_CONCURRENT_CHANGE,
+  PROBLEM_IF_MATCH_REQUIRED,
+  PROBLEM_INVALID_POINT,
+  PROBLEM_INVALID_POINT_REQUEST,
   PROBLEM_INVALID_REQUEST,
+  PROBLEM_POINT_CLOSED,
   PROBLEM_POINT_NOT_FOUND,
+  PROBLEM_STALE_POINT,
 } from '@yawar/shared/testing';
+import { validateAgainstSchema, type OpenApiDocument } from '../../shared/src/testing/openapiSchema';
+
+// The simulated API checks every body it receives against the OpenAPI snapshot of ms-appointments, like the real one: a
+// field the contract does not know, or a value out of its limits, answers 400 invalid-request with the fields named.
+const { load } = createRequire(import.meta.url)('js-yaml') as { load: (text: string) => unknown };
+const CONTRACT = load(readFileSync(new URL('../../contracts/ms-appointments.openapi.yaml', import.meta.url), 'utf8')) as OpenApiDocument;
+
+/** The names of the fields a validation of the contract complains about ("$.schedules[0].opens: ..." gives "schedules[0].opens"). */
+const fieldsOf = (problems: string[]) => [...new Set(problems.map((entry) => entry.slice(2, entry.indexOf(':'))))].sort();
 
 /**
  * The backend of the web app without a backend (YAW-223): Keycloak and the API Gateway are answered by `page.route`, so
@@ -70,6 +94,11 @@ export interface ManagedPoints {
   setNow(instant: string): void;
   /** Another session edited the point: its version moves on, so the ETag the app holds is stale. */
   editElsewhere(id: string, changes?: Partial<Pick<PointResponse, 'name' | 'address'>>): void;
+  /**
+   * The next save (POST or PUT) of a staff user answers with this problem instead of saving: 409 concurrent-change, 422
+   * invalid-point (with a Spanish detail and an English reason), 403 (empty body) or 503 busy-try-again.
+   */
+  failNextSave(status: 409 | 422 | 403 | 503): void;
 }
 
 export interface Backend {
@@ -172,6 +201,7 @@ export async function mockBackend(
   // Set by managePoints: the stateful store the staff screens change.
   let store: Map<string, { point: PointResponse; version: number }> | null = null;
   let mockNow = MOCK_NOW;
+  let nextSaveFailure: 409 | 422 | 403 | 503 | null = null;
   const isPointStaff = roles.some((role) => role === 'recruitment' || role === 'administrator');
 
   // keycloak-js first asks an iframe of Keycloak whether the browser allows third-party cookies.
@@ -220,6 +250,43 @@ export async function mockBackend(
       body: JSON.stringify({ title, status }),
     });
 
+  /** A staff save in the mock fails, by what the test asked for. */
+  const takeSaveFailureWith = (route: Route) => {
+    const status = nextSaveFailure;
+    nextSaveFailure = null;
+    if (status === null) return undefined;
+    if (status === 403) return route.fulfill({ status, headers: CORS });
+    const body = status === 409 ? PROBLEM_CONCURRENT_CHANGE : status === 422 ? PROBLEM_INVALID_POINT : { ...PROBLEM_BUSY, status };
+    return route.fulfill({
+      status,
+      headers: { ...CORS, 'Content-Type': 'application/problem+json', ...(status === 503 ? { 'Retry-After': '1' } : {}) },
+      body: JSON.stringify(body),
+    });
+  };
+
+  /** The business rules ms-appointments enforces on the data of a point (422 invalid-point); undefined when it is fine. */
+  const businessRule = (data: CreatePointRequest | UpdatePointRequest, type: 'FIXED' | 'TEMPORARY') => {
+    const validation = validatePoint(
+      {
+        name: data.name,
+        address: data.address,
+        lat: data.lat,
+        lon: data.lon,
+        type,
+        validFrom: data.validFrom ?? '',
+        validTo: data.validTo ?? '',
+        schedules: data.schedules.map((window) => ({ ...window, slotMinutes: window.slotMinutes, capacity: window.capacity })),
+      },
+      ecuadorDayKey(new Date()),
+    );
+    return isPointValid(validation) ? undefined : `invalid data: ${JSON.stringify(validation)}`;
+  };
+  const normalizeSchedule = (window: PointResponse['schedules'][number]) => ({
+    ...window,
+    opens: toApiTime(window.opens),
+    closes: toApiTime(window.closes),
+  });
+
   await page.route('http://localhost:8000/**', async (route) => {
     const request = route.request();
     if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS });
@@ -228,6 +295,8 @@ export async function mockBackend(
     const body = request.postDataJSON() as Record<string, unknown> | null;
     const headers = request.headers();
     calls.push({ method: request.method(), path, authorization: headers.authorization, ifMatch: headers['if-match'], body });
+    const refuse = (status: number, payload: unknown) =>
+      route.fulfill({ status, headers: { ...CORS, 'Content-Type': 'application/problem+json' }, body: JSON.stringify(payload) });
     const json = (status: number, payload: unknown, extra: Record<string, string> = {}) =>
       route.fulfill({ status, headers: { ...CORS, 'Content-Type': 'application/json', ...extra }, body: JSON.stringify(payload) });
 
@@ -288,6 +357,68 @@ export async function mockBackend(
       }
       return json(200, entry.point, { ETag: `"${entry.version}"` });
     }
+    // ms-appointments: staff create and edit points. Every body is checked against the contract; If-Match is required.
+    if (store && path === '/api/v1/donation-points' && request.method() === 'POST') {
+      if (!isPointStaff) return route.fulfill({ status: 403, headers: CORS });
+      const failure = takeSaveFailureWith(route);
+      if (failure) return failure;
+      const wrong = validateAgainstSchema(CONTRACT, 'CreatePointRequest', body);
+      if (wrong.length > 0) return refuse(400, { ...PROBLEM_INVALID_POINT_REQUEST, fields: fieldsOf(wrong) });
+      const create = body as unknown as CreatePointRequest;
+      const reason = businessRule(create, create.type);
+      if (reason) return refuse(422, { ...PROBLEM_INVALID_POINT, reason });
+      const point: PointResponse = {
+        id: crypto.randomUUID(),
+        name: create.name,
+        address: create.address,
+        lat: create.lat,
+        lon: create.lon,
+        type: create.type,
+        status: 'ACTIVE',
+        ...(create.type === 'TEMPORARY' ? { validFrom: create.validFrom, validTo: create.validTo } : {}),
+        schedules: create.schedules.map(normalizeSchedule),
+        freeSlots: [],
+      };
+      store.set(point.id, { point, version: 0 });
+      return json(201, point, { ETag: '"0"', Location: `/api/v1/donation-points/${point.id}` });
+    }
+
+    if (store && pointId !== undefined && request.method() === 'PUT') {
+      if (!isPointStaff) return route.fulfill({ status: 403, headers: CORS });
+      const entry = store.get(decodeURIComponent(pointId));
+      if (!entry) return refuse(404, PROBLEM_POINT_NOT_FOUND);
+      const ifMatch = headers['if-match'];
+      if (ifMatch === undefined) return refuse(428, PROBLEM_IF_MATCH_REQUIRED);
+      const failure = takeSaveFailureWith(route);
+      if (failure) return failure;
+      const wrong = validateAgainstSchema(CONTRACT, 'UpdatePointRequest', body);
+      if (wrong.length > 0) return refuse(400, { ...PROBLEM_INVALID_POINT_REQUEST, fields: fieldsOf(wrong) });
+      const update = body as unknown as UpdatePointRequest;
+      // Closing a point that is already closed is idempotent: 200 and the point as it is, whatever If-Match says.
+      if (entry.point.status === 'CLOSED' && update.status === 'CLOSED') {
+        return json(200, entry.point, { ETag: `"${entry.version}"` });
+      }
+      if (ifMatch !== `"${entry.version}"`) return refuse(412, PROBLEM_STALE_POINT);
+      if (entry.point.status === 'CLOSED') return refuse(422, PROBLEM_POINT_CLOSED);
+      const closing = update.status === 'CLOSED';
+      if (!closing) {
+        const reason = businessRule(update, entry.point.type);
+        if (reason) return refuse(422, { ...PROBLEM_INVALID_POINT, reason });
+      }
+      Object.assign(entry.point, {
+        name: update.name,
+        address: update.address,
+        lat: update.lat,
+        lon: update.lon,
+        status: closing ? 'CLOSED' : 'ACTIVE',
+        schedules: update.schedules.map(normalizeSchedule),
+        freeSlots: closing ? [] : entry.point.freeSlots,
+      });
+      if (entry.point.type === 'TEMPORARY') Object.assign(entry.point, { validFrom: update.validFrom, validTo: update.validTo });
+      entry.version += 1;
+      return json(200, entry.point, { ETag: `"${entry.version}"` });
+    }
+
     // Donor endpoints reject any token with a staff role, like ms-donors.
     if (roles.some((role) => role !== 'donor')) return problem(route, 403, 'Forbidden');
     if (deleted) return problem(route, 410, 'Gone');
@@ -358,6 +489,9 @@ export async function mockBackend(
           if (!entry) throw new Error(`No point ${id} in the mock`);
           Object.assign(entry.point, changes);
           entry.version += 1;
+        },
+        failNextSave: (status) => {
+          nextSaveFailure = status;
         },
       };
     },
