@@ -81,12 +81,14 @@ function completeness(profile: Profile) {
 
 /**
  * Routes Keycloak and the API of a page, or of a whole browser context (the window of the Electron app). The user starts
- * signed in with `roles`; `origin` is where the app is served, which the CORS headers and the redirects must name.
+ * signed in with `roles` (or signed out with `startSignedIn: false`, for the pages a visitor sees); `origin` is where the
+ * app is served, which the CORS headers and the redirects must name.
  */
 export async function mockBackend(
   page: Page | BrowserContext,
   roles: string[] = ['donor'],
   origin: string = ORIGIN,
+  { startSignedIn = true }: { startSignedIn?: boolean } = {},
 ): Promise<Backend> {
   const CORS = {
     'Access-Control-Allow-Origin': origin,
@@ -94,7 +96,7 @@ export async function mockBackend(
     'Access-Control-Allow-Methods': 'GET,PUT,POST,DELETE,OPTIONS',
     'Access-Control-Expose-Headers': 'ETag,Content-Disposition,X-Data-Age',
   };
-  let signedIn = true;
+  let signedIn = startSignedIn;
   let deleted = false;
   let version = 1;
   const calls: ApiCall[] = [];
