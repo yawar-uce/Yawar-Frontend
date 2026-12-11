@@ -34,4 +34,20 @@ describe('ErrorState', () => {
 
     expect(onRetry).toHaveBeenCalledTimes(1);
   });
+
+  it('renders the title as a paragraph by default', () => {
+    const { container } = render(<ErrorState />);
+
+    expect(screen.queryByRole('heading')).toBeNull();
+    expect(container.querySelector('p.ui-state__title')).not.toBeNull();
+  });
+
+  it.each([2, 3, 4] as const)('renders the title as an h%i when headingLevel is set', (level) => {
+    render(<ErrorState title="Falló" headingLevel={level} />);
+
+    const heading = screen.getByRole('heading', { level, name: 'Falló' });
+    expect(heading.tagName).toBe(`H${level}`);
+    expect(heading.className).toBe('ui-state__title');
+    expect(screen.getByRole('alert')).toBeDefined();
+  });
 });

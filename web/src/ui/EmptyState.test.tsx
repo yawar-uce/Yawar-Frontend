@@ -34,4 +34,19 @@ describe('EmptyState', () => {
 
     expect((container.firstChild as HTMLElement).className).toBe('ui-state ui-empty extra');
   });
+
+  it('renders the title as a paragraph by default', () => {
+    const { container } = render(<EmptyState title="Vacío" />);
+
+    expect(screen.queryByRole('heading')).toBeNull();
+    expect(container.querySelector('p.ui-state__title')).not.toBeNull();
+  });
+
+  it.each([2, 3, 4] as const)('renders the title as an h%i when headingLevel is set', (level) => {
+    render(<EmptyState title="Sin citas" headingLevel={level} />);
+
+    const heading = screen.getByRole('heading', { level, name: 'Sin citas' });
+    expect(heading.tagName).toBe(`H${level}`);
+    expect(heading.className).toBe('ui-state__title');
+  });
 });

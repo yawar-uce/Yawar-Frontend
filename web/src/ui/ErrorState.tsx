@@ -8,6 +8,8 @@ export interface ErrorStateProps {
   /** When set, a "Reintentar" button calls it. */
   onRetry?: () => void;
   className?: string;
+  /** Renders the title as `<h2>`, `<h3>` or `<h4>` so it joins the page outline. Defaults to a paragraph. */
+  headingLevel?: 2 | 3 | 4;
 }
 
 export function ErrorState({
@@ -15,10 +17,12 @@ export function ErrorState({
   detail,
   onRetry,
   className,
+  headingLevel,
 }: ErrorStateProps) {
+  const Title = headingLevel ? (`h${headingLevel}` as const) : 'p';
   return (
     <div className={['ui-state', 'ui-error', className].filter(Boolean).join(' ')} role="alert">
-      <p className="ui-state__title">{title}</p>
+      <Title className="ui-state__title">{title}</Title>
       {detail && <p className="ui-state__detail">{detail}</p>}
       {onRetry && (
         <div className="ui-state__action">
