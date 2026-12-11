@@ -2,14 +2,15 @@ import { expect, test, type Page } from '@playwright/test';
 import { expectNoSeriousA11yViolations } from './a11y';
 import { mockBackend } from './mockBackend';
 
-// The dashboard of each role (YAW-247) with the API and Keycloak simulated (see mockBackend.ts). The staff screens do not
-// exist yet, so their cards are "Próximamente"; the donor's cards link to the screens that do.
+// The dashboard of each role (YAW-247) with the API and Keycloak simulated (see mockBackend.ts). Most staff screens do not
+// exist yet, so their cards are "Próximamente"; the donor's cards and the points card of recruitment and administrator
+// (YAW-238) link to the screens that do.
 const STAFF = [
-  { role: 'recruitment', title: 'Panel de reclutamiento', cards: ['Puntos de donación', 'Registrar donación', 'Campañas'] },
-  { role: 'logistics', title: 'Panel de logística', cards: ['Cadena de frío', 'Registrar unidades', 'Inventario', 'Historial de una unidad', 'Despacho de solicitudes'] },
-  { role: 'hospital', title: 'Panel del hospital', cards: ['Solicitudes de sangre'] },
-  { role: 'administrator', title: 'Panel de administración', cards: ['Cuentas del personal', 'Bancos de sangre y sedes', 'Umbrales de existencias'] },
-  { role: 'auditor', title: 'Panel de auditoría', cards: ['Registro de auditoría', 'Accesos a datos personales'] },
+  { role: 'recruitment', title: 'Panel de reclutamiento', cards: ['Puntos de donación', 'Registrar donación', 'Campañas'], linked: ['Puntos de donación'] },
+  { role: 'logistics', title: 'Panel de logística', cards: ['Cadena de frío', 'Registrar unidades', 'Inventario', 'Historial de una unidad', 'Despacho de solicitudes'], linked: [] },
+  { role: 'hospital', title: 'Panel del hospital', cards: ['Solicitudes de sangre'], linked: [] },
+  { role: 'administrator', title: 'Panel de administración', cards: ['Cuentas del personal', 'Bancos de sangre y sedes', 'Umbrales de existencias', 'Puntos de donación'], linked: ['Puntos de donación'] },
+  { role: 'auditor', title: 'Panel de auditoría', cards: ['Registro de auditoría', 'Accesos a datos personales'], linked: [] },
 ] as const;
 
 const DONOR_LINKS = ['Mi perfil', 'Mis consentimientos', 'Descargar mis datos', 'Eliminar mi cuenta', 'Puntos de donación'];
@@ -32,20 +33,20 @@ async function openStaff(page: Page, roles: string[]) {
   return backend;
 }
 
-for (const { role, title, cards } of STAFF) {
-  test(`${role}: shows ${title} with its cards, none of them pressable yet`, async ({ page }) => {
+for (const { role, title, cards, linked } of STAFF) {
+  test(`${role}: shows ${title} with its cards, only the ones with a screen pressable`, async ({ page }) => {
     const backend = await openStaff(page, ['donor', role]);
 
     await expect(h1(page, title)).toBeVisible();
     await expect(page.getByText('Hola, Ana Prueba.')).toBeVisible();
     for (const card of cards) {
       await expect(page.getByRole('heading', { level: 2, name: card })).toBeVisible();
-      await expect(page.getByRole('link', { name: card })).toHaveCount(0);
+      await expect(page.getByRole('link', { name: card })).toHaveCount((linked as readonly string[]).includes(card) ? 1 : 0);
       await expect(page.getByRole('button', { name: card })).toHaveCount(0);
     }
-    await expect(page.getByText('Próximamente')).toHaveCount(cards.length);
-    // Nothing in the page opens a screen of the main area, and no API call is made for data that does not exist.
-    await expect(page.getByRole('main').getByRole('link')).toHaveCount(0);
+    await expect(page.getByText('Próximamente')).toHaveCount(cards.length - linked.length);
+    // Only the cards with a screen open one of the main area, and no API call is made for data that does not exist.
+    await expect(page.getByRole('main').getByRole('link')).toHaveCount(linked.length);
     await expect(page.getByRole('main').getByRole('button')).toHaveCount(0);
     expect(backend.calls).toHaveLength(0);
   });

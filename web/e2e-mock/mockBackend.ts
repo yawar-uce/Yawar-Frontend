@@ -1,6 +1,16 @@
 import type { BrowserContext, Page, Route } from '@playwright/test';
-import type { PointPageResponse } from '@yawar/shared';
-import { POINTS_PAGE_FIRST, POINTS_PAGE_LAST, PROBLEM_BUSY, PROBLEM_INVALID_REQUEST } from '@yawar/shared/testing';
+import type { PointPageResponse, PointResponse } from '@yawar/shared';
+import {
+  POINT_FIXED,
+  POINT_NO_SLOTS,
+  POINT_SECOND_PAGE,
+  POINT_TEMPORARY,
+  POINTS_PAGE_FIRST,
+  POINTS_PAGE_LAST,
+  PROBLEM_BUSY,
+  PROBLEM_INVALID_REQUEST,
+  PROBLEM_POINT_NOT_FOUND,
+} from '@yawar/shared/testing';
 
 /**
  * The backend of the web app without a backend (YAW-223): Keycloak and the API Gateway are answered by `page.route`, so
@@ -42,6 +52,19 @@ export interface ApiCall {
   body: unknown;
 }
 
+/**
+ * The donation points of a test, kept in memory like ms-appointments keeps them: each with a version (its strong ETag
+ * `"<version>"`). Switched on by `managePoints`; the list and the single point read from it.
+ */
+export interface ManagedPoints {
+  /** Every point of the store, closed ones included, in the order they were added. */
+  all(): PointResponse[];
+  /** The ETag the API holds for the point now, or undefined when there is no such point. */
+  etagOf(id: string): string | undefined;
+  /** Another session edited the point: its version moves on, so the ETag the app holds is stale. */
+  editElsewhere(id: string, changes?: Partial<Pick<PointResponse, 'name' | 'address'>>): void;
+}
+
 export interface Backend {
   /** Every request the app made to the API (preflights excluded), in order. */
   calls: ApiCall[];
@@ -58,6 +81,12 @@ export interface Backend {
   failPoints(status: number, count?: number): void;
   /** Adds X-Data-Age (seconds) to the points answers, like the gateway serving cached data. */
   pointsDataAge(seconds: number | undefined): void;
+  /**
+   * Keeps the points in memory for this test (default: the four canonical points, three of them open). The list serves
+   * the open ones ordered by name, a closed one is never listed, and the staff read any point by its id; a donor gets 404
+   * for a closed one. The mock does not expire a drive by date, so the canonical drive stays listed on any day.
+   */
+  managePoints(initial?: PointResponse[]): ManagedPoints;
   deleted(): boolean;
   signedIn(): boolean;
 }
@@ -132,6 +161,9 @@ export async function mockBackend(
   let pointPages: PointPageResponse[] = [POINTS_PAGE_FIRST, POINTS_PAGE_LAST];
   let pointFailures: { status: number; left: number } = { status: 0, left: 0 };
   let pointsAge: number | undefined;
+  // Set by managePoints: the stateful store the staff screens change.
+  let store: Map<string, { point: PointResponse; version: number }> | null = null;
+  const isPointStaff = roles.some((role) => role === 'recruitment' || role === 'administrator');
 
   // keycloak-js first asks an iframe of Keycloak whether the browser allows third-party cookies.
   await page.route(`${KEYCLOAK}/3p-cookies/step1.html`, (route) =>
@@ -213,6 +245,16 @@ export async function mockBackend(
       ];
       if (invalid.length > 0) return problemJson(400, { ...PROBLEM_INVALID_REQUEST, fields: invalid });
 
+      if (store) {
+        // Like the API: the points open for booking, by name, cut in pages of the size asked for.
+        const open = [...store.values()]
+          .map((entry) => entry.point)
+          .filter((point) => point.status === 'ACTIVE')
+          .sort((a, b) => a.name.localeCompare(b.name, 'es'));
+        const slice = { page: requested, size, hasNext: (requested + 1) * size < open.length, items: open.slice(requested * size, (requested + 1) * size) };
+        return json(200, slice, pointsAge === undefined ? {} : { 'X-Data-Age': String(pointsAge) });
+      }
+
       const canonicalSize = pointPages[0]?.size ?? 20;
       if (size === canonicalSize) {
         const served = pointPages[requested] ?? { page: requested, size, hasNext: false, items: [] };
@@ -221,6 +263,19 @@ export async function mockBackend(
       const items = pointPages.flatMap((entry) => entry.items);
       const slice = { page: requested, size, hasNext: (requested + 1) * size < items.length, items: items.slice(requested * size, (requested + 1) * size) };
       return json(200, slice, pointsAge === undefined ? {} : { 'X-Data-Age': String(pointsAge) });
+    }
+    const pointId = /^\/api\/v1\/donation-points\/([^/]+)$/.exec(path)?.[1];
+    if (store && pointId !== undefined && request.method() === 'GET') {
+      const entry = store.get(decodeURIComponent(pointId));
+      // Staff also read the closed ones; for everybody else those answer 404, like "not visible".
+      if (!entry || (entry.point.status !== 'ACTIVE' && !isPointStaff)) {
+        return route.fulfill({
+          status: 404,
+          headers: { ...CORS, 'Content-Type': 'application/problem+json' },
+          body: JSON.stringify(PROBLEM_POINT_NOT_FOUND),
+        });
+      }
+      return json(200, entry.point, { ETag: `"${entry.version}"` });
     }
     // Donor endpoints reject any token with a staff role, like ms-donors.
     if (roles.some((role) => role !== 'donor')) return problem(route, 403, 'Forbidden');
@@ -276,6 +331,20 @@ export async function mockBackend(
     },
     pointsDataAge: (seconds) => {
       pointsAge = seconds;
+    },
+    managePoints: (initial = [POINT_FIXED, POINT_TEMPORARY, POINT_NO_SLOTS, POINT_SECOND_PAGE]) => {
+      store = new Map(initial.map((point) => [point.id, { point: structuredClone(point), version: 0 }]));
+      const entries = store;
+      return {
+        all: () => [...entries.values()].map((entry) => entry.point),
+        etagOf: (id) => (entries.has(id) ? `"${entries.get(id)!.version}"` : undefined),
+        editElsewhere: (id, changes = {}) => {
+          const entry = entries.get(id);
+          if (!entry) throw new Error(`No point ${id} in the mock`);
+          Object.assign(entry.point, changes);
+          entry.version += 1;
+        },
+      };
     },
     deleted: () => deleted,
     signedIn: () => signedIn,
