@@ -7,18 +7,30 @@ the step fails if either failed.
 ## 1. Bundle size
 
 `npm run size --workspace @yawar/web` (after `npm run build`) runs `scripts/check-bundle-size.mjs`. Its logic and `main()`
-are tested in `scripts/check-bundle-size.test.mjs` (exit 2 with no build, 1 over a budget, 0 inside it). JS and CSS are
-measured gzip level 9; fonts are woff2 (already compressed), so raw size. kB is 1000 bytes.
+are tested in `scripts/check-bundle-size.test.mjs` (exit 2 with no build or no manifest, 1 over a budget, 0 inside it).
+JS and CSS are measured gzip level 9; fonts are woff2 (already compressed), so raw size. kB is 1000 bytes.
+
+What is budgeted is what a visitor downloads, not the files one by one: a page is a lazy JS chunk, the chunks it shares
+with other pages and its stylesheets. So the check has one limit for the stylesheets of `index.html` (render-blocking), one
+for each lazy stylesheet and one for each **route as a whole**, read from Vite's manifest (`build.manifest` in
+`web/vite.config.ts`, written to `dist/.vite/manifest.json`; it only lists file names). A route is a direct dynamic import
+of the entry (the `lazyRoute` pages of `App.tsx`): its chunk plus every chunk it imports statically, at any depth, plus
+the stylesheets of all of them, without the files the initial load already has. A file is counted once per route; a chunk
+two routes import counts for both. The total CSS is only reported: splitting it is what keeps a page light, and a limit
+on the sum would punish adding a page.
 
 | Budget | Limit | Measured 2026-12-11 | Headroom |
 |---|---|---|---|
-| Entry JS (`index-*.js`) | 130 kB | 109.8 kB | 18 % |
-| Any lazy chunk (page or shared) | 10 kB | 4.5 kB (`DonorExport`) | a page may double; a chunk that swallows a library is caught |
-| Chunks named `vendor-chart-*` | 40 kB | none yet | for the chart library of the dashboards |
-| All lazy JS together (17 chunks) | 50 kB | 32.7 kB | 53 % (pages are added every sprint) |
-| All CSS | 9.5 kB | 8.3 kB | 14 % |
-| Initial load (entry + CSS of `index.html`) | 135 kB | 115.7 kB | 17 % |
+| Entry JS (`index-*.js`) | 130 kB | 110.1 kB | 18 % |
+| CSS of `index.html` | 7 kB | 5.9 kB | 19 % |
+| Initial load (entry + CSS of `index.html`) | 135 kB | 116.0 kB | 16 % |
 | Fonts of the first paint of `/` | 182 kB | 165.5 kB | 10 % |
+| Any lazy JS chunk (page or shared) | 10 kB | 4.6 kB (`DonorExport`) | a page may double; a chunk that swallows a library is caught |
+| Any lazy stylesheet | 2 kB | 1.0 kB (`donor-*.css`) | 2x |
+| A lazy route as a whole (JS + CSS) | 20 kB | 10.2 kB (`DonorHome`, with the dashboard it embeds) | 2x |
+| Chunks named `vendor-chart-*` | 40 kB | none yet | for the chart library of the dashboards; a route that imports one gets this on top of its 20 kB |
+| All lazy JS together (20 chunks) | 120 kB | 37.0 kB | a tripwire, high on purpose: pages are added every sprint |
+| All CSS | reported only | 8.9 kB | no limit |
 
 Fonts of the first paint: the build has five woff2 (latin, latin-ext, vietnamese). The check reads the `@font-face` rules
 of the CSS that `index.html` loads and keeps those whose `unicode-range` covers Spanish text (A and the n with tilde: the
@@ -28,10 +40,11 @@ network list confirms it. A face without `unicode-range` would count as always l
 
 The `<link rel="preload" as="font">` of those two files (section 3) changes nothing here: the size check counts
 `modulepreload` links as part of the initial load and the fonts only through their own budget, so the preload is not
-counted twice (`scripts/check-bundle-size.test.mjs` pins it). The CSS grew 0.6 kB gzip since the first measure of 2026-12-10 (7.7 kB), with the rules added since: the fallback `@font-face` faces, the hero boxes and the header.
+counted twice (`scripts/check-bundle-size.test.mjs` pins it).
 
-When a limit is hit, find what grew before raising it; raise it in the same pull request, with the reason, and update this
-table. The biggest single item is the Bricolage latin font (131.5 kB, with the `wdth` and `opsz` axes); a `wght`-only file
+When a limit is hit, find what grew before raising it. A new page that needs more than 20 kB is a reason to split it
+(a lazy import inside it), not to raise the limit; if a limit really has to move, do it in its own pull request, with the
+reason, and update this table. The biggest single item is the Bricolage latin font (131.5 kB, with the `wdth` and `opsz` axes); a `wght`-only file
 would be smaller, at the cost of changing the look, so it is not done here.
 
 ## 2. Lighthouse CI
