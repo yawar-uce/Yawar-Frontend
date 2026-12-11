@@ -1,27 +1,44 @@
 name: branch-guard
 
 # Enforces the promotion order: feature/* → dev → qa → production
+# and, on PRs to dev, the commit/PR title format (gitmoji + Conventional Commits + Jira key).
+# Promotion PRs to qa/production skip the format check.
 on:
   pull_request:
     types: [opened, reopened, synchronize, edited]
 
+# The first production release goes up in 3 parts, one per app (YAW-223, docs/BRANCHING.md): besides qa, production accepts
+# release/production-<n>, but only when every file that differs from production is identical to origin/qa and the ci
+# workflow of qa is green (.github/scripts/check-release-part.sh). The check has no bypass.
+
 permissions:
   contents: read
+  actions: read
 
 jobs:
   branch-guard:
     runs-on: ubuntu-latest
     steps:
       - name: Check source and target branches
+        id: flow
         env:
           BASE: ${{ github.base_ref }}
           HEAD: ${{ github.head_ref }}
           TITLE: ${{ github.event.pull_request.title }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          REPO: ${{ github.repository }}
         run: |
           echo "PR: $HEAD → $BASE"
           case "$BASE" in
             production)
-              [ "$HEAD" = "qa" ] || { echo "::error::Only 'qa' can be merged into 'production'"; exit 1; } ;;
+              if [ "$HEAD" = "qa" ]; then
+                :
+              elif [[ $HEAD =~ ^release/production-[0-9]+$ ]]; then
+                [ "$HEAD_REPO" = "$REPO" ] || { echo "::error::A release/production-<n> branch must live in this repository, not in a fork"; exit 1; }
+                echo "partial=true" >> "$GITHUB_OUTPUT"
+              else
+                echo "::error::Only 'qa' (or a release/production-<n> branch, checked against qa) can be merged into 'production'"; exit 1
+              fi ;;
             qa)
               [ "$HEAD" = "dev" ] || { echo "::error::Only 'dev' can be merged into 'qa'"; exit 1; } ;;
             dev)
@@ -30,3 +47,40 @@ jobs:
               fi ;;
           esac
           echo "Branch flow OK"
+
+      - name: Checkout PR commits
+        if: github.base_ref == 'dev' || steps.flow.outputs.partial == 'true'
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+
+      - name: Partial promotion carries only files identical to qa, with ci green on qa
+        if: steps.flow.outputs.partial == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: .github/scripts/check-release-part.sh "${{ github.event.pull_request.head.sha }}"
+
+      - name: Check commit and PR title format
+        if: github.base_ref == 'dev'
+        env:
+          BASE: ${{ github.base_ref }}
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          export LC_ALL=C.UTF-8
+          REGEX='^(✨|🐛|🔒️|📝|🎨|♻️|⚡️|✅|🏗️|👷|🔧|🗃️|🧱|⬆️|⏪️|🚀) (feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert|release)(\([a-z0-9-]+\))?!?: .+ \(YAW-[0-9]+(, YAW-[0-9]+)*\)$'
+          fail=0
+          if ! printf '%s\n' "$TITLE" | grep -qE "$REGEX"; then
+            echo "::error::PR title does not follow '<emoji> <type>(<scope>): <subject> (YAW-<n>)'"
+            printf '  title: %s\n' "$TITLE"
+            fail=1
+          fi
+          bad=$(git log --no-merges --format=%s "origin/$BASE..HEAD" | grep -vE "$REGEX" || true)
+          if [ -n "$bad" ]; then
+            echo "::error::Commit headers do not follow '<emoji> <type>(<scope>): <subject> (YAW-<n>)'"
+            printf '%s\n' "$bad" | sed 's/^/  commit: /'
+            fail=1
+          fi
+          [ "$fail" -eq 0 ] || { echo "See docs/BRANCHING.md → Commit and PR format"; exit 1; }
+          git log --no-merges --format='  ok: %s' "origin/$BASE..HEAD"
+          echo "Commit and PR title format OK"

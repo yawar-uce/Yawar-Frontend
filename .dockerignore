@@ -1,0 +1,13 @@
+# Context of web/Dockerfile: sources only.
+.git
+**/node_modules
+**/dist
+**/coverage
+**/playwright-report
+**/test-results
+**/.env
+**/.env.*
+desktop/*
+!desktop/package.json
+mobile/*
+!mobile/package.json

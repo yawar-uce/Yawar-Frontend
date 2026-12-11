@@ -1,6 +1,9 @@
 node_modules/
 dist/
 coverage/
+playwright-report/
+test-results/
+test-results/
 *.log
 .env
 .env.*
@@ -8,3 +11,16 @@ coverage/
 .idea/
 .vscode/
 .DS_Store
+
+# Secrets and credentials — never commit
+*.pem
+*.key
+*.p12
+*.pfx
+credentials
+.aws/
+kubeconfig
+*.kubeconfig
+secrets.auto.tfvars
+*.secret.*
+.turbo/
