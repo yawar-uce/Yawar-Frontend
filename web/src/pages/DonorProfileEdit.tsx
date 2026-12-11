@@ -58,8 +58,9 @@ function EditForm({ profile, etag, stale, onStale }: EditFormProps) {
   const navigate = useNavigate();
   const [values, setValues] = useState<ProfileFormValues>(() => valuesFromProfile(profile));
   const [errors, setErrors] = useState<ProfileFormErrors>({});
-  // True while the date control holds a partial or impossible entry: it reports '' then, which must not be saved as "no date".
-  const [birthDateBadInput, setBirthDateBadInput] = useState(false);
+  // The date control: while it holds a partial or impossible entry it reports '' (which must not be saved as "no date") and
+  // `validity.badInput`. Chrome fires no input event for a partial entry, so the flag is read here, at submit, not in onChange.
+  const birthDateInput = useRef<HTMLInputElement>(null);
   const [failedStatus, setFailedStatus] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -73,7 +74,7 @@ function EditForm({ profile, etag, stale, onStale }: EditFormProps) {
     if (saving) return;
     setFailedStatus(null);
 
-    const found = validate(values, new Date(), { birthDateBadInput });
+    const found = validate(values, new Date(), { birthDateBadInput: birthDateInput.current?.validity.badInput ?? false });
     setErrors(found);
     const first = FIELD_ORDER.find((name) => found[name]);
     if (first) {
@@ -138,15 +139,13 @@ function EditForm({ profile, etag, stale, onStale }: EditFormProps) {
           {(control) => (
             <input
               {...control}
+              ref={birthDateInput}
               className="ui-input"
               type="date"
               autoComplete="bday"
               max={isoDate(new Date())}
               value={values.birthDate}
-              onChange={(event) => {
-                setBirthDateBadInput(event.target.validity.badInput);
-                change('birthDate', event.target.value);
-              }}
+              onChange={(event) => change('birthDate', event.target.value)}
             />
           )}
         </Field>
