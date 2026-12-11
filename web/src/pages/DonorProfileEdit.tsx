@@ -34,6 +34,10 @@ import './donor.css';
 // The control id is the field name, so Field derives the error id `<name>-error` that the tests and the focus code use.
 const fieldId = (name: FieldName) => name;
 const errorId = (name: FieldName) => `${name}-error`;
+const hintId = (name: FieldName) => `${name}-hint`;
+
+/** What the two fields the first donation needs say about themselves: needed to donate, never to save. */
+const FIRST_DONATION_HINT = 'Necesario para registrar tu primera donación.';
 
 const SEX_OPTIONS = [
   ['FEMALE', 'Femenino'],
@@ -119,10 +123,17 @@ function EditForm({ profile, etag, stale, onStale }: EditFormProps) {
           </Alert>
         )}
 
-        <p className="donor-note">Los campos con * son obligatorios para registrar una donación.</p>
+        {/* Nothing is mandatory to save (RF-03, RN-11): these two are needed only to record the first donation, and the
+            form says so instead of blocking the save. They are not `required`, natively or by ARIA. */}
+        <p className="donor-note">Puedes guardar lo que quieras ahora y completar el resto cuando quieras.</p>
 
-        {/* The label keeps its "*" (the note above explains it); the control is natively required. */}
-        <Field label="Fecha de nacimiento *" id={fieldId('birthDate')} error={errors.birthDate} announceError={false}>
+        <Field
+          label="Fecha de nacimiento"
+          hint={FIRST_DONATION_HINT}
+          id={fieldId('birthDate')}
+          error={errors.birthDate}
+          announceError={false}
+        >
           {(control) => (
             <input
               {...control}
@@ -130,7 +141,6 @@ function EditForm({ profile, etag, stale, onStale }: EditFormProps) {
               type="date"
               autoComplete="bday"
               max={isoDate(new Date())}
-              required
               value={values.birthDate}
               onChange={(event) => change('birthDate', event.target.value)}
             />
@@ -138,8 +148,11 @@ function EditForm({ profile, etag, stale, onStale }: EditFormProps) {
         </Field>
 
         <div className="ui-field">
-          <fieldset aria-describedby={errors.sex ? errorId('sex') : undefined}>
-            <legend className="ui-field__label">Sexo *</legend>
+          <fieldset aria-describedby={[hintId('sex'), errors.sex ? errorId('sex') : undefined].filter(Boolean).join(' ')}>
+            <legend className="ui-field__label">Sexo</legend>
+            <p id={hintId('sex')} className="ui-field__hint">
+              {FIRST_DONATION_HINT}
+            </p>
             {SEX_OPTIONS.map(([value, label], index) => {
               // The first radio takes the field id: it is where the focus goes when the sex is missing.
               const id = index === 0 ? fieldId('sex') : `${fieldId('sex')}-${value}`;
@@ -152,7 +165,6 @@ function EditForm({ profile, etag, stale, onStale }: EditFormProps) {
                     name="sex"
                     value={value}
                     checked={values.sex === value}
-                    required
                     aria-invalid={errors.sex ? true : undefined}
                     aria-describedby={errors.sex ? errorId('sex') : undefined}
                     onChange={() => change('sex', value)}
