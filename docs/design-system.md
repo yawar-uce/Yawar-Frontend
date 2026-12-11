@@ -553,7 +553,8 @@ Profile, edit profile, consents, export, delete account and sign-up are built wi
 
 ### Donation points (`/donor/points`, HU-06, YAW-238)
 
-`web/src/pages/DonorPoints.tsx` (logic in `pointsView.ts`, layout in `points.css`). Read-only: booking comes with YAW-239.
+`web/src/pages/DonorPoints.tsx` (logic in `pointsView.ts`, layout in `points.css`). Read-only for staff; a donor books from
+here (next section, YAW-239).
 
 - Who: the API lets any signed-in user read the points, so the route is open to the donor and to every staff role
   (`RequireRole`); the way back goes to `/donor` or `/staff`. A visitor is asked to sign in.
@@ -562,9 +563,9 @@ Profile, edit profile, consents, export, delete account and sign-up are built wi
   the load failed, or the page held only points already shown). The data is fresh for 30 s, and a retry waits the
   `Retry-After` of the gateway (at most 10 s). "Actualizado hace N s." shows the largest `X-Data-Age` of the pages.
 - One `<article>` per point in a list: h2 name, "Fijo" or "Temporal" (with its validity dates), address, the weekly schedule
-  as a description list ("Lunes a jueves: 08:00 a 12:00") and the free slots by day, as plain text rows (nothing there can
-  be pressed yet). Weekday ranges and day labels start with a capital. The type and "Sin cupos" are words, never colour
-  alone. The note "Pronto podrás reservar desde aquí." is only for the donor role.
+  as a description list ("Lunes a jueves: 08:00 a 12:00") and the free slots by day: plain text rows for staff, buttons for
+  the donor role (next section). Weekday ranges and day labels start with a capital. The type and "Sin cupos" are words,
+  never colour alone.
 - Time: slots arrive as UTC instants; days and hours are always shown in America/Guayaquil (`guayaquilTime.ts` of
   `@yawar/shared`, explicit `timeZone`), whatever the device zone. A slot at 00:00Z is 19:00 of the day before.
 - "Ver en el mapa" is a plain https link to OpenStreetMap with the coordinates (no map script, no third-party code),
@@ -575,6 +576,75 @@ Profile, edit profile, consents, export, delete account and sign-up are built wi
   `shared/src/appointments.contract.test.ts` validates against `contracts/ms-appointments.openapi.yaml`. The mock reads
   `page` and `size` and answers 400 `invalid-request` for a size outside 1 to 50, like the gateway. It also checks reflow
   at 320 px and the text spacing of WCAG 1.4.12.
+
+### Booking (`/donor/points`, HU-07, YAW-239)
+
+Code: `pages/booking/` (`SlotPicker.tsx`, `BookingDialog.tsx`, `EligibilityNotice.tsx`, `bookingFlow.ts`, `bookingMessages.ts`,
+`booking.css`); the API calls and the failure mapping are `@yawar/shared` (`appointments.ts`, `appointmentFailure.ts`,
+`idempotencyKey.ts`). Booking takes three steps (RNF-13) and the test counts them:
+
+1. **Choose.** Each free slot of a point is a `Button` (role donor only; staff keep text rows). Its name carries the verb, the day,
+   the hour and the places: «Reservar el lunes 14 de diciembre a las 08:00, 3 cupos». The visible text ("08:00" and "3 cupos")
+   is inside that name (WCAG 2.5.3).
+2. **Confirm.** A `Modal` («Confirma tu reserva», `closeLabel` «Cerrar diálogo») shows point, address, day and hour (Ecuador
+   time). Nothing is sent before «Confirmar reserva». The focus goes to that button.
+3. **Read the result.** The same dialog says «Tu cita quedó reservada en …» in a persistent polite region and offers «Ver mis
+   citas» (focused). Closing it puts the focus on the point and shows the same text on the page.
+
+Rules the dialog follows:
+- **One `Idempotency-Key` per intent**, made when the donor confirms, reused by every retry of that confirmation (also after
+  the dialog was closed and opened again for the same slot), dropped on success, on a final answer and when she picks another
+  slot. It lives in memory only (`createBookingIntents`); it is never written to the browser storage.
+- **A second press is ignored** while the request is out, and the dialog cannot be closed meanwhile.
+- **`donor-not-ready` (409)** shows «Estamos preparando tu cuenta…» and repeats the same request up to three times after the
+  `Retry-After` (clamped to 1 to 10 s); then a clear message and «Reintentar» with the same key. **503 `busy-try-again`**
+  repeats up to twice the same way. **No answer** (network, timeout, 502, 504) is never repeated by itself: the message
+  says the appointment may exist and that repeating is safe, and «Reintentar» sends the same key.
+- **`slot-full` (409)**: «Ese cupo ya no está disponible.»; «Ver otros horarios» closes the dialog, reads the points again
+  and moves the focus to a slot of the same day of the same point, else any slot of the point, else its title.
+  **`already-booked`** explains and links to «Mis citas». **`not-eligible` (422)** says «Puedes donar desde el 4 de marzo de
+  2027.» from `nextEligibleDate` (a local date, never moved by a time zone) and keeps it on the page; without the date the
+  message is generic. **`point-closed`, `slot-in-the-past`, `slot-not-found`** read the points again with a message.
+  **401** offers «Ingresar de nuevo».
+- After a booking the points and the appointments are read again (`invalidateQueries`); nothing polls.
+- Mismatch: the API has **no operation to read the next eligible date** outside a booking attempt (HU-12), so the notice
+  only appears after a 422 and is not worked out from RN-01 (contracts/README.md, question 15).
+
+### My appointments (`/donor/appointments`, HU-07, HU-08, YAW-239)
+
+`DonorAppointments.tsx`, `appointmentsView.ts`, `appointments.css`; the dialogs are lazy chunks in `pages/appointments/`
+(`CancelDialog.tsx`, `RescheduleDialog.tsx`, rules and wording in `appointmentActions.ts`).
+
+- `GET /api/v1/appointments/me?page&size=20` as an infinite query ("Cargar más", same focus rules as the points). "Tu próxima
+  cita" / "Tus próximas citas" (BOOKED and not started) come first, then "Historial". Each card: point (h3), status in words,
+  `<time>` with the Ecuador day and hour, address. Status: Reservada, Cancelada por ti, Cancelada porque el punto cerró,
+  Cancelada por reprogramación, Completada, No asististe (neutral wording). The empty state links to the points.
+- The upcoming card has «Reprogramar» and «Cancelar cita» (named with the day and hour); a started, past or cancelled
+  appointment offers neither. An item without `etag` can only be cancelled.
+- **Cancel**: a `Modal` («¿Cancelar tu cita?») says the place goes back to the point; `DELETE` is idempotent, so a retry after a
+  lost answer is offered. 409 `appointment-not-bookable-state`, 422 `slot-in-the-past` («Esta cita ya empezó…») and 404 close
+  the dialog and read the list again with the reason; 503 offers «Reintentar». The result is announced in the page's
+  persistent polite region and the focus goes to the title.
+- **Reschedule**: choose another slot (the point of the appointment first, then the others; the slot it already has is not
+  listed), confirm, `PUT` with the `etag` of the item in `If-Match`. 412 reads the appointment again (and treats the change as
+  done when it is already in the slot chosen) and asks again with the new ETag; 409 `slot-full` goes back to the choice with
+  the slots read again; 422 `not-eligible` says from which day she can donate.
+- The dashboard card «Mis citas» of the donor links here.
+
+### Tests of the appointments
+
+- `web/e2e-mock/appointments.mock.spec.ts` runs against `appointmentsBackend.ts`, a stateful simulation of ms-appointments
+  added after `mockBackend`: places per slot, one active appointment per donor, ETag versions, the Idempotency-Key store (the
+  same key and slot answers 201 again, the same key and another slot 422 `idempotency-key-reused`, no or a malformed key
+  400), `If-Match` 428 and 412. The rules are written by hand from the contract, and every body it serves is checked
+  against the snapshot (`violations()`). The clock of the page and of the service is fixed (`APPOINTMENTS_NOW`, 12 December
+  2026, 10:00 in Ecuador). Retry-After of `donor-not-ready` is 1 s there (the contract says 5) so the scenarios do not wait.
+- It covers booking in three steps, `slot-full` when another donor takes the last place, `already-booked`, `not-eligible` with
+  and without the date, `donor-not-ready` then ready, 503, a lost answer retried with the same key (the server holds one
+  appointment), a double click, keyboard only, cancel, reschedule (412, `slot-full`, `not-eligible`), a device in Tokyo, axe in
+  both themes on every screen and dialog, and 320 and 360 px with 44 px targets.
+- Not covered by the backend yet: against the real stack every donor gets 409 `donor-not-ready` (no gateway route and the
+  eligibility projection is not fed), so these scenarios only run on the simulated API.
 
 ### Staff points management (`/staff/points`, HU-10, YAW-238)
 
