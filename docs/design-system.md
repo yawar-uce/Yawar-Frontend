@@ -582,6 +582,37 @@ here (next section, YAW-239).
   `page` and `size` and answers 400 `invalid-request` for a size outside 1 to 50, like the gateway. It also checks reflow
   at 320 px and the text spacing of WCAG 1.4.12.
 
+### Preferred donation point (`/donor/profile/edit`, `/donor/profile`, `/donor/points`, RF-09, HU-04, YAW-248)
+
+The donor chooses the point they usually donate at. Code: `preferredPointView.ts` (texts and states), `usePointCatalog.ts`
+(one read of every open point, shared by the form and the read view), `@yawar/shared/preferredPoint` (all pages, the choices,
+the order), the field in `profileForm.ts`, the selector in `DonorProfileEdit.tsx`, the line in `DonorProfile.tsx` and the mark
+in `DonorPoints.tsx`. Contract: `PUT /donors/me` takes the whole profile with `If-Match` ("a field left out or null is
+cleared"), so the form always sends the point it holds (the id, or `null` for «Sin preferencia»); `GET /donors/me` returns only
+`preferredPointId`, never a name.
+
+- Selector: a native `Select` labelled «Punto de donación preferido», first option «Sin preferencia», then every open point as
+  «Nombre · dirección» (all pages of `GET /donation-points`, 50 at a time). It is optional and never blocks saving: the
+  progressive profile (RN-11) only asks for birth date and sex.
+- States, none of them blocking: loading is a note under the control («Cargando los puntos de donación…»); no open points is a
+  note («Ahora no hay puntos de donación abiertos…»); a failed read is a static warning `Alert` (not a live region) with
+  «Reintentar cargar los puntos», and the select keeps «Sin preferencia» and the saved point.
+- A saved point that is not listed (closed, a drive that ended) stays as an option: «Punto guardado (ya no disponible)», with
+  a note. The API cannot name it (the list has open points only, and a closed one is 404), so no name is invented. While the
+  list loads, or when it failed, the option is «Punto guardado». Saving another field sends the same id back.
+- A 400 whose fields name `preferredPointId` (read from the top level or from `properties`, where the ms-donors schema puts
+  them) is said at the field and takes the focus. A 412 reloads the profile, as every field of the form does. The contract
+  documents no check of the point (contracts/README.md, ms-donors questions).
+- Read view («Mi perfil»): the name and the address of the point, «Sin preferencia», or the same «ya no disponible» and
+  «no pudimos cargar su nombre» texts.
+- «Puntos de donación»: for a donor the preferred point is listed first with «Tu punto preferido» (a star icon and the words,
+  inside its card). A point that is not on the loaded pages is read by its id; a closed one (404) or a failed read is simply
+  not shown. The mark is not a live region.
+- Tests: unit and functional (`preferredPointView`, `DonorProfileEditPoint`, `DonorProfilePoint`, `DonorPointsPreferred`, in
+  `shared` the catalog and the choices) and `web/e2e-mock/preferredPoint.mock.spec.ts`: choose, change, clear, a point that is
+  no longer open, a refused point, 412, a failing selector that still saves, keyboard, axe in both themes and 320/360 px. The
+  mock checks the PUT body and every profile it answers against `contracts/ms-donors.openapi.yaml`.
+
 ### Booking (`/donor/points`, HU-07, YAW-239)
 
 Code: `pages/booking/` (`SlotPicker.tsx`, `BookingDialog.tsx`, `EligibilityNotice.tsx`, `bookingFlow.ts`, `bookingMessages.ts`,
