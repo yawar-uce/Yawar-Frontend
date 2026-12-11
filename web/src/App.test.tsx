@@ -493,6 +493,29 @@ describe('App', () => {
     expect(client.login).toHaveBeenCalledWith('/staff/intake');
   });
 
+  it('opens the cold chain to logistics only (HU-14)', async () => {
+    renderApp('/staff/cold-chain', signedIn('logistics'));
+
+    expect(await heading('Cadena de frío')).toBeDefined();
+  });
+
+  // No story gives the cold chain to another role, the administrator and the auditor included.
+  it.each(['donor', 'recruitment', 'hospital', 'administrator', 'auditor'] as const)('denies /staff/cold-chain to the %s role', async (role) => {
+    renderApp('/staff/cold-chain', signedIn(role));
+
+    expect(await heading('Acceso no autorizado')).toBeDefined();
+    expect(screen.queryByRole('heading', { name: 'Cadena de frío' })).toBeNull();
+  });
+
+  it('asks a visitor to sign in before showing the cold chain, and keeps the page they asked for', async () => {
+    const { client } = renderApp('/staff/cold-chain', anonymous);
+    await heading('Inicia sesión para continuar');
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'Iniciar sesión' })[1]);
+
+    expect(client.login).toHaveBeenCalledWith('/staff/cold-chain');
+  });
+
   it.each([
     ['donor', 'Ir a mi portal de donante'],
     ['hospital', 'Ir al portal del personal'],
