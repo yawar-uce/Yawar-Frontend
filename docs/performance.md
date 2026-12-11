@@ -134,13 +134,15 @@ Android device.
 
 ## 4. The web image: compression, cache and headers
 
-`web/Dockerfile` + `web/nginx.conf` (YAW-247). Checked by `scripts/check-web-image.sh` against a running container (it
-fails on the old configuration with 30 expectations) and loaded by k6 (section 5), both in the suite "load (k6)".
+`web/Dockerfile` + `web/nginx.conf` (YAW-247). Checked by `scripts/check-web-image.sh` against a running container (65
+expectations; each is a JUnit case of the report "Results / load (k6)") and loaded by k6 (section 5), both in the suite
+"load (k6)".
 
 **Compression.** The build runs `scripts/precompress.mjs`, which writes a `.gz` (level 9) next to each JS, CSS, HTML, SVG,
-JSON, XML and TXT file of 1 kB or more, and nginx sends it with `gzip_static on`. What has no `.gz` (the runtime
-`/config.js`) is compressed on the fly (`gzip on`, level 5, `gzip_min_length 1024`, `gzip_vary on`, `gzip_proxied any`, which
-CloudFront needs because it sends a `Via` header). woff2 is not compressed again. Why pre-compress: on-the-fly gzip costs CPU on
+JSON, XML and TXT file of 1 kB or more, and nginx sends it with `gzip_static on`. `gzip on` (level 5,
+`gzip_min_length 1024`, `gzip_vary on`, `gzip_proxied any`, which CloudFront needs because it sends a `Via` header) is only
+the fallback for a text file of 1 kB or more that has no `.gz`; in the image no file is in that case. The runtime `/config.js`
+is a few hundred bytes, below `gzip_min_length`, so it is sent as it is. woff2 is not compressed again. Why pre-compress: on-the-fly gzip costs CPU on
 every request, and with the 0.5 CPU limit of the tests it was the bottleneck (table below). A Vite plugin would be a new
 dependency; a 60-line script run by the Dockerfile is not. The files of `web/dist` are untouched, so S3 gets the same build.
 Brotli is not in the stock `nginx-unprivileged` image; no module is added. If CloudFront compresses with Brotli at the edge
@@ -157,6 +159,16 @@ Level, measured on the entry script (353 kB raw), Node zlib, mean of 200 runs:
 
 Level 5 is the on-the-fly choice (0.8 % bigger than level 9 for 58 % of the CPU); level 9 costs nothing at request time.
 
+**How the check proves it.** Not with a speed: the same file served from its `.gz` and compressed on the fly differ in the
+headers. From the `.gz`, `gzip_static` knows the length (`Content-Length`) and the ETag is strong (`"6b1ba3ac-1ace2"`); on the
+fly the answer is chunked (no `Content-Length`) and nginx makes the ETag weak (`W/"..."`). For the entry script and the
+stylesheet with `Accept-Encoding: gzip`, `check-web-image.sh` requires a `Content-Length`, no `Transfer-Encoding` and a strong
+ETag, and, given the container (`WEB_CONTAINER`, set by `load.sh`), that `docker exec ... ls` finds the `.gz` next to each file.
+It holds on any machine, loaded or not. Run against an image whose only change is `gzip_static off`, it fails on the four
+header expectations (the `Content-Length` and the strong ETag of the two files, which come back chunked and `W/`). A direct
+request for a `.gz` is a 404 (`location ~ \.gz$`; `gzip_static` does not go through the location again, so the real file is
+still sent compressed).
+
 **Cache-Control.** The Vite build puts a content hash in every file under `/assets/`, so those never change.
 
 | Path | Cache-Control |
@@ -169,14 +181,19 @@ Level 5 is the on-the-fly choice (0.8 % bigger than level 9 for 58 % of the CPU)
 The `Cache-Control` of `/assets/` is added without `always`, so only successful answers carry it. The SPA fallback is served
 by `location /`, so it has `no-cache` and never the immutable header.
 
-**Security headers**, on every response, 404 included, from `web/docker/yawar-security-headers.inc` (an `add_header` in a
-`location` replaces those of the `server`, so each location includes the same file):
+**Security headers**, on every response, 404 included, from `web/docker/yawar-security-headers.inc`. An `add_header` in a
+`location` replaces those of the `server`, so each location includes the same file; the `server` includes it too, so that the
+errors nginx makes before any location is chosen (400 for a path that climbs above the root, 414 for a request line longer
+than the buffers) carry the headers as well (the check probes both):
 
 | Header | Value | Note |
 |---|---|---|
 | `X-Content-Type-Options` | `nosniff` | it was already set |
 | `Referrer-Policy` | `strict-origin-when-cross-origin` | |
 | `X-Frame-Options` | `SAMEORIGIN` | the app frames its own `/silent-check-sso.html` (keycloak-js, `src/auth/keycloakAuth.ts`), so `DENY` would break the sign-in; Lighthouse against the image, whose silent check loads that page, scores best practices 1.00 |
+
+`absolute_redirect off` makes a redirect (`/assets` to `/assets/`) a relative `Location`: the container listens on 8080, and
+nginx would otherwise write `http://host:8080/assets/` for a visitor who came through a load balancer or a port mapping.
 
 There is no Content-Security-Policy: the API and Keycloak addresses are runtime values and a wrong policy would break the
 sign-in. It is a decision for when the deployed hosts are fixed. The container is still unprivileged (user 101, port 8080).
@@ -196,19 +213,21 @@ the content.
 | stress | 0 to 100 to 200 to 300, 20 s each | 60 s | p95 < 500 ms, failed < 1 %, checks > 99 % |
 | spike | 10, to 400 in 3 s, 15 s, back to 10 | 31 s | p95 < 1000 ms, failed < 2 %, checks > 98 % |
 
-The limits are far above the results (the runner is shared) but below what the image does with gzip on the fly (next table),
-so that regression fails them. k6 `1.0.0` runs in CI (`grafana/k6`); the results below used the `1.7.1` image that was on the
-machine (`K6_IMAGE`). Each threshold and check is a JUnit case in `test-results/load.xml`; the table of the run is in the
-Summary of the job.
+The limits are far above the results because the runner is shared. They do **not** reliably catch gzip on the fly: with 50 users
+the on-the-fly image answered with p95 100 ms (table below), inside the 200 ms of LOAD, and at 300 users it depends on the
+machine. What catches it is the header check (section 4), which does not depend on speed. k6 `1.0.0` runs in CI, pinned by
+digest in `load.sh` (`grafana/k6:1.0.0@sha256:f2127029...`, the index of the multi-architecture image) like the base images of
+the Dockerfile; the results below used exactly that image. Each header expectation, k6 threshold and k6 check is a JUnit case
+in `test-results/load.xml` (65 + 26 = 91 cases in the run below); the table of the run is in the Summary of the job.
 
-Measured on 2026-12-11 (WSL2, Docker, 6 cores, the image with the limits above, k6 on the same machine, so numbers are
-relative; one run each):
+Measured on 2026-12-11 (WSL2, Docker, 6 cores, the image with the limits above, k6 1.0.0 by digest on the same machine, so
+numbers are relative; one run each, `load.sh`):
 
 | Scenario | Users | Duration | Requests | Req/s | p95 | p99 | Failed | Thresholds |
 |---|---|---|---|---|---|---|---|---|
-| load | 50 | 30 s | 7 500 | 250 | 2.8 ms | 8.8 ms | 0 % | pass |
-| stress | 300 | 60 s | 89 820 | 1 497 | 1.8 ms | 2.4 ms | 0 % | pass |
-| spike | 400 | 31 s | 73 758 | 2 379 | 1.9 ms | 3.1 ms | 0 % | pass |
+| load | 50 | 30 s | 7 500 | 250 | 3.5 ms | 12.2 ms | 0 % | pass |
+| stress | 300 | 60 s | 89 735 | 1 496 | 2.0 ms | 3.5 ms | 0 % | pass |
+| spike | 400 | 31 s | 72 122 | 2 327 | 14.0 ms | 31.2 ms | 0 % | pass |
 
 k6 users wait between iterations, so the requests per second follow the number of users; a `docker stats` snapshot in the
 stress run showed 24 % of one CPU, i.e. 300 and 400 users did not find its limit. Where it is found is the next table: the same scenario against three
@@ -236,7 +255,8 @@ docker run --rm --network host -e BASE_URL=http://localhost:8090 -e SCENARIO=str
 ```
 
 `SCENARIO=load|stress|spike` runs one (default all); `EXPECT_GZIP=false` skips the gzip checks, for an image without it.
-`.github/suites/load.sh` does all of it and accepts `WEB_IMAGE`, `WEB_NAME`, `WEB_PORT`, `WEB_LIMITS` and `K6_IMAGE`.
+`.github/suites/load.sh` does all of it and accepts `WEB_IMAGE`, `WEB_NAME`, `WEB_PORT`, `WEB_LIMITS` and `K6_IMAGE`. Every
+`curl` of the suite and of the check has `--connect-timeout` and `--max-time`.
 
 ## 6. Differences from production
 

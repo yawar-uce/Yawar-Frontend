@@ -588,6 +588,50 @@ describe('the JUnit report of k6', () => {
   });
 });
 
+describe('check-web-image.sh', () => {
+  const checker = join(root, 'scripts', 'check-web-image.sh');
+
+  it('has a bound on every curl', () => {
+    const lines = readFileSync(checker, 'utf8').split('\n').filter((line) => /\bcurl\b/.test(line) && !line.trimStart().startsWith('#'));
+    // The only direct call is inside curl_, which adds the two bounds; every other request goes through curl_.
+    expect(lines).toEqual([expect.stringContaining('--connect-timeout 3 --max-time 20')]);
+    expect(readFileSync(checker, 'utf8')).toContain('curl_ -s');
+  });
+
+  it('writes its expectations as JUnit, and a failed one fails require-tests', () => {
+    const file = join(dir, 'web-image.xml');
+    // Nothing listens on port 1: the page cannot be read, which is one failed expectation.
+    const run = spawnSync('bash', [checker, 'http://127.0.0.1:1'], { encoding: 'utf8', env: { ...process.env, JUNIT_FILE: file } });
+    expect(run.status).toBe(1);
+    const xml = readFileSync(file, 'utf8');
+    expect(xml).toMatch(/<testsuite name="web image \(headers\)" tests="1" failures="1" errors="0" skipped="0">/);
+    expect(xml).toContain('<failure message=');
+    const report = spawnSync('bash', [join(scripts, 'require-tests.sh'), file, 'load (k6)'], { encoding: 'utf8' });
+    expect(report.status).toBe(1);
+    expect(report.stdout).toContain('load (k6): 1 tests, 1 failed');
+  });
+});
+
+describe('web/nginx.conf', () => {
+  const conf = readFileSync(join(root, 'web', 'nginx.conf'), 'utf8');
+
+  it('sends the security headers from the server too, keeps them in every location and hides the .gz files', () => {
+    const server = conf.replace(/^ {2}location [^\n]*\{[^}]*\}/gm, '');
+    expect(server).toMatch(/^ {2}include \/etc\/nginx\/yawar-security-headers\.inc;$/m);
+    for (const name of ['= /config.js', '/assets/', '/']) {
+      const block = conf.split('\n  location ').find((part) => part.startsWith(`${name} {`)) ?? '';
+      expect(block, name).toContain('include /etc/nginx/yawar-security-headers.inc;');
+    }
+    expect(conf).toMatch(/location ~ \\\.gz\$ \{\s*return 404;/);
+  });
+
+  it('redirects without the port of the container and does not claim that /config.js is compressed', () => {
+    expect(conf).toMatch(/^ {2}absolute_redirect off;$/m);
+    expect(conf).toContain('gzip_static on;');
+    expect(conf).not.toMatch(/runtime \/config\.js\) is compressed on the fly/);
+  });
+});
+
 describe('workflows', () => {
   const job = (text, name) => text.split(new RegExp(`^  ${name}:$`, 'm'))[1]?.split(/^ {2}[a-z-]+:$/m)[0] ?? '';
 
