@@ -67,6 +67,8 @@ for (const { name, answer } of BROKEN) {
       // The visible notice has no live role: a hidden status region, mounted from the start, carries the announcement.
       await expect(notice(page)).not.toHaveAttribute('role', /.+/);
       await expect(page.getByTestId('auth-notice-live')).toHaveAttribute('role', 'status');
+      // Out of the flow: it must not add a pixel to the height of the page (the visual baselines would move).
+      await expect(page.getByTestId('auth-notice-live')).toHaveCSS('position', 'absolute');
       await expect(page.getByTestId('auth-notice-live')).toHaveText('No pudimos conectar con el servicio de acceso.');
       await expect(notice(page)).toContainText('No pudimos conectar con el servicio de acceso.');
       await expect(notice(page).getByRole('button', { name: 'Reintentar' })).toBeVisible();

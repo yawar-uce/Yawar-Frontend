@@ -315,6 +315,16 @@ button.secondary:hover {
 }
 
 /*
+ * The always-mounted announcement region of the notice sits after the footer: pinned to the top of the page so it adds no
+ * height. Absolute, not fixed: a fixed layer makes Chromium paint the text that overlaps it with grayscale instead of
+ * LCD anti-aliasing, which moved the pixels of the component screenshots.
+ */
+.auth-notice-live {
+  position: absolute;
+  inset: 0 auto auto 0;
+}
+
+/*
  * Notice that the identity service did not answer (auth/AuthNotice.tsx): fixed to the viewport so it never moves the page.
  * While it is shown the page reserves its height at the bottom (padding, not a shift: nothing above moves), so the last
  * lines can be scrolled above it and a focused control is not hidden under it.

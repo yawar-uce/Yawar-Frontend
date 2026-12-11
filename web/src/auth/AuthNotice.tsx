@@ -53,7 +53,7 @@ export function AuthNotice() {
 
   return (
     <>
-      <div className="visually-hidden" role="status" data-testid="auth-notice-live">
+      <div className="visually-hidden auth-notice-live" role="status" data-testid="auth-notice-live">
         {shown ? MESSAGE : ''}
       </div>
       {shown && (
