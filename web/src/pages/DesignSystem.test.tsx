@@ -23,6 +23,7 @@ describe('DesignSystem', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Sistema de diseño' })).toBeDefined();
     const sections = screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent);
     expect(sections).toEqual([
+      'Marca e íconos',
       'Colores',
       'Tipografía',
       'Botones',
@@ -48,6 +49,20 @@ describe('DesignSystem', () => {
       expect(button.querySelector('code')?.textContent).toBe(token);
     }
     expect(screen.queryByText(/primary md/)).toBeNull();
+  });
+
+  it('shows the isotype at three sizes, the logo at three sizes and the icons in use', () => {
+    renderPage();
+    const brand = within(screen.getByRole('region', { name: 'Marca e íconos' }));
+
+    for (const size of ['16 px', '48 px', '128 px', 'Sobre acento', 'Tamaño sm', 'Tamaño md', 'Tamaño lg']) {
+      expect(brand.getByText(size)).toBeDefined();
+    }
+    expect(brand.getAllByText('Yawar')).toHaveLength(3);
+    for (const name of ['Info', 'CircleCheck', 'TriangleAlert', 'CircleX', 'X', 'CircleAlert', 'Inbox']) {
+      expect(brand.getByText(name, { selector: 'code' })).toBeDefined();
+    }
+    expect(brand.getByText(/Espacio libre/)).toBeDefined();
   });
 
   it('renders the colour swatches from tokens', () => {

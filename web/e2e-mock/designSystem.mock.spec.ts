@@ -177,3 +177,16 @@ test('brand: the favicon is served as an SVG image and the page links it', async
   expect(response.headers()['content-type']).toContain('image/svg+xml');
   await expect(page.locator('link[rel="icon"]')).toHaveAttribute('href', '/favicon.svg');
 });
+
+for (const theme of ['Claro', 'Oscuro']) {
+  test(`brand: the section shows the isotype, the logo and the icons (${theme})`, async ({ page }) => {
+    await openPage(page);
+    await page.getByLabel('Tema').selectOption({ label: theme });
+    const brand = page.getByRole('region', { name: 'Marca e íconos' });
+
+    await expect(brand).toBeVisible();
+    await expect(brand.locator('.ui-logo')).toHaveCount(3);
+    await expect(brand.locator('.ds-icon svg')).toHaveCount(7);
+    await expectNoSeriousA11yViolations(page, { include: ['#ds-brand'] });
+  });
+}
