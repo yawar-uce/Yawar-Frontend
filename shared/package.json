@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./intake": "./src/intake.ts",
+    "./intakeDays": "./src/intakeDays.ts",
     "./intakeFailure": "./src/intakeFailure.ts",
     "./pointDraft": "./src/pointDraft.ts",
     "./testing": "./src/testing/appointmentsFixtures.ts",
