@@ -14,8 +14,9 @@ if [ "${1:-}" = --all ]; then all=true files=''; else all=false files=$(cat); fi
 has() { [ "$all" = true ] || grep -qE "$1" <<<"$files"; }
 
 unit=() functional=() suites=() na='{}'
-# Unit: the logic of each package (shared, desktop, the scripts and CI, web).
-if has '^shared/'; then unit+=(--project shared); fi
+# Unit: the logic of each package (shared, desktop, the scripts and CI, web). contracts/ holds the OpenAPI snapshots that
+# the contract test of shared reads, so a change to a snapshot runs it.
+if has '^(shared|contracts)/'; then unit+=(--project shared); fi
 if has '^desktop/'; then unit+=(--project desktop); fi
 if has '^(scripts|\.github)/|^[^/]+$'; then unit+=(--project scripts); fi
 if has '^web/'; then unit+=(--project web-logic); fi
