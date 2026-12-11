@@ -899,23 +899,34 @@ focus back to the «Ver detalle» that opened it**, or to the title of the page 
 - `GET /fridges/{id}`: the unit as the server describes it (status, silence, last reading, open excursion);
 - `GET /fridges/{id}/readings`, from the server's now minus the period and **with no `to`** (the API ends the period at its own
   now; the clock of the device is never sent). **6 h are `resolution=raw`** (about 360 readings), **24 h are `resolution=5min`**
-  (about 288 buckets) because a day of raw readings is 1,440 and a page holds at most 50. The pages are read by `collectReadings`:
-  the first says how many there are, the rest are read **newest first, two at a time, never more than 12 pages in all**. If the
-  bound is hit the detail says «Lista incompleta» with the pages read and the hour before which readings are missing, and
-  while it reads, «Páginas leídas: 3 de 7». This is a question to the backend (a larger page or a limit for charts, see
-  `contracts/README.md`);
+  (about 288 buckets) because a day of raw readings is 1,440 and a page holds at most 50. The pages are read by `collectReadings`
+  (`@yawar/shared/coldChainReadings`): the first request (page 0, the oldest) says how many there are, the rest are read **newest
+  first, two at a time, never more than 12 requests in all**. When the period needs more pages than the bound (a sensor every 10
+  seconds is 2,160 readings, 44 pages), **page 0 is dropped** and what is kept is the newest contiguous run (11 pages, 510 to 550
+  readings): there is no hole inside it, so a distance between two points is always a silence of the sensor. The detail says
+  «Lista incompleta» with the pages kept, «Faltan las anteriores a hoy 08:35: el gráfico y la tabla empiezan ahí, y eso no es una
+  interrupción del sensor», and the chart **starts at the first instant that was read** (what was not read is neither drawn nor
+  labelled as a gap). While it reads, «Páginas leídas: 3 de 7». The first page that fails aborts the other request. This is a
+  question to the backend (a larger page or a limit for charts, see `contracts/README.md`);
 - `GET /fridges/{id}/excursions`, from a day before the window, one page of 50: it lists the excursions that STARTED in the
   period, so a day of lead finds one that began before the window and ended inside it. The open excursion of the fridge covers
   one that began even earlier; the same excursion counts once. Nothing is derived from the readings.
 
-In order: the state of the unit (icon and words, the silence note), its last reading and its range; «Periodo» with two native
-radios (6 h, 24 h); the **chart** (a lazy chunk, see below), whose excursions are shaded and bracketed; «Excursiones de las
+The whole detail (the panel with its three reads, the model of its window, the collector and the chart) is **one lazy chunk**
+(`UnitDetailPanel`), downloaded when a unit opens: the route of the list does not carry it (sizes in `docs/performance.md`).
+
+In order: the state of the unit (icon and words, the silence note, and «Tiempo permitido superado» when the server says so), its
+last reading **as the server says it (`lastReading` of the fridge), never taken from the last bucket**, and its range; «Periodo»
+with two native radios (6 h, 24 h), and in the 24 h view «Los tramos de 5 minutos llegan con hasta 10 min de retraso.»; the
+**chart** (a lazy chunk, see below), whose excursions are shaded and bracketed (when the history fails, the open excursion of the
+fridge still shades it, and the history has its own «Reintentar»); «Excursiones de las
 últimas 6 horas», a list in words («Desde hoy 09:02 hasta ahora (abierta, 58 min)», «Desde antes de hoy 04:00 hasta hoy 05:10 (70
 min)», and «Superó el tiempo permitido» when the server says so) with «Ver en la tabla las lecturas fuera de rango», which turns
 the filter of the table on and moves the focus to it; and the **table** of the same readings, newest first, 30 rows with «Mostrar
 más lecturas». A 5-minute table says «Hora de inicio», «Promedio», «Mínima», «Máxima». The checkbox **«Solo fuera de rango»**
 keeps the readings (or buckets) beyond the range, each with an icon and words («Sobre el rango», «Bajo el rango», «Sobre y bajo el
-rango»). The keyboard stops of the chart are said in the polite region of the page, never in the alert region.
+rango»). The keyboard stops of the chart are said in the polite region of the page, never in the alert region; when the chart
+loses the focus the region is **emptied** (it does not say the summary again) and it says the summary only when the counts change.
 
 ### Chart tokens and the temperature chart (YAW-249)
 
