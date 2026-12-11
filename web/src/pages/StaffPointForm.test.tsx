@@ -79,7 +79,10 @@ function renderForm(path: string, handler: Handler = () => json(POINT_FIXED, { s
 
 afterEach(cleanup);
 
-const control = (label: string | RegExp) => screen.getByLabelText(label) as HTMLInputElement;
+/** A label given as text is the whole label, with or without the "(obligatorio)" marker the control carries. */
+const labelled = (label: string | RegExp) =>
+  typeof label === 'string' ? new RegExp(`^${label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}( \\(obligatorio\\))?$`) : label;
+const control = (label: string | RegExp) => screen.getByLabelText(labelled(label)) as HTMLInputElement;
 const type = (label: string | RegExp, value: string) => fireEvent.change(control(label), { target: { value } });
 const press = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }));
 
@@ -118,7 +121,8 @@ describe('creating a point', () => {
     for (const label of ['Día', 'Abre', 'Cierra', 'Minutos por cupo', 'Personas por cupo']) {
       expect(control(`${label} del horario 1`)).toBeDefined();
     }
-    expect(screen.getByRole('button', { name: 'Quitar horario 1' })).toBeDefined();
+    // The only row cannot be removed: a point needs a window.
+    expect(screen.queryByRole('button', { name: /^Quitar/ })).toBeNull();
   });
 
   it('sends the point as typed (times with seconds, comma decimals) and goes to the list with a notice', async () => {
@@ -311,10 +315,11 @@ describe('creating a point', () => {
       expect((document.activeElement as HTMLSelectElement).value).toBe('TUESDAY');
     });
 
-    it('removes a row and moves the focus to the one that took its place, or the one before, or the add button', () => {
+    it('removes a row and moves the focus to the one that took its place or the one before, and keeps the last one', () => {
       renderForm('/staff/points/new');
       press('Agregar horario');
       press('Agregar horario');
+      expect(screen.getAllByRole('button', { name: /^Quitar/ })).toHaveLength(3);
 
       press('Quitar horario 2');
       expect(screen.getAllByRole('group', { name: /Horario \d/ })).toHaveLength(2);
@@ -324,11 +329,9 @@ describe('creating a point', () => {
 
       press('Quitar horario 2');
       expect(document.activeElement).toBe(control('Día del horario 1'));
-
-      press('Quitar horario 1');
-      expect(screen.queryByRole('group', { name: /Horario \d/ })).toBeNull();
-      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Agregar horario' }));
-      expect(screen.getByText('Este punto no tiene horarios: no ofrecerá cupos.')).toBeDefined();
+      // One row is left: it has no "Quitar", so the form cannot get to a point without windows.
+      expect(screen.getAllByRole('group', { name: /Horario \d/ })).toHaveLength(1);
+      expect(screen.queryByRole('button', { name: /^Quitar/ })).toBeNull();
     });
 
     it('keeps what was typed in a row when another row is removed', () => {
@@ -341,15 +344,62 @@ describe('creating a point', () => {
       expect(control('Minutos por cupo del horario 1').value).toBe('45');
     });
 
-    it('saves a point with no window at all', async () => {
+    it('refuses to save without a window: a stored point that has none must get one first', async () => {
+      const { calls } = renderForm(EDIT_PATH, readPoint({ ...POINT_FIXED, schedules: [] }));
+      await screen.findByDisplayValue('Cruz Roja Quito');
+      expect(screen.getByText('Este punto no tiene horarios. Agrega al menos uno para poder guardarlo.')).toBeDefined();
+
+      press('Guardar cambios');
+
+      const summary = await screen.findByRole('alert');
+      const link = within(summary).getByRole('link', { name: 'Agrega al menos un horario.' });
+      expect(calls.filter((call) => call.method === 'PUT')).toHaveLength(0);
+      // The message is next to the control that adds a row, which it describes, and the summary leads to it.
+      const add = screen.getByRole('button', { name: 'Agregar horario' });
+      const message = document.getElementById(add.getAttribute('aria-describedby')!)!;
+      expect(message.textContent).toBe('Agrega al menos un horario.');
+      fireEvent.click(link);
+      expect(document.activeElement).toBe(add);
+
+      press('Agregar horario');
+      press('Guardar cambios');
+      await screen.findByText('Lista con aviso updated');
+      expect((calls.find((call) => call.method === 'PUT')!.body as { schedules: unknown[] }).schedules).toHaveLength(1);
+    });
+
+    it('keeps a time with seconds as it is stored, so saving does not change what the user did not touch', async () => {
+      const stored = { ...POINT_FIXED, schedules: [{ dayOfWeek: 'MONDAY' as const, opens: '08:00:30', closes: '12:00:30', slotMinutes: 30, capacity: 4 }] };
+      const { calls } = renderForm(EDIT_PATH, readPoint(stored));
+      await screen.findByDisplayValue('Cruz Roja Quito');
+      expect(control('Abre del horario 1').value).toBe('08:00:30');
+
+      press('Guardar cambios');
+
+      await screen.findByText('Lista con aviso updated');
+      expect((calls.find((call) => call.method === 'PUT')!.body as { schedules: unknown[] }).schedules).toEqual([
+        { dayOfWeek: 'MONDAY', opens: '08:00:30', closes: '12:00:30', slotMinutes: 30, capacity: 4 },
+      ]);
+    });
+
+    it('marks every control of a row as required', () => {
+      renderForm('/staff/points/new');
+
+      for (const label of ['Día del horario 1', 'Abre del horario 1', 'Cierra del horario 1', 'Minutos por cupo del horario 1', 'Personas por cupo del horario 1']) {
+        const field = control(label);
+        expect(field.required, label).toBe(true);
+        expect(field.labels?.[0].textContent, label).toContain('(obligatorio)');
+      }
+    });
+
+    it.each(['0x1E', '1e1', '1.5'])('does not take %j as a number of minutes', async (text) => {
       const { calls } = renderForm('/staff/points/new');
       fillBasics();
-      press('Quitar horario 1');
+      type('Minutos por cupo del horario 1', text);
 
       press('Crear punto');
 
-      await screen.findByText('Lista con aviso created');
-      expect(calls[0].body).toMatchObject({ schedules: [] });
+      expect(await screen.findByText(/Los minutos por cupo deben ser un número entero/, { selector: '.ui-field__error' })).toBeDefined();
+      expect(calls).toHaveLength(0);
     });
 
     it('stops adding at 28 rows and says so', () => {
@@ -360,6 +410,24 @@ describe('creating a point', () => {
       expect((screen.getByRole('button', { name: 'Agregar horario' }) as HTMLButtonElement).disabled).toBe(true);
       expect(screen.getByText('Llegaste al máximo de 28 horarios.')).toBeDefined();
     });
+  });
+
+  it('fills latitude and longitude from a pair pasted into the latitude', () => {
+    renderForm('/staff/points/new');
+
+    type(/Latitud/, '-0.2102, -78.5043');
+
+    expect(control(/Latitud/).value).toBe('-0.2102');
+    expect(control(/Longitud/).value).toBe('-78.5043');
+  });
+
+  it('does not split a single number written with a decimal comma', () => {
+    renderForm('/staff/points/new');
+
+    type(/Latitud/, '-0,2102');
+
+    expect(control(/Latitud/).value).toBe('-0,2102');
+    expect(control(/Longitud/).value).toBe('');
   });
 
   it('offers a map link only once the coordinates are usable', () => {
@@ -407,6 +475,18 @@ describe('creating a point', () => {
       expect(within(screen.getByRole('group', { name: 'Horario 1' })).getByText('El servidor no aceptó este dato. Revísalo.')).toBeDefined();
     });
 
+    it('maps the field schedules of a 400 to the control that adds a row', async () => {
+      answer(() => problem({ ...PROBLEM_INVALID_POINT_REQUEST, fields: ['schedules'] }, 400));
+
+      const summary = await screen.findByRole('alert');
+      const link = within(summary).getByRole('link', { name: 'El servidor no aceptó los horarios. Agrega al menos uno y revisa los demás.' });
+      const add = screen.getByRole('button', { name: 'Agregar horario' });
+
+      expect(document.getElementById(add.getAttribute('aria-describedby')!)?.textContent).toContain('El servidor no aceptó los horarios.');
+      fireEvent.click(link);
+      expect(document.activeElement).toBe(add);
+    });
+
     it('shows the Spanish detail of a 422 invalid-point and never the English reason', async () => {
       answer(() => problem(PROBLEM_INVALID_POINT, 422));
 
@@ -443,6 +523,63 @@ describe('creating a point', () => {
 
       await screen.findByText('Lista con aviso created');
     });
+
+    it('saves again through the same checks as the first time: a form that is no longer valid is not sent', async () => {
+      const view = answer(() => new Response(null, { status: 503 }));
+      await screen.findByText(/El servicio no está disponible en este momento/);
+      type(/Nombre del punto/, '');
+
+      press('Guardar de nuevo');
+
+      expect(await screen.findByText('Nombre: Escribe el nombre del punto.')).toBeDefined();
+      expect(view.calls).toHaveLength(1);
+    });
+
+    describe('a create whose answer never came: the point may exist', () => {
+      const NETWORK = () => {
+        throw new TypeError('Failed to fetch');
+      };
+
+      it.each([
+        ['no connection or a timeout', NETWORK],
+        ['a 502', () => new Response(null, { status: 502 })],
+        ['a 504', () => new Response(null, { status: 504 })],
+      ])('after %s it says so, links to the list and does not offer a blind "Guardar de nuevo"', async (_name, response) => {
+        answer(response);
+
+        const alert = await screen.findByRole('alert');
+
+        expect(alert.textContent).toContain('Puede que el punto se haya creado. Revisa la lista antes de volver a intentarlo.');
+        const link = within(alert).getByRole('link', { name: /Ver la lista de puntos/ });
+        expect(link.getAttribute('href')).toBe('/staff/points');
+        expect(link.getAttribute('target')).toBe('_blank');
+        expect(screen.queryByRole('button', { name: 'Guardar de nuevo' })).toBeNull();
+        expect(control(/Nombre del punto/).value).toBe('Cruz Roja Cuenca');
+        // After the warning there is an explicit, secondary way to try again.
+        expect(within(alert).getByRole('button', { name: 'Intentar de nuevo' })).toBeDefined();
+      });
+
+      it('sends a second POST only when the user asks, through the normal checks', async () => {
+        let attempts = 0;
+        const view = answer(() => (++attempts === 1 ? new Response(null, { status: 504 }) : json(POINT_FIXED, { status: 201 })));
+        await screen.findByText(/Puede que el punto se haya creado/);
+        expect(view.calls).toHaveLength(1);
+
+        press('Intentar de nuevo');
+
+        await screen.findByText('Lista con aviso created');
+        expect(view.calls.filter((call) => call.method === 'POST')).toHaveLength(2);
+      });
+
+      it('does not apply to a 503 of the service, which refused the request', async () => {
+        answer(() => new Response(null, { status: 503 }));
+
+        await screen.findByText(/El servicio no está disponible en este momento/);
+
+        expect(screen.queryByText(/Puede que el punto se haya creado/)).toBeNull();
+        expect(screen.getByRole('button', { name: 'Guardar de nuevo' })).toBeDefined();
+      });
+    });
   });
 });
 
@@ -459,6 +596,9 @@ describe('editing a point', () => {
     expect(screen.queryAllByRole('radio')).toHaveLength(0);
     expect(screen.getByText('Fijo', { selector: 'strong' })).toBeDefined();
     expect(screen.getByText(/El tipo no se puede cambiar/)).toBeDefined();
+    // Plain text in a description list, not a paragraph named by aria-labelledby.
+    expect(screen.getByText('Tipo de punto', { selector: 'dt' })).toBeDefined();
+    expect(document.querySelector('[aria-labelledby="point-type-label"]')).toBeNull();
     expect(screen.getAllByRole('group', { name: /Horario \d/ })).toHaveLength(7);
     expect(control('Abre del horario 6').value).toBe('14:00');
     expect((control('Día del horario 6') as unknown as HTMLSelectElement).value).toBe('FRIDAY');
@@ -523,7 +663,7 @@ describe('editing a point', () => {
       };
     }
 
-    it('explains, keeps what was typed and offers the two ways on', async () => {
+    it('explains, keeps what was typed and offers the honest way on: discard and load', async () => {
       const view = setup();
       await screen.findByDisplayValue('Cruz Roja Quito');
       type(/Nombre del punto/, 'Mi nombre');
@@ -533,10 +673,12 @@ describe('editing a point', () => {
 
       const alert = await screen.findByRole('alert');
       expect(alert.textContent).toContain('Otra persona modificó este punto mientras lo editabas. No se guardó nada.');
-      expect(alert.textContent).toContain('Tus cambios siguen en el formulario.');
+      expect(alert.textContent).toContain('Tus cambios siguen en el formulario, sin guardar: puedes copiarlos desde ahí.');
       expect(control(/Nombre del punto/).value).toBe('Mi nombre');
-      expect(within(alert).getByRole('button', { name: 'Cargar la versión actual' })).toBeDefined();
-      expect(within(alert).getByRole('button', { name: 'Guardar mis cambios de todos modos' })).toBeDefined();
+      expect(within(alert).getByRole('button', { name: 'Descartar mis cambios y cargar la versión actual' })).toBeDefined();
+      // Saving over somebody else's edit is the lost update If-Match exists to prevent: it is not offered.
+      expect(screen.queryByRole('button', { name: /de todos modos/ })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Cargar la versión actual' })).toBeNull();
       expect(alert.closest('[tabindex="-1"]')).toBe(document.activeElement);
     });
 
@@ -548,7 +690,7 @@ describe('editing a point', () => {
       press('Guardar cambios');
       await screen.findByRole('alert');
 
-      press('Cargar la versión actual');
+      press('Descartar mis cambios y cargar la versión actual');
 
       await screen.findByDisplayValue('Cruz Roja Quito (otro nombre)');
       expect(screen.getByRole('status', { name: '' }).textContent).toContain('Cargamos la versión actual del punto.');
@@ -559,7 +701,7 @@ describe('editing a point', () => {
       expect(puts.map((call) => call.headers.get('If-Match'))).toEqual(['"3"', '"5"']);
     });
 
-    it('saves what was typed over the current version when the user chooses so, with the ETag of a fresh read', async () => {
+    it('never saves what was typed over the other version: saving again sends the same ETag and is refused again', async () => {
       const view = setup();
       await screen.findByDisplayValue('Cruz Roja Quito');
       type(/Nombre del punto/, 'Mi nombre');
@@ -567,12 +709,14 @@ describe('editing a point', () => {
       press('Guardar cambios');
       await screen.findByRole('alert');
 
-      press('Guardar mis cambios de todos modos');
+      press('Guardar cambios');
 
-      await screen.findByText('Lista con aviso updated');
+      await waitFor(() => expect(view.calls.filter((call) => call.method === 'PUT')).toHaveLength(2));
+      await screen.findByText('Otra persona modificó este punto mientras lo editabas. No se guardó nada.');
       const puts = view.calls.filter((call) => call.method === 'PUT');
-      expect(puts.map((call) => call.headers.get('If-Match'))).toEqual(['"3"', '"5"']);
-      expect(puts[1].body).toMatchObject({ name: 'Mi nombre' });
+      expect(puts.map((call) => call.headers.get('If-Match'))).toEqual(['"3"', '"3"']);
+      expect(view.calls.filter((call) => call.method === 'GET')).toHaveLength(1);
+      expect(control(/Nombre del punto/).value).toBe('Mi nombre');
     });
 
     it('tells the point was closed meanwhile instead of loading it', async () => {
@@ -584,9 +728,9 @@ describe('editing a point', () => {
       });
       await screen.findByDisplayValue('Cruz Roja Quito');
       press('Guardar cambios');
-      await screen.findByRole('button', { name: 'Cargar la versión actual' });
+      await screen.findByRole('button', { name: 'Descartar mis cambios y cargar la versión actual' });
 
-      press('Cargar la versión actual');
+      press('Descartar mis cambios y cargar la versión actual');
 
       expect(await screen.findByText('Este punto ya está cerrado y no se puede modificar.')).toBeDefined();
     });
@@ -623,12 +767,24 @@ describe('editing a point', () => {
       expect((await screen.findByRole('alert')).textContent).toContain('La fecha final de la jornada ya pasó.');
     });
 
-    it('428 if-match-required: offers to load the current version', async () => {
+    it('428 if-match-required: offers to load the current version, saying that the changes are discarded', async () => {
       await fail(() => problem(PROBLEM_IF_MATCH_REQUIRED, 428));
 
       const alert = await screen.findByRole('alert');
       expect(alert.textContent).toContain('No pudimos confirmar la versión del punto.');
-      expect(within(alert).getByRole('button', { name: 'Cargar la versión actual' })).toBeDefined();
+      expect(within(alert).getByRole('button', { name: 'Descartar mis cambios y cargar la versión actual' })).toBeDefined();
+    });
+
+    it.each([
+      ['no connection', () => { throw new TypeError('Failed to fetch'); }],
+      ['a 504', () => new Response(null, { status: 504 })],
+    ])('an edit that did not get an answer (%s) can be saved again: the PUT carries If-Match', async (_name, response) => {
+      await fail(response);
+
+      const alert = await screen.findByRole('alert');
+
+      expect(alert.textContent).not.toContain('Puede que el punto se haya creado');
+      expect(within(alert).getByRole('button', { name: 'Guardar de nuevo' })).toBeDefined();
     });
 
     it('404: the point is gone', async () => {

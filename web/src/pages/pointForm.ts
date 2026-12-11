@@ -7,7 +7,15 @@ import {
   type PointResponse,
   type PointType,
 } from '@yawar/shared';
-import { POINT_LIMITS, validatePoint, type FieldIssue, type PointDraft, type WindowIssue } from '@yawar/shared/pointDraft';
+import {
+  parseDecimal,
+  parseWholeNumber,
+  POINT_LIMITS,
+  validatePoint,
+  type FieldIssue,
+  type PointDraft,
+  type WindowIssue,
+} from '@yawar/shared/pointDraft';
 
 /** What the form holds while it is edited: everything as text, as the controls give it. */
 export interface WindowValues {
@@ -38,7 +46,7 @@ export type WindowField = 'opens' | 'closes' | 'slotMinutes' | 'capacity';
 export interface FormErrors {
   fields: Partial<Record<TopField, string>>;
   windows: Array<Partial<Record<WindowField | 'row', string>>>;
-  /** About the whole schedule (too many windows). */
+  /** About the whole schedule (no windows, too many windows), shown next to the control that adds a row. */
   schedules?: string;
 }
 
@@ -64,7 +72,15 @@ export function emptyValues(): PointFormValues {
   return { name: '', address: '', type: 'FIXED', lat: '', lon: '', validFrom: '', validTo: '', schedules: [emptyWindow()] };
 }
 
-/** The form with the data of a point, to edit it. Times lose their seconds; the dates a fixed point lacks are ''. */
+/**
+ * "08:00:00" as "08:00", which is what a time control shows. A time with seconds that are not zero ("08:00:30") keeps them,
+ * so saving the point does not change a time the user never touched.
+ */
+export function timeText(time: string): string {
+  return /^\d{2}:\d{2}:(?!00$)\d{2}$/.test(time) ? time : scheduleTime(time);
+}
+
+/** The form with the data of a point, to edit it. The dates a fixed point lacks are ''. */
 export function valuesFromPoint(point: PointResponse): PointFormValues {
   return {
     name: point.name,
@@ -77,24 +93,25 @@ export function valuesFromPoint(point: PointResponse): PointFormValues {
     schedules: point.schedules.map((window) => ({
       key: newWindowKey(),
       dayOfWeek: window.dayOfWeek,
-      opens: scheduleTime(window.opens),
-      closes: scheduleTime(window.closes),
+      opens: timeText(window.opens),
+      closes: timeText(window.closes),
       slotMinutes: window.slotMinutes === undefined ? '' : String(window.slotMinutes),
       capacity: window.capacity === undefined ? '' : String(window.capacity),
     })),
   };
 }
 
-/** A number typed with a point or a comma ("-0,21"); NaN while empty or not a number. */
-export function parseDecimal(text: string): number {
-  const trimmed = text.trim().replace(',', '.');
-  return trimmed === '' ? Number.NaN : Number(trimmed);
+/**
+ * "-0.2102, -78.5043" (or with a semicolon, a space, or decimal commas: "-0,2102; -78,5043") as the two numbers of a pair of
+ * coordinates, as copied from a map. A single number such as "-0,2102" is not a pair: a comma only separates when a space
+ * follows it, or when both numbers have a decimal point.
+ */
+export function splitCoordinatePair(text: string): { lat: string; lon: string } | undefined {
+  const number = '-?\\d+(?:[.,]\\d+)?';
+  const spaced = new RegExp(`^\\s*(${number})\\s*(?:;|,\\s|\\s)\\s*(${number})\\s*$`).exec(text);
+  const pair = spaced ?? /^\s*(-?\d+\.\d+),(-?\d+\.\d+)\s*$/.exec(text);
+  return pair ? { lat: pair[1], lon: pair[2] } : undefined;
 }
-
-const wholeNumber = (text: string): number | undefined => {
-  const trimmed = text.trim();
-  return trimmed === '' ? undefined : Number(trimmed);
-};
 
 /** The values as the shared rules read them. */
 export function toDraft(values: PointFormValues): PointDraft {
@@ -110,8 +127,8 @@ export function toDraft(values: PointFormValues): PointDraft {
       dayOfWeek: window.dayOfWeek,
       opens: window.opens,
       closes: window.closes,
-      slotMinutes: wholeNumber(window.slotMinutes),
-      capacity: wholeNumber(window.capacity),
+      slotMinutes: parseWholeNumber(window.slotMinutes),
+      capacity: parseWholeNumber(window.capacity),
     })),
   };
 }
@@ -179,7 +196,9 @@ const WINDOW_ISSUE_FIELD: Record<Exclude<WindowIssue, 'overlaps-another-window'>
 };
 
 export const TOO_MANY_WINDOWS = `Un punto puede tener como máximo ${POINT_LIMITS.maxWindows} horarios.`;
+export const NO_WINDOWS = 'Agrega al menos un horario.';
 const SERVER_FIELD = 'El servidor no aceptó este dato. Revísalo.';
+const SERVER_SCHEDULES = 'El servidor no aceptó los horarios. Agrega al menos uno y revisa los demás.';
 
 const TOP_ORDER: readonly TopField[] = ['name', 'address', 'lat', 'lon', 'validFrom', 'validTo'];
 const TOP_LABEL: Record<TopField, string> = {
@@ -235,6 +254,10 @@ export function collectErrors(
     }
   });
 
+  if (validation.schedules.noWindows) {
+    errors.schedules = NO_WINDOWS;
+    summary.push({ targetId: ADD_WINDOW_ID, message: NO_WINDOWS });
+  }
   if (validation.schedules.tooMany) {
     errors.schedules = TOO_MANY_WINDOWS;
     summary.push({ targetId: ADD_WINDOW_ID, message: TOO_MANY_WINDOWS });
@@ -267,7 +290,10 @@ export function serverFieldErrors(fields: readonly string[], windows: readonly W
 
   for (const name of fields) {
     const nested = /^schedules\[(\d+)\](?:\.(\w+))?$/.exec(name);
-    if ((TOP_ORDER as readonly string[]).includes(name)) {
+    if (name === 'schedules') {
+      errors.schedules = SERVER_SCHEDULES;
+      summary.push({ targetId: ADD_WINDOW_ID, message: SERVER_SCHEDULES });
+    } else if ((TOP_ORDER as readonly string[]).includes(name)) {
       const field = name as TopField;
       errors.fields[field] = SERVER_FIELD;
       summary.push({ targetId: fieldId(field), message: `${TOP_LABEL[field]}: ${SERVER_FIELD}` });
@@ -294,6 +320,8 @@ export function serverFieldErrors(fields: readonly string[], windows: readonly W
 export type SaveFailure =
   | { kind: 'invalid-fields' }
   | { kind: 'invalid-point'; detail?: string }
+  /** A create whose answer never came (no connection, timeout, 502, 504): the point may exist. There is no Idempotency-Key. */
+  | { kind: 'maybe-created' }
   | { kind: 'stale' }
   | { kind: 'concurrent' }
   | { kind: 'closed' }
@@ -303,8 +331,14 @@ export type SaveFailure =
   | { kind: 'if-match-required' }
   | { kind: 'other' };
 
-export function classifySaveFailure(problem: Pick<ParsedProblem, 'status' | 'code' | 'detail'>): SaveFailure {
+export function classifySaveFailure(
+  problem: Pick<ParsedProblem, 'status' | 'code' | 'detail'>,
+  creating = false,
+): SaveFailure {
   const { status, code, detail } = problem;
+  // POST /donation-points takes no Idempotency-Key: after an answer that never came, a second POST may make a second point.
+  // A PUT carries If-Match, so repeating it is safe.
+  if (creating && (status === 0 || status === 502 || status === 504)) return { kind: 'maybe-created' };
   if (status === 400 && code === 'invalid-request') return { kind: 'invalid-fields' };
   if (status === 401) return { kind: 'session' };
   if (status === 403) return { kind: 'forbidden' };
@@ -321,13 +355,14 @@ export function classifySaveFailure(problem: Pick<ParsedProblem, 'status' | 'cod
 export const SAVE_FAILURE_TEXT = {
   'invalid-fields': 'El servidor no aceptó algunos datos. Revisa los campos marcados.',
   'invalid-point': 'El punto no cumple una regla de Yawar, así que no se guardó.',
+  'maybe-created': 'Puede que el punto se haya creado. Revisa la lista antes de volver a intentarlo.',
   stale: 'Otra persona modificó este punto mientras lo editabas. No se guardó nada.',
   concurrent: 'El punto se estaba modificando al mismo tiempo. No se guardó nada: vuelve a pulsar Guardar.',
   closed: 'Este punto ya está cerrado y no se puede modificar.',
   'not-found': 'Este punto ya no existe.',
   forbidden: 'Tu cuenta no tiene permiso para guardar puntos de donación.',
   session: 'Tu sesión expiró. Vuelve a ingresar.',
-  'if-match-required': 'No pudimos confirmar la versión del punto. Carga la versión actual e inténtalo de nuevo.',
+  'if-match-required': 'No pudimos confirmar la versión del punto. Para guardar, carga la versión actual: se descartarán tus cambios.',
   other: 'No pudimos guardar el punto. El servicio no está disponible en este momento; inténtalo de nuevo.',
 } as const satisfies Record<SaveFailure['kind'], string>;
 

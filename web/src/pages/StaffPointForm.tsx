@@ -27,6 +27,7 @@ import {
   loadPointErrorMessage,
   SAVE_FAILURE_TEXT,
   serverFieldErrors,
+  splitCoordinatePair,
   toDraft,
   valuesFromPoint,
   windowFieldId,
@@ -51,6 +52,7 @@ interface Loaded {
 }
 
 const NO_ERRORS: FormErrors = { fields: {}, windows: [] };
+const SCHEDULES_ERROR_ID = 'point-schedules-error';
 const TYPE_HINT: Record<PointType, string> = {
   FIXED: 'Permanente, sin fechas de inicio ni fin.',
   TEMPORARY: 'Una jornada con primer y último día.',
@@ -79,7 +81,8 @@ function PointEditor({ loaded, onReplace }: EditorProps) {
   const [failure, setFailure] = useState<SaveFailure | null>(null);
   const [saving, setSaving] = useState(false);
   const [busyReload, setBusyReload] = useState(false);
-  const etag = useRef(loaded?.etag);
+  // True from the moment a save starts until its answer: a second press in the same tick must not send a second request.
+  const inFlight = useRef(false);
   const notice = useRef<HTMLDivElement>(null);
   const pendingFocus = useRef<string | null>(null);
 
@@ -123,6 +126,12 @@ function PointEditor({ loaded, onReplace }: EditorProps) {
     change({ schedules: [...values.schedules, added] });
   }
 
+  /** The latitude takes a pair copied from a map ("-0.2102, -78.5043") and fills both coordinates. */
+  function changeLatitude(text: string) {
+    const pair = splitCoordinatePair(text);
+    change(pair ?? { lat: text });
+  }
+
   function removeWindow(key: string) {
     const index = values.schedules.findIndex((window) => window.key === key);
     const rest = values.schedules.filter((window) => window.key !== key);
@@ -131,19 +140,21 @@ function PointEditor({ loaded, onReplace }: EditorProps) {
     change({ schedules: rest });
   }
 
-  async function save(version: string | undefined) {
+  async function save() {
     const draft = toDraft(values);
+    inFlight.current = true;
     setSaving(true);
     try {
-      if (loaded) await updateDonationPoint(api, loaded.point.id, draftToUpdateRequest(draft), version ?? '');
+      if (loaded) await updateDonationPoint(api, loaded.point.id, draftToUpdateRequest(draft), loaded.etag);
       else await createDonationPoint(api, draftToCreateRequest(draft));
       await queryClient.invalidateQueries({ queryKey: ['donation-points'] });
       if (loaded) queryClient.removeQueries({ queryKey: ['donation-point', loaded.point.id] });
       navigate(STAFF_POINTS_PATH, { state: { notice: editing ? 'updated' : 'created' } });
     } catch (error) {
+      inFlight.current = false;
       setSaving(false);
       const problem = parseProblem(error);
-      const kind = classifySaveFailure(problem);
+      const kind = classifySaveFailure(problem, !editing);
       if (kind.kind === 'invalid-fields') {
         const server = serverFieldErrors(problem.fields, values.schedules);
         setServerErrors(server.errors);
@@ -153,9 +164,9 @@ function PointEditor({ loaded, onReplace }: EditorProps) {
     }
   }
 
-  function submit(event: FormEvent) {
-    event.preventDefault();
-    if (saving) return;
+  /** The one way to save: the button, Enter and every "try again" go through the same checks and the same guard. */
+  function attemptSave() {
+    if (inFlight.current) return;
     setFailure(null);
     setServerErrors(null);
     setSubmitted(true);
@@ -164,7 +175,12 @@ function PointEditor({ loaded, onReplace }: EditorProps) {
       return;
     }
     setSummary(null);
-    void save(etag.current);
+    void save();
+  }
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    attemptSave();
   }
 
   /** Reads the point again: its current data and the version a new save must carry. */
@@ -189,18 +205,6 @@ function PointEditor({ loaded, onReplace }: EditorProps) {
     else onReplace?.(latest);
   }
 
-  async function saveOverCurrent() {
-    const latest = await readLatest();
-    if (!latest) return;
-    if (latest.point.status === 'CLOSED') {
-      setFailure({ kind: 'closed' });
-      return;
-    }
-    etag.current = latest.etag;
-    setFailure(null);
-    void save(latest.etag);
-  }
-
   const mapUrl = (() => {
     const draft = toDraft(values);
     return directionsUrl(draft.lat, draft.lon);
@@ -209,6 +213,7 @@ function PointEditor({ loaded, onReplace }: EditorProps) {
   const showSummary = summary !== null && summary.length > 0 && (serverErrors !== null || hasErrors(local.errors));
   const atLimit = values.schedules.length >= POINT_LIMITS.maxWindows;
   const retryable = failure !== null && (failure.kind === 'concurrent' || failure.kind === 'other');
+  const discardLabel = 'Descartar mis cambios y cargar la versión actual';
 
   return (
     <Card>
@@ -237,21 +242,29 @@ function PointEditor({ loaded, onReplace }: EditorProps) {
             <Alert tone={failure.kind === 'stale' || failure.kind === 'concurrent' ? 'warning' : 'danger'}>
               <p>{SAVE_FAILURE_TEXT[failure.kind]}</p>
               {failure.kind === 'invalid-point' && failure.detail && <p>{failure.detail}</p>}
-              {failure.kind === 'stale' && <p>Tus cambios siguen en el formulario. Elige cómo seguir:</p>}
+              {failure.kind === 'stale' && (
+                <p>
+                  Tus cambios siguen en el formulario, sin guardar: puedes copiarlos desde ahí. Para guardar tendrás que cargar
+                  la versión actual y volver a escribirlos; no se guardan encima del trabajo de la otra persona.
+                </p>
+              )}
+              {failure.kind === 'maybe-created' && (
+                <p>
+                  <a href={STAFF_POINTS_PATH} target="_blank" rel="noopener noreferrer">
+                    Ver la lista de puntos<span className="visually-hidden"> (se abre en una pestaña nueva)</span>
+                  </a>
+                  . Si el punto no aparece, puedes intentarlo de nuevo.
+                </p>
+              )}
               <div className="donor-actions">
-                {failure.kind === 'stale' && (
-                  <>
-                    <Button variant="secondary" loading={busyReload} onClick={() => void loadCurrent()}>
-                      Cargar la versión actual
-                    </Button>
-                    <Button variant="secondary" loading={busyReload} onClick={() => void saveOverCurrent()}>
-                      Guardar mis cambios de todos modos
-                    </Button>
-                  </>
-                )}
-                {failure.kind === 'if-match-required' && (
+                {(failure.kind === 'stale' || failure.kind === 'if-match-required') && (
                   <Button variant="secondary" loading={busyReload} onClick={() => void loadCurrent()}>
-                    Cargar la versión actual
+                    {discardLabel}
+                  </Button>
+                )}
+                {failure.kind === 'maybe-created' && (
+                  <Button variant="secondary" loading={saving} onClick={attemptSave}>
+                    Intentar de nuevo
                   </Button>
                 )}
                 {(failure.kind === 'closed' || failure.kind === 'not-found' || failure.kind === 'forbidden') && (
@@ -261,7 +274,7 @@ function PointEditor({ loaded, onReplace }: EditorProps) {
                 )}
                 {failure.kind === 'session' && <Button onClick={() => void login(location.pathname)}>Ingresar de nuevo</Button>}
                 {retryable && (
-                  <Button variant="secondary" loading={saving} onClick={() => void save(etag.current)}>
+                  <Button variant="secondary" loading={saving} onClick={attemptSave}>
                     Guardar de nuevo
                   </Button>
                 )}
@@ -292,14 +305,12 @@ function PointEditor({ loaded, onReplace }: EditorProps) {
         />
 
         {editing ? (
-          <div className="ui-field">
-            <p className="ui-field__label" id="point-type-label">
-              Tipo de punto
-            </p>
-            <p aria-labelledby="point-type-label" className="point-form__readonly">
+          <dl className="ui-field point-form__readonly">
+            <dt className="ui-field__label">Tipo de punto</dt>
+            <dd>
               <strong>{POINT_TYPE_LABEL[values.type]}</strong>. El tipo no se puede cambiar después de crear el punto.
-            </p>
-          </div>
+            </dd>
+          </dl>
         ) : (
           <div className="ui-field">
             <fieldset>
@@ -364,11 +375,11 @@ function PointEditor({ loaded, onReplace }: EditorProps) {
             required
             inputMode="decimal"
             autoComplete="off"
-            hint="Número entre -90 y 90, por ejemplo -0.2102."
+            hint="Número entre -90 y 90, por ejemplo -0.2102. Si copiaste las dos coordenadas juntas, pégalas aquí y se llenan los dos campos."
             error={fieldError('lat')}
             announceError={false}
             value={values.lat}
-            onChange={(event) => change({ lat: event.target.value })}
+            onChange={(event) => changeLatitude(event.target.value)}
           />
           <TextInput
             label="Longitud"
@@ -384,7 +395,8 @@ function PointEditor({ loaded, onReplace }: EditorProps) {
           />
         </div>
         <p className="donor-note">
-          Copia las coordenadas desde un mapa (clic derecho sobre el lugar). Así los donantes encuentran el punto.
+          Copia las coordenadas desde un mapa: en el computador, clic derecho sobre el lugar; en el teléfono, mantén pulsado el
+          lugar. Así los donantes encuentran el punto.
           {mapUrl && (
             <>
               {' '}
@@ -401,7 +413,9 @@ function PointEditor({ loaded, onReplace }: EditorProps) {
             Hora de Ecuador. Cada horario se divide en cupos: el tiempo entre apertura y cierre debe ser múltiplo de los minutos
             por cupo, y los horarios de un mismo día no pueden cruzarse. Hasta {POINT_LIMITS.maxWindows} horarios.
           </p>
-          {values.schedules.length === 0 && <p className="point-form__empty">Este punto no tiene horarios: no ofrecerá cupos.</p>}
+          {values.schedules.length === 0 && (
+            <p className="point-form__empty">Este punto no tiene horarios. Agrega al menos uno para poder guardarlo.</p>
+          )}
           {values.schedules.map((window, index) => {
             const number = index + 1;
             const context = <span className="visually-hidden"> del horario {number}</span>;
@@ -414,6 +428,7 @@ function PointEditor({ loaded, onReplace }: EditorProps) {
                   <Select
                     label={<>Día{context}</>}
                     id={windowFieldId(window.key, 'dayOfWeek')}
+                    required
                     value={window.dayOfWeek}
                     onChange={(event) => changeWindow(window.key, { dayOfWeek: event.target.value as DayOfWeek })}
                   >
@@ -427,6 +442,8 @@ function PointEditor({ loaded, onReplace }: EditorProps) {
                     label={<>Abre{context}</>}
                     id={windowFieldId(window.key, 'opens')}
                     type="time"
+                    required
+                    placeholder="HH:mm"
                     error={windowError(index, 'opens')}
                     announceError={false}
                     value={window.opens}
@@ -436,6 +453,8 @@ function PointEditor({ loaded, onReplace }: EditorProps) {
                     label={<>Cierra{context}</>}
                     id={windowFieldId(window.key, 'closes')}
                     type="time"
+                    required
+                    placeholder="HH:mm"
                     error={windowError(index, 'closes')}
                     announceError={false}
                     value={window.closes}
@@ -444,6 +463,7 @@ function PointEditor({ loaded, onReplace }: EditorProps) {
                   <TextInput
                     label={<>Minutos por cupo{context}</>}
                     id={windowFieldId(window.key, 'slotMinutes')}
+                    required
                     inputMode="numeric"
                     autoComplete="off"
                     error={windowError(index, 'slotMinutes')}
@@ -454,6 +474,7 @@ function PointEditor({ loaded, onReplace }: EditorProps) {
                   <TextInput
                     label={<>Personas por cupo{context}</>}
                     id={windowFieldId(window.key, 'capacity')}
+                    required
                     inputMode="numeric"
                     autoComplete="off"
                     error={windowError(index, 'capacity')}
@@ -467,15 +488,28 @@ function PointEditor({ loaded, onReplace }: EditorProps) {
                     {rowError}
                   </p>
                 )}
-                <Button variant="secondary" onClick={() => removeWindow(window.key)}>
-                  Quitar{' '}
-                  <span className="visually-hidden">horario {number}</span>
-                </Button>
+                {/* A point needs a window: the only row cannot be removed, so the form never gets to "no windows". */}
+                {values.schedules.length > 1 && (
+                  <Button variant="secondary" onClick={() => removeWindow(window.key)}>
+                    Quitar{' '}
+                    <span className="visually-hidden">horario {number}</span>
+                  </Button>
+                )}
               </fieldset>
             );
           })}
-          {shown.schedules && <p className="ui-field__error">{shown.schedules}</p>}
-          <Button id={ADD_WINDOW_ID} variant="secondary" disabled={atLimit} onClick={addWindow}>
+          {shown.schedules && (
+            <p className="ui-field__error" id={SCHEDULES_ERROR_ID}>
+              {shown.schedules}
+            </p>
+          )}
+          <Button
+            id={ADD_WINDOW_ID}
+            variant="secondary"
+            disabled={atLimit}
+            aria-describedby={shown.schedules ? SCHEDULES_ERROR_ID : undefined}
+            onClick={addWindow}
+          >
             Agregar horario
           </Button>
           {atLimit && <p className="donor-note">Llegaste al máximo de {POINT_LIMITS.maxWindows} horarios.</p>}

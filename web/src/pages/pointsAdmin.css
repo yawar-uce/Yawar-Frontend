@@ -171,7 +171,8 @@
   overflow-wrap: anywhere;
 }
 
-.point-form__readonly {
+.point-form__readonly,
+.point-form__readonly dd {
   margin: 0;
 }
 
@@ -230,14 +231,17 @@
   justify-self: start;
 }
 
-/* One control per row on a phone: a time field needs the room to show "08:00 a. m." whole. */
+/*
+ * A phone of 320 px gets one control per row: a time field needs the room to show "08:00 a. m." whole. From a wider phone
+ * the pairs share a line (opens | closes, minutes | persons) and the day takes the whole row, which makes the form shorter.
+ */
 .point-window__grid {
   display: grid;
   gap: var(--space-4);
   grid-template-columns: minmax(0, 1fr);
 }
 
-@media (min-width: 30rem) {
+@media (min-width: 22.5rem) {
   .point-window__grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }

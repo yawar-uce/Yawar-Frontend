@@ -11,9 +11,11 @@ import {
   hasErrors,
   loadPointErrorMessage,
   newWindowKey,
-  parseDecimal,
+  NO_WINDOWS,
   SAVE_FAILURE_TEXT,
   serverFieldErrors,
+  splitCoordinatePair,
+  timeText,
   toDraft,
   TOO_MANY_WINDOWS,
   valuesFromPoint,
@@ -68,14 +70,28 @@ describe('the initial values', () => {
   });
 });
 
-describe('parseDecimal', () => {
+describe('splitCoordinatePair', () => {
   it.each([
-    ['-0.2102', -0.2102],
-    ['-0,2102', -0.2102],
-    [' 12 ', 12],
-  ])('reads %j', (text, number) => expect(parseDecimal(text)).toBe(number));
+    ['-0.2102, -78.5043', '-0.2102', '-78.5043'],
+    ['-0.2102,-78.5043', '-0.2102', '-78.5043'],
+    ['-0.2102 -78.5043', '-0.2102', '-78.5043'],
+    ['  -0,2102; -78,5043 ', '-0,2102', '-78,5043'],
+    ['-0,2102, -78,5043', '-0,2102', '-78,5043'],
+    ['-0,2102 -78,5043', '-0,2102', '-78,5043'],
+  ])('reads %j as a pair', (text, lat, lon) => expect(splitCoordinatePair(text)).toEqual({ lat, lon }));
 
-  it.each(['', '  ', 'abc', '1.2.3'])('gives NaN for %j', (text) => expect(parseDecimal(text)).toBeNaN());
+  it.each(['', '-0,2102', '-0.2102', '12', '-0,2102,-78,5043', 'norte, sur', '1,2,3', '-0.21, -78.5, 3'])('does not read %j as a pair', (text) => {
+    expect(splitCoordinatePair(text)).toBeUndefined();
+  });
+});
+
+describe('timeText', () => {
+  it('cuts the zero seconds of a stored time and keeps the others', () => {
+    expect(timeText('08:00:00')).toBe('08:00');
+    expect(timeText('08:00')).toBe('08:00');
+    expect(timeText('08:00:30')).toBe('08:00:30');
+    expect(timeText('08:30:05')).toBe('08:30:05');
+  });
 });
 
 describe('toDraft', () => {
@@ -182,6 +198,30 @@ describe('collectErrors', () => {
     expect(summary.at(-1)).toEqual({ targetId: ADD_WINDOW_ID, message: 'Un punto puede tener como máximo 28 horarios.' });
   });
 
+  it('asks for a window on the add button when there is none', () => {
+    const { errors, summary } = collectErrors(valid({ schedules: [] }), TODAY);
+
+    expect(errors.schedules).toBe(NO_WINDOWS);
+    expect(NO_WINDOWS).toBe('Agrega al menos un horario.');
+    expect(summary).toEqual([{ targetId: ADD_WINDOW_ID, message: 'Agrega al menos un horario.' }]);
+    expect(hasErrors(errors)).toBe(true);
+  });
+
+  it('accepts a time written H:mm, and reads the numbers strictly', () => {
+    const lenient = valid({ schedules: [{ ...emptyWindow(), opens: '8:00', closes: '9:30', slotMinutes: '30' }] });
+    expect(hasErrors(collectErrors(lenient, TODAY).errors)).toBe(false);
+    expect(toDraft(lenient).schedules[0]).toMatchObject({ slotMinutes: 30 });
+
+    for (const text of ['0x1E', '1e1', '1.5', '-5', 'Infinity']) {
+      const odd = valid({ schedules: [{ ...emptyWindow(), slotMinutes: text, capacity: text }] });
+      expect(collectErrors(odd, TODAY).errors.windows[0], text).toMatchObject({ slotMinutes: expect.any(String), capacity: expect.any(String) });
+    }
+    for (const text of ['0x1E', '1e1', '1,2,3']) {
+      expect(collectErrors(valid({ lat: text }), TODAY).errors.fields.lat, text).toBeDefined();
+    }
+    expect(collectErrors(valid({ lat: '-0,2102' }), TODAY).errors.fields.lat).toBeUndefined();
+  });
+
   it('takes today from the Ecuador clock when none is given', () => {
     expect(collectErrors(valid({ type: 'TEMPORARY', validFrom: '2020-01-01', validTo: '2020-01-02' })).errors.fields.validTo).toBe(
       'El último día no puede ser anterior a hoy.',
@@ -214,8 +254,15 @@ describe('serverFieldErrors', () => {
     expect(summary[1].targetId).toBe(windowFieldId(rows[0].key, 'dayOfWeek'));
   });
 
+  it('puts the field schedules on the control that adds a row', () => {
+    const { errors, summary } = serverFieldErrors(['schedules'], rows);
+
+    expect(errors.schedules).toBe('El servidor no aceptó los horarios. Agrega al menos uno y revisa los demás.');
+    expect(summary).toEqual([{ targetId: ADD_WINDOW_ID, message: errors.schedules }]);
+  });
+
   it('says something general for a name it does not know, a row that is not there, or no name at all', () => {
-    for (const fields of [['type'], ['schedules[9].opens'], ['schedules'], []]) {
+    for (const fields of [['type'], ['schedules[9].opens'], []]) {
       const { errors, summary } = serverFieldErrors(fields, rows);
 
       expect(hasErrors(errors), fields.join()).toBe(false);
@@ -242,9 +289,20 @@ describe('classifySaveFailure', () => {
     expect(classifySaveFailure(problem)).toEqual(failure);
   });
 
+  it('tells apart a create whose answer never came: the point may exist, and nothing makes the retry safe', () => {
+    for (const status of [0, 502, 504]) {
+      expect(classifySaveFailure({ status }, true), String(status)).toEqual({ kind: 'maybe-created' });
+      // An edit carries If-Match, so repeating it is safe.
+      expect(classifySaveFailure({ status }, false), String(status)).toEqual({ kind: 'other' });
+    }
+    // Any other answer is an answer: the service refused, so nothing was created.
+    expect(classifySaveFailure({ status: 503 }, true)).toEqual({ kind: 'other' });
+    expect(classifySaveFailure({ status: 422, code: 'invalid-point' }, true)).toEqual({ kind: 'invalid-point', detail: undefined });
+  });
+
   it('has a Spanish text for every kind, none of them the English reason', () => {
     for (const text of Object.values(SAVE_FAILURE_TEXT)) expect(text).toMatch(/[.]$/);
-    expect(Object.keys(SAVE_FAILURE_TEXT)).toHaveLength(10);
+    expect(Object.keys(SAVE_FAILURE_TEXT)).toHaveLength(11);
   });
 });
 
