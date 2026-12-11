@@ -154,6 +154,11 @@ describe('the preferred point in the body the client sends', () => {
     expect(validateAgainstSchema(spec, 'UpdateDonorRequest', body), label).toEqual([]);
   });
 
+  it('copies every member the schema declares, so the full replace never drops one', () => {
+    expect(Object.keys(toUpdateRequest(DONOR_WITH_POINT)).sort()).toEqual(Object.keys(propertiesOf('UpdateDonorRequest')).sort());
+    expect(Object.keys(toUpdateRequest(DONOR_INCOMPLETE)).sort()).toEqual(Object.keys(propertiesOf('UpdateDonorRequest')).sort());
+  });
+
   it('builds the body from the loaded profile without losing the point, which the PUT would clear', () => {
     expect(toUpdateRequest(DONOR_WITH_POINT).preferredPointId).toBe(DONOR_WITH_POINT.preferredPointId);
     expect(validateAgainstSchema(spec, 'UpdateDonorRequest', toUpdateRequest(DONOR_WITH_POINT))).toEqual([]);
