@@ -3,17 +3,26 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
     <title>Yawar · No se pudo abrir la página</title>
-    <style>
-      body { font-family: system-ui, sans-serif; margin: 0; padding: 4rem 1.5rem; text-align: center; color: #221b33; background: #f1f2ee; }
-      a { display: inline-block; margin-top: 1rem; padding: 0.75rem 1.5rem; border-radius: 0.5rem; background: #a3132b; font-weight: 700; color: #fff; text-decoration: none; }
-    </style>
+    <link rel="stylesheet" href="/_shell/offline.css" />
   </head>
   <body>
-    <main>
-      <h1>No se pudo abrir la página</h1>
-      <p>Revisa tu conexión e inténtalo de nuevo.</p>
-      <a href="/">Volver al inicio</a>
+    <main class="offline" data-offline-page aria-labelledby="offline-title" aria-describedby="offline-detail">
+      <div class="offline__box">
+        <svg class="offline__mark" viewBox="0 0 32 32" width="72" height="72" focusable="false" aria-hidden="true">
+          <mask id="offline-pulse" maskUnits="userSpaceOnUse" x="0" y="0" width="32" height="32">
+            <path fill="white" d="M16 2.5C16 2.5 5.5 13.6 5.5 20a10.5 10.5 0 0 0 21 0C26.5 13.6 16 2.5 16 2.5Z" />
+            <polyline points="9.5,20.5 13,20.5 15,15.5 18,25 20,20.5 22.5,20.5" fill="none" stroke="black" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+          </mask>
+          <path fill="currentColor" mask="url(#offline-pulse)" d="M16 2.5C16 2.5 5.5 13.6 5.5 20a10.5 10.5 0 0 0 21 0C26.5 13.6 16 2.5 16 2.5Z" />
+        </svg>
+        <h1 id="offline-title" class="offline__title" tabindex="-1">No se pudo abrir la página</h1>
+        <p id="offline-detail" class="offline__detail">Revisa tu conexión e inténtalo de nuevo.</p>
+        <p class="offline__status" role="status" aria-live="polite"></p>
+        <a class="offline__retry" href="/">Reintentar</a>
+      </div>
     </main>
+    <script type="module" src="/_shell/errorPage.js"></script>
   </body>
 </html>
