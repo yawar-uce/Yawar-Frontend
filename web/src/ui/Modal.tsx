@@ -81,6 +81,9 @@ export function Modal({
     // onClose): release the lock and focus, then tell the parent, which must set `open` to false.
     function handleNativeClose(event: Event) {
       if (event.target !== dialog) return;
+      // The queued close event of an earlier programmatic close (StrictMode mounts, unmounts and mounts again) can reach the
+      // listener of the next mount after the dialog was opened again: a dialog that is open was not closed.
+      if ((event.target as HTMLDialogElement).open) return;
       release();
       if (openRef.current) onCloseRef.current();
     }
