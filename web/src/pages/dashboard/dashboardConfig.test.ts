@@ -52,6 +52,14 @@ describe('dashboard config', () => {
     ]);
   });
 
+  it('says on the Mis citas card what the screen lets the donor do now: see, reschedule and cancel', () => {
+    expect(DASHBOARD_CARDS.donor.find((card) => card.id === 'appointments')).toMatchObject({
+      title: 'Mis citas',
+      description: 'Consulta, reprograma o cancela tus citas.',
+      to: '/donor/appointments',
+    });
+  });
+
   it('links the points card of recruitment and administrator to the staff screen, the roles the API allows', () => {
     for (const role of ['recruitment', 'administrator'] as const) {
       expect(DASHBOARD_CARDS[role].find((card) => card.id === 'points')?.to, role).toBe('/staff/points');
