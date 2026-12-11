@@ -1,0 +1,80 @@
+/*
+ * My appointments (HU-07, HU-08, YAW-239). Layout only: the frame comes from donor.css, the cards, buttons and states from
+ * ../ui/ui.css, colours and spacing from tokens. Mobile first: one column at 360 px, nothing wider than the viewport.
+ */
+
+.appointments-section {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.appointments-section > h2 {
+  margin: 0;
+}
+
+.appointments-list {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.appointments-list > li {
+  min-width: 0;
+}
+
+.appointment .ui-card__heading {
+  overflow-wrap: anywhere;
+}
+
+/* The heading takes the focus after "Cargar más": show where it is, but only for the programmatic focus. */
+.appointment .ui-card__heading:focus-visible,
+.appointments-status:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.appointment__meta {
+  margin: 0 0 var(--space-2);
+}
+
+/* The status is told by its words, never by colour alone. */
+.appointment__status {
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.75rem;
+  padding: 0 var(--space-3);
+  font-size: var(--step--1);
+  font-weight: 650;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-full);
+}
+
+.appointment__when {
+  margin: 0 0 var(--space-1);
+  font-weight: 650;
+}
+
+.appointment__address {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.appointments-none,
+.appointments-status {
+  margin: 0;
+}
+
+.appointments-more {
+  display: flex;
+  justify-content: center;
+}
+
+@media (min-width: 40rem) {
+  .appointments-more > .ui-button {
+    min-width: 14rem;
+  }
+}
