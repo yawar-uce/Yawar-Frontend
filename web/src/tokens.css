@@ -8,7 +8,7 @@
  *  - dark follows prefers-color-scheme unless data-theme="light" is set;
  *  - data-theme="dark" forces dark. See theme.ts.
  *
- * Contrast (WCAG 2.1 AA): every text/background pair is >= 4.5:1, borders of form controls
+ * Contrast (WCAG 2.2 AA): every text/background pair is >= 4.5:1, borders of form controls
  * (--border-strong) and the focus ring are >= 3:1 against their surroundings.
  */
 :root {
