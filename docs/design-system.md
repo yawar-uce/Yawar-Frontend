@@ -528,10 +528,13 @@ Profile, edit profile, consents, export, delete account and sign-up are built wi
 - Page frame: `<div className="donor-page">` (one column, the grid gap sets the rhythm). The h1 keeps focus on arrival.
 - Copy that was added (everything else is unchanged): the `ErrorState` titles "No pudimos cargar tu perfil" (profile
   and edit-profile screens) and the `ErrorState` default "No pudimos cargar la información" (consents screen).
-- Labels and error ids did not change: a required control keeps the "*" in its label (explained by a note above the
-  form) and the native `required`, instead of the "(obligatorio)" marker of `Field`, so accessible names stay the
-  same. Both sex radios are `required`, and the birth date has `autoComplete="bday"`. Control ids are now the field
-  names, so the error id is `<name>-error`.
+- Progressive profile (RF-03, RN-11; the contract of `PUT /donors/me` says "Nothing is mandatory to save"): the edit form
+  never blocks a save for a missing field. Birth date and sex carry the hint «Necesario para registrar tu primera
+  donación.» (linked with `aria-describedby`) and are **not** `required`, natively or by ARIA; a donor who signed up with
+  Google can save only a phone, only the point, or nothing. Only the format of what was typed is checked (a date that
+  does not exist or is in the future, weight, phone, Telegram), and an empty birth date or sex travels as `null`, never
+  `''`. The server stays the authority on what it accepts. The birth date has `autoComplete="bday"`. Control ids are the
+  field names, so the error id is `<name>-error` and the hint id `<name>-hint`.
 - Layout change: on the profile screen the actions (edit, consents, export) sit below the profile data, and
   "Eliminar mi cuenta" is a `danger` `ButtonLink`.
 - Radio buttons and checkboxes use `.choice` (`.choice--check` for a checkbox). The native input stays visible
