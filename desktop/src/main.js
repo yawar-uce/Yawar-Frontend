@@ -3,6 +3,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { app, BrowserWindow, dialog, Menu, session, shell } from 'electron';
+import { APP_ID } from './appInfo.js';
 import { createNavigationPolicy } from './navigation.js';
 import { startServer } from './server.js';
 
@@ -110,6 +111,8 @@ function createWindow(policy) {
 }
 
 async function start() {
+  // Windows groups the taskbar button and finds the shortcut icon by this id: it is the appId of the installer.
+  app.setAppUserModelId(APP_ID);
   await app.whenReady();
   // Written by scripts/build.mjs with the same Keycloak URL compiled into the web build.
   const { keycloakUrl } = JSON.parse(readFileSync(path.join(dist, 'config.json'), 'utf8'));

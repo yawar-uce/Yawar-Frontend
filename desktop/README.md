@@ -26,13 +26,34 @@ npm start --workspace @yawar/desktop
 CI uploads a portable `.exe` ([README, "Apps from CI"](../README.md#apps-from-ci-windows-exe-and-android-apk)):
 download it and open it, nothing to install. To build it yourself:
 ```bash
-npm run dist:win:portable --workspace @yawar/desktop   # on Windows: desktop/dist/release/Yawar-<version>-portable-x64.exe
-npm run dist:win --workspace @yawar/desktop            # also on Linux: a zip with Yawar.exe inside
+npm run dist:win:installer --workspace @yawar/desktop  # on Windows: dist/release/Yawar-Setup-<version>-x64.exe
+npm run dist:win:portable --workspace @yawar/desktop   # on Windows: dist/release/Yawar-<version>-portable-x64.exe
+npm run dist:win:zip --workspace @yawar/desktop        # also on Linux, no Wine: a zip with Yawar.exe inside
+npm run dist:win --workspace @yawar/desktop            # installer and zip
 ```
 The Keycloak and API addresses are fixed at build time. For a deployed environment set `PUBLIC_URL` and
 `YAWAR_ENV`; for anything else, the `VITE_*` variables of `web/.env.example` (the client id is always
 `yawar-desktop`). Without them the app uses the local stack. The API Gateway of the environment must allow the
 origin `http://localhost:5180` (the chart of Yawar-Backend does).
+
+### The installer (NSIS)
+- An assisted installer in Spanish, for the current user by default (no administrator rights; the wizard also
+  offers "all users"), with a choice of folder and **no licence page**. It creates the Start menu and desktop
+  shortcuts «Yawar», an uninstall entry «Yawar» (Windows settings, "Aplicaciones") and an uninstaller. Uninstalling
+  keeps the user's data folder.
+- The icon of the installer, the uninstaller, the shortcuts and `Yawar.exe` is `build/icon.ico` (made by
+  `scripts/build-icons.mjs`, see [ASSETS.md](../ASSETS.md#app-icons)).
+- **Name, description, publisher and version** are the `productName`, `description`, `author` and `version` of
+  `package.json`; the copyright and the `appId` (`ec.yawar.desktop`, also the Windows app id of the process) are in
+  `electron-builder.yml`. They end up in the "Details" tab of `Yawar.exe` (product name, company, copyright, file
+  and product version) and in Windows' list of programs.
+- **The version is written once: `version` in `desktop/package.json`.** The file names of the installer, the zip and the
+  portable exe, `app.getVersion()` and the "Acerca de Yawar" dialog all read it; `electron-builder.yml` never repeats
+  it (a test checks this). A release changes that one line.
+- Nothing is signed yet (`signExecutable: false`): SmartScreen warns on first run. The executable's icon and file
+  properties are written by electron-builder (resedit, plain JavaScript), so they do not need a certificate or Wine.
+- The NSIS target needs a Windows machine (on Linux electron-builder runs the installer under Wine to produce the
+  uninstaller). Build the installer on Windows; on Linux use `dist:win:zip` to check the configuration.
 
 ## Test
 `npm test` (repository root) covers the local server and the navigation rules. The sign-in test needs the
@@ -53,6 +74,6 @@ started and `DISPLAY` set. Build first.
 - Google sign-in is not verified: Google may refuse to sign in inside an embedded window. Email and
   password work.
 - The email verification link opens in the system browser: verify there, then sign in inside the app.
-- The Windows builds are not signed (SmartScreen warns on first run) and have the default Electron icon.
+- The Windows builds are not signed (SmartScreen warns on first run).
 - The portable `.exe` unpacks itself on every start, so it opens more slowly than the unzipped app.
 - No macOS or Linux packages yet.
