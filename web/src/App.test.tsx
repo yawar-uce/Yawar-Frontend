@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createApiClient, type Role } from '@yawar/shared';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiContext } from './api/context';
@@ -46,7 +46,7 @@ function renderApp(path: string, init: () => Promise<Session | null>) {
 
 const signedIn = (...roles: Role[]) => async () => ({ name: 'Ana Torres', roles });
 const anonymous = async () => null;
-const heading = (name: string) => screen.findByRole('heading', { level: 1, name });
+const heading = (name: string | RegExp) => screen.findByRole('heading', { level: 1, name });
 
 beforeEach(() => sessionStorage.clear());
 afterEach(cleanup);
@@ -60,7 +60,7 @@ describe('App', () => {
 
   it('keeps the home link named "Yawar, inicio" around the logo', async () => {
     renderApp('/', anonymous);
-    await heading('Yawar');
+    await heading(/Dona sangre en Ecuador/);
 
     const home = screen.getByRole('link', { name: 'Yawar, inicio' });
 
@@ -93,7 +93,8 @@ describe('App', () => {
   it('signs in from the header', async () => {
     const { client } = renderApp('/', anonymous);
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Iniciar sesión' }));
+    const header = (await screen.findByRole('banner')) as HTMLElement;
+    fireEvent.click(within(header).getByRole('button', { name: 'Iniciar sesión' }));
 
     expect(client.login).toHaveBeenCalledWith('/');
   });

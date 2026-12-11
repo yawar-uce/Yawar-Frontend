@@ -1,4 +1,19 @@
-import { CircleAlert, CircleCheck, CircleX, Inbox, Info, TriangleAlert, X, type LucideIcon } from 'lucide-react';
+import {
+  CalendarCheck,
+  CircleAlert,
+  CircleCheck,
+  CircleX,
+  Inbox,
+  Info,
+  MapPin,
+  Network,
+  Snowflake,
+  Tent,
+  TriangleAlert,
+  UserPlus,
+  X,
+  type LucideIcon,
+} from 'lucide-react';
 
 export interface IconInUse {
   /** Lucide export name, as imported. */
@@ -20,4 +35,10 @@ export const ICONS_IN_USE: ReadonlyArray<IconInUse> = [
   { name: 'X', icon: X, usage: 'Cerrar aviso y diálogo' },
   { name: 'CircleAlert', icon: CircleAlert, usage: 'Estado de error' },
   { name: 'Inbox', icon: Inbox, usage: 'Estado vacío' },
+  { name: 'Network', icon: Network, usage: 'Inicio: una red de donación' },
+  { name: 'CalendarCheck', icon: CalendarCheck, usage: 'Inicio: citas sin espera' },
+  { name: 'Snowflake', icon: Snowflake, usage: 'Inicio: cadena de frío' },
+  { name: 'UserPlus', icon: UserPlus, usage: 'Inicio: crear cuenta' },
+  { name: 'MapPin', icon: MapPin, usage: 'Inicio: puntos fijos' },
+  { name: 'Tent', icon: Tent, usage: 'Inicio: puntos temporales' },
 ];
