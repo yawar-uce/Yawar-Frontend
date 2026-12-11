@@ -361,8 +361,13 @@ if (query.isError) return <ErrorState onRetry={() => query.refetch()} />;
 
 `/design-system` (`web/src/pages/DesignSystem.tsx`) shows every token and base component in each state, with
 sample data only. It is for the team: it is not linked from the navigation, it needs no sign-in, it asks
-search engines not to index it (`<meta name="robots" content="noindex">` while mounted) and it is loaded
-on demand (`React.lazy`), so it is not part of the main bundle.
+search engines not to index it (`<meta name="robots" content="noindex">` while mounted, plus
+`Disallow: /design-system` in `web/public/robots.txt`) and it is loaded on demand (`React.lazy`), so it is
+not part of the main bundle.
+
+Rule: every lazy route is wrapped in `RouteErrorBoundary` + `Suspense`. A failed chunk download then shows
+an error state with "Reintentar" (it reloads the page, because `React.lazy` caches the rejected import)
+instead of a blank app.
 
 When you add or change a component, add its states to the page. The end-to-end suite
 (`web/e2e-mock/designSystem.mock.spec.ts`) opens it at 360, 768, 1024 and 1440 px and checks, in a real
