@@ -4,7 +4,7 @@ set -euo pipefail
 cov=()
 if [ "${COVERAGE:-false}" = true ]; then
   cov=(--coverage '--coverage.include=desktop/src/**/*.js' "--coverage.include=shared/src/{roles,problem,guayaquilTime,points}.ts" --coverage.include=scripts/target.mjs
-    --coverage.include=scripts/check-bundle-size.mjs --coverage.include=scripts/lighthouse-audit.mjs
+    --coverage.include=scripts/check-bundle-size.mjs --coverage.include=scripts/check-contracts.mjs --coverage.include=scripts/lighthouse-audit.mjs
     '--coverage.include=web/src/{config,theme,contrastRatio,auth/keycloakAuth,auth/returnTo,pages/deleteConfirm,pages/profileForm,pages/saveFile,pages/dashboard/dashboardConfig,ui/iconsInUse}.ts')
 fi
 # shellcheck disable=SC2086

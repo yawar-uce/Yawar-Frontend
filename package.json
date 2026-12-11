@@ -18,7 +18,8 @@
     "e2e": "npm run e2e --workspace @yawar/web",
     "test": "vitest run --coverage",
     "build": "turbo run build",
-    "build:affected": "turbo run build --affected"
+    "build:affected": "turbo run build --affected",
+    "contracts:check": "node scripts/check-contracts.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

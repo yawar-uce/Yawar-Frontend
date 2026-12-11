@@ -1,0 +1,85 @@
+#!/usr/bin/env node
+// Keeps the OpenAPI snapshots of contracts/ equal to the backend files (YAW-238). GitHub CI cannot read the backend
+// repository, so each snapshot is a vendored copy; this check, run on the developer's machine, compares it byte for byte
+// with the original and fails with a summary of the difference. Without a backend checkout it skips, so it never breaks CI.
+//
+// Usage: node scripts/check-contracts.mjs          (`npm run contracts:check`)
+// Env:   YAWAR_BACKEND_DIR  the backend checkout (default ../backend-ms next to this repository)
+//
+// Convention: contracts/<service>.openapi.yaml is a copy of <backend>/docs/openapi/<service>.yaml.
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const SNAPSHOT = /^(.+)\.openapi\.yaml$/;
+
+/** Where the backend keeps the original of a snapshot file name. */
+export function backendFileOf(backendDir, snapshotName) {
+  const service = SNAPSHOT.exec(snapshotName)?.[1];
+  return service ? join(backendDir, 'docs', 'openapi', `${service}.yaml`) : undefined;
+}
+
+/** The first lines at which two texts differ, as "line N: snapshot ... / backend ...". Line endings are compared as they are. */
+export function describeDifference(snapshot, original, limit = 3) {
+  const a = snapshot.split('\n');
+  const b = original.split('\n');
+  const lines = [];
+  for (let index = 0; index < Math.max(a.length, b.length) && lines.length < limit; index += 1) {
+    if (a[index] !== b[index]) {
+      lines.push(`line ${index + 1}: snapshot ${JSON.stringify(a[index] ?? '(end of file)')} / backend ${JSON.stringify(b[index] ?? '(end of file)')}`);
+    }
+  }
+  return lines;
+}
+
+/**
+ * Compares every snapshot in `contractsDir` with its backend file.
+ * Returns { status: 'skipped' } when `backendDir` does not exist, otherwise { status: 'ok' | 'differs', results } with one
+ * entry per snapshot: { name, state: 'equal' | 'differs' | 'missing', details }.
+ */
+export function checkContracts(contractsDir, backendDir) {
+  if (!existsSync(backendDir)) return { status: 'skipped', results: [] };
+
+  const results = readdirSync(contractsDir)
+    .filter((name) => SNAPSHOT.test(name))
+    .sort()
+    .map((name) => {
+      const original = backendFileOf(backendDir, name);
+      if (!original || !existsSync(original)) {
+        return { name, state: 'missing', details: [`no ${original ?? 'backend file'} to compare with`] };
+      }
+      const snapshot = readFileSync(join(contractsDir, name));
+      if (snapshot.equals(readFileSync(original))) return { name, state: 'equal', details: [] };
+      return {
+        name,
+        state: 'differs',
+        details: describeDifference(snapshot.toString('utf8'), readFileSync(original, 'utf8')),
+      };
+    });
+  return { status: results.every((result) => result.state === 'equal') ? 'ok' : 'differs', results };
+}
+
+/** Runs the check and prints the outcome; returns the exit code. */
+export function main({ root, env = {}, log = console.log, error = console.error }) {
+  const backendDir = resolve(root, env.YAWAR_BACKEND_DIR || join('..', 'backend-ms'));
+  const { status, results } = checkContracts(join(root, 'contracts'), backendDir);
+
+  if (status === 'skipped') {
+    log(`contracts: skipped: backend checkout not found at ${backendDir} (set YAWAR_BACKEND_DIR to check against it)`);
+    return 0;
+  }
+  for (const { name, state } of results) log(`${state === 'equal' ? 'ok  ' : 'FAIL'} ${name}: ${state}`);
+  if (status === 'ok') {
+    log(`contracts: ${results.length} snapshot(s) equal to the backend files.`);
+    return 0;
+  }
+  for (const { name, state, details } of results) {
+    if (state !== 'equal') error(`::error::${name} ${state}:\n  ${details.join('\n  ')}`);
+  }
+  error('Refresh the snapshot (see contracts/README.md) and adjust the fixtures and the client to the new contract.');
+  return 1;
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  process.exit(main({ root: resolve(dirname(fileURLToPath(import.meta.url)), '..'), env: process.env }));
+}
