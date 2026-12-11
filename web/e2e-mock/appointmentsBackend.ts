@@ -41,6 +41,8 @@ export interface StoredAppointment {
 }
 
 export interface AppointmentsBackend {
+  /** Serves the same service (one state) to another page too: the staff member and the donor of one scenario. Add it after mockBackend of that page. */
+  attach(other: Page | BrowserContext): Promise<void>;
   calls: AppointmentCall[];
   /** Every appointment of the donor, any status, oldest created first. */
   appointments(): StoredAppointment[];
@@ -157,11 +159,36 @@ export async function appointmentsBackend(page: Page | BrowserContext, { origin 
     for (const problem of validateAgainstSchema(CONTRACT, schema, body)) violations.push(`${where}: ${problem}`);
   };
 
-  await page.route('http://localhost:8000/**', async (route: Route) => {
+  /**
+   * What the service does when a point is closed (RN-04, HU-10 scenario 2: the product owner decided it applies, see
+   * contracts/README.md question 9): the point is no longer offered and every FUTURE appointment BOOKED at it is cancelled with
+   * POINT_CLOSED. Nothing else changes: the places of its slots are not given back (the point is closed) and an appointment that
+   * already started, was completed or belongs to another point is left as it is.
+   */
+  const closePoint = (id: string) => {
+    const point = store.find((entry) => entry.id === id);
+    if (!point || point.status !== 'ACTIVE') return;
+    point.status = 'CLOSED';
+    for (const record of records) {
+      if (record.pointId === id && record.status === 'BOOKED' && !started(record.startsAt)) {
+        Object.assign(record, { status: 'CANCELLED', cancelReason: 'POINT_CLOSED', version: record.version + 1 });
+      }
+    }
+  };
+
+  const handler = async (route: Route) => {
     const request = route.request();
     const url = new URL(request.url());
     const path = url.pathname;
     const method = request.method();
+    // The staff member's PUT with status CLOSED is answered by mockBackend (its store of points); this service applies its own
+    // side of the rule first. Only a PUT that carries If-Match closes (the real one answers 428 without it); a 412 is not simulated.
+    const closing = method === 'PUT' ? /^\/api\/v1\/donation-points\/([^/]+)$/.exec(path)?.[1] : undefined;
+    if (closing !== undefined) {
+      const update = request.postDataJSON() as { status?: string } | null;
+      if (update?.status === 'CLOSED' && request.headers()['if-match'] !== undefined) closePoint(decodeURIComponent(closing));
+      return route.fallback();
+    }
     const mine = path === '/api/v1/donation-points' || path === '/api/v1/appointments' || path.startsWith('/api/v1/appointments/');
     // Preflights and every other path (Keycloak, donors, staff points) belong to mockBackend.
     if (!mine || method === 'OPTIONS') return route.fallback();
@@ -345,9 +372,11 @@ export async function appointmentsBackend(page: Page | BrowserContext, { origin 
     }
 
     return route.fallback();
-  });
+  };
+  await page.route('http://localhost:8000/**', handler);
 
   return {
+    attach: (other) => other.route('http://localhost:8000/**', handler),
     calls,
     appointments: () => records,
     active: () => records.filter((record) => record.status === 'BOOKED'),

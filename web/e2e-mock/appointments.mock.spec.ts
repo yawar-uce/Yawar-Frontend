@@ -1,5 +1,5 @@
 import { POINT_FIXED, POINT_TEMPORARY } from '@yawar/shared/testing';
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test, type BrowserContext, type Locator, type Page } from '@playwright/test';
 import { expectNoSeriousA11yViolations } from './a11y';
 import { APPOINTMENTS_NOW, appointmentsBackend, type AppointmentsBackend } from './appointmentsBackend';
 import { mockBackend } from './mockBackend';
@@ -493,6 +493,66 @@ test.describe('Escape twice while the booking is in flight', () => {
     // A later click on another slot opens its dialog: the page is not left inert behind a closed dialog.
     await page.getByRole('button', { name: SLOT_0830 }).click();
     await expect(dialog(page, 'Confirma tu reserva')).toBeVisible();
+  });
+});
+
+// RN-04 and HU-10 scenario 2: closing a point cancels the future appointments booked at it (the product owner decided it applies;
+// contracts/README.md, question 9). A staff member and a donor share one simulated service (`attach`).
+test.describe('a point that closes with bookings', () => {
+  /** A staff member of recruitment on the list of points, served by the same simulated ms-appointments as the donor. */
+  async function staffOnPoints(context: BrowserContext, api: AppointmentsBackend) {
+    const staff = await context.newPage();
+    await staff.clock.setFixedTime(APPOINTMENTS_NOW);
+    const backend = await mockBackend(staff, ['recruitment']);
+    backend.managePoints([POINT_FIXED, POINT_TEMPORARY]);
+    await api.attach(staff);
+    await staff.goto('/staff/points');
+    await expect(h1(staff, 'Gestión de puntos')).toBeVisible();
+    return staff;
+  }
+
+  const closePointOf = async (staff: Page, name: string) => {
+    await staff.getByRole('button', { name: `Cerrar punto ${name}` }).click();
+    const confirm = dialog(staff, '¿Cerrar este punto?');
+    await expect(confirm).toContainText('Las citas ya reservadas en este punto se cancelarán y cada donante lo verá en «Mis citas».');
+    await confirm.getByRole('button', { name: 'Cerrar punto' }).click();
+    await expect(confirm).toHaveCount(0);
+  };
+
+  test('staff closes the point: the booked appointment shows as cancelled because the point closed, and no place is given back', async ({ page, context }) => {
+    const api = await setup(page);
+    await openPoints(page);
+    await book(page);
+    await dialog(page, 'Tu cita está reservada').getByRole('button', { name: 'Cerrar', exact: true }).click();
+    expect(api.active()).toHaveLength(1);
+    const freeBefore = api.free(MON_0800.id);
+
+    const staff = await staffOnPoints(context, api);
+    await closePointOf(staff, 'Cruz Roja Quito');
+
+    expect(api.active()).toHaveLength(0);
+    expect(api.appointments()[0]).toMatchObject({ status: 'CANCELLED', cancelReason: 'POINT_CLOSED', version: 1 });
+    expect(api.free(MON_0800.id)).toBe(freeBefore);
+
+    await openAppointments(page);
+    const mine = page.getByRole('article', { name: 'Cruz Roja Quito' });
+    await expect(mine.getByText('Cancelada porque el punto cerró', { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^(Reprogramar|Cancelar cita)/ })).toHaveCount(0);
+    await expectNoSeriousA11yViolations(page);
+  });
+
+  test('closing another point leaves the appointment of the donor reserved', async ({ page, context }) => {
+    const api = await setup(page);
+    await openPoints(page);
+    await book(page);
+    await dialog(page, 'Tu cita está reservada').getByRole('button', { name: 'Cerrar', exact: true }).click();
+
+    const staff = await staffOnPoints(context, api);
+    await closePointOf(staff, POINT_TEMPORARY.name);
+
+    expect(api.appointments()[0]).toMatchObject({ status: 'BOOKED', version: 0 });
+    await openAppointments(page);
+    await expect(page.getByRole('article', { name: 'Cruz Roja Quito' }).getByText('Reservada', { exact: true })).toBeVisible();
   });
 });
 
