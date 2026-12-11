@@ -14,6 +14,8 @@ export interface ProfileFormValues {
   phone: string;
   telegramUsername: string;
   preferredChannel: PreferredChannel | '';
+  /** The id of the preferred donation point; '' for none. The selector never blocks the rest of the profile. */
+  preferredPointId: string;
 }
 
 export type FieldName = keyof ProfileFormValues;
@@ -27,6 +29,7 @@ export const FIELD_ORDER: readonly FieldName[] = [
   'phone',
   'telegramUsername',
   'preferredChannel',
+  'preferredPointId',
 ];
 
 const PHONE = /^\+?[0-9]{7,15}$/;
@@ -41,6 +44,7 @@ export function valuesFromProfile(profile: DonorResponse): ProfileFormValues {
     phone: profile.phone ?? '',
     telegramUsername: profile.telegramUsername ?? '',
     preferredChannel: profile.preferredChannel ?? '',
+    preferredPointId: profile.preferredPointId ?? '',
   };
 }
 
@@ -112,8 +116,9 @@ export function validate(
 }
 
 /**
- * Body of the PUT: the loaded profile with the edited fields replaced. The rest (blood type, preferred
- * point) travels untouched because the API clears whatever is left out.
+ * Body of the PUT: the loaded profile with the edited fields replaced. The blood type travels untouched
+ * because the API clears whatever is left out. The preferred point is the one of the selector: its id to
+ * choose or keep it (also one that is no longer listed, so saving the rest never erases it), null to clear.
  */
 export function toRequest(profile: DonorResponse, values: ProfileFormValues): UpdateDonorRequest {
   const phone = values.phone.trim();
@@ -127,5 +132,6 @@ export function toRequest(profile: DonorResponse, values: ProfileFormValues): Up
     phone: phone || null,
     telegramUsername: telegram || null,
     preferredChannel: values.preferredChannel || null,
+    preferredPointId: values.preferredPointId || null,
   };
 }

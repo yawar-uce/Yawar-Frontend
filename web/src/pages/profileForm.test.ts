@@ -18,6 +18,7 @@ const valid: ProfileFormValues = {
   phone: '',
   telegramUsername: '',
   preferredChannel: '',
+  preferredPointId: '',
 };
 
 const profile: DonorResponse = {
@@ -118,7 +119,7 @@ describe('isoDate', () => {
 });
 
 describe('valuesFromProfile', () => {
-  it('turns nulls into empty text', () => {
+  it('turns nulls into empty text and keeps the saved point', () => {
     expect(valuesFromProfile(profile)).toEqual({
       birthDate: '',
       sex: '',
@@ -126,12 +127,17 @@ describe('valuesFromProfile', () => {
       phone: '',
       telegramUsername: '',
       preferredChannel: '',
+      preferredPointId: '7d444840-9dc0-11d1-b245-5ffdce74fad2',
     });
+  });
+
+  it('has no point for a profile without one', () => {
+    expect(valuesFromProfile({ ...profile, preferredPointId: null }).preferredPointId).toBe('');
   });
 });
 
 describe('toRequest', () => {
-  it('replaces the edited fields and keeps blood type and preferred point', () => {
+  it('replaces the edited fields and keeps the blood type and the point of the form', () => {
     const body = toRequest(profile, {
       birthDate: '1995-03-07',
       sex: 'FEMALE',
@@ -139,6 +145,7 @@ describe('toRequest', () => {
       phone: ' +593990000000 ',
       telegramUsername: '@yawar_donor',
       preferredChannel: 'PUSH',
+      preferredPointId: '7d444840-9dc0-11d1-b245-5ffdce74fad2',
     });
 
     expect(body).toEqual({
@@ -163,6 +170,19 @@ describe('toRequest', () => {
       phone: null,
       telegramUsername: null,
       preferredChannel: null,
+      preferredPointId: null,
     });
+  });
+
+  it('sends the chosen point, another one, or null to clear it, whatever the profile had', () => {
+    const other = 'a0000000-0000-4000-8000-000000000002';
+
+    expect(toRequest(profile, { ...valid, preferredPointId: other }).preferredPointId).toBe(other);
+    expect(toRequest({ ...profile, preferredPointId: null }, { ...valid, preferredPointId: other }).preferredPointId).toBe(other);
+    expect(toRequest(profile, { ...valid, preferredPointId: '' }).preferredPointId).toBeNull();
+  });
+
+  it('never asks for the point: an empty selector is a valid profile', () => {
+    expect(validate({ ...valid, preferredPointId: '' }, today)).toEqual({});
   });
 });
