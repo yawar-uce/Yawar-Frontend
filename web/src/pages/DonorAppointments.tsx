@@ -1,6 +1,6 @@
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { listMyAppointments, type AppointmentResponse } from '@yawar/shared';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { useApi } from '../api/context';
 import { useAuth } from '../auth/context';
@@ -12,6 +12,7 @@ import {
   appointmentsErrorMessage,
   appointmentsOf,
   groupAppointments,
+  isUpcoming,
   LOAD_MORE_APPOINTMENTS_ERROR,
   NO_NEW_APPOINTMENTS,
   statusLabel,
@@ -23,6 +24,29 @@ import './appointments.css';
 import './donor.css';
 
 const headingId = (appointmentId: string) => `appointment-${appointmentId}`;
+
+/** The longest wait a browser timer accepts (2^31 - 1 ms, about 24 days); a longer one fires at once. */
+const MAX_TIMER_MS = 2_147_483_647;
+
+/**
+ * "Now" for the grouping of the list: the moment the list was read, or the start of the next upcoming appointment once the
+ * page has stayed open past it. One timer waits for that start (never a poll), so an appointment that has begun leaves the
+ * upcoming section, and its actions with it, on time. The timer is cleared when the list changes and when the page closes.
+ */
+function useNow(items: readonly AppointmentResponse[], readAt: number): number {
+  const [clock, setClock] = useState(0);
+  const now = Math.max(readAt, clock);
+
+  useEffect(() => {
+    const starts = items.filter((item) => isUpcoming(item, now)).map((item) => Date.parse(item.startsAt));
+    if (starts.length === 0) return undefined;
+    const next = Math.min(...starts);
+    const timer = setTimeout(() => setClock(Math.max(Date.now(), next + 1)), Math.min(Math.max(next - Date.now(), 0) + 1, MAX_TIMER_MS));
+    return () => clearTimeout(timer);
+  }, [items, now]);
+
+  return now;
+}
 
 /** One appointment: where, when and how it stands. */
 function AppointmentCard({ item, now }: { item: AppointmentResponse; now: number }) {
@@ -80,17 +104,19 @@ export function DonorAppointments() {
 
   const items = useMemo(() => (data ? appointmentsOf(data.pages.map((page) => page.data)) : []), [data]);
   const age = data ? oldestDataAge(data.pages.map((page) => page.dataAgeSeconds)) : undefined;
-  // "Now" is the moment the list was read: render stays pure, and an appointment that has started moves to the history the
-  // next time the list is read.
-  const now = dataUpdatedAt;
+  // "Now" is the moment the list was read, moved forward by a timer when the page stays open past the next start: render
+  // stays pure and an appointment that has started moves to the history without a new request.
+  const now = useNow(items, dataUpdatedAt);
   const { upcoming, history } = useMemo(() => groupAppointments(items, now), [items, now]);
 
-  useEffect(() => {
+  // Focus is moved before the browser paints, so it is already in place when the view changes (and tests can rely on it).
+  useLayoutEffect(() => {
     heading.current?.focus();
   }, []);
 
   // The button that was pressed may disappear (last page) and would leave the focus on the page: it goes to the first
-  // appointment the page added, or to the message that says why there is none. The target is used once.
+  // appointment the page added, or to the message that says why there is none. The target is used once. It stays a passive
+  // effect: the appointments of the new page reach the DOM in a render of their own, which may come after this state change.
   useEffect(() => {
     const target = focusTarget.current;
     focusTarget.current = null;
