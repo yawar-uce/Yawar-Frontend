@@ -14,12 +14,13 @@ const snapshot = (name, text) => write(join(root, 'repo', 'contracts', name), te
 const original = (service, text) => write(join(root, 'backend', 'docs', 'openapi', `${service}.yaml`), text);
 
 /** Runs main with the repo and backend of the temp folder, collecting the output. */
-function run(env = {}) {
+function run(env = {}, argv = []) {
   const out = [];
   const err = [];
   const code = main({
     root: join(root, 'repo'),
     env: { YAWAR_BACKEND_DIR: join(root, 'backend'), ...env },
+    argv,
     log: (line) => out.push(line),
     error: (line) => err.push(line),
   });
@@ -105,6 +106,46 @@ describe('check-contracts', () => {
 
     expect(code).toBe(0);
     expect(out).toContain('skipped: backend checkout not found');
+  });
+
+  describe('strict mode (--strict or CONTRACTS_REQUIRED=1)', () => {
+    const nowhere = () => ({ YAWAR_BACKEND_DIR: join(root, 'nowhere') });
+
+    it.each([
+      ['the --strict flag', {}, ['--strict']],
+      ['CONTRACTS_REQUIRED=1', { CONTRACTS_REQUIRED: '1' }, []],
+      ['CONTRACTS_REQUIRED=true', { CONTRACTS_REQUIRED: 'true' }, []],
+    ])('exits 1 when there is no backend checkout, with %s', (_name, env, argv) => {
+      snapshot('ms-a.openapi.yaml', 'x\n');
+
+      const { code, out, err } = run({ ...nowhere(), ...env }, argv);
+
+      expect(code).toBe(1);
+      expect(err).toContain('backend checkout not found');
+      expect(err).toContain('strict mode is on');
+      expect(out).not.toContain('skipped');
+    });
+
+    it('does not turn on for CONTRACTS_REQUIRED=0 or an empty value', () => {
+      snapshot('ms-a.openapi.yaml', 'x\n');
+
+      expect(run({ ...nowhere(), CONTRACTS_REQUIRED: '0' }).code).toBe(0);
+      expect(run({ ...nowhere(), CONTRACTS_REQUIRED: '' }).code).toBe(0);
+    });
+
+    it('still passes when the checkout exists and every snapshot is equal', () => {
+      snapshot('ms-a.openapi.yaml', 'x\n');
+      original('ms-a', 'x\n');
+
+      expect(run({}, ['--strict']).code).toBe(0);
+    });
+
+    it('still fails on a difference', () => {
+      snapshot('ms-a.openapi.yaml', 'x\n');
+      original('ms-a', 'y\n');
+
+      expect(run({}, ['--strict']).code).toBe(1);
+    });
   });
 
   it('looks for ../backend-ms next to the repository by default', () => {

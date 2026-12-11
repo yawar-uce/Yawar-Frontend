@@ -1,10 +1,13 @@
 #!/usr/bin/env node
 // Keeps the OpenAPI snapshots of contracts/ equal to the backend files (YAW-238). GitHub CI cannot read the backend
 // repository, so each snapshot is a vendored copy; this check, run on the developer's machine, compares it byte for byte
-// with the original and fails with a summary of the difference. Without a backend checkout it skips, so it never breaks CI.
+// with the original and fails with a summary of the difference. Without a backend checkout it skips (exit 0), so it never
+// breaks CI; with --strict (or CONTRACTS_REQUIRED=1) a missing checkout is a failure (exit 1), for the check before a pull
+// request, where "skipped" would hide a snapshot that is out of date.
 //
-// Usage: node scripts/check-contracts.mjs          (`npm run contracts:check`)
-// Env:   YAWAR_BACKEND_DIR  the backend checkout (default ../backend-ms next to this repository)
+// Usage: node scripts/check-contracts.mjs [--strict]   (`npm run contracts:check`, `npm run contracts:check -- --strict`)
+// Env:   YAWAR_BACKEND_DIR    the backend checkout (default ../backend-ms next to this repository)
+//        CONTRACTS_REQUIRED=1 the same as --strict
 //
 // Convention: contracts/<service>.openapi.yaml is a copy of <backend>/docs/openapi/<service>.yaml.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
@@ -60,10 +63,15 @@ export function checkContracts(contractsDir, backendDir) {
 }
 
 /** Runs the check and prints the outcome; returns the exit code. */
-export function main({ root, env = {}, log = console.log, error = console.error }) {
+export function main({ root, env = {}, argv = [], log = console.log, error = console.error }) {
+  const strict = argv.includes('--strict') || ['1', 'true'].includes(env.CONTRACTS_REQUIRED ?? '');
   const backendDir = resolve(root, env.YAWAR_BACKEND_DIR || join('..', 'backend-ms'));
   const { status, results } = checkContracts(join(root, 'contracts'), backendDir);
 
+  if (status === 'skipped' && strict) {
+    error(`::error::contracts: backend checkout not found at ${backendDir} and strict mode is on (set YAWAR_BACKEND_DIR)`);
+    return 1;
+  }
   if (status === 'skipped') {
     log(`contracts: skipped: backend checkout not found at ${backendDir} (set YAWAR_BACKEND_DIR to check against it)`);
     return 0;
@@ -81,5 +89,5 @@ export function main({ root, env = {}, log = console.log, error = console.error 
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  process.exit(main({ root: resolve(dirname(fileURLToPath(import.meta.url)), '..'), env: process.env }));
+  process.exit(main({ root: resolve(dirname(fileURLToPath(import.meta.url)), '..'), env: process.env, argv: process.argv.slice(2) }));
 }
