@@ -73,6 +73,12 @@ describe('App', () => {
     expect(client.login).toHaveBeenCalledWith('/donor');
   });
 
+  it('shows the internal design system page without signing in', async () => {
+    renderApp('/design-system', anonymous);
+
+    expect(await heading('Sistema de diseño')).toBeDefined();
+  });
+
   it('signs in from the header', async () => {
     const { client } = renderApp('/', anonymous);
 

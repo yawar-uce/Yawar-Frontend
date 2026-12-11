@@ -1,4 +1,5 @@
 import { STAFF_ROLES } from '@yawar/shared';
+import { lazy, Suspense } from 'react';
 import { Link, Navigate, Route, Routes } from 'react-router';
 import { useAuth } from './auth/context';
 import { RequireRole } from './auth/RequireRole';
@@ -11,7 +12,10 @@ import { DonorProfile } from './pages/DonorProfile';
 import { DonorProfileEdit } from './pages/DonorProfileEdit';
 import { Home } from './pages/Home';
 import { SignUp } from './pages/SignUp';
-import { ThemeToggle } from './ui';
+import { LoadingState, ThemeToggle } from './ui';
+
+// Internal page, loaded on demand so it never weighs on the main bundle.
+const DesignSystem = lazy(() => import('./pages/DesignSystem').then((module) => ({ default: module.DesignSystem })));
 
 export function App() {
   const { state, login, logout } = useAuth();
@@ -62,6 +66,14 @@ export function App() {
           <Routes>
             <Route path="/" element={<Home />} />
             <Route path="/callback" element={<Navigate to={readReturnTo()} replace />} />
+            <Route
+              path="/design-system"
+              element={
+                <Suspense fallback={<LoadingState />}>
+                  <DesignSystem />
+                </Suspense>
+              }
+            />
             <Route
               path="/signup"
               element={state.status === 'anonymous' ? <SignUp /> : <Navigate to="/" replace />}
