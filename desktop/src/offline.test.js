@@ -20,12 +20,15 @@ describe('classifyFailure', () => {
     ['ERR_ADDRESS_UNREACHABLE', -109],
     ['ERR_TIMED_OUT', -7],
     ['ERR_EMPTY_RESPONSE', -324],
+    ['ERR_NAME_RESOLUTION_FAILED', -137],
+    ['ERR_PROXY_CONNECTION_FAILED', -130],
+    ['ERR_SOCKET_NOT_CONNECTED', -15],
   ])('says the service does not answer for %s when the computer is online', (_name, code) => {
     expect(classifyFailure(code, true)).toBe(SERVICE);
   });
 
   it('says no network for those same failures when the computer is offline', () => {
-    for (const code of [-102, -118, -105, -7]) expect(classifyFailure(code, false)).toBe(NO_NETWORK);
+    for (const code of [-102, -118, -105, -7, -137, -130, -15]) expect(classifyFailure(code, false)).toBe(NO_NETWORK);
   });
 
   it.each([
