@@ -8,7 +8,7 @@ export const SERVICE = 'service';
 export const MESSAGES = {
   [NO_NETWORK]: {
     title: 'No hay conexión',
-    detail: 'Revisa tu conexión a internet. Yawar volverá a intentarlo solo cuando vuelva la red, o puedes pulsar «Reintentar».',
+    detail: 'Revisa tu conexión a internet. Yawar lo intentará de nuevo cuando vuelva la conexión, o pulsa «Reintentar».',
     waiting: 'Sin conexión. Esperando a que vuelva la red…',
   },
   [SERVICE]: {
@@ -19,13 +19,15 @@ export const MESSAGES = {
 };
 export const RETRYING = 'Reintentando…';
 export const RECOVERED = 'Se recuperó la conexión. Reintentando…';
+export const STILL_OFFLINE = 'Sigue sin conexión. Yawar lo intentará cuando vuelva la red.';
 
 /**
  * State of the screen. `hint` is the kind of failure the app reported (`no-network` or `service`), `online` what the browser
  * says now (navigator.onLine). The computer being offline always wins; otherwise a `no-network` hint (the system reported a
  * disconnection while loading) stands until the network comes back.
  *
- * Every method returns `{ kind, title, detail, status, retry }`: what to show and whether to navigate to the failed page again.
+ * Every method returns `{ kind, title, detail, status, retry }`: what to show and whether to navigate to the retry address again
+ * (`retry` is never true while the computer is offline: there is nothing to try).
  */
 export function createOfflineState({ hint, online }) {
   let currentHint = hint === NO_NETWORK ? NO_NETWORK : SERVICE;
@@ -41,10 +43,10 @@ export function createOfflineState({ hint, online }) {
   return {
     /** The screen as it opens. */
     start: () => view(false),
-    /** The «Reintentar» button. */
+    /** The «Reintentar» button: tries again when the computer is online, and says it is still offline when it is not. */
     retryRequested() {
-      status = RETRYING;
-      return view(true);
+      status = currentOnline ? RETRYING : STILL_OFFLINE;
+      return view(currentOnline);
     },
     /** The system says the network is back: the old failure no longer applies, so try the page again. */
     networkBack() {

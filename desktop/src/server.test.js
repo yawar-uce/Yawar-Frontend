@@ -3,7 +3,7 @@ import { createServer, request } from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { resolveFile, resolveShellFile, safeLocation, startServer } from './server.js';
+import { resolveFile, resolveShellFile, retryLocation, safeLocation, startServer } from './server.js';
 
 let base;
 let root;
@@ -112,6 +112,7 @@ describe('startServer', () => {
 describe('the shell pages', () => {
   let shellRoot;
   let retryTarget;
+  let cleared = 0;
   let port;
   let server;
 
@@ -137,7 +138,13 @@ describe('the shell pages', () => {
     await new Promise((resolve) => probe.listen(0, '127.0.0.1', resolve));
     ({ port } = probe.address());
     await new Promise((resolve) => probe.close(resolve));
-    server = await startServer(root, port, ['127.0.0.1'], { root: shellRoot, retryTarget: () => retryTarget });
+    server = await startServer(root, port, ['127.0.0.1'], {
+      root: shellRoot,
+      retryTarget: () => retryTarget,
+      clearRetryTarget: () => {
+        cleared += 1;
+      },
+    });
   });
 
   afterAll(() => server.close());
@@ -179,14 +186,32 @@ describe('the shell pages', () => {
     expect((await get('/_shell/retry', { method: 'POST' })).status).toBe(405);
   });
 
-  it('answers /_shell/retry with a redirect to the page that failed, never cached', async () => {
-    retryTarget = 'http://localhost:8080/realms/yawar-dev/protocol/openid-connect/auth?client_id=yawar-desktop';
+  it('answers /_shell/retry with a redirect to the page of the app that failed, never cached, and forgets it', async () => {
+    retryTarget = `http://localhost:${port}/donor/appointments?tab=next`;
+    cleared = 0;
 
     const answer = await get('/_shell/retry');
 
     expect(answer.status).toBe(302);
     expect(answer.headers.location).toBe(retryTarget);
     expect(answer.headers['cache-control']).toBe('no-store');
+    expect(cleared).toBe(1);
+  });
+
+  it('restarts at the home page instead of replaying a page of another origin (the sign-in may carry a one-time code)', async () => {
+    for (const target of [
+      'http://localhost:8080/realms/yawar-dev/protocol/openid-connect/auth?client_id=yawar-desktop&session_code=abc',
+      'https://accounts.google.com/o/oauth2/auth?x=1',
+      `http://127.0.0.1:${port}/donor`, // the same server, but not the origin of the app
+      `https://localhost:${port}/donor`,
+    ]) {
+      retryTarget = target;
+      cleared = 0;
+      const answer = await get('/_shell/retry');
+      expect(answer.status, target).toBe(302);
+      expect(answer.headers.location, target).toBe('/');
+      expect(cleared, target).toBe(1);
+    }
   });
 
   it('answers /_shell/retry with the home page when nothing failed or the address is not a web address', async () => {
@@ -229,6 +254,16 @@ describe('safeLocation and resolveShellFile', () => {
     expect(safeLocation('http://localhost:8080/x\r\nSet-Cookie: a=b')).not.toMatch(/[\r\n]/);
     expect(safeLocation('ftp://example.org/')).toBe('/');
     expect(safeLocation('')).toBe('/');
+  });
+
+  it('replays only an address of the app origin, and the home page for anything else', () => {
+    const origin = 'http://localhost:5180';
+
+    expect(retryLocation('http://localhost:5180/callback?x=1', origin)).toBe('http://localhost:5180/callback?x=1');
+    expect(retryLocation('http://localhost:8080/auth', origin)).toBe('/');
+    expect(retryLocation('http://localhost.evil.example:5180/', origin)).toBe('/');
+    expect(retryLocation('http://localhost:5180@evil.example/', origin)).toBe('/');
+    expect(retryLocation(undefined, origin)).toBe('/');
   });
 
   it('resolves only files of the shell folder with an extension', async () => {

@@ -55,6 +55,14 @@ async function reachOfflineScreen() {
 
 const retryButton = () => page.getByRole('button', { name: 'Reintentar' });
 
+/** The sign-in page is not replayed by «Reintentar» (it may carry a one-time code): the window restarts at the home page. */
+async function expectRestartedAtHome() {
+  await expect(page).toHaveURL(`${APP}/`);
+  await expect(page.getByRole('banner').getByRole('button', { name: 'Iniciar sesión' })).toBeVisible();
+}
+
+const signIn = () => page.getByRole('banner').getByRole('button', { name: 'Iniciar sesión' }).click();
+
 /**
  * axe with the WCAG 2.0 to 2.2 A and AA rules, on the screen as it is. Legacy mode: the usual mode opens a blank browser tab
  * (`context.newPage()`) to merge the results of the frames, which an Electron window cannot do; this page has no frames.
@@ -68,7 +76,7 @@ async function expectNoSeriousViolations() {
   expect(serious.map((violation) => `${violation.id}: ${violation.nodes.map((node) => node.target.join(' ')).join(', ')}`)).toEqual([]);
 }
 
-test('with the sign-in server down the window shows «El servicio no responde», and «Reintentar» goes back to it when it is up', async () => {
+test('with the sign-in server down the window shows «El servicio no responde», and «Reintentar» restarts the sign-in when it is up', async () => {
   const problems: string[] = [];
   page.on('console', (message) => message.type() === 'error' && problems.push(message.text()));
   await reachOfflineScreen();
@@ -78,6 +86,8 @@ test('with the sign-in server down the window shows «El servicio no responde»,
   await startKeycloak();
   await retryButton().click();
 
+  await expectRestartedAtHome();
+  await signIn();
   await expect(page.getByRole('heading', { level: 1, name: 'Keycloak de prueba' })).toBeVisible();
   expect(page.url()).toMatch(/^http:\/\/localhost:8080\/realms\/.+\/protocol\/openid-connect\/auth\?/);
   // The screen runs under its Content-Security-Policy without a single violation.
@@ -92,25 +102,28 @@ test('the screen is reachable by keyboard alone: Tab reaches «Reintentar» and 
   await startKeycloak();
   await page.keyboard.press('Enter');
 
+  await expectRestartedAtHome();
+  await signIn();
   await expect(page.getByRole('heading', { level: 1, name: 'Keycloak de prueba' })).toBeVisible();
 });
 
-test('another try that fails shows the screen again, and the page is still the one that failed', async () => {
+test('a retry restarts at the home page, so signing in again with the server still down shows the screen again', async () => {
   await reachOfflineScreen();
-  // A mark on this document: it is gone when the window loads the screen anew after the failed try.
-  await page.evaluate(() => ((window as unknown as { __mark: number }).__mark = 1));
 
   await retryButton().click();
 
-  await expect.poll(() => page.evaluate(() => (window as unknown as { __mark?: number }).__mark).catch(() => 1)).toBeUndefined();
+  await expectRestartedAtHome();
+  await signIn();
   await expect(page).toHaveURL(`${APP}/_shell/offline.html?kind=service`);
   await expect(page.getByRole('heading', { level: 1, name: 'El servicio no responde' })).toBeFocused();
   await startKeycloak();
   await retryButton().click();
+  await expectRestartedAtHome();
+  await signIn();
   await expect(page.getByRole('heading', { level: 1, name: 'Keycloak de prueba' })).toBeVisible();
 });
 
-test('it tells a missing network from a service that does not answer, and goes back by itself, once, when the network returns', async () => {
+test('it tells a missing network from a service that does not answer, and restarts by itself, once, when the network returns', async () => {
   // The system's "online"/"offline" events are simulated: the page reads navigator.onLine and listens for them.
   await app.context().addInitScript(() => {
     const real = Object.getOwnPropertyDescriptor(Navigator.prototype, 'onLine')!.get!;
@@ -139,8 +152,18 @@ test('it tells a missing network from a service that does not answer, and goes b
   expect(stubRequests).toBe(0);
   await expect(page).toHaveURL(`${APP}/_shell/offline.html?kind=service`);
 
+  // «Reintentar» while still offline does not navigate: it says so.
+  await retryButton().click();
+  await expect(page.getByRole('status')).toHaveText('Sigue sin conexión. Yawar lo intentará cuando vuelva la red.');
+  await expect(page).toHaveURL(`${APP}/_shell/offline.html?kind=service`);
+  expect(stubRequests).toBe(0);
+
   await setOnline(true);
 
+  // The network is back: the window restarts at the home page (the sign-in is not replayed), and signing in reaches the server once.
+  await expectRestartedAtHome();
+  expect(stubRequests).toBe(0);
+  await signIn();
   await expect(page.getByRole('heading', { level: 1, name: 'Keycloak de prueba' })).toBeVisible();
   expect(stubRequests).toBe(1);
 });

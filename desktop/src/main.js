@@ -17,7 +17,10 @@ const ORIGIN = `http://localhost:${PORT}`;
 const dist = path.join(import.meta.dirname, '..', 'dist');
 /** The static pages of the shell (the offline screen), served by the loopback server under /_shell/. */
 const shellDir = path.join(import.meta.dirname, '..', 'shell');
-/** The page that failed to load; the "Reintentar" of the offline screen goes back to it (server.js, /_shell/retry). */
+/**
+ * The page that failed to load; the "Reintentar" of the offline screen goes back to it when it is a page of the app itself,
+ * once (server.js, /_shell/retry). A page of another origin (the sign-in) is not replayed: the retry restarts at the home page.
+ */
 let failedUrl;
 
 function guard(contents, policy) {
@@ -127,7 +130,13 @@ async function start() {
   session.defaultSession.setSpellCheckerEnabled(false);
   Menu.setApplicationMenu(createMenu());
 
-  await startServer(path.join(dist, 'web'), PORT, undefined, { root: shellDir, retryTarget: () => failedUrl });
+  await startServer(path.join(dist, 'web'), PORT, undefined, {
+    root: shellDir,
+    retryTarget: () => failedUrl,
+    clearRetryTarget: () => {
+      failedUrl = undefined;
+    },
+  });
   createWindow(policy);
 
   app.on('second-instance', () => {

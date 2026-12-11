@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { createOfflineState, MESSAGES, NO_NETWORK, RECOVERED, RETRYING, SERVICE } from './offlineState.js';
+import { createOfflineState, MESSAGES, NO_NETWORK, RECOVERED, RETRYING, SERVICE, STILL_OFFLINE } from './offlineState.js';
 
 const read = (name) => readFileSync(path.join(import.meta.dirname, name), 'utf8');
 
@@ -37,6 +37,18 @@ describe('trying again', () => {
     const state = createOfflineState({ hint: SERVICE, online: true });
 
     expect(state.retryRequested()).toMatchObject({ retry: true, status: RETRYING, kind: SERVICE });
+  });
+
+  it('does not navigate when the button is pressed while the computer is still offline, and says so', () => {
+    const state = createOfflineState({ hint: NO_NETWORK, online: false });
+
+    const view = state.retryRequested();
+
+    expect(view).toMatchObject({ retry: false, status: STILL_OFFLINE, kind: NO_NETWORK });
+    expect(STILL_OFFLINE).toBe('Sigue sin conexión. Yawar lo intentará cuando vuelva la red.');
+    // Once the network is back the next press tries again.
+    expect(state.networkBack().retry).toBe(true);
+    expect(state.retryRequested()).toMatchObject({ retry: true, status: RETRYING });
   });
 
   it('goes back by itself, once, when the system says the network is back, and clears the old failure', () => {
@@ -83,6 +95,9 @@ describe('the messages', () => {
       expect(`${title} ${detail}`).not.toMatch(/\b(error|timeout|ERR_|DNS|HTTP|socket)\b/i);
     }
     expect(MESSAGES[NO_NETWORK].detail).toContain('«Reintentar»');
+    expect(MESSAGES[NO_NETWORK].detail).toBe(
+      'Revisa tu conexión a internet. Yawar lo intentará de nuevo cuando vuelva la conexión, o pulsa «Reintentar».',
+    );
   });
 });
 

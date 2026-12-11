@@ -46,9 +46,12 @@ and Google's page. When such a navigation fails because of the network, the wind
 - **«No hay conexión»** when the computer is offline (the system says so, or Chromium reports a disconnection);
   **«El servicio no responde»** when the computer seems online but the server does not answer (refused, reset, timed out,
   name not found). Any other failure (a certificate, a blocked page) keeps the error box with «Volver al inicio».
-- **«Reintentar»** goes back to the page that failed. The main process keeps that address; the screen only asks the loopback
-  server for `/_shell/retry`, which redirects to it (a web address only; anything else goes home). No address travels in
-  the URL of the screen, so a crafted link to it cannot make it redirect anywhere.
+- **«Reintentar»** goes back to the page that failed when it is a page of the app itself, and **restarts the sign-in at the
+  home page** when it is on another origin (Keycloak, Google): that address may carry a one-time `session_code`, and a POST
+  would be replayed as a GET. The main process keeps the address and forgets it once it has been used; the screen only asks
+  the loopback server for `/_shell/retry`, which redirects (a web address of the app's origin only; anything else goes
+  home). No address travels in the URL of the screen, so a crafted link to it cannot make it redirect anywhere.
+  While the computer is still offline the button does not navigate: the status says «Sigue sin conexión…».
 - It tries again **once, by itself, when the system reports that the network is back** (the `online` event), and shows what it
   is doing in a status region. It never polls: no timers, no requests while it waits.
 - The heading takes the focus on arrival, the button is the next stop of Tab and works with Enter and Space; text and

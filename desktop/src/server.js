@@ -57,7 +57,7 @@ const SHELL_HEADERS = {
   'Referrer-Policy': 'no-referrer',
   'Cache-Control': 'no-cache',
 };
-/** Where "Reintentar" of the offline screen goes: the page that failed, when it is known, else the home page. */
+/** Where "Reintentar" of the offline screen goes: the page of the app that failed, when it is known, else the home page. */
 const RETRY_PATH = `${SHELL_PREFIX}retry`;
 
 /** `target` as a normalised http(s) URL, or `/` when it is missing or is anything else (a header must never carry it). */
@@ -68,6 +68,17 @@ export function safeLocation(target) {
   } catch {
     return '/';
   }
+}
+
+/**
+ * Where «Reintentar» sends the window: the page that failed when it is one of this app's own (same origin as the loopback
+ * server), else the home page, which starts the sign-in again. An address of another origin (Keycloak, Google) may carry a
+ * one-time `session_code` of a flow that is gone, and the failed request may have been a POST that a redirect would replay as a
+ * GET; the sign-in is cheap to restart, so it is never replayed.
+ */
+export function retryLocation(target, origin) {
+  const location = safeLocation(target);
+  return location !== '/' && new URL(location).origin === origin ? location : '/';
 }
 
 export async function resolveShellFile(shellRoot, requestUrl) {
@@ -90,7 +101,10 @@ function handler(root, port, shell) {
 
     const pathname = request.url.split(/[?#]/)[0];
     if (shell && pathname === RETRY_PATH) {
-      return send(302, { Location: safeLocation(shell.retryTarget()), 'Cache-Control': 'no-store' });
+      const location = retryLocation(shell.retryTarget(), `http://localhost:${port}`);
+      // The failed address is used once: a later retry must not replay an old one (the next failure stores its own).
+      shell.clearRetryTarget?.();
+      return send(302, { Location: location, 'Cache-Control': 'no-store' });
     }
     const isShell = shell && pathname.startsWith(SHELL_PREFIX);
     const file = isShell ? await resolveShellFile(shell.root, request.url) : await resolveFile(root, request.url);
@@ -123,8 +137,9 @@ const close = (server) => new Promise((resolve) => server.close(resolve));
  * Serves the web build in `root` on http://localhost:`port`, reachable from this computer only. Rejects
  * when the port is taken on any loopback address.
  *
- * With `shell` (`{ root, retryTarget }`) it also serves the static pages in `shell.root` under /_shell/ and answers
- * /_shell/retry with a redirect to `shell.retryTarget()`, the page that failed to load.
+ * With `shell` (`{ root, retryTarget, clearRetryTarget }`) it also serves the static pages in `shell.root` under /_shell/ and
+ * answers /_shell/retry with a redirect to `shell.retryTarget()`, the page that failed to load when it is one of the app's own
+ * (else the home page), and then calls `shell.clearRetryTarget()`.
  */
 export async function startServer(root, port, hosts = LOOPBACK_HOSTS, shell = undefined) {
   const servers = [];
