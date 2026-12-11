@@ -279,6 +279,24 @@ describe('the fixtures satisfy the contract', () => {
     expect(Object.values(COLD_EXCURSIONS).flat().length).toBeGreaterThan(0);
   });
 
+  it('accepts the nullable members as null (lastReading, openExcursion, endedAt, exceededAt) and refuses the same members as anything else', () => {
+    const silentFridge = { ...FRIDGE_WHOLE, lastReading: null, openExcursion: null };
+    const openItem = { ...Object.values(COLD_EXCURSIONS).flat()[0], endedAt: null, exceededAt: null };
+
+    expect(validateAgainstSchema(spec, 'FridgeDashboardItem', silentFridge)).toEqual([]);
+    expect(validateAgainstSchema(spec, 'ExcursionItem', openItem)).toEqual([]);
+    expect(validateAgainstSchema(spec, 'OpenExcursion', { ...FRIDGE_RED.openExcursion, exceededAt: null })).toEqual([]);
+    expect(validateAgainstSchema(spec, 'FridgeDashboardItem', { ...FRIDGE_WHOLE, lastReading: 'x' })).toEqual([
+      expect.stringContaining('$.lastReading: matches none of the oneOf branches'),
+    ]);
+    expect(validateAgainstSchema(spec, 'FridgeDashboardItem', { ...FRIDGE_WHOLE, openExcursion: { invented: 1 } })).toEqual([
+      expect.stringContaining('$.openExcursion: matches none of the oneOf branches'),
+    ]);
+    expect(validateAgainstSchema(spec, 'ExcursionItem', { ...openItem, endedAt: 'ayer' })).toEqual(
+      expect.arrayContaining([expect.stringContaining('$.endedAt: not a date-time')]),
+    );
+  });
+
   it('tells the stories of the four fridges: an open excursion wins over silence, and the counts add up', () => {
     expect(FRIDGE_WHOLE).toMatchObject({ status: 'EXCURSION', silent: true });
     expect(FRIDGE_WHOLE.openExcursion).toMatchObject({ exceededAllowedTime: true });
