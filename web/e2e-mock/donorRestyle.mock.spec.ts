@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { expectNoSeriousA11yViolations } from './a11y';
 import { mockBackend } from './mockBackend';
 
@@ -52,6 +52,38 @@ async function open(page: Page, screen: Screen, viewport = { width: 1024, height
   await screen.prepare?.(page);
 }
 
+/** The `.choice` row that holds a radio or checkbox: it is the touch target and shows the focus ring. */
+const rowOf = (input: Locator) => input.locator('xpath=ancestor::*[contains(@class, "choice")][1]');
+
+/** Presses Tab until the control has the focus (so :focus-visible applies, as for a keyboard user). */
+async function tabTo(page: Page, input: Locator) {
+  for (let presses = 0; presses < 40; presses += 1) {
+    await page.keyboard.press('Tab');
+    if (await input.evaluate((element) => element === document.activeElement)) return;
+  }
+  throw new Error('The control never received the keyboard focus');
+}
+
+/** The native input is really there (not hidden with opacity 0) and its row draws a visible focus ring. */
+async function expectFocusedChoice(input: Locator) {
+  await expect(input).toBeFocused();
+  const native = await input.evaluate((element) => {
+    const style = getComputedStyle(element);
+    const box = element.getBoundingClientRect();
+    return { opacity: style.opacity, width: box.width, height: box.height };
+  });
+  expect(native.opacity).toBe('1');
+  expect(native.width).toBeGreaterThanOrEqual(16);
+  expect(native.height).toBeGreaterThanOrEqual(16);
+
+  const ring = await rowOf(input).evaluate((row) => {
+    const style = getComputedStyle(row);
+    return { style: style.outlineStyle, width: Number.parseFloat(style.outlineWidth) };
+  });
+  expect(ring.style).not.toBe('none');
+  expect(ring.width).toBeGreaterThanOrEqual(2);
+}
+
 for (const screen of SCREENS) {
   test(`dark theme: ${screen.name} has no serious accessibility violations`, async ({ page }) => {
     await open(page, screen);
@@ -74,22 +106,25 @@ for (const screen of SCREENS) {
   });
 }
 
-test('360 px: every input, select and button of the edit form is at least 44 px', async ({ page }) => {
+test('360 px: every text control, radio row, select and button of the edit form is at least 44 px', async ({
+  page,
+}) => {
   const edit = SCREENS[1];
   await open(page, edit, { width: 360, height: 740 });
 
   const sizes = await page
     .getByRole('main')
-    .locator('input, select, button, a.ui-button')
+    // A radio or checkbox is a small native control inside a row: the row (the label stretches over it) is the target.
+    .locator('input:not(.choice__input), select, button, a.ui-button, .choice')
     .evaluateAll((elements) =>
       elements.map((element) => {
         const box = element.getBoundingClientRect();
-        const label = element.getAttribute('aria-label') ?? element.id ?? element.tagName;
+        const label = element.getAttribute('aria-label') || element.id || element.className || element.tagName;
         return { label: `${element.tagName.toLowerCase()}#${label}`, width: box.width, height: box.height };
       }),
     );
 
-  // The date, two radios, three text controls, the select and the two actions.
+  // The date, two radio rows, three text controls, the select and the two actions.
   expect(sizes.length).toBeGreaterThanOrEqual(9);
   for (const size of sizes) {
     expect(size.height, `${size.label} height`).toBeGreaterThanOrEqual(43.99);
@@ -99,29 +134,83 @@ test('360 px: every input, select and button of the edit form is at least 44 px'
 
 test('360 px: the consent and confirmation checkboxes are at least 44 px', async ({ page }) => {
   await open(page, SCREENS[2], { width: 360, height: 740 });
-  const consent = await page.getByRole('checkbox', { name: 'Quiero recibir mensajes de campañas' }).boundingBox();
+  const consent = await rowOf(page.getByRole('checkbox', { name: 'Quiero recibir mensajes de campañas' })).boundingBox();
   expect(consent!.height).toBeGreaterThanOrEqual(43.99);
 
   await open(page, SCREENS[4], { width: 360, height: 740 });
-  const confirm = await page.getByLabel('Entiendo que es irreversible').boundingBox();
+  const confirm = await rowOf(page.getByLabel('Entiendo que es irreversible')).boundingBox();
   expect(confirm!.height).toBeGreaterThanOrEqual(43.99);
   expect((await page.getByRole('button', { name: 'Eliminar mi cuenta definitivamente' }).boundingBox())!.height).toBeGreaterThanOrEqual(
     43.99,
   );
 });
 
-test('keyboard: the sex radios work with the arrow keys and show a focus outline', async ({ page }) => {
+test('keyboard: the sex radios work with the arrow keys and their row shows a focus ring', async ({ page }) => {
   await open(page, SCREENS[1]);
 
-  // Reach the radio with the keyboard, so :focus-visible applies.
-  await page.getByLabel('Femenino').focus();
-  await page.keyboard.press('Shift+Tab');
-  await page.keyboard.press('Tab');
-  await expect(page.getByLabel('Femenino')).toBeFocused();
-  const outline = await page.getByLabel('Femenino').evaluate((element) => getComputedStyle(element).outlineStyle);
-  expect(outline).not.toBe('none');
+  await tabTo(page, page.getByLabel('Femenino'));
+  await expectFocusedChoice(page.getByLabel('Femenino'));
 
   await page.keyboard.press('ArrowDown');
 
   await expect(page.getByLabel('Masculino')).toBeChecked();
+  await expectFocusedChoice(page.getByLabel('Masculino'));
 });
+
+test('keyboard: the consent checkbox shows a focus ring and Space toggles it', async ({ page }) => {
+  await open(page, SCREENS[2]);
+  const consent = page.getByRole('checkbox', { name: 'Quiero recibir mensajes de campañas' });
+
+  await tabTo(page, consent);
+  await expectFocusedChoice(consent);
+  await page.keyboard.press('Space');
+
+  await expect(consent).toBeChecked();
+});
+
+test('keyboard: the deletion confirmation checkbox shows a focus ring', async ({ page }) => {
+  await open(page, SCREENS[4]);
+
+  const confirm = page.getByLabel('Entiendo que es irreversible');
+  await tabTo(page, confirm);
+
+  await expectFocusedChoice(confirm);
+});
+
+test('keyboard: the sign-up consent checkbox shows a focus ring', async ({ page }) => {
+  await open(page, SCREENS[5]);
+
+  const consent = page.getByRole('checkbox', { name: /Acepto el tratamiento de mis datos/ });
+  await tabTo(page, consent);
+
+  await expectFocusedChoice(consent);
+});
+
+test('forced colours: a checked radio and checkbox are still real, visible controls', async ({ page }) => {
+  await page.emulateMedia({ forcedColors: 'active' });
+  await open(page, SCREENS[1]);
+  const radio = page.getByLabel('Femenino');
+  await radio.check();
+  await expectRendered(radio);
+
+  await open(page, SCREENS[2]);
+  const consent = page.getByRole('checkbox', { name: 'Quiero recibir mensajes de campañas' });
+  // The state comes back from the server, so click and wait for it instead of check().
+  await consent.click();
+  await expect(consent).toBeChecked();
+  await expectRendered(consent);
+});
+
+/** Checked, and drawn by the browser (so forced colours restyle it): a box, opacity 1, a native appearance. */
+async function expectRendered(input: Locator) {
+  expect(await input.evaluate((element: HTMLInputElement) => element.checked)).toBe(true);
+  const rendered = await input.evaluate((element) => {
+    const style = getComputedStyle(element);
+    const box = element.getBoundingClientRect();
+    return { opacity: style.opacity, appearance: style.appearance, width: box.width, height: box.height };
+  });
+  expect(rendered.width).toBeGreaterThan(0);
+  expect(rendered.height).toBeGreaterThan(0);
+  expect(rendered.opacity).toBe('1');
+  expect(rendered.appearance).not.toBe('none');
+}
