@@ -386,6 +386,18 @@ describe('DonorPoints: errors', () => {
     expect(screen.getByRole('button', { name: 'Reintentar' })).toBeDefined();
   });
 
+  it('shows the generic message, with no retry, when the API rejects the request as invalid (400 invalid-request)', async () => {
+    const { fetchMock } = renderPoints(() => problem(400, PROBLEM_INVALID_REQUEST));
+
+    const alert = await screen.findByRole('alert');
+
+    expect(alert.textContent).toContain('No pudimos cargar los puntos de donación');
+    expect(alert.textContent).not.toContain(PROBLEM_INVALID_REQUEST.detail);
+    expect(screen.queryByRole('button', { name: 'Reintentar' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Ingresar de nuevo' })).toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it('sends a donor whose session expired to sign in again, with no pointless retry', async () => {
     const { auth, fetchMock } = renderPoints(() => new Response(null, { status: 401 }));
 
