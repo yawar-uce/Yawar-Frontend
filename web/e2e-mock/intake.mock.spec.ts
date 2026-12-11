@@ -16,8 +16,8 @@ const MONDAY_AFTERNOON = '2026-12-14T20:00:00Z';
 const MON_0800 = POINT_FIXED.freeSlots[0];
 const MON_0830 = POINT_FIXED.freeSlots[1];
 const KEY = /^[A-Za-z0-9._:-]{8,64}$/;
-const LINE_1 = 'Cita …000001';
-const LINE_2 = 'Cita …000002';
+const LINE_1 = '000 001';
+const LINE_2 = '000 002';
 const RECORD = /^Registrar donación/;
 
 const used: AppointmentsBackend[] = [];
@@ -85,7 +85,7 @@ test.describe('record the donation', () => {
     expect(posts(api)).toHaveLength(0);
     await confirm.getByRole('button', { name: 'Registrar donación' }).click();
 
-    await expect(confirm.getByText('Donación registrada: Cita …000001, 08:00. La cita quedó completada.')).toBeVisible();
+    await expect(confirm.getByText('Donación registrada: código 0 0 0 0 0 1, 08:00. La cita quedó completada.')).toBeVisible();
     await confirm.getByRole('button', { name: 'Cerrar', exact: true }).click();
     await expect(dialog(page, /Donación registrada/)).toHaveCount(0);
     await expect(row(page, LINE_1)).toContainText('Donación registrada');
@@ -121,7 +121,7 @@ test.describe('record the donation', () => {
     await openIntake(staff);
     await expect(row(staff, LINE_1)).toContainText('Reservada');
     await (await openDialogOf(staff, LINE_1)).getByRole('button', { name: 'Registrar donación' }).click();
-    await expect(DIALOG(staff).getByText(/Donación registrada: Cita …000001/)).toBeVisible();
+    await expect(DIALOG(staff).getByText(/Donación registrada: código 0 0 0 0 0 1/)).toBeVisible();
     expect(api.donations()).toHaveLength(1);
 
     await page.clock.setFixedTime(MONDAY);
@@ -142,14 +142,16 @@ test.describe('record the donation', () => {
     await expect(booked).toBeVisible();
 
     // The booking confirmation shows the code and what to do with it.
-    const code = (await booked.locator('.appointment-code__value').innerText()).trim();
-    expect(code).toMatch(/^Cita …[0-9a-f]{6}$/);
+    const code = (await booked.locator('.appointment-code__value [aria-hidden="true"]').innerText()).trim();
+    expect(code).toMatch(/^[0-9a-f]{3} [0-9a-f]{3}$/);
+    // The same code is part of the announced sentence, spelled out for a screen reader.
+    await expect(booked.getByRole('status')).toContainText(/Código de cita: ([0-9a-f] ){5}[0-9a-f]\./);
     await expect(booked.getByText('Muestra este código al llegar al punto.')).toBeVisible();
 
     // «Mis citas» shows the same code on the upcoming appointment.
     await booked.getByRole('link', { name: 'Ver mis citas' }).click();
     await expect(h1(page, 'Mis citas')).toBeFocused();
-    await expect(page.getByRole('article', { name: 'Cruz Roja Quito' }).locator('.appointment-code__value')).toHaveText(code);
+    await expect(page.getByRole('article', { name: 'Cruz Roja Quito' }).locator('.appointment-code__value [aria-hidden="true"]')).toHaveText(code);
 
     // On Monday reception finds the donor's line by that very code, next to the hour, and the screen says how to use it.
     api.setNow(MONDAY);
@@ -163,7 +165,7 @@ test.describe('record the donation', () => {
     await expect(row(staff, code)).toHaveCount(1);
     // The confirmation repeats it, large, with the hour.
     const confirm = await openDialogOf(staff, code);
-    await expect(confirm.locator('.intake-confirm__code')).toHaveText(code);
+    await expect(confirm.locator('.intake-confirm__code [aria-hidden="true"]')).toHaveText(code);
     await expect(confirm.locator('.intake-confirm__hour')).toContainText('08:00');
     await expect(confirm.getByText('Confirma que el donante te dijo este código y que verificaste su documento.')).toBeVisible();
   });
@@ -239,7 +241,7 @@ test.describe('record the donation', () => {
     await expect(confirm.getByRole('status')).toBeFocused();
     await confirm.getByRole('button', { name: 'Reintentar' }).click();
 
-    await expect(confirm.getByText(/Donación registrada: Cita …000001/)).toBeVisible();
+    await expect(confirm.getByText(/Donación registrada: código 0 0 0 0 0 1/)).toBeVisible();
     expect(posts(api)).toHaveLength(2);
     expect(posts(api)[1].idempotencyKey).toBe(posts(api)[0].idempotencyKey);
     expect(api.donations()).toHaveLength(1);
@@ -254,7 +256,7 @@ test.describe('record the donation', () => {
 
     await (await openDialogOf(page, LINE_1)).getByRole('button', { name: 'Registrar donación' }).click();
 
-    await expect(DIALOG(page).getByText(/Donación registrada: Cita …000001/)).toBeVisible();
+    await expect(DIALOG(page).getByText(/Donación registrada: código 0 0 0 0 0 1/)).toBeVisible();
     expect(posts(api)).toHaveLength(2);
     expect(posts(api)[1].idempotencyKey).toBe(posts(api)[0].idempotencyKey);
     expect(api.donations()).toHaveLength(1);
@@ -275,7 +277,7 @@ test.describe('record the donation', () => {
     api.donorNotReadyToDonate(false);
     await confirm.getByRole('button', { name: 'Reintentar' }).click();
 
-    await expect(confirm.getByText(/Donación registrada: Cita …000001/)).toBeVisible();
+    await expect(confirm.getByText(/Donación registrada: código 0 0 0 0 0 1/)).toBeVisible();
     expect(new Set(posts(api).map((call) => call.idempotencyKey)).size).toBe(1);
     expect(api.donations()).toHaveLength(1);
   });
@@ -434,7 +436,7 @@ test.describe('keyboard and accessibility', () => {
     await expect(confirm.getByRole('button', { name: 'Registrar donación' })).toBeFocused();
     await page.keyboard.press('Enter');
 
-    await expect(confirm.getByText(/Donación registrada: Cita …000001/)).toBeVisible();
+    await expect(confirm.getByText(/Donación registrada: código 0 0 0 0 0 1/)).toBeVisible();
     await expect(confirm.getByRole('button', { name: 'Cerrar', exact: true })).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(page.locator(`#intake-line-${first.id}`)).toBeFocused();
@@ -471,7 +473,7 @@ test.describe('keyboard and accessibility', () => {
       await (await openDialogOf(page, LINE_1)).waitFor();
       await expectNoSeriousA11yViolations(page);
       await DIALOG(page).getByRole('button', { name: 'Registrar donación' }).click();
-      await expect(dialog(page, 'Donación registrada').getByText(/Donación registrada: Cita/)).toBeVisible();
+      await expect(dialog(page, 'Donación registrada').getByText(/Donación registrada: código/)).toBeVisible();
       await expectNoSeriousA11yViolations(page);
     });
   }
