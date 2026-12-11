@@ -41,14 +41,52 @@ Measured ratios are not recorded here (pending).
 
 | Token | Value | Use |
 |---|---|---|
-| `--font-display` | `'Bricolage Grotesque Variable', 'Arial Narrow', sans-serif` | Headings |
-| `--font-text` | `'Atkinson Hyperlegible Next Variable', system-ui, sans-serif` | Body and UI |
+| `--font-display` | `'Bricolage Grotesque Variable'`, `'Bricolage Fallback Arial'`, `'... Roboto'`, `'... DejaVu'`, `'Arial Narrow'`, `sans-serif` | Headings |
+| `--font-text` | `'Atkinson Hyperlegible Next Variable'`, `'Atkinson Fallback Arial'`, `'... Roboto'`, `'... DejaVu'`, `system-ui`, `sans-serif` | Body and UI |
 | `--step--1` | `0.875rem` | Captions, helper text |
 | `--step-0` | `1.0625rem` | Body |
 | `--step-1` | `1.3125rem` | Subheadings |
 | `--step-2` | `1.75rem` | Section headings |
 | `--step-3` | `2.5rem` | Page titles |
 | `--measure` | `38rem` | Maximum line length |
+
+### Fallback faces
+
+The web fonts swap in (`font-display: swap`). So that the swap does not move the layout, `tokens.css` declares, for each web
+font, one `@font-face` family per common system sans, each with its own `size-adjust`, `ascent-override`, `descent-override`
+and `line-gap-override`. A face whose `local()` fonts are missing is skipped by the browser, so the first installed one applies:
+
+| System font | Where | `local()` names | Bricolage `size-adjust` (wdth 75-84 / 85-94 / 95-100) | Atkinson `size-adjust` (regular / bold) |
+|---|---|---|---|---|
+| Arial, Liberation Sans, Arimo | Windows, macOS, iOS, Linux, ChromeOS | Arial, ArialMT, Liberation Sans, Arimo (and Bold) | 80% / 89% / 100% | 98.9% / 98.7% |
+| Roboto | Android, ChromeOS | Roboto, Roboto Regular, Roboto Bold | 84.7% / 94.3% / 105.9% | 97.8% / 104.6% |
+| DejaVu Sans | minimal Linux | DejaVu Sans, DejaVu Sans Bold | 67.7% / 75.3% / 84.6% | 87.3% / 83.5% |
+
+Helvetica Neue and San Francisco have no face: macOS and iOS also have Arial, and numbers for fonts that cannot be measured
+here would be guesses; they use the generic fallback.
+
+Derivation:
+
+- **Average advance.** The width of each Spanish letter (a-z and n with tilde) in the font, weighted by its frequency in
+  Spanish text, in em. It was measured in Chromium with a throwaway script (not in the repository) that loads the font
+  files and reads the width of each letter at 1000 px. Regular / bold: Arial (Arimo) 0.4875 / 0.5282, Roboto 0.4929 / 0.4986,
+  DejaVu Sans 0.5525 / 0.6242. Atkinson (regular / 700): 0.4843 / 0.5160. Bricolage at its instances: 0.4405 and 0.4180
+  (wght 800, wdth 80, opsz 39 and 68), 0.4788 (wght 700, wdth 88, opsz 28), 0.5397 (wght 700, wdth 100, opsz 28).
+- **`size-adjust`.** The first version measured the web fonts against Arial (Bricolage 0.80, 0.89 and 1.00; Atkinson 0.989
+  regular and 0.987 bold) and was checked with CLS 0. The other rows are those values times (Arial advance / font advance),
+  with the font's regular advance for Atkinson regular and the bold one for Bricolage (display text is bold) and Atkinson bold.
+  Bricolage has three faces because its width depends on `font-stretch` (the hero h1 is `wdth` 80).
+- **`ascent-override`, `descent-override`.** The web font's hhea ascent and descent (Bricolage 0.930 / 0.270 em, Atkinson
+  0.984 / 0.316 em) divided by `size-adjust`; they replace the system font's own, so the line height does not depend on
+  which system font is used. `line-gap-override` is 0, as in the web fonts.
+- **Sources of the measured fonts.** Arimo (the Arial-metric font of Linux and ChromeOS; same advances as Arial) and Roboto
+  from the `@expo-google-fonts/arimo` and `@expo-google-fonts/roboto` 0.4.3 packages (Google Fonts distribution, SIL Open Font
+  License 1.1; Roboto is Apache-2.0 in its Android distribution), downloaded to a temporary directory outside the repository
+  only to measure, not committed. DejaVu Sans from the Ubuntu package `fonts-dejavu-core` (Bitstream Vera / DejaVu licence).
+  The web fonts from `@fontsource-variable` (SIL OFL 1.1). Android's Roboto is a newer cut; its advances are the same to
+  within a fraction of a percent, but it has not been measured on a device.
+- **Not covered.** A machine with none of these fonts uses the generic sans and the swap may shift the layout. On Android, a
+  Roboto whose bold is not matched by `local('Roboto Bold')` (a variable cut with one name) loses the Bricolage face.
 
 ## 4. Spacing, radii, shadows, motion
 
