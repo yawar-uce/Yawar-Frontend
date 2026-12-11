@@ -30,7 +30,7 @@ export function failureView(failure: AppointmentFailure): FailureView {
     case 'slot-full':
       return { text: 'Ese cupo ya no está disponible. Actualizamos los horarios para que elijas otro.', action: 'refresh' };
     case 'already-booked':
-      return { text: 'Ya tienes una cita activa, o una para ese día. Revísala en «Mis citas».', action: 'my-appointments' };
+      return { text: 'Ya tienes una cita activa, o una para ese día. Revísala en «Mis citas»: allí puedes reprogramarla o cancelarla.', action: 'my-appointments' };
     case 'not-eligible':
       return {
         text:
