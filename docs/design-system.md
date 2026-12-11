@@ -558,19 +558,23 @@ Profile, edit profile, consents, export, delete account and sign-up are built wi
 - Who: the API lets any signed-in user read the points, so the route is open to the donor and to every staff role
   (`RequireRole`); the way back goes to `/donor` or `/staff`. A visitor is asked to sign in.
 - Data: `GET /api/v1/donation-points?page&size=20` through `listDonationPoints` (`@yawar/shared`), as an infinite query
-  with `hasNext` ("Cargar más"; the focus moves to the first point it adds). "Actualizado hace N s." shows the largest
-  `X-Data-Age` of the pages.
+  with `hasNext` ("Cargar más"; the focus moves to the first point it adds, or to the message that says why there is none:
+  the load failed, or the page held only points already shown). The data is fresh for 30 s, and a retry waits the
+  `Retry-After` of the gateway (at most 10 s). "Actualizado hace N s." shows the largest `X-Data-Age` of the pages.
 - One `<article>` per point in a list: h2 name, "Fijo" or "Temporal" (with its validity dates), address, the weekly schedule
-  as a description list ("lunes a jueves: 08:00 a 12:00") and the free slots by day. The type and "Sin cupos" are words,
-  never colour alone.
+  as a description list ("Lunes a jueves: 08:00 a 12:00") and the free slots by day, as plain text rows (nothing there can
+  be pressed yet). Weekday ranges and day labels start with a capital. The type and "Sin cupos" are words, never colour
+  alone. The note "Pronto podrás reservar desde aquí." is only for the donor role.
 - Time: slots arrive as UTC instants; days and hours are always shown in America/Guayaquil (`guayaquilTime.ts` of
   `@yawar/shared`, explicit `timeZone`), whatever the device zone. A slot at 00:00Z is 19:00 of the day before.
-- "Cómo llegar" is a plain https link to OpenStreetMap with the coordinates (no map script, no third-party code),
+- "Ver en el mapa" is a plain https link to OpenStreetMap with the coordinates (no map script, no third-party code),
   `target="_blank" rel="noopener noreferrer"`, and its name says it opens a new tab.
 - States: `LoadingState`, `EmptyState` ("Aún no hay puntos de donación abiertos."), `ErrorState` with "Reintentar" for a
   failure that may pass (the message branches on the problem code, e.g. `busy-try-again`), "Ingresar de nuevo" on 401.
 - Tests: `web/e2e-mock/points.mock.spec.ts` serves the fixtures of `@yawar/shared/testing`, which
-  `shared/src/appointments.contract.test.ts` validates against `contracts/ms-appointments.openapi.yaml`.
+  `shared/src/appointments.contract.test.ts` validates against `contracts/ms-appointments.openapi.yaml`. The mock reads
+  `page` and `size` and answers 400 `invalid-request` for a size outside 1 to 50, like the gateway. It also checks reflow
+  at 320 px and the text spacing of WCAG 1.4.12.
 
 ## 13. Visual regression
 
