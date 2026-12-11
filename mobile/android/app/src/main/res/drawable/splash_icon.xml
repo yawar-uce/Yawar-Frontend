@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    The isotype of the splash screen (Android 12 and the compat library of Android 7 to 11). The icon area is 288 dp and
+    Android 12 shows only the circle of 192 dp in its middle: the drop (28 dp tall on the 32 grid of web/src/brand/Isotype.tsx,
+    scaled 5.5 times) stays well inside it. The pulse is drawn in the colour of the splash background, which is one flat colour.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="288dp"
+    android:height="288dp"
+    android:viewportWidth="288"
+    android:viewportHeight="288">
+    <group
+        android:scaleX="5.5"
+        android:scaleY="5.5"
+        android:translateX="56"
+        android:translateY="53.25">
+        <path
+            android:fillColor="@color/yawar_mark"
+            android:pathData="M16,2.5C16,2.5 5.5,13.6 5.5,20a10.5,10.5 0 0 0 21,0C26.5,13.6 16,2.5 16,2.5Z" />
+        <path
+            android:fillColor="#00000000"
+            android:pathData="M9.5,20.5L13,20.5L15,15.5L18,25L20,20.5L22.5,20.5"
+            android:strokeColor="@color/yawar_bg"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:strokeWidth="2.4" />
+    </group>
+</vector>
