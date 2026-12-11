@@ -55,8 +55,9 @@ function renderEdit({ profile, put, points }: Handlers = {}) {
   function Saved() {
     return <p>Vista del perfil, guardado: {String((useLocation().state as { saved?: boolean } | null)?.saved === true)}</p>;
   }
+  const client = new QueryClient({ defaultOptions: { queries: { retryDelay: 0 } } });
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retryDelay: 0 } } })}>
+    <QueryClientProvider client={client}>
       <AuthContext.Provider value={auth}>
         <ApiContext.Provider value={api}>
           <MemoryRouter initialEntries={['/donor/profile/edit']}>
@@ -69,7 +70,7 @@ function renderEdit({ profile, put, points }: Handlers = {}) {
       </AuthContext.Provider>
     </QueryClientProvider>,
   );
-  return { fetchMock };
+  return { fetchMock, client };
 }
 
 const selector = async () => (await screen.findByLabelText(LABEL)) as HTMLSelectElement;
@@ -326,19 +327,94 @@ describe('what the service says about the point on save', () => {
     expect(select.getAttribute('aria-invalid')).toBeNull();
   });
 
-  it('on a 412 warns, reads the profile again and shows the point of the new version', async () => {
+  it('on a 412 warns, reads the profile again and keeps what the donor chose: the point and the typed text', async () => {
     renderEdit({
-      profile: (call) => Response.json(call === 1 ? { ...DONOR_NO_POINT, birthDate: '1995-03-07' } : { ...DONOR_WITH_POINT, birthDate: '1995-03-07' }, { headers: { ETag: `"${call + 2}"` } }),
+      profile: (call) =>
+        Response.json(
+          call === 1
+            ? { ...DONOR_NO_POINT, birthDate: '1995-03-07' }
+            : { ...DONOR_WITH_POINT, birthDate: '1995-03-07', telegramUsername: 'changed_elsewhere' },
+          { headers: { ETag: `"${call + 2}"` } },
+        ),
       put: () => problem(PROBLEM_DONOR_STALE, 412),
     });
     const select = await selector();
     await waitFor(() => expect(optionTexts(select)).toHaveLength(3));
     choose(select, POINT_TEMPORARY.id);
+    fireEvent.change(screen.getByLabelText('Teléfono (opcional)'), { target: { value: '+593991111111' } });
 
     save();
 
-    expect((await screen.findByRole('alert')).textContent).toContain('cambiaron en otro lugar');
+    const warning = (await screen.findByRole('alert')).textContent;
+    expect(warning).toContain('cambiaron en otro lugar');
+    expect(warning).toContain('Mantuvimos los cambios que habías hecho');
+    // The reloaded form: what the donor edited stays, what the donor did not touch is the fresh version.
+    await waitFor(() => expect((screen.getByLabelText('Usuario de Telegram (opcional)') as HTMLInputElement).value).toBe('changed_elsewhere'));
+    expect((screen.getByLabelText(LABEL) as HTMLSelectElement).value).toBe(POINT_TEMPORARY.id);
+    expect((screen.getByLabelText('Teléfono (opcional)') as HTMLInputElement).value).toBe('+593991111111');
+  });
+
+  it('on a 412 with nothing edited shows the point of the new version and does not say anything was kept', async () => {
+    renderEdit({
+      profile: (call) =>
+        Response.json(call === 1 ? { ...DONOR_NO_POINT, birthDate: '1995-03-07' } : { ...DONOR_WITH_POINT, birthDate: '1995-03-07' }, {
+          headers: { ETag: `"${call + 2}"` },
+        }),
+      put: () => problem(PROBLEM_DONOR_STALE, 412),
+    });
+    await selector();
+
+    save();
+
+    expect((await screen.findByRole('alert')).textContent).not.toContain('Mantuvimos');
     await waitFor(() => expect((screen.getByLabelText(LABEL) as HTMLSelectElement).value).toBe(POINT_FIXED.id));
+  });
+
+  it('sends the point the donor kept after a 412, with the ETag of the new version', async () => {
+    let refused = false;
+    const { fetchMock } = renderEdit({
+      profile: (call) => Response.json({ ...DONOR_NO_POINT, birthDate: '1995-03-07' }, { headers: { ETag: `"${call + 2}"` } }),
+      put: () => {
+        if (refused) return savedStub();
+        refused = true;
+        return problem(PROBLEM_DONOR_STALE, 412);
+      },
+    });
+    const select = await selector();
+    await waitFor(() => expect(optionTexts(select)).toHaveLength(3));
+    choose(select, POINT_TEMPORARY.id);
+    save();
+    await screen.findByText(/Mantuvimos/);
+    await waitFor(() => expect((screen.getByLabelText(LABEL) as HTMLSelectElement).value).toBe(POINT_TEMPORARY.id));
+
+    save();
+
+    await screen.findByText(/Vista del perfil/);
+    expect(bodyOf(fetchMock).preferredPointId).toBe(POINT_TEMPORARY.id);
+    expect(new Headers(putOf(fetchMock)[1]?.headers).get('If-Match')).toBe('"4"');
+  });
+});
+
+describe('a point chosen in the form that a later read no longer lists', () => {
+  it('stays in the selector under its name, with a note, and is the one that is saved (never «Sin preferencia»)', async () => {
+    let open = [POINT_FIXED, POINT_TEMPORARY];
+    const { fetchMock, client } = renderEdit({ points: () => page(open), put: savedStub });
+    const select = await selector();
+    await waitFor(() => expect(optionTexts(select)).toHaveLength(3));
+    choose(select, POINT_TEMPORARY.id);
+
+    // The drive ended meanwhile: the next read of the points does not list it.
+    open = [POINT_FIXED];
+    await client.refetchQueries({ queryKey: ['donation-points', 'catalog'] });
+
+    await waitFor(() => expect(optionTexts(select)).toEqual(['Sin preferencia', `${pointLabel(POINT_TEMPORARY)} (ya no disponible)`, pointLabel(POINT_FIXED)]));
+    expect(select.value).toBe(POINT_TEMPORARY.id);
+    expect(select.selectedOptions[0]?.text).toBe(`${pointLabel(POINT_TEMPORARY)} (ya no disponible)`);
+    expect(screen.getByText(/El punto que elegiste ya no está disponible/)).toBeDefined();
+
+    save();
+    await screen.findByText(/Vista del perfil/);
+    expect(bodyOf(fetchMock).preferredPointId).toBe(POINT_TEMPORARY.id);
   });
 });
 

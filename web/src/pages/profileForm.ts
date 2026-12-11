@@ -48,6 +48,16 @@ export function valuesFromProfile(profile: DonorResponse): ProfileFormValues {
   };
 }
 
+/**
+ * What the donor changed and has not saved: the fields of `values` that differ from the loaded `profile`. After a 412 the form
+ * starts again from the fresh profile with these on top, so neither the typed text nor the chosen point is lost, while every
+ * field the donor did not touch shows what changed elsewhere.
+ */
+export function editedFields(profile: DonorResponse, values: ProfileFormValues): Partial<ProfileFormValues> {
+  const loaded = valuesFromProfile(profile);
+  return Object.fromEntries(FIELD_ORDER.filter((name) => values[name] !== loaded[name]).map((name) => [name, values[name]]));
+}
+
 /** Local calendar date as yyyy-mm-dd (never UTC: a donor at night would get tomorrow). */
 export function isoDate(date: Date): string {
   const month = String(date.getMonth() + 1).padStart(2, '0');

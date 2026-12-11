@@ -284,7 +284,7 @@ describe('DonorProfileEdit', () => {
     expect(JSON.parse(String(putCall(fetchMock)[1]?.body)).phone).toBeNull();
   });
 
-  it('warns on a 412 and reloads the form from the current version', async () => {
+  it('warns on a 412 and reloads the current version, keeping what the donor typed', async () => {
     const { fetchMock } = renderEdit({
       get: (call) =>
         call === 1
@@ -308,8 +308,10 @@ describe('DonorProfileEdit', () => {
       ),
     );
     expect(methodsOf(fetchMock).filter((method) => method === 'GET')).toHaveLength(2);
-    // The typed values are dropped with the stale version.
-    expect((screen.getByLabelText('Fecha de nacimiento') as HTMLInputElement).value).toBe('');
+    // What the donor typed is kept on top of the fresh version (it used to be dropped with the stale one); the rest is fresh.
+    expect((screen.getByLabelText('Fecha de nacimiento') as HTMLInputElement).value).toBe('1995-03-07');
+    expect((screen.getByLabelText('Femenino') as HTMLInputElement).checked).toBe(true);
+    expect((screen.getByRole('alert').textContent ?? '')).toContain('Mantuvimos los cambios que habías hecho');
   });
 
   it('asks to try again after a 409 and keeps what was typed', async () => {

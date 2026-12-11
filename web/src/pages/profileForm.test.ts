@@ -1,6 +1,7 @@
 import type { DonorResponse } from '@yawar/shared';
 import { describe, expect, it } from 'vitest';
 import {
+  editedFields,
   isoDate,
   parseWeight,
   toRequest,
@@ -133,6 +134,24 @@ describe('valuesFromProfile', () => {
 
   it('has no point for a profile without one', () => {
     expect(valuesFromProfile({ ...profile, preferredPointId: null }).preferredPointId).toBe('');
+  });
+});
+
+describe('editedFields', () => {
+  it('lists only what differs from the loaded profile, the point included', () => {
+    const base = valuesFromProfile(profile);
+
+    expect(editedFields(profile, base)).toEqual({});
+    expect(editedFields(profile, { ...base, phone: '+593990000000', preferredPointId: '11111111-2222-4333-8444-555555555555' })).toEqual({
+      phone: '+593990000000',
+      preferredPointId: '11111111-2222-4333-8444-555555555555',
+    });
+  });
+
+  it('includes a field the donor emptied', () => {
+    const loaded = { ...profile, phone: '+593990000000' };
+
+    expect(editedFields(loaded, { ...valuesFromProfile(loaded), phone: '' })).toEqual({ phone: '' });
   });
 });
 
