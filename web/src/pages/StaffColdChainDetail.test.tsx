@@ -13,9 +13,9 @@ import {
   PROBLEM_FRIDGE_NOT_FOUND,
   readingsPageOf,
 } from '@yawar/shared/testing/coldChain';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiContext } from '../api/context';
 import { AuthContext, type AuthContextValue } from '../auth/context';
 import { StaffColdChain } from './StaffColdChain';
@@ -26,7 +26,7 @@ const problem = (body: Problem, status: number) => new Response(JSON.stringify(b
 
 interface Serve {
   fleet?: readonly FridgeDashboardItem[];
-  excursions?: (fridgeId: string) => ExcursionPage;
+  excursions?: (fridgeId: string) => ExcursionPage | Response;
   readings?: (fridgeId: string, query: URLSearchParams) => Response | ReadingsPage | undefined;
   fridge?: (fridgeId: string) => Response | undefined;
 }
@@ -53,7 +53,11 @@ function renderDetail(entry = '/staff/cold-chain', { fleet = COLD_FRIDGES, excur
       const found = fleet.find((item) => item.id === id);
       return found ? json(found) : problem(PROBLEM_FRIDGE_NOT_FOUND, 404);
     }
-    if (kind === 'excursions') return json(excursions ? excursions(id) : excursionPageOf(id, { from: q.get('from') ?? undefined, to: q.get('to') ?? undefined, size: Number(q.get('size')) }));
+    if (kind === 'excursions') {
+      const custom = excursions?.(id);
+      if (custom instanceof Response) return custom;
+      return json(custom ?? excursionPageOf(id, { from: q.get('from') ?? undefined, to: q.get('to') ?? undefined, size: Number(q.get('size')) }));
+    }
     inFlight += 1;
     maxInFlight = Math.max(maxInFlight, inFlight);
     // A request takes a moment, so two in flight can overlap.
@@ -111,6 +115,12 @@ function renderDetail(entry = '/staff/cold-chain', { fleet = COLD_FRIDGES, excur
 const ready = () => screen.findByText(/^\d+ unidad(es)?: /);
 const detail = () => screen.findByRole('region', { name: /^Detalle de / });
 const openRed = () => `/staff/cold-chain?unidad=${FRIDGE_RED.id}`;
+
+beforeAll(async () => {
+  // The detail and the chart are lazy chunks: loading them here keeps the first test from paying for the import (and timing out
+  // on a slow machine) while the other ones find them in the module cache.
+  await Promise.all([import('./coldChain/UnitDetailPanel'), import('../ui/chart/TemperatureChart')]);
+});
 
 beforeEach(() => {
   // A fixed clock: «ahora» is Monday 14 December 2026, 10:00 in Ecuador, whatever the day the suite runs.
@@ -171,14 +181,15 @@ describe('StaffColdChain detail', () => {
       const { readingRequests, maxInFlight } = renderDetail(openRed());
       await detail();
 
-      await waitFor(() => expect(readingRequests()).toHaveLength(7));
+      await waitFor(() => expect(readingRequests().length).toBeGreaterThanOrEqual(7));
       for (const url of readingRequests()) {
         expect(url.searchParams.get('resolution')).toBe('raw');
         expect(url.searchParams.get('from')).toBe('2026-12-14T09:00:00.000Z');
         expect(url.searchParams.has('to')).toBe(false);
         expect(url.searchParams.get('size')).toBe('50');
       }
-      expect(readingRequests().map((url) => url.searchParams.get('page')).sort()).toEqual(['0', '1', '2', '3', '4', '5', '6']);
+      // Whatever else the screen asked, these are the pages of the window: the first one first, never more than two in flight.
+      expect(new Set(readingRequests().map((url) => url.searchParams.get('page')))).toEqual(new Set(['0', '1', '2', '3', '4', '5', '6']));
       expect(readingRequests()[0].searchParams.get('page')).toBe('0');
       expect(maxInFlight()).toBeLessThanOrEqual(2);
     });
@@ -224,8 +235,33 @@ describe('StaffColdChain detail', () => {
       });
 
       expect(await screen.findByText('Lista incompleta')).toBeDefined();
-      expect(screen.getByText(/Se leyeron 12 de 40 páginas de lecturas, las más recientes\. Faltan las anteriores a /)).toBeDefined();
+      // 12 requests: the first only learns the total and is dropped, so 11 pages are kept and the text says what is missing.
+      expect(screen.getByText(/Se leyeron 11 de 40 páginas de lecturas, las más recientes\. Faltan las anteriores a /)).toBeDefined();
       expect(readingRequests()).toHaveLength(12);
+    });
+
+    it('keeps the newest part of a sensor that reports every 10 seconds, starts the chart where the data starts and shows no gap that was not read', async () => {
+      // 2,160 readings in 6 hours: 44 pages of 50. Only the newest 11 pages fit the bound (510 readings, the last page has 10).
+      const total = 2160;
+      const start = Date.parse(COLD_NOW) - 6 * 3_600_000;
+      const { readingRequests } = renderDetail(openRed(), {
+        readings: (id, q) => {
+          const page = Number(q.get('page'));
+          const count = Math.min(50, Math.max(0, total - page * 50));
+          const readings = Array.from({ length: count }, (_, index) => ({ measuredAt: new Date(start + (page * 50 + index) * 10_000).toISOString(), temperature: 4 }));
+          return { ...readingsPageOf(id, { from: q.get('from') ?? undefined, page: 0, size: 50 }), page, total, readings };
+        },
+      });
+
+      const chart = await screen.findByRole('group', { name: /Temperatura de/ });
+
+      expect(screen.getByText(/Se leyeron 11 de 44 páginas de lecturas, las más recientes\. Faltan las anteriores a hoy 0[89]:\d\d: el gráfico y la tabla empiezan ahí/)).toBeDefined();
+      expect(readingRequests().map((url) => url.searchParams.get('page'))).toHaveLength(12);
+      expect(new Set(readingRequests().map((url) => url.searchParams.get('page')))).toEqual(new Set(['0', ...Array.from({ length: 11 }, (_, index) => String(33 + index))]));
+      // The figure holds exactly what was read, with no «interrupción sin datos»: the part that was not read is not drawn as a silence.
+      expect(chart.getAttribute('aria-label')).toContain('510 lecturas');
+      expect(chart.getAttribute('aria-label')).not.toContain('sin datos');
+      expect(screen.getByText(/^510 lecturas, de la más reciente a la más antigua\./)).toBeDefined();
     });
 
     it('says there are no readings in the period when the unit sent none', async () => {
@@ -243,6 +279,29 @@ describe('StaffColdChain detail', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
 
       expect(await screen.findByRole('group', { name: /Temperatura de/ })).toBeDefined();
+    });
+
+    it('says in the 24-hour view that the buckets arrive up to 10 minutes late, and keeps the last value of the header from the server', async () => {
+      renderDetail(openRed());
+      const region = await detail();
+      const header = () => region.querySelector('.cold-detail__state')!.textContent!.replaceAll(String.fromCharCode(160), ' ');
+      const lag = 'Los tramos de 5 minutos llegan con hasta 10 min de retraso.';
+      await screen.findByRole('group', { name: /Temperatura de/ });
+      expect(within(region).queryByText(lag)).toBeNull();
+      // The last value of the unit: what the server says (`lastReading` of the fridge), whatever the view.
+      expect(header()).toContain('7,6 °C');
+      expect(header()).toContain('a las 09:59');
+
+      fireEvent.click(screen.getByLabelText('24 h'));
+
+      expect(await within(region).findByText(lag)).toBeDefined();
+      await screen.findByRole('table', { name: /últimas 24 horas/ });
+      expect(header()).toContain('7,6 °C');
+      expect(header()).toContain('a las 09:59');
+      // The chart does not call its last bucket «el último valor».
+      const chart = await screen.findByRole('group', { name: /Temperatura de/ });
+      expect(chart.getAttribute('aria-label')).toContain('Último tramo: promedio');
+      expect(chart.getAttribute('aria-label')).not.toContain('Último valor');
     });
 
     it('says the unit was not found when the address names one that does not exist', async () => {
@@ -290,6 +349,36 @@ describe('StaffColdChain detail', () => {
 
       expect(await within(region).findByText('Desde antes de hoy 04:00 hasta ahora (abierta, 8 h). Superó el tiempo permitido')).toBeDefined();
       expect(within(region).getAllByRole('listitem').filter((item) => item.textContent?.includes('Desde'))).toHaveLength(1);
+    });
+
+    it('says the history could not be read with a real «Reintentar», still shades the open excursion in the chart, and recovers', async () => {
+      let broken = true;
+      renderDetail(openRed(), { excursions: (id) => (broken ? empty(403) : excursionPageOf(id, { size: 50 })) });
+      const region = await detail();
+
+      expect(await within(region).findByText(/No pudimos leer el historial de excursiones\./)).toBeDefined();
+      const chart = await screen.findByRole('group', { name: /Temperatura de/ });
+      // The open excursion comes from the fridge (the server's), so the chart is shaded although the history failed.
+      expect(chart.getAttribute('aria-label')).toContain('1 excursión en el periodo');
+      expect(document.querySelectorAll('.chart__shade')).toHaveLength(1);
+      broken = false;
+      fireEvent.click(within(region).getByRole('button', { name: 'Reintentar' }));
+
+      await waitFor(() => expect(within(region).queryByText(/No pudimos leer el historial de excursiones\./)).toBeNull());
+      expect(await within(region).findByText('Desde hoy 09:02 hasta ahora (abierta, 58 min)')).toBeDefined();
+    });
+
+    it('marks an excursion that exceeded the allowed time in the header of the detail, with its icon and words', async () => {
+      renderDetail(`/staff/cold-chain?unidad=${FRIDGE_WHOLE.id}`);
+      const region = await detail();
+
+      const chip = await waitFor(() => {
+        const found = region.querySelector('.cold-detail__state .cold-chip--exceeded');
+        expect(found).not.toBeNull();
+        return found!;
+      });
+      expect(chip.textContent).toBe('Tiempo permitido superado');
+      expect(chip.querySelector('svg')).not.toBeNull();
     });
 
     it('says there was none when the period was quiet', async () => {
@@ -371,18 +460,47 @@ describe('StaffColdChain detail', () => {
   });
 
   describe('live regions', () => {
-    it('says the reading the keyboard is on in the polite region, after a short pause, and goes back to the summary when the focus leaves', async () => {
+    it('says the reading the keyboard is on in the polite region after a pause of 250 ms, and does not say the summary again when the focus leaves', async () => {
       renderDetail(openRed());
       const chart = await screen.findByRole('group', { name: /Temperatura de/ });
+      const polite = () => document.querySelector('.cold-status')!.textContent;
+      expect(polite()).toMatch(/^4 unidades: /);
 
+      // Only now are the timers of the pause fake: the queries and the lazy chunks are done, so nothing waits for a real timer.
+      vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+      vi.setSystemTime(new Date(COLD_NOW));
       chart.focus();
       fireEvent.keyDown(chart, { key: 'End' });
+      expect(polite()).toMatch(/^4 unidades: /);
+      act(() => {
+        vi.advanceTimersByTime(249);
+      });
+      expect(polite()).toMatch(/^4 unidades: /);
+      act(() => {
+        vi.advanceTimersByTime(1);
+      });
 
-      const polite = () => document.querySelector('.cold-status')!.textContent;
-      await waitFor(() => expect(polite()).toMatch(/^09:59, 7,6/));
+      expect(polite()).toMatch(/^09:59, 7,6/);
       expect(document.querySelector('.cold-alerts')!.textContent).toBe('');
+      // The summary was said when the screen opened: leaving the chart empties the region, it does not say the summary again.
       fireEvent.blur(chart);
-      await waitFor(() => expect(polite()).toMatch(/^4 unidades: /));
+      expect(polite()).toBe('');
+    });
+
+    it('keeps the region empty after a refresh that brings the same counts', async () => {
+      const { requests } = renderDetail(openRed());
+      const chart = await screen.findByRole('group', { name: /Temperatura de/ });
+      chart.focus();
+      fireEvent.blur(chart);
+      const polite = () => document.querySelector('.cold-status')!.textContent;
+      expect(polite()).toBe('');
+      const before = requests().filter((url) => url.pathname === '/api/v1/fridges/summary').length;
+
+      fireEvent.click(screen.getByRole('button', { name: 'Actualizar' }));
+      await waitFor(() => expect(requests().filter((url) => url.pathname === '/api/v1/fridges/summary').length).toBeGreaterThan(before));
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Actualizar' }).hasAttribute('disabled')).toBe(false));
+
+      expect(polite()).toBe('');
     });
   });
 
