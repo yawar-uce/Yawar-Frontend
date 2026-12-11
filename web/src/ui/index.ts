@@ -8,6 +8,7 @@ export {
   type ButtonSize,
   type ButtonVariant,
 } from './Button';
+export { Icon, type IconProps, type IconSize } from './Icon';
 export { Card, type CardHeadingLevel, type CardProps } from './Card';
 export {
   Field,

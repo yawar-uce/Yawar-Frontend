@@ -29,6 +29,15 @@ describe('EmptyState', () => {
     expect(wrapper?.contains(screen.getByTestId('art'))).toBe(true);
   });
 
+  it('shows a decorative icon unless an illustration is given', () => {
+    const plain = render(<EmptyState title="Vacio" />);
+    expect(plain.container.querySelector('.ui-state__icon')?.getAttribute('aria-hidden')).toBe('true');
+    cleanup();
+
+    const art = render(<EmptyState title="Vacio" illustration={<svg />} />);
+    expect(art.container.querySelector('.ui-state__icon')).toBeNull();
+  });
+
   it('merges a custom className', () => {
     const { container } = render(<EmptyState title="Vacío" className="extra" />);
 

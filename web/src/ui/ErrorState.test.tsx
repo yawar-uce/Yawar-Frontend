@@ -20,6 +20,13 @@ describe('ErrorState', () => {
     expect(screen.getByText('Intenta de nuevo más tarde').className).toBe('ui-state__detail');
   });
 
+  it('shows a decorative icon that does not change the accessible text', () => {
+    const { container } = render(<ErrorState />);
+
+    expect(container.querySelector('.ui-state__icon')?.getAttribute('aria-hidden')).toBe('true');
+    expect(screen.getByRole('alert').textContent).toBe('No pudimos cargar la informaci\u00f3n');
+  });
+
   it('has no retry button without onRetry', () => {
     render(<ErrorState />);
 
