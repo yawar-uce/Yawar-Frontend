@@ -37,15 +37,18 @@ const profile: DonorResponse = {
 };
 
 describe('validate', () => {
-  it('accepts the mandatory fields alone: weight, phone, Telegram and channel are optional', () => {
+  it('accepts birth date and sex alone: weight, phone, Telegram and channel are optional', () => {
     expect(validate(valid, today)).toEqual({});
   });
 
-  it('requires birth date and sex', () => {
-    const errors = validate({ ...valid, birthDate: '', sex: '' }, today);
+  it('does not require birth date or sex to save (RF-03, RN-11): they are needed only for the first donation', () => {
+    expect(validate({ ...valid, birthDate: '', sex: '' }, today)).toEqual({});
+    expect(validate({ ...valid, birthDate: '1995-03-07', sex: '' }, today)).toEqual({});
+    expect(validate({ ...valid, birthDate: '', sex: 'FEMALE' }, today)).toEqual({});
+  });
 
-    expect(errors.birthDate).toBe('Indica tu fecha de nacimiento.');
-    expect(errors.sex).toBe('Elige una opción.');
+  it('accepts a form that is completely empty', () => {
+    expect(validate(valuesFromProfile(profile), today)).toEqual({});
   });
 
   it.each(['1995-13-01', '1995-02-30', '07/03/1995', 'abc'])('rejects the date %s', (birthDate) => {
@@ -143,6 +146,10 @@ describe('toRequest', () => {
       preferredPointId: '7d444840-9dc0-11d1-b245-5ffdce74fad2',
       bloodType: 'A-',
     });
+  });
+
+  it('sends null, never an empty string, for a birth date and sex left empty', () => {
+    expect(toRequest(profile, { ...valid, birthDate: '', sex: '' })).toMatchObject({ birthDate: null, sex: null });
   });
 
   it('sends null for the optional fields left empty so the API clears them', () => {

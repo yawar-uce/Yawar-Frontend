@@ -67,17 +67,21 @@ export function parseWeight(value: string): number {
   return /^\d+(\.\d{1,2})?$/.test(text) ? Number(text) : Number.NaN;
 }
 
-/** Messages never repeat what was typed. Birth date and sex are the mandatory fields. */
+/**
+ * Messages never repeat what was typed. Nothing is mandatory to save (RF-03, RN-11; the contract of `PUT /donors/me` says
+ * "Nothing is mandatory to save"): a donor who signed up with Google must be able to save any part of the profile. Birth date
+ * and sex are needed only to record the first donation, and the form says so; here only the format of what was typed is
+ * checked. The server stays the authority on what it accepts.
+ */
 export function validate(values: ProfileFormValues, today: Date = new Date()): ProfileFormErrors {
   const errors: ProfileFormErrors = {};
 
-  if (!values.birthDate) errors.birthDate = 'Indica tu fecha de nacimiento.';
-  else if (!isRealDate(values.birthDate)) errors.birthDate = 'Escribe una fecha válida.';
-  else if (values.birthDate > isoDate(today)) {
-    errors.birthDate = 'La fecha de nacimiento no puede estar en el futuro.';
+  if (values.birthDate) {
+    if (!isRealDate(values.birthDate)) errors.birthDate = 'Escribe una fecha válida.';
+    else if (values.birthDate > isoDate(today)) {
+      errors.birthDate = 'La fecha de nacimiento no puede estar en el futuro.';
+    }
   }
-
-  if (!values.sex) errors.sex = 'Elige una opción.';
 
   if (values.weightKg.trim()) {
     const weight = parseWeight(values.weightKg);
@@ -107,7 +111,8 @@ export function toRequest(profile: DonorResponse, values: ProfileFormValues): Up
   const telegram = values.telegramUsername.trim().replace(/^@/, '');
   return {
     ...toUpdateRequest(profile),
-    birthDate: values.birthDate,
+    // An empty field is null, not '': the API clears what is null, and '' is not a date.
+    birthDate: values.birthDate || null,
     sex: values.sex || null,
     weightKg: values.weightKg.trim() ? parseWeight(values.weightKg) : null,
     phone: phone || null,
