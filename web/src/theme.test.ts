@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { getThemePreference, setThemePreference, THEME_STORAGE_KEY } from './theme';
+import { applyStoredTheme, getThemePreference, setThemePreference, THEME_STORAGE_KEY } from './theme';
 
 const root = () => document.documentElement;
 
@@ -11,6 +11,27 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks();
+});
+
+describe('applyStoredTheme', () => {
+  it('applies a stored dark preference', () => {
+    window.localStorage.setItem('yawar.theme', 'dark');
+    applyStoredTheme();
+    expect(root().getAttribute('data-theme')).toBe('dark');
+  });
+
+  it('sets no attribute when nothing is stored', () => {
+    applyStoredTheme();
+    expect(root().hasAttribute('data-theme')).toBe(false);
+  });
+
+  it('does not crash when storage throws', () => {
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new Error('blocked');
+    });
+    expect(() => applyStoredTheme()).not.toThrow();
+    expect(root().hasAttribute('data-theme')).toBe(false);
+  });
 });
 
 describe('theme preference', () => {

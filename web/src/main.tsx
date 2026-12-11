@@ -8,6 +8,7 @@ import { ApiContext } from './api/context';
 import { App } from './App';
 import { AuthProvider } from './auth/AuthProvider';
 import { createKeycloakAuth } from './auth/keycloakAuth';
+import { applyStoredTheme } from './theme';
 import { apiUrl, keycloakConfig, silentSso } from './config';
 import '@fontsource-variable/atkinson-hyperlegible-next';
 import '@fontsource-variable/bricolage-grotesque/standard.css';
@@ -18,6 +19,8 @@ const auth = createKeycloakAuth(new Keycloak(keycloakConfig), window.location.or
   silentSso,
 });
 const api = createApiClient({ baseUrl: apiUrl, getToken: auth.getToken });
+
+applyStoredTheme();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

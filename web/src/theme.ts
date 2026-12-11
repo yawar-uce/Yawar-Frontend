@@ -15,6 +15,14 @@ export function getThemePreference(): ThemePreference {
   }
 }
 
+/** Applies the stored choice at startup; no-op for 'system' (the CSS follows the OS). */
+export function applyStoredTheme(): void {
+  const preference = getThemePreference();
+  if (preference !== 'system') {
+    document.documentElement.setAttribute('data-theme', preference);
+  }
+}
+
 /** Applies the choice to <html data-theme> and persists it (only the choice, no personal data). */
 export function setThemePreference(preference: ThemePreference): void {
   const root = document.documentElement;
