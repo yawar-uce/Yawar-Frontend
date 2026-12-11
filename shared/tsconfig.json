@@ -1,5 +1,5 @@
 {
   "extends": "../tsconfig.base.json",
   "include": ["src"],
-  "exclude": ["src/**/*.functional.test.ts"]
+  "exclude": ["src/**/*.functional.test.ts", "src/**/*.contract.test.ts"]
 }
