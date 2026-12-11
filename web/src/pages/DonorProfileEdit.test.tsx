@@ -29,7 +29,12 @@ interface Handlers {
   get?: (call: number) => Response;
   put?: () => Response;
   post?: () => Response;
+  /** The pages of GET /donation-points; by default no open point. */
+  points?: (page: number) => Response;
 }
+
+const POINTS_URL = '/api/v1/donation-points';
+const noPoints = () => Response.json({ page: 0, size: 50, hasNext: false, items: [] });
 
 /** Stands in for the view the form returns to, and shows what the form handed over. */
 function ViewStub() {
@@ -37,10 +42,13 @@ function ViewStub() {
   return <p>Vista del perfil, guardado: {String(state?.saved === true)}</p>;
 }
 
-function renderEdit({ get, put, post }: Handlers) {
+function renderEdit({ get, put, post, points }: Handlers) {
   let gets = 0;
-  const fetchMock = vi.fn<typeof fetch>(async (_input, init) => {
+  const fetchMock = vi.fn<typeof fetch>(async (input, init) => {
     const method = init?.method ?? 'GET';
+    if (String(input).includes(POINTS_URL)) {
+      return (points ?? noPoints)(Number(new URL(String(input)).searchParams.get('page')));
+    }
     if (method === 'PUT') return (put ?? (() => new Response(null, { status: 500 })))();
     if (method === 'POST') return (post ?? (() => new Response(null, { status: 500 })))();
     gets += 1;
@@ -78,8 +86,9 @@ function renderEdit({ get, put, post }: Handlers) {
   return { auth, fetchMock };
 }
 
+/** The methods of the calls about the profile: the reads of the points have their own tests. */
 const methodsOf = (fetchMock: ReturnType<typeof renderEdit>['fetchMock']) =>
-  fetchMock.mock.calls.map(([, init]) => init?.method ?? 'GET');
+  fetchMock.mock.calls.filter(([input]) => !String(input).includes(POINTS_URL)).map(([, init]) => init?.method ?? 'GET');
 
 const putCall = (fetchMock: ReturnType<typeof renderEdit>['fetchMock']) =>
   fetchMock.mock.calls.find(([, init]) => init?.method === 'PUT')!;

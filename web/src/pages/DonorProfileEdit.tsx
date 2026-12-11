@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   getMyDonorProfile,
+  parseProblem,
   requestBloodTypeCorrection,
   updateMyDonorProfile,
   type DonorResponse,
@@ -29,6 +30,14 @@ import {
   type ProfileFormErrors,
   type ProfileFormValues,
 } from './profileForm';
+import {
+  NO_PREFERENCE,
+  POINT_INVALID,
+  POINTS_ERROR,
+  PREFERRED_POINT_LABEL,
+  selectorView,
+} from './preferredPointView';
+import { usePointCatalog } from './usePointCatalog';
 import './donor.css';
 
 // The control id is the field name, so Field derives the error id `<name>-error` that the tests and the focus code use.
@@ -63,6 +72,9 @@ function EditForm({ profile, etag, stale, onStale }: EditFormProps) {
   const birthDateInput = useRef<HTMLInputElement>(null);
   const [failedStatus, setFailedStatus] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
+  // The list of points is read for the selector only: it never blocks the rest of the form (RN-11).
+  const catalog = usePointCatalog();
+  const selector = selectorView({ status: catalog.status, catalog: catalog.data }, profile.preferredPointId ?? '');
 
   function change<K extends FieldName>(name: K, value: ProfileFormValues[K]) {
     setValues((current) => ({ ...current, [name]: value }));
@@ -95,7 +107,11 @@ function EditForm({ profile, etag, stale, onStale }: EditFormProps) {
       const status = failure instanceof Error ? statusOf(failure) : 0;
       setSaving(false);
       if (status === 412) onStale();
-      else setFailedStatus(status);
+      else if (status === 400 && parseProblem(failure).fields.includes('preferredPointId')) {
+        // The service names the point among the invalid fields: say it at the selector and put the focus there.
+        setErrors({ preferredPointId: POINT_INVALID });
+        document.getElementById(fieldId('preferredPointId'))?.focus();
+      } else setFailedStatus(status);
     }
   }
 
@@ -230,6 +246,32 @@ function EditForm({ profile, etag, stale, onStale }: EditFormProps) {
           <option value="EMAIL">Correo electrónico</option>
           <option value="PUSH">Notificaciones en la app</option>
         </Select>
+
+        <Select
+          label={PREFERRED_POINT_LABEL}
+          id={fieldId('preferredPointId')}
+          error={errors.preferredPointId}
+          announceError={false}
+          hint={selector.hint}
+          value={values.preferredPointId}
+          onChange={(event) => change('preferredPointId', event.target.value)}
+        >
+          <option value="">{NO_PREFERENCE}</option>
+          {selector.options.map((option) => (
+            <option key={option.id} value={option.id}>
+              {option.label}
+            </option>
+          ))}
+        </Select>
+        {catalog.isError && (
+          // Not a live region: it is already on the page when the form loads, and saving still works.
+          <Alert tone="warning" live={false}>
+            <p>{POINTS_ERROR}</p>
+            <Button variant="secondary" loading={catalog.isFetching} onClick={() => void catalog.refetch()}>
+              Reintentar cargar los puntos
+            </Button>
+          </Alert>
+        )}
 
         <div className="donor-actions">
           <Button type="submit" loading={saving}>
