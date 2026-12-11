@@ -1,5 +1,5 @@
-import { StrictMode } from 'react';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { StrictMode, useState } from 'react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Modal } from './Modal';
 
@@ -211,27 +211,84 @@ describe('Modal', () => {
     expect(screen.getByRole('dialog')).toBeDefined();
   });
 
-  it('releases the scroll lock, restores focus and calls onClose when the browser closes the dialog', () => {
-    const onClose = vi.fn();
+  it('releases the scroll lock, restores focus and calls onClose when the browser closes the dialog and the parent closes it', () => {
     const opener = document.createElement('button');
     document.body.appendChild(opener);
     opener.focus();
+    function Harness() {
+      const [open, setOpen] = useState(true);
+      return (
+        <Modal open={open} onClose={() => setOpen(false)} title="Título">
+          <button type="button">Dentro</button>
+        </Modal>
+      );
+    }
+    render(<Harness />);
+    screen.getByRole('button', { name: 'Dentro' }).focus();
+    const dialog = screen.getByRole('dialog');
+
+    // The browser closes the dialog (a second Esc): the parent answers by closing it.
+    dialog.removeAttribute('open');
+    fireEvent(dialog, new Event('close', { bubbles: false }));
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.body.classList.contains('ui-modal-open')).toBe(false);
+    expect(document.activeElement).toBe(opener);
+    opener.remove();
+  });
+
+  it('shows the dialog again when the browser closes it and the parent keeps it open (Chromium: a second Esc is not cancelable)', async () => {
+    const onClose = vi.fn();
     render(
       <Modal open onClose={onClose} title="Título">
         <button type="button">Dentro</button>
       </Modal>,
     );
-    screen.getByRole('button', { name: 'Dentro' }).focus();
     const dialog = screen.getByRole('dialog');
 
-    // Parent ignores onClose; the browser closes the dialog on the second Esc.
     dialog.removeAttribute('open');
     fireEvent(dialog, new Event('close', { bubbles: false }));
 
     expect(onClose).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(screen.getByRole('dialog').hasAttribute('open')).toBe(true));
+    expect(document.body.classList.contains('ui-modal-open')).toBe(true);
+  });
+
+  it('shows the dialog again at once, without asking the parent, when the browser closes a closeDisabled dialog', () => {
+    const onClose = vi.fn();
+    render(
+      <Modal open onClose={onClose} title="Título" closeDisabled>
+        x
+      </Modal>,
+    );
+    const dialog = screen.getByRole('dialog');
+
+    dialog.removeAttribute('open');
+    fireEvent(dialog, new Event('close', { bubbles: false }));
+
+    expect(dialog.hasAttribute('open')).toBe(true);
+    expect(onClose).not.toHaveBeenCalled();
+    expect(document.body.classList.contains('ui-modal-open')).toBe(true);
+  });
+
+  it('does not show a dialog again that the parent closed in answer to onClose', async () => {
+    function Harness() {
+      const [open, setOpen] = useState(true);
+      return (
+        <Modal open={open} onClose={() => setOpen(false)} title="Título">
+          x
+        </Modal>
+      );
+    }
+    render(<Harness />);
+    const dialog = screen.getByRole('dialog');
+
+    dialog.removeAttribute('open');
+    fireEvent(dialog, new Event('close', { bubbles: false }));
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    expect(dialog.hasAttribute('open')).toBe(false);
     expect(document.body.classList.contains('ui-modal-open')).toBe(false);
-    expect(document.activeElement).toBe(opener);
-    opener.remove();
   });
 
   it('ignores close events from a nested modal and does not call onClose after a normal close', () => {
