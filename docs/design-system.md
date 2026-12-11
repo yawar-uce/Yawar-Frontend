@@ -551,6 +551,27 @@ Profile, edit profile, consents, export, delete account and sign-up are built wi
 - The legacy rules in `styles.css` that only these screens used are gone. What remains is for the header, the role
   guard and the home page (`button`, `.button`, `button.secondary`, the hand-written `[role='alert']` box).
 
+### Donation points (`/donor/points`, HU-06, YAW-238)
+
+`web/src/pages/DonorPoints.tsx` (logic in `pointsView.ts`, layout in `points.css`). Read-only: booking comes with YAW-239.
+
+- Who: the API lets any signed-in user read the points, so the route is open to the donor and to every staff role
+  (`RequireRole`); the way back goes to `/donor` or `/staff`. A visitor is asked to sign in.
+- Data: `GET /api/v1/donation-points?page&size=20` through `listDonationPoints` (`@yawar/shared`), as an infinite query
+  with `hasNext` ("Cargar más"; the focus moves to the first point it adds). "Actualizado hace N s." shows the largest
+  `X-Data-Age` of the pages.
+- One `<article>` per point in a list: h2 name, "Fijo" or "Temporal" (with its validity dates), address, the weekly schedule
+  as a description list ("lunes a jueves: 08:00 a 12:00") and the free slots by day. The type and "Sin cupos" are words,
+  never colour alone.
+- Time: slots arrive as UTC instants; days and hours are always shown in America/Guayaquil (`guayaquilTime.ts` of
+  `@yawar/shared`, explicit `timeZone`), whatever the device zone. A slot at 00:00Z is 19:00 of the day before.
+- "Cómo llegar" is a plain https link to OpenStreetMap with the coordinates (no map script, no third-party code),
+  `target="_blank" rel="noopener noreferrer"`, and its name says it opens a new tab.
+- States: `LoadingState`, `EmptyState` ("Aún no hay puntos de donación abiertos."), `ErrorState` with "Reintentar" for a
+  failure that may pass (the message branches on the problem code, e.g. `busy-try-again`), "Ingresar de nuevo" on 401.
+- Tests: `web/e2e-mock/points.mock.spec.ts` serves the fixtures of `@yawar/shared/testing`, which
+  `shared/src/appointments.contract.test.ts` validates against `contracts/ms-appointments.openapi.yaml`.
+
 ## 13. Visual regression
 
 Playwright compares the main screens with baseline images (`toHaveScreenshot`) in `web/e2e-mock/visual.mock.spec.ts`,
