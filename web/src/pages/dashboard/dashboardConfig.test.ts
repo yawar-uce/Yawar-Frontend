@@ -95,7 +95,17 @@ describe('dashboard config', () => {
     const soon = ROLES.flatMap((role) => DASHBOARD_CARDS[role].filter((card) => !card.to).map((card) => `${role}/${card.id}`));
 
     expect(soon).toEqual(
-      expect.arrayContaining(['recruitment/record-donation', 'logistics/cold-chain', 'hospital/requests']),
+      expect.arrayContaining(['recruitment/campaigns', 'logistics/cold-chain', 'hospital/requests']),
     );
+    expect(soon).not.toContain('recruitment/record-donation');
+  });
+
+  it('links «Registrar donación» of recruitment, and only recruitment, to the reception of donors (HU-11)', () => {
+    expect(DASHBOARD_CARDS.recruitment.find((card) => card.id === 'record-donation')).toMatchObject({
+      title: 'Registrar donación',
+      to: '/staff/intake',
+    });
+    // The API answers 403 to the administrator on both intake operations, so no other role gets the card.
+    expect(ROLES.filter((role) => DASHBOARD_CARDS[role].some((card) => card.to === '/staff/intake'))).toEqual(['recruitment']);
   });
 });
