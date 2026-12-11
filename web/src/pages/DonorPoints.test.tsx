@@ -110,13 +110,23 @@ describe('DonorPoints', () => {
     const days = fixed.getAllByText(/^(Lunes|Viernes|Sábado) \d+ de diciembre$/).map((day) => ({
       day: day.textContent,
       slots: within(day.nextElementSibling as HTMLElement)
-        .getAllByRole('listitem')
-        .map((slot) => slot.textContent),
+        .getAllByRole('button')
+        .map((slot) => slot.getAttribute('aria-label')),
     }));
 
     expect(days).toEqual([
-      { day: 'Lunes 14 de diciembre', slots: ['08:00: 3 cupos', '08:30: 1 cupo'] },
-      { day: 'Viernes 18 de diciembre', slots: ['18:30: 2 cupos', '19:00: 4 cupos', '19:30: 1 cupo'] },
+      {
+        day: 'Lunes 14 de diciembre',
+        slots: ['Reservar el lunes 14 de diciembre a las 08:00, 3 cupos', 'Reservar el lunes 14 de diciembre a las 08:30, 1 cupo'],
+      },
+      {
+        day: 'Viernes 18 de diciembre',
+        slots: [
+          'Reservar el viernes 18 de diciembre a las 18:30, 2 cupos',
+          'Reservar el viernes 18 de diciembre a las 19:00, 4 cupos',
+          'Reservar el viernes 18 de diciembre a las 19:30, 1 cupo',
+        ],
+      },
     ]);
     expect(fixed.queryByText('Sábado 19 de diciembre')).toBeNull();
   });
@@ -142,35 +152,56 @@ describe('DonorPoints', () => {
     expect(screen.getByText('08:30')).toBeDefined();
   });
 
-  it('does not offer to book yet: no slot is a button and no "Reservar" exists', async () => {
+  it('offers a donor one button per free slot, named with the day, the hour and the places left', async () => {
     renderPoints(() => Response.json(POINTS_PAGE_ONLY));
     await screen.findByRole('article', { name: 'Cruz Roja Quito' });
 
-    expect(screen.queryByRole('button', { name: /reservar/i })).toBeNull();
-    expect(within(card('Cruz Roja Quito')).queryByRole('button')).toBeNull();
-    expect(screen.getByText(/Pronto podrás reservar desde aquí/)).toBeDefined();
+    const buttons = within(card('Cruz Roja Quito')).getAllByRole('button');
+
+    expect(buttons).toHaveLength(5);
+    expect(within(card('Cruz Roja Quito')).getByRole('button', { name: 'Reservar el lunes 14 de diciembre a las 08:00, 3 cupos' })).toBeDefined();
+    expect(screen.queryByText(/Pronto podrás reservar/)).toBeNull();
+  });
+
+  it('puts the visible time and places inside the accessible name of each slot (WCAG 2.5.3)', async () => {
+    renderPoints(() => Response.json(POINTS_PAGE_ONLY));
+    await screen.findByRole('article', { name: 'Cruz Roja Quito' });
+
+    for (const button of within(card('Cruz Roja Quito')).getAllByRole('button')) {
+      const name = button.getAttribute('aria-label') ?? '';
+      for (const visible of Array.from(button.querySelectorAll('span'), (span) => span.textContent ?? '')) expect(name).toContain(visible);
+    }
+  });
+
+  it('offers nothing to book at a point that has no free slot', async () => {
+    renderPoints(() => Response.json(POINTS_PAGE_ONLY));
+    await screen.findByRole('article', { name: POINT_NO_SLOTS.name });
+
+    expect(within(card(POINT_NO_SLOTS.name)).queryByRole('button')).toBeNull();
   });
 
   it.each([['recruitment'], ['logistics'], ['hospital'], ['administrator'], ['auditor'], ['donor', 'recruitment']] as const)(
-    'does not promise booking to staff (%s): the note only gives the time zone',
+    'gives staff (%s) no booking controls: the note only gives the time zone and the slots are plain text',
     async (...roles) => {
       renderPoints(() => Response.json(POINTS_PAGE_ONLY), [...roles]);
       await screen.findByRole('article', { name: 'Cruz Roja Quito' });
 
       expect(screen.getByText('Los horarios son hora de Ecuador.')).toBeDefined();
-      expect(screen.queryByText(/Pronto podrás reservar/)).toBeNull();
+      expect(screen.queryByText(/reservar/i)).toBeNull();
+      expect(screen.queryByRole('button', { name: /reservar/i })).toBeNull();
+      expect(within(card('Cruz Roja Quito')).queryByRole('button')).toBeNull();
     },
   );
 
-  it('tells a donor the hours are Ecuador time and that booking is coming', async () => {
+  it('tells a donor the hours are Ecuador time and to pick a slot to book', async () => {
     renderPoints(() => Response.json(POINTS_PAGE_ONLY), ['donor']);
     await screen.findByRole('article', { name: 'Cruz Roja Quito' });
 
-    expect(screen.getByText('Los horarios son hora de Ecuador. Pronto podrás reservar desde aquí.')).toBeDefined();
+    expect(screen.getByText('Los horarios son hora de Ecuador. Elige un horario para reservar tu cita.')).toBeDefined();
   });
 
-  it('shows the free slots as plain text rows, not as something to press', async () => {
-    renderPoints(() => Response.json(POINTS_PAGE_ONLY));
+  it('shows staff the free slots as plain text rows, not as something to press', async () => {
+    renderPoints(() => Response.json(POINTS_PAGE_ONLY), ['recruitment']);
     await screen.findByRole('article', { name: 'Cruz Roja Quito' });
 
     const slot = within(card('Cruz Roja Quito')).getByText('08:00').closest('li') as HTMLElement;
