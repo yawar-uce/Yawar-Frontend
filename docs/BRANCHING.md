@@ -113,8 +113,9 @@ PRs are merged with **Rebase and merge**, so every commit lands in `dev` as writ
 | 🚀 | `release` | promotion PRs and version tags only |
 
 Scopes — Backend: `ms-donors`, `platform`, `gateway`, `keycloak`, `ad`, `compose`, `kind`, `helm`,
-`terraform`, `ci`, `docs`, `deps`, `qa`. Frontend: `web`, `auth`, `ui`, `api-client`, `ci`, `docs`,
-`deps`, `qa`.
+`terraform`, `ci`, `docs`, `deps`, `qa`. Frontend: `web`, `auth`, `ui`, `api-client`, `desktop`, `mobile`,
+`ci`, `docs`, `deps`, `qa`. (`desktop` is the Electron app and `mobile` the Android app; the branch guard only
+requires a lowercase word, so the list is the convention, not a check.)
 
 Examples:
 ```
