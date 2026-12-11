@@ -95,9 +95,18 @@ describe('dashboard config', () => {
     const soon = ROLES.flatMap((role) => DASHBOARD_CARDS[role].filter((card) => !card.to).map((card) => `${role}/${card.id}`));
 
     expect(soon).toEqual(
-      expect.arrayContaining(['recruitment/campaigns', 'logistics/cold-chain', 'hospital/requests']),
+      expect.arrayContaining(['recruitment/campaigns', 'logistics/record-units', 'hospital/requests']),
     );
     expect(soon).not.toContain('recruitment/record-donation');
+    expect(soon).not.toContain('logistics/cold-chain');
+  });
+
+  it('links «Cadena de frío» of logistics, and only logistics, to the cold-chain screen (HU-14)', () => {
+    expect(DASHBOARD_CARDS.logistics.find((card) => card.id === 'cold-chain')).toMatchObject({
+      title: 'Cadena de frío',
+      to: '/staff/cold-chain',
+    });
+    expect(ROLES.filter((role) => DASHBOARD_CARDS[role].some((card) => card.to === '/staff/cold-chain'))).toEqual(['logistics']);
   });
 
   it('links «Registrar donación» of recruitment, and only recruitment, to the reception of donors (HU-11)', () => {

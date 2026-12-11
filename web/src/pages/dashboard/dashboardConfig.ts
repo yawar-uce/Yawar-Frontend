@@ -131,8 +131,9 @@ export const DASHBOARD_CARDS: Readonly<Record<Role, readonly DashboardCard[]>> =
     {
       id: 'cold-chain',
       title: 'Cadena de frío',
-      description: 'Registra refrigeradores y vigila sus temperaturas.',
+      description: 'Vigila la temperatura de cada refrigerador y sus excursiones.',
       icon: Snowflake,
+      to: '/staff/cold-chain',
     },
     // HU-18
     {

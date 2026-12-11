@@ -28,8 +28,8 @@ function renderWith(ui: ReactNode, roles: Role[] | null) {
 afterEach(cleanup);
 
 describe('CardGrid', () => {
-  // "Mi perfil" has a route; "Cadena de frío" (a staff task) is still pending.
-  const pending = DASHBOARD_CARDS.logistics.find((card) => card.id === 'cold-chain')!;
+  // "Mi perfil" has a route; "Registrar unidades" (a staff task) is still pending.
+  const pending = DASHBOARD_CARDS.logistics.find((card) => card.id === 'record-units')!;
   const cards = [DASHBOARD_CARDS.donor[0], pending];
 
   it('makes the title of a card with a route the link, and keeps the description as its description', () => {
@@ -46,7 +46,7 @@ describe('CardGrid', () => {
   it('shows a card without a route as plain text with a "Próximamente" badge', () => {
     renderWith(<CardGrid cards={cards} />, ['donor']);
 
-    const card = screen.getByRole('article', { name: 'Cadena de frío' });
+    const card = screen.getByRole('article', { name: 'Registrar unidades' });
 
     expect(within(card).getByText('Próximamente')).toBeDefined();
     expect(within(card).queryByRole('link')).toBeNull();
@@ -57,7 +57,7 @@ describe('CardGrid', () => {
   it('describes the heading of a pending card with its text and badge, so heading navigation announces the state', () => {
     renderWith(<CardGrid cards={cards} />, ['donor']);
 
-    const heading = screen.getByRole('heading', { level: 2, name: 'Cadena de frío' });
+    const heading = screen.getByRole('heading', { level: 2, name: 'Registrar unidades' });
     const ids = (heading.getAttribute('aria-describedby') ?? '').split(' ');
 
     expect(ids).toHaveLength(2);
@@ -98,8 +98,9 @@ describe('RoleDashboard', () => {
   it('does not invent data: only titles, descriptions and badges', () => {
     renderWith(<RoleDashboard role="logistics" />, ['logistics']);
 
-    expect(screen.getAllByText('Próximamente')).toHaveLength(DASHBOARD_CARDS.logistics.length);
-    expect(screen.queryByRole('link')).toBeNull();
+    // The cold chain has its screen (YAW-249): its card is the one link; the rest are still "Próximamente".
+    expect(screen.getAllByText('Próximamente')).toHaveLength(DASHBOARD_CARDS.logistics.length - 1);
+    expect(screen.getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual(['/staff/cold-chain']);
     expect(screen.queryByText(/\d/)).toBeNull();
   });
 
