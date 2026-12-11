@@ -81,6 +81,47 @@ for (const { width, height } of [
   }
 }
 
+// A long display name must not wrap the header onto a second row (which would push the whole page down): it is cut with an
+// ellipsis. It is compared with a short name at the narrowest width the app supports.
+async function headerOf(page: Page, name: string) {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await mockBackend(page, ['donor'], undefined, { name });
+  const layoutShift = await countLayoutShifts(page);
+  await page.goto('/');
+  await expect(page.locator('header nav .who')).toHaveText(name);
+  await page.waitForTimeout(500);
+  const measures = await page.evaluate(() => {
+    const who = document.querySelector('header nav .who') as HTMLElement;
+    const nav = document.querySelector('header nav') as HTMLElement;
+    return {
+      height: (document.querySelector('header') as HTMLElement).getBoundingClientRect().height,
+      truncated: who.scrollWidth > who.clientWidth,
+      textOverflow: getComputedStyle(who).textOverflow,
+      // Every control of the row ends inside the viewport, and the page has no sideways scroll.
+      fits: [...nav.children].every((child) => child.getBoundingClientRect().right <= window.innerWidth + 0.5),
+      pageWidth: document.documentElement.scrollWidth,
+    };
+  });
+  return { ...measures, cls: await layoutShift() };
+}
+
+test('a 40-character display name at 360 px is truncated: the header keeps its height and nothing shifts', async ({ page }) => {
+  const longName = 'Maria de los Angeles Fernandez Villacis!';
+  expect(longName).toHaveLength(40);
+  const short = await headerOf(page, 'Ana Prueba');
+  const long = await headerOf(await page.context().newPage(), longName);
+
+  expect(short.truncated).toBe(false);
+  expect(long.truncated).toBe(true);
+  expect(long.textOverflow).toBe('ellipsis');
+  expect(long.fits).toBe(true);
+  expect(long.pageWidth).toBeLessThanOrEqual(360);
+  // Same single row as the short name.
+  expect(long.height).toBe(short.height);
+  test.info().annotations.push({ type: 'CLS', description: long.cls.toFixed(4) });
+  expect(long.cls).toBeLessThan(0.1);
+});
+
 test('a signed-in user on /signup never sees the sign-up form: a loading state, then the start page', async ({ page }) => {
   await mockBackend(page, ['donor']);
   await delayToken(page, SLOW_TOKEN_MS);

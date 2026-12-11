@@ -53,7 +53,7 @@ export interface Backend {
 const base64url = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
 
 /** An unsigned JWT: keycloak-js decodes it and never checks the signature (the gateway does). */
-function jwt(roles: string[]): string {
+function jwt(roles: string[], name: string): string {
   const now = Math.floor(Date.now() / 1000);
   const claims = {
     exp: now + 3600,
@@ -65,7 +65,7 @@ function jwt(roles: string[]): string {
     typ: 'Bearer',
     azp: 'yawar-web',
     session_state: 'e2e-session',
-    name: 'Ana Prueba',
+    name,
     preferred_username: 'ana.prueba',
     email: 'ana.prueba@example.test',
     realm_access: { roles },
@@ -88,7 +88,7 @@ export async function mockBackend(
   page: Page | BrowserContext,
   roles: string[] = ['donor'],
   origin: string = ORIGIN,
-  { startSignedIn = true }: { startSignedIn?: boolean } = {},
+  { startSignedIn = true, name = 'Ana Prueba' }: { startSignedIn?: boolean; name?: string } = {},
 ): Promise<Backend> {
   const CORS = {
     'Access-Control-Allow-Origin': origin,
@@ -134,7 +134,7 @@ export async function mockBackend(
   });
 
   await page.route(`${KEYCLOAK}/token`, (route) => {
-    const token = jwt(roles);
+    const token = jwt(roles, name);
     return route.fulfill({
       json: {
         access_token: token,

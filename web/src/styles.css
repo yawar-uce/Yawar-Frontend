@@ -106,7 +106,16 @@ header nav .who {
   margin-left: auto;
 }
 
+/*
+ * The display name is cut with an ellipsis once it is wider than a cap: the account name is free text, and a long one must
+ * not wrap the header onto another row and shift the page. The cap is lower on a phone (see the media query below), where
+ * the logo, the name and "Cerrar sesión" share the first row.
+ */
 header nav .who {
+  max-inline-size: 16rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   color: var(--vein);
   font-size: var(--step--1);
 }
@@ -288,18 +297,17 @@ button.secondary:hover {
     font-size: var(--step--1);
   }
 
+  /* 360 px wide: 16 px of padding and 12 px between items leave 6 rem for the name beside the logo and the button. */
+  header nav .who {
+    max-inline-size: 6rem;
+  }
+
   .header-placeholder--link {
     width: 5.2rem;
   }
 
   .header-placeholder--button {
     width: 7.25rem;
-  }
-
-  header nav .who {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
 
   main {
