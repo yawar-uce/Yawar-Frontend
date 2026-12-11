@@ -60,6 +60,8 @@ export interface AppointmentsBackend {
   busy(times: number): void;
   /** The next POST is applied, but the connection drops before the app gets the answer. */
   loseNextPostAnswer(): void;
+  /** The next POST waits this long before the server looks at it (the request is in flight meanwhile). */
+  delayNextPost(milliseconds: number): void;
   /** Another device changed the appointment: its version moves on, so the ETag the app holds is stale. */
   editElsewhere(id: string): void;
   /** The same appointment as `GET /appointments/me` would serve it, with its ETag. */
@@ -110,6 +112,7 @@ export async function appointmentsBackend(page: Page | BrowserContext, { origin 
   let ineligible: { date: string; withDate: boolean } | null = null;
   let busyLeft = 0;
   let loseAnswer = false;
+  let postDelayMs = 0;
   let counter = 0;
 
   const findSlot = (slotId: string) => {
@@ -233,6 +236,11 @@ export async function appointmentsBackend(page: Page | BrowserContext, { origin 
       }
       const slotId = body.slotId;
 
+      if (postDelayMs > 0) {
+        const wait = postDelayMs;
+        postDelayMs = 0;
+        await new Promise((resolve) => setTimeout(resolve, wait));
+      }
       // The same key: the same slot gives the stored answer again and takes no second place; another slot is a mistake.
       const seen = keys.get(key);
       if (seen) {
@@ -364,6 +372,9 @@ export async function appointmentsBackend(page: Page | BrowserContext, { origin 
     },
     loseNextPostAnswer: () => {
       loseAnswer = true;
+    },
+    delayNextPost: (milliseconds) => {
+      postDelayMs = milliseconds;
     },
     editElsewhere: (id) => {
       const record = records.find((entry) => entry.id === id);

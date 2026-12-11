@@ -350,11 +350,11 @@ test.describe('my appointments, cancel and reschedule', () => {
     await expect(picker.getByRole('heading', { level: 3 }).first()).toHaveText('Cruz Roja Quito (tu punto)');
     await expect(picker.getByRole('button', { name: /a las 08:00,/ })).toHaveCount(0);
     await picker.getByRole('button', { name: MOVE_0830 }).click();
-    const confirm = dialog(page, 'Confirma el cambio');
+    const confirm = dialog(page, 'Confirma la reprogramación');
     await expect(confirm.getByText('08:30 (hora de Ecuador)')).toBeVisible();
-    await confirm.getByRole('button', { name: 'Confirmar cambio' }).click();
-    await expect(dialog(page, 'Tu cita se cambió')).toContainText('Tu cita se cambió a Cruz Roja Quito el lunes 14 de diciembre a las 08:30 (hora de Ecuador).');
-    await dialog(page, 'Tu cita se cambió').getByRole('button', { name: 'Cerrar', exact: true }).click();
+    await confirm.getByRole('button', { name: 'Confirmar reprogramación' }).click();
+    await expect(dialog(page, 'Tu cita se reprogramó')).toContainText('Tu cita se reprogramó para Cruz Roja Quito el lunes 14 de diciembre a las 08:30 (hora de Ecuador).');
+    await dialog(page, 'Tu cita se reprogramó').getByRole('button', { name: 'Cerrar', exact: true }).click();
 
     await expect(page.getByText('Lunes 14 de diciembre de 2026 a las 08:30')).toBeVisible();
     await expect(h1(page, 'Mis citas')).toBeFocused();
@@ -377,8 +377,8 @@ test.describe('my appointments, cancel and reschedule', () => {
     const picker = dialog(page, 'Reprograma tu cita');
     await expect(picker.getByRole('heading', { level: 3 })).toHaveText(['Cruz Roja Quito (tu punto)', 'Jornada Universidad Central']);
     await picker.getByRole('button', { name: /^Reprogramar para el miércoles 16 de diciembre a las 09:00/ }).click();
-    await dialog(page, 'Confirma el cambio').getByRole('button', { name: 'Confirmar cambio' }).click();
-    await dialog(page, 'Tu cita se cambió').getByRole('button', { name: 'Cerrar', exact: true }).click();
+    await dialog(page, 'Confirma la reprogramación').getByRole('button', { name: 'Confirmar reprogramación' }).click();
+    await dialog(page, 'Tu cita se reprogramó').getByRole('button', { name: 'Cerrar', exact: true }).click();
 
     await expect(page.getByRole('article', { name: POINT_TEMPORARY.name })).toBeVisible();
     expect(api.active()[0].pointId).toBe(POINT_TEMPORARY.id);
@@ -392,11 +392,11 @@ test.describe('my appointments, cancel and reschedule', () => {
     await dialog(page, 'Reprograma tu cita').getByRole('button', { name: MOVE_0830 }).click();
     api.editElsewhere(seeded.id);
 
-    await dialog(page, 'Confirma el cambio').getByRole('button', { name: 'Confirmar cambio' }).click();
+    await dialog(page, 'Confirma la reprogramación').getByRole('button', { name: 'Confirmar reprogramación' }).click();
 
     await expect(page.getByText('Tu cita cambió desde otro dispositivo')).toBeVisible();
-    await dialog(page, 'Confirma el cambio').getByRole('button', { name: 'Confirmar cambio' }).click();
-    await expect(dialog(page, 'Tu cita se cambió')).toBeVisible();
+    await dialog(page, 'Confirma la reprogramación').getByRole('button', { name: 'Confirmar reprogramación' }).click();
+    await expect(dialog(page, 'Tu cita se reprogramó')).toBeVisible();
     expect(api.calls.filter((call) => call.method === 'PUT').map((call) => call.ifMatch)).toEqual(['"0"', '"1"']);
     expect(api.active()[0].slotId).toBe(MON_0830.id);
   });
@@ -409,7 +409,7 @@ test.describe('my appointments, cancel and reschedule', () => {
     await dialog(page, 'Reprograma tu cita').getByRole('button', { name: MOVE_0830 }).click();
     api.takeElsewhere(MON_0830.id);
 
-    await dialog(page, 'Confirma el cambio').getByRole('button', { name: 'Confirmar cambio' }).click();
+    await dialog(page, 'Confirma la reprogramación').getByRole('button', { name: 'Confirmar reprogramación' }).click();
 
     const picker = dialog(page, 'Reprograma tu cita');
     await expect(picker.getByText('Ese cupo ya no está disponible. Elige otro horario.')).toBeVisible();
@@ -418,7 +418,7 @@ test.describe('my appointments, cancel and reschedule', () => {
     expect(api.active()[0].slotId).toBe(MON_0800.id);
   });
 
-  test('reschedule 422 not-eligible: says from which day she can donate', async ({ page }) => {
+  test('reschedule 422 not-eligible: says from which day she can donate and goes back to the choice of slot', async ({ page }) => {
     const api = await setup(page);
     api.seed(MON_0800.id);
     api.notEligibleUntil('2027-03-04');
@@ -426,9 +426,11 @@ test.describe('my appointments, cancel and reschedule', () => {
     await page.getByRole('button', { name: 'Reprogramar la cita el lunes 14 de diciembre a las 08:00' }).click();
     await dialog(page, 'Reprograma tu cita').getByRole('button', { name: MOVE_0830 }).click();
 
-    await dialog(page, 'Confirma el cambio').getByRole('button', { name: 'Confirmar cambio' }).click();
+    await dialog(page, 'Confirma la reprogramación').getByRole('button', { name: 'Confirmar reprogramación' }).click();
 
-    await expect(page.getByRole('alert')).toHaveText('Puedes donar desde el 4 de marzo de 2027.');
+    const picker = dialog(page, 'Reprograma tu cita');
+    await expect(picker.getByText('Puedes donar desde el 4 de marzo de 2027. Elige un horario desde ese día.')).toBeVisible();
+    expect(api.active()[0].slotId).toBe(MON_0800.id);
   });
 
   test('empty: no appointments says so and leads to the points', async ({ page }) => {
@@ -441,21 +443,56 @@ test.describe('my appointments, cancel and reschedule', () => {
   });
 });
 
-test.describe('a device in Tokyo', () => {
-  test.use({ timezoneId: 'Asia/Tokyo' });
+// One zone ahead of Ecuador (Tokyo, UTC+9) and one behind it (Los Angeles, UTC-8 in December): the hours and the day of the
+// appointment are always those of Ecuador, and so is the day of the not-eligible notice.
+for (const timezoneId of ['Asia/Tokyo', 'America/Los_Angeles']) {
+  test.describe(`a device in ${timezoneId}`, () => {
+    test.use({ timezoneId });
 
-  test('the hours stay in Ecuador time in the slots, the confirmation and Mis citas', async ({ page }) => {
-    await setup(page);
+    test('the hours stay in Ecuador time in the slots, the confirmation and Mis citas', async ({ page }) => {
+      await setup(page);
+      await openPoints(page);
+      expect(await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone)).toBe(timezoneId);
+
+      await page.getByRole('button', { name: SLOT_0800 }).click();
+      await expect(dialog(page, 'Confirma tu reserva').getByText('08:00 (hora de Ecuador)')).toBeVisible();
+      await dialog(page, 'Confirma tu reserva').getByRole('button', { name: 'Confirmar reserva' }).click();
+      await expect(dialog(page, 'Tu cita está reservada')).toContainText('el lunes 14 de diciembre a las 08:00');
+      await dialog(page, 'Tu cita está reservada').getByRole('link', { name: 'Ver mis citas' }).click();
+
+      await expect(page.getByText('Lunes 14 de diciembre de 2026 a las 08:00')).toBeVisible();
+    });
+
+    test('the not-eligible notice names the same calendar day as in Ecuador', async ({ page }) => {
+      const api = await setup(page);
+      api.notEligibleUntil('2027-03-04');
+      await openPoints(page);
+
+      await book(page);
+
+      await expect(page.getByRole('alert')).toHaveText('Puedes donar desde el 4 de marzo de 2027.');
+    });
+  });
+}
+
+test.describe('Escape twice while the booking is in flight', () => {
+  test('the answer still shows the appointment, and the slots keep working', async ({ page }) => {
+    const api = await setup(page);
+    api.delayNextPost(1500);
     await openPoints(page);
-    expect(await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone)).toBe('Asia/Tokyo');
-
     await page.getByRole('button', { name: SLOT_0800 }).click();
-    await expect(dialog(page, 'Confirma tu reserva').getByText('08:00 (hora de Ecuador)')).toBeVisible();
     await dialog(page, 'Confirma tu reserva').getByRole('button', { name: 'Confirmar reserva' }).click();
-    await expect(dialog(page, 'Tu cita está reservada')).toContainText('el lunes 14 de diciembre a las 08:00');
-    await dialog(page, 'Tu cita está reservada').getByRole('link', { name: 'Ver mis citas' }).click();
 
-    await expect(page.getByText('Lunes 14 de diciembre de 2026 a las 08:00')).toBeVisible();
+    // Chromium treats a second Escape as one the page cannot cancel: the dialog must stay on the screen all the same.
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+
+    await expect(dialog(page, 'Tu cita está reservada')).toBeVisible();
+    expect(posts(api)).toHaveLength(1);
+    await dialog(page, 'Tu cita está reservada').getByRole('button', { name: 'Cerrar', exact: true }).click();
+    // A later click on another slot opens its dialog: the page is not left inert behind a closed dialog.
+    await page.getByRole('button', { name: SLOT_0830 }).click();
+    await expect(dialog(page, 'Confirma tu reserva')).toBeVisible();
   });
 });
 
@@ -496,9 +533,9 @@ for (const name of ['Claro', 'Oscuro']) {
     await expect(dialog(page, 'Reprograma tu cita').getByRole('button', { name: /^Reprogramar para/ }).first()).toBeVisible();
     await expectNoSeriousA11yViolations(page);
     await dialog(page, 'Reprograma tu cita').getByRole('button', { name: /^Reprogramar para/ }).first().click();
-    await expect(dialog(page, 'Confirma el cambio')).toBeVisible();
+    await expect(dialog(page, 'Confirma la reprogramación')).toBeVisible();
     await expectNoSeriousA11yViolations(page);
-    await dialog(page, 'Confirma el cambio').getByRole('button', { name: 'Elegir otro horario' }).click();
+    await dialog(page, 'Confirma la reprogramación').getByRole('button', { name: 'Elegir otro horario' }).click();
     await dialog(page, 'Reprograma tu cita').getByRole('button', { name: 'Cerrar', exact: true }).click();
 
     await page.getByRole('button', { name: 'Cancelar cita el lunes 14 de diciembre a las 08:00' }).click();
