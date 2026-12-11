@@ -2,7 +2,7 @@
 // phone has no network: every screen that matters needs the API Gateway. When the WebView reports it (navigator.onLine and
 // the offline event) a full-screen overlay says «No hay conexión»; when the network comes back (the online event) it closes by
 // itself. There is no timer and no request: the data of the app refetches itself on reconnection (TanStack Query), and
-// «Reintentar» only looks at what the WebView says again. A server that does not answer on a phone that does have a network
+// «Reintentar» only looks at what the WebView says again. Escape does not dismiss it, not even a second one in a row. A server that does not answer on a phone that does have a network
 // is told by the app's own error states, and by error.html when a page cannot be loaded at all.
 import { createOfflineState, NO_NETWORK, RECONNECTED } from './offlineState.js';
 import { OVERLAY_BOX, partsOf, showView } from './offlineView.js';
@@ -46,6 +46,12 @@ export function createOfflineOverlay({ window, document, app = document.getEleme
       // A modal dialog opened last is on top of the ones opened before and the only one that can be used, also when a
       // dialog of the app is open. The donor cannot dismiss it: Escape only asks to close it, and the answer is no.
       overlay.addEventListener('cancel', (event) => event.preventDefault());
+      // A second Escape in a row is not cancelable: the browser closes the dialog without asking. While the phone is offline
+      // (the overlay still exists) it is opened again, so the donor cannot dismiss it either way.
+      const element = overlay;
+      element.addEventListener('close', () => {
+        if (overlay === element && element.isConnected && typeof element.showModal === 'function') element.showModal();
+      });
       if (typeof overlay.showModal === 'function') overlay.showModal();
       else overlay.setAttribute('open', '');
       app?.setAttribute('inert', '');
@@ -57,9 +63,11 @@ export function createOfflineOverlay({ window, document, app = document.getEleme
 
   function close() {
     if (!overlay) return;
-    if (typeof overlay.close === 'function') overlay.close();
-    overlay.remove();
+    const closing = overlay;
+    // Forgotten first: its `close` event must not open it again (see open).
     overlay = null;
+    if (typeof closing.close === 'function') closing.close();
+    closing.remove();
     app?.removeAttribute('inert');
     if (returnFocus?.isConnected) returnFocus.focus();
     returnFocus = null;

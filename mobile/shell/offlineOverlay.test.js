@@ -102,6 +102,46 @@ describe('the offline overlay', () => {
     expect(overlay()).not.toBeNull();
   });
 
+  it('opens again when the browser closes it without asking (a second Escape in a row cannot be cancelled), while offline', () => {
+    const proto = HTMLDialogElement.prototype;
+    const original = { showModal: proto.showModal, close: proto.close };
+    const shown = [];
+    proto.showModal = function showModal() {
+      shown.push(this.id);
+      this.setAttribute('open', '');
+    };
+    // The browser's close: the dialog is closed first and the `close` event follows.
+    proto.close = function close() {
+      this.removeAttribute('open');
+      this.dispatchEvent(new Event('close'));
+    };
+    try {
+      page();
+      const offlinePhone = phone({ online: false });
+      const handle = createOfflineOverlay({ window: offlinePhone, document });
+      expect(shown).toEqual(['yawar-offline']);
+
+      overlay().close(); // what the second Escape does
+
+      expect(shown).toEqual(['yawar-offline', 'yawar-offline']);
+      expect(overlay().hasAttribute('open')).toBe(true);
+      expect(handle.isShowing()).toBe(true);
+      expect(document.getElementById('root').hasAttribute('inert')).toBe(true);
+
+      // When the network is back it closes for good: its own close does not open it again.
+      offlinePhone.go(true);
+
+      expect(overlay()).toBeNull();
+      expect(handle.isShowing()).toBe(false);
+      expect(shown).toHaveLength(2);
+    } finally {
+      for (const [name, value] of Object.entries(original)) {
+        if (value) proto[name] = value;
+        else delete proto[name];
+      }
+    }
+  });
+
   it('uses no timer: nothing is scheduled while it waits', () => {
     const timers = vi.spyOn(globalThis, 'setInterval');
     const timeouts = vi.spyOn(globalThis, 'setTimeout');
