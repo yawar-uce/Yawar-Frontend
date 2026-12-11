@@ -54,7 +54,12 @@ export default tseslint.config(
     },
   },
   {
-    files: ['web/e2e/**/*.ts', 'web/e2e-mock/**/*.ts', 'web/playwright.config.ts', 'web/playwright.mock.config.ts', 'desktop/**/*.{js,mjs,ts}', 'mobile/**/*.{mjs,ts}', 'scripts/**/*.mjs'],
+    files: ['web/e2e/**/*.ts', 'web/e2e-mock/**/*.ts', 'web/playwright.config.ts', 'web/playwright.mock.config.ts', 'desktop/**/*.{js,mjs,ts}', 'mobile/**/*.{mjs,ts}', 'mobile/test/**/*.js', 'mobile/vitest.config.js', 'scripts/**/*.mjs'],
     languageOptions: { globals: globals.node },
+  },
+  {
+    // The shell of the Android app runs in its WebView, next to the web app.
+    files: ['mobile/shell/**/*.js'],
+    languageOptions: { globals: globals.browser },
   },
 );
