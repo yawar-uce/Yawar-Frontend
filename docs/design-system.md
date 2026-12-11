@@ -187,6 +187,20 @@ isotype plus the "Yawar" wordmark.
   test fails when that list and the `lucide-react` imports differ. The design system page renders the list.
 - The build ships `third-party-licenses.txt` with the Lucide and font licences (see `ASSETS.md`).
 
+### Illustrations and motifs
+
+- `HeroArt` (`web/src/brand/HeroArt.tsx`) is the illustration of the visitor home page. It is decorative
+  (`aria-hidden`), coloured only with design tokens (so it follows the light and dark themes) and has an explicit
+  `viewBox` and size, so the browser reserves its space and the page does not shift while it loads.
+- The stepped section marker (`.home-section__title::before`, a `clip-path` of three terraces) is decorative and only
+  goes before `h2` section titles. Do not use it on other headings or as a bullet.
+- Register every new illustration in `ASSETS.md` (author, licence, date) in the same pull request.
+- The page footer (`web/src/brand/SiteFooter.tsx`) is the site's `contentinfo` landmark. `App` renders it as a sibling of
+  `<main>` on every route, once the session is known; the sign-up and sign-in links appear only for a visitor. Never put a
+  `<footer>` inside `<main>`: it would lose its landmark role.
+- Page calls to action must not repeat the names of the header controls ("Crear cuenta", "Iniciar sesión"): every link
+  and button on a screen keeps a unique accessible name. Do not promise in a call to action what the app cannot show yet.
+
 ## 9. Components
 
 Base components live in `web/src/ui/` (exported from `index.ts`); their styles are in `ui/ui.css`, which
@@ -408,6 +422,11 @@ not part of the main bundle.
 Rule: every lazy route is wrapped in `RouteErrorBoundary` + `Suspense`. A failed chunk download then shows
 an error state with "Reintentar" (it reloads the page, because `React.lazy` caches the rejected import)
 instead of a blank app.
+
+Add lazy routes with `lazyRoute(() => import('./pages/X'), 'X')` in `App.tsx`: the first argument loads the module and
+the second is the name of the exported page component. Call it at module scope, never inside a component, so each page
+keeps a stable identity. It already wraps the page in `RouteErrorBoundary` + `Suspense`. Keep the landing page (`Home`)
+eager: it is the LCP.
 
 When you add or change a component, add its states to the page. The end-to-end suite
 (`web/e2e-mock/designSystem.mock.spec.ts`) opens it at 360, 768, 1024 and 1440 px and checks, in a real
