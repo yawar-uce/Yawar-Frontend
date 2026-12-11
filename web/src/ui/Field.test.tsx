@@ -103,6 +103,49 @@ describe('TextInput', () => {
   });
 });
 
+describe('aria-describedby merging', () => {
+  it('TextInput keeps a consumer aria-describedby together with the hint and error ids', () => {
+    render(
+      <>
+        <p id="extra">Ayuda externa</p>
+        <TextInput label="Teléfono" hint="Con código de país" error="No válido" aria-describedby="extra" />
+      </>,
+    );
+
+    const input = screen.getByLabelText('Teléfono');
+    const hint = screen.getByText('Con código de país');
+    const error = screen.getByRole('alert');
+    expect(input.getAttribute('aria-describedby')).toBe(`${hint.id} ${error.id} extra`);
+  });
+
+  it('TextInput uses only the consumer aria-describedby when there is no hint or error', () => {
+    render(<TextInput label="Nombre" aria-describedby="extra" />);
+
+    expect(screen.getByLabelText('Nombre').getAttribute('aria-describedby')).toBe('extra');
+  });
+
+  it('Select keeps a consumer aria-describedby together with the hint id', () => {
+    render(
+      <Select label="Canal" hint="Cómo te avisamos" aria-describedby="extra">
+        <option value="a">A</option>
+      </Select>,
+    );
+
+    const hint = screen.getByText('Cómo te avisamos');
+    expect(screen.getByLabelText('Canal').getAttribute('aria-describedby')).toBe(`${hint.id} extra`);
+  });
+
+  it('Select uses only the consumer aria-describedby when there is no hint or error', () => {
+    render(
+      <Select label="Canal" aria-describedby="extra">
+        <option value="a">A</option>
+      </Select>,
+    );
+
+    expect(screen.getByLabelText('Canal').getAttribute('aria-describedby')).toBe('extra');
+  });
+});
+
 describe('Select', () => {
   it('associates the label and lets the user pick an option', () => {
     const onChange = vi.fn();

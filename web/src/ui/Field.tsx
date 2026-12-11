@@ -7,6 +7,11 @@ import {
 } from 'react';
 
 /** Attributes a control needs to be wired to its Field. */
+/** Joins aria-describedby id lists, skipping empty ones. */
+function mergeIds(...lists: (string | undefined)[]): string | undefined {
+  return lists.filter(Boolean).join(' ') || undefined;
+}
+
 export interface FieldControlProps {
   id: string;
   'aria-describedby'?: string;
@@ -68,13 +73,17 @@ type FieldWrapperProps = Pick<FieldProps, 'label' | 'hint' | 'error' | 'required
 export type TextInputProps = FieldWrapperProps & Omit<InputHTMLAttributes<HTMLInputElement>, 'required'>;
 
 export const TextInput = forwardRef<HTMLInputElement, TextInputProps>(function TextInput(
-  { label, hint, error, required, id, className, type = 'text', ...rest },
+  { label, hint, error, required, id, className, type = 'text', 'aria-describedby': describedBy, ...rest },
   ref,
 ) {
   return (
     <Field label={label} hint={hint} error={error} required={required} id={id}>
       {(control) => (
-        <input {...rest} {...control} ref={ref} type={type} className={['ui-input', className].filter(Boolean).join(' ')} />
+        <input
+          {...rest}
+          {...control}
+          aria-describedby={mergeIds(control['aria-describedby'], describedBy)}
+          ref={ref} type={type} className={['ui-input', className].filter(Boolean).join(' ')} />
       )}
     </Field>
   );
@@ -83,14 +92,18 @@ export const TextInput = forwardRef<HTMLInputElement, TextInputProps>(function T
 export type SelectProps = FieldWrapperProps & Omit<SelectHTMLAttributes<HTMLSelectElement>, 'required'>;
 
 export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select(
-  { label, hint, error, required, id, className, children, ...rest },
+  { label, hint, error, required, id, className, children, 'aria-describedby': describedBy, ...rest },
   ref,
 ) {
   return (
     <Field label={label} hint={hint} error={error} required={required} id={id}>
       {(control) => (
         <span className="ui-select">
-          <select {...rest} {...control} ref={ref} className={['ui-input', className].filter(Boolean).join(' ')}>
+          <select
+            {...rest}
+            {...control}
+            aria-describedby={mergeIds(control['aria-describedby'], describedBy)}
+            ref={ref} className={['ui-input', className].filter(Boolean).join(' ')}>
             {children}
           </select>
         </span>
