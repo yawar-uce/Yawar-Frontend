@@ -29,6 +29,14 @@ stack first (`make up` in Yawar-Backend); the app must run on http://localhost:5
 redirect URI. Defaults target the local stack; override them with the variables in `web/.env.example`.
 Tokens stay in memory: a reload restores the session with a silent check against Keycloak. Any host that
 serves the build must answer unknown paths (such as `/callback`) with `index.html`.
+The session check is bounded (`web/src/auth/initTimeout.ts`), so a slow or unreachable Keycloak cannot hold the app for
+ever. Two different things bound it: keycloak-js `messageReceiveTimeout` (4 s) only covers the third-party-cookie check
+that `init()` runs first; the silent check-sso frame that follows has no timeout in keycloak-js, so its only bound is the
+5 s timer of the app (`AuthProvider`). After that the visitor is anonymous, a status notice (fixed to the viewport, so it
+moves nothing; it closes with its button or Escape) says the sign-in service did not answer, and the buttons still work
+because they only redirect. An answer that arrives later is adopted. The return from the sign-in form (`/callback`) is
+different: it skips the silent check, so keycloak-js reads the response at once, and the app waits up to 20 s for the
+code exchange before it says so, with "Reintentar" and "Ingresar de nuevo".
 Password recovery is Keycloak's page, linked from its login page (single-use link, expires in 30 minutes); the home says so.
 
 ## Sign-up and donor home

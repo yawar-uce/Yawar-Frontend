@@ -2,9 +2,10 @@ import { createContext, useContext } from 'react';
 import type { AuthClient, Session } from './AuthClient';
 
 export type AuthState =
+  /** The session is being checked (bounded: see initTimeout.ts). */
   | { status: 'loading' }
-  | { status: 'error' }
-  | { status: 'anonymous' }
+  /** No session. `unavailable` is set when the identity service did not answer (timeout or failure): sign-in may not work. */
+  | { status: 'anonymous'; unavailable?: true }
   | { status: 'authenticated'; session: Session };
 
 export type AuthContextValue = Pick<

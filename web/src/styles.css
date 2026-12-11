@@ -313,3 +313,34 @@ button.secondary:hover {
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+/*
+ * Notice that the identity service did not answer (auth/AuthNotice.tsx): fixed to the viewport so it never moves the page.
+ * While it is shown the page reserves its height at the bottom (padding, not a shift: nothing above moves), so the last
+ * lines can be scrolled above it and a focused control is not hidden under it.
+ */
+.auth-notice {
+  position: fixed;
+  z-index: 30;
+  right: var(--space-4);
+  bottom: var(--space-4);
+  left: var(--space-4);
+  max-width: 36rem;
+  margin-inline: auto;
+}
+
+html.has-auth-notice {
+  scroll-padding-bottom: var(--auth-notice-inset);
+}
+
+html.has-auth-notice body {
+  padding-bottom: var(--auth-notice-inset);
+}
+
+/* The page of /callback when the sign-in could not be completed. */
+.auth-callback-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+}

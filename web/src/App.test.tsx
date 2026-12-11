@@ -7,6 +7,7 @@ import { ApiContext } from './api/context';
 import { App } from './App';
 import type { AuthClient, Session } from './auth/AuthClient';
 import { AuthProvider } from './auth/AuthProvider';
+import { AUTH_INIT_TIMEOUT_MS, CALLBACK_INIT_TIMEOUT_MS } from './auth/initTimeout';
 import { saveReturnTo } from './auth/returnTo';
 import { DASHBOARD_CARDS } from './pages/dashboard/dashboardConfig';
 
@@ -17,7 +18,7 @@ const pendingApi = createApiClient({
   fetch: () => new Promise(() => {}),
 });
 
-function renderApp(path: string, init: () => Promise<Session | null>) {
+function renderApp(path: string, init: () => Promise<Session | null>, { timeoutMs }: { timeoutMs?: number } = {}) {
   let endSession = () => {};
   const client: AuthClient = {
     init,
@@ -34,7 +35,7 @@ function renderApp(path: string, init: () => Promise<Session | null>) {
   render(
     <MemoryRouter initialEntries={[path]}>
       <QueryClientProvider client={new QueryClient()}>
-        <AuthProvider client={client}>
+        <AuthProvider client={client} timeoutMs={timeoutMs}>
           <ApiContext.Provider value={pendingApi}>
             <App />
           </ApiContext.Provider>
@@ -109,10 +110,129 @@ describe('App', () => {
     expect(screen.queryByRole('contentinfo')).toBeNull();
   });
 
-  it('explains that the identity service is unreachable', async () => {
-    renderApp('/', () => Promise.reject(new Error('down')));
+  describe('when the identity service does not answer', () => {
+    beforeEach(() => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
+    });
+    afterEach(() => {
+      vi.restoreAllMocks();
+      document.documentElement.classList.remove('has-auth-notice');
+    });
+    // The loading state is also a "status": wait for the text of the notice, then take its box.
+    const findNotice = async () => {
+      await screen.findByText('No pudimos conectar con el servicio de acceso.');
+      return document.querySelector('.auth-notice') as HTMLElement;
+    };
 
-    expect(await screen.findByRole('alert')).toBeDefined();
+    it('explains it with a polite status notice, without blocking the page', async () => {
+      renderApp('/', () => Promise.reject(new Error('down')));
+
+      const notice = await findNotice();
+
+      expect(notice.getAttribute('role')).toBe('status');
+      expect(notice.textContent).toContain('No pudimos conectar con el servicio de acceso.');
+      expect(within(notice).getByRole('button', { name: 'Reintentar' })).toBeDefined();
+      expect(screen.queryByRole('alert')).toBeNull();
+      expect(screen.getByRole('heading', { level: 1, name: /Dona sangre en Ecuador/ })).toBeDefined();
+      expect(within(screen.getByRole('banner')).getByRole('button', { name: 'Iniciar sesión' })).toBeDefined();
+      expect(console.warn).toHaveBeenCalledTimes(1);
+      expect(String(vi.mocked(console.warn).mock.calls[0][0])).not.toMatch(/down/);
+    });
+
+    it('lets the visitor close the notice with its button', async () => {
+      renderApp('/', () => Promise.reject(new Error('down')));
+
+      fireEvent.click(within(await findNotice()).getByRole('button', { name: 'Cerrar aviso' }));
+
+      expect(document.querySelector('.auth-notice')).toBeNull();
+    });
+
+    it('closes the notice with Escape while the focus is inside it, and only then', async () => {
+      renderApp('/', () => Promise.reject(new Error('down')));
+      const notice = await findNotice();
+
+      fireEvent.keyDown(document.body, { key: 'Escape' });
+      expect(document.querySelector('.auth-notice')).not.toBeNull();
+
+      fireEvent.keyDown(within(notice).getByRole('button', { name: 'Reintentar' }), { key: 'Escape' });
+      expect(document.querySelector('.auth-notice')).toBeNull();
+    });
+
+    it('reserves the room of the notice at the bottom of the page while it is shown, and gives it back', async () => {
+      renderApp('/', () => Promise.reject(new Error('down')));
+      const notice = await findNotice();
+      const root = document.documentElement;
+
+      expect(root.classList.contains('has-auth-notice')).toBe(true);
+      expect(root.style.getPropertyValue('--auth-notice-inset')).toMatch(/^\d+px$/);
+
+      fireEvent.click(within(notice).getByRole('button', { name: 'Cerrar aviso' }));
+
+      expect(root.classList.contains('has-auth-notice')).toBe(false);
+      expect(root.style.getPropertyValue('--auth-notice-inset')).toBe('');
+    });
+
+    it('asks to sign in on a guarded page', async () => {
+      renderApp('/donor', () => Promise.reject(new Error('down')));
+
+      expect(await heading('Inicia sesión para continuar')).toBeDefined();
+      expect(document.querySelectorAll('.auth-notice')).toHaveLength(1);
+    });
+  });
+
+  describe('/callback, the return from the sign-in form', () => {
+    // Only the timers the bound uses: the lazy pages and Testing Library's polling still run on real ones.
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
+      saveReturnTo('/donor');
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+    });
+    const elapse = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+    const callbackBound = { timeoutMs: CALLBACK_INIT_TIMEOUT_MS };
+
+    it('keeps the loading state past the 5 s of a plain visit while the code is being exchanged', async () => {
+      renderApp('/callback', () => new Promise(() => {}), callbackBound);
+
+      await elapse(AUTH_INIT_TIMEOUT_MS + 1000);
+
+      expect(screen.getByRole('status').textContent).toBe('Cargando…');
+      expect(screen.queryByRole('heading')).toBeNull();
+      expect(document.querySelector('.auth-notice')).toBeNull();
+    });
+
+    it('ends on the requested page when the session arrives after the 5 s', async () => {
+      let answer: (session: Session | null) => void = () => {};
+      renderApp('/callback', () => new Promise((resolve) => (answer = resolve)), callbackBound);
+      await elapse(AUTH_INIT_TIMEOUT_MS + 1000);
+
+      await act(async () => answer({ name: 'Ana Torres', roles: ['donor'] }));
+      vi.useRealTimers();
+
+      expect(await heading('Portal del donante')).toBeDefined();
+    });
+
+    it('says what happened, with a way forward, once even that bound is over, and still follows a late session', async () => {
+      let answer: (session: Session | null) => void = () => {};
+      const { client } = renderApp('/callback', () => new Promise((resolve) => (answer = resolve)), callbackBound);
+
+      await elapse(CALLBACK_INIT_TIMEOUT_MS);
+
+      const error = screen.getByRole('alert');
+      expect(error.textContent).toContain('No pudimos completar tu inicio de sesión.');
+      expect(within(error).getByRole('button', { name: 'Reintentar' })).toBeDefined();
+      expect(document.querySelector('.auth-notice')).toBeNull();
+      fireEvent.click(within(error).getByRole('button', { name: 'Ingresar de nuevo' }));
+      expect(client.login).toHaveBeenCalledWith('/donor');
+
+      await act(async () => answer({ name: 'Ana Torres', roles: ['donor'] }));
+      vi.useRealTimers();
+
+      expect(await heading('Portal del donante')).toBeDefined();
+    });
   });
 
   it('asks an anonymous visitor to sign in and keeps the requested page', async () => {

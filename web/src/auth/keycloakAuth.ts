@@ -1,6 +1,7 @@
 import { effectiveRoles } from '@yawar/shared';
 import type Keycloak from 'keycloak-js';
 import type { AuthClient, Session } from './AuthClient';
+import { hasAuthResponse, KEYCLOAK_MESSAGE_TIMEOUT_MS, RESPONSE_MODE } from './initTimeout';
 import { saveReturnTo } from './returnTo';
 
 /** Refresh the access token when it expires within this many seconds. */
@@ -14,7 +15,10 @@ const MIN_VALIDITY_SECONDS = 30;
 export function createKeycloakAuth(
   keycloak: Keycloak,
   origin: string = window.location.origin,
-  { silentSso = true }: { silentSso?: boolean } = {},
+  {
+    silentSso = true,
+    location = window.location,
+  }: { silentSso?: boolean; location?: Pick<Location, 'pathname' | 'hash'> } = {},
 ): AuthClient {
   const listeners = new Set<() => void>();
   let started: Promise<Session | null> | undefined;
@@ -22,19 +26,30 @@ export function createKeycloakAuth(
   keycloak.onAuthLogout = () => listeners.forEach((listener) => listener());
 
   async function start(): Promise<Session | null> {
+    // Read before init: keycloak-js removes the response from the URL while it starts.
+    const returningFromSignIn = hasAuthResponse(location);
     const authenticated = await keycloak.init({
       // The redirect-based adapter on every client: the Android app defines `window.cordova`, which would
       // select the deprecated Cordova adapter and its unregistered redirect URI.
       adapter: 'default',
       pkceMethod: 'S256',
       checkLoginIframe: false,
-      // Without these, init only completes a sign-in that is returning to /callback.
-      ...(silentSso && {
-        onLoad: 'check-sso' as const,
-        silentCheckSsoRedirectUri: `${origin}/silent-check-sso.html`,
-        // The fallback would redirect to the current page, which is not a registered redirect URI.
-        silentCheckSsoFallback: false,
-      }),
+      responseMode: RESPONSE_MODE,
+      // Without these, init only completes a sign-in that is returning to /callback. They are also left out when the page
+      // IS that return: with `silentCheckSsoRedirectUri` set, keycloak-js runs the third-party-cookie check in a hidden
+      // frame BEFORE it reads the response in the URL, so a slow Keycloak would delay (or, at the timeout, fail) a valid
+      // login. Without it the response is processed straight away, and a session to restore is not needed: the code is
+      // being exchanged for the tokens.
+      ...(silentSso &&
+        !returningFromSignIn && {
+          onLoad: 'check-sso' as const,
+          silentCheckSsoRedirectUri: `${origin}/silent-check-sso.html`,
+          // The fallback would redirect to the current page, which is not a registered redirect URI.
+          silentCheckSsoFallback: false,
+          // Bounds ONLY the third-party-cookie check (10 s by default). The silent check-sso frame that follows has no
+          // timeout in keycloak-js: the timer of AuthProvider (AUTH_INIT_TIMEOUT_MS) is what bounds it.
+          messageReceiveTimeout: KEYCLOAK_MESSAGE_TIMEOUT_MS,
+        }),
     });
     if (!authenticated) return null;
 

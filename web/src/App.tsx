@@ -3,11 +3,13 @@ import { lazy, Suspense, type ComponentType } from 'react';
 import { Link, Navigate, Route, Routes } from 'react-router';
 import { Logo } from './brand/Logo';
 import { SiteFooter } from './brand/SiteFooter';
+import { AuthNotice } from './auth/AuthNotice';
 import { useAuth } from './auth/context';
+import { CALLBACK_PATH } from './auth/initTimeout';
 import { RequireRole } from './auth/RequireRole';
 import { readReturnTo } from './auth/returnTo';
 import { Home } from './pages/Home';
-import { LoadingState, RouteErrorBoundary, ThemeToggle } from './ui';
+import { Alert, Button, LoadingState, RouteErrorBoundary, ThemeToggle } from './ui';
 
 /**
  * A route page loaded on demand so it never weighs on the main bundle. Each wrapper carries its own error boundary (a
@@ -75,20 +77,13 @@ export function App() {
         </nav>
       </header>
       <main>
-        {state.status === 'loading' && <p role="status">Cargando…</p>}
-        {state.status === 'error' && (
-          <div role="alert">
-            <p>No pudimos conectar con el servicio de acceso.</p>
-            <button type="button" onClick={() => window.location.reload()}>
-              Reintentar
-            </button>
-          </div>
-        )}
+        {/* The wait is bounded (AuthProvider): a slow or unreachable Keycloak ends in "anonymous" with a notice. */}
+        {state.status === 'loading' && <LoadingState />}
         {/* Routes wait for Keycloak, which reads the login response from the URL. */}
         {(state.status === 'anonymous' || state.status === 'authenticated') && (
           <Routes>
             <Route path="/" element={<Home />} />
-            <Route path="/callback" element={<Navigate to={readReturnTo()} replace />} />
+            <Route path={CALLBACK_PATH} element={<CallbackReturn />} />
             <Route path="/design-system" element={<DesignSystem />} />
             <Route
               path="/signup"
@@ -156,6 +151,32 @@ export function App() {
       </main>
       {/* Not while the session is checked: nothing below the header moves when the page appears. */}
       {state.status !== 'loading' && <SiteFooter />}
+      <AuthNotice />
     </>
   );
+}
+
+/**
+ * The page Keycloak sends the browser back to after the sign-in form. It leaves for the page the user asked for as soon as
+ * the session is known. The wait here is longer than anywhere else (CALLBACK_INIT_TIMEOUT_MS, chosen in main.tsx): the
+ * authorization code is being exchanged for tokens, and giving up too soon would drop a login that is about to work. If even
+ * that is not enough it says so, with a way forward; a session that arrives later is still adopted and followed.
+ */
+function CallbackReturn() {
+  const { state, login } = useAuth();
+
+  if (state.status === 'anonymous' && state.unavailable) {
+    return (
+      <Alert tone="danger" title="No pudimos completar tu inicio de sesión.">
+        <p>El servicio de acceso tardó demasiado en responder. Puedes reintentar o ingresar de nuevo.</p>
+        <div className="auth-callback-actions">
+          <Button onClick={() => window.location.reload()}>Reintentar</Button>
+          <Button variant="secondary" onClick={() => void login(readReturnTo())}>
+            Ingresar de nuevo
+          </Button>
+        </div>
+      </Alert>
+    );
+  }
+  return <Navigate to={readReturnTo()} replace />;
 }

@@ -7,6 +7,7 @@ import { createApiClient } from '@yawar/shared';
 import { ApiContext } from './api/context';
 import { App } from './App';
 import { AuthProvider } from './auth/AuthProvider';
+import { initTimeoutFor } from './auth/initTimeout';
 import { createKeycloakAuth } from './auth/keycloakAuth';
 import { applyStoredTheme } from './theme';
 import { apiUrl, keycloakConfig, silentSso } from './config';
@@ -20,6 +21,8 @@ const auth = createKeycloakAuth(new Keycloak(keycloakConfig), window.location.or
   silentSso,
 });
 const api = createApiClient({ baseUrl: apiUrl, getToken: auth.getToken });
+// Chosen from the URL as it arrives: keycloak-js removes the sign-in response from it once it starts.
+const initTimeoutMs = initTimeoutFor(window.location);
 
 applyStoredTheme();
 
@@ -27,7 +30,7 @@ createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
-        <AuthProvider client={auth}>
+        <AuthProvider client={auth} timeoutMs={initTimeoutMs}>
           <ApiContext.Provider value={api}>
             <App />
           </ApiContext.Provider>
