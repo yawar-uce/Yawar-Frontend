@@ -4,11 +4,12 @@ import { defineConfig, devices } from '@playwright/test';
  * The donor scenarios with Keycloak and the API simulated by page.route: no backend, so they run in every pull request.
  *
  * Two modes over the same simulated backend (YAW-247): by default the functional scenarios; with VISUAL=1 only the visual
- * regression (visual.mock.spec.ts), run by .github/suites/visual-web.sh. They are kept apart because the baselines are
- * Linux + Chromium images and a screen that moves by a pixel must not hide in the functional report.
+ * regression (visual.mock.spec.ts and visualComponents.mock.spec.ts), run by .github/suites/visual-web.sh. They are kept
+ * apart because the baselines are Linux + Chromium images and a screen that moves by a pixel must not hide in the
+ * functional report.
  */
 const visual = process.env.VISUAL === '1';
-const VISUAL_SPEC = /visual\.mock\.spec\.ts$/;
+const VISUAL_SPEC = /visual(Components)?\.mock\.spec\.ts$/;
 
 export default defineConfig({
   testDir: './e2e-mock',

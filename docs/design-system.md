@@ -547,4 +547,28 @@ ratio-based tolerance: a ratio grows with the page and would let a whole compone
 - **Does the suite catch a change?** Mutation check (token changed, suite run, token reverted). `--accent` from
   `#a3132b` to `#1d4ed8` fails 6 of the 10 screenshots: landing, profile and edit profile, at both sizes (10 000 to
   37 000 different pixels each). Donor portal and logistics dashboard do not fail: they show no accent-coloured pixel.
-  Those two are a known gap of whole-screen shots.
+  Those two are a known gap of whole-screen shots, closed by the component shots below.
+
+### Component shots
+
+`web/e2e-mock/visualComponents.mock.spec.ts` (same `VISUAL=1` run) takes 10 small pictures on `/design-system` in the
+light theme: primary button, primary button with the keyboard focus ring, secondary button, danger button, text link
+(the "Crear cuenta" link of the header), the four alerts plus the dismissible one, a field with an error, a card, and
+the site header at 390 and 1440 px. They use `maxDiffPixels: 20` (threshold 0.1 as everywhere): every one of the ten
+pictures carries text, and glyph anti-aliasing is the only thing that moves a few pixels between two Chromium or
+FreeType builds; a real change moves hundreds or thousands. A shot of a shape with no text would use 0. The baselines
+were identical in 3 consecutive runs in WSL and 3 in the Playwright container, and the PNGs rendered in both places
+are byte-identical, so today the margin is not used.
+
+- Each component (not the header, which is at the top of the page) is copied alone to the top left of the page before
+  the shot. In place, its picture depended on the height of everything above it: the page has text in the system
+  monospace font, whose metrics differ between machines, so the component landed on another sub-pixel position and the
+  danger button differed between WSL and the container. The `<code>` that names the variant inside the variant buttons
+  is removed from the copy for the same reason (system font).
+- Mutation results (token changed, suite run, token reverted; the 20 tests of both files):
+
+| Mutation | Failing shots |
+|---|---|
+| `--accent` `#a3132b` to `#1d4ed8` | 9: landing, profile and edit profile at both sizes; primary button, primary button with focus, card |
+| `--radius-md` `0.5rem` to `0.75rem` | 19 of 20 (everything except the text link) |
+| `--space-4` `1rem` to `1.25rem` | 16 of 20 |
