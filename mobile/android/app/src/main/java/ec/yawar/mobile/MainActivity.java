@@ -38,12 +38,20 @@ public class MainActivity extends BridgeActivity {
         // theme of the phone while it starts, and this has to come after.
         getWindow().getDecorView().post(() -> AppThemePlugin.applyStored(this));
 
-        // Back goes to the previous page; on the first one it leaves the app without closing the session.
+        // Back. On the pages of the app the decision is the page's (mobile/shell/backButton.js, through the App plugin of
+        // Capacitor: it knows about dialogs and starting points). This callback was added after the plugin's, so it comes
+        // first, and passes the press on to it for those pages. The sign-in pages of a Keycloak outside localhost are not
+        // the app's: no script of the app runs there, so back goes to the previous page or sends the app to the background.
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
             public void handleOnBackPressed() {
                 WebView webView = bridge.getWebView();
-                if (webView.canGoBack()) {
+                String url = webView.getUrl();
+                if (url == null || url.startsWith(bridge.getLocalUrl())) {
+                    setEnabled(false);
+                    getOnBackPressedDispatcher().onBackPressed();
+                    setEnabled(true);
+                } else if (webView.canGoBack()) {
                     webView.goBack();
                 } else {
                     moveTaskToBack(true);

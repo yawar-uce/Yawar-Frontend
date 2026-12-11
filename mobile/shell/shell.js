@@ -4,6 +4,7 @@
 // Capacitor before the page scripts run. That bridge has NO `registerPlugin` (it belongs to the bundled @capacitor/core, which the
 // shell does not load): the plugins the native side registered are in `Capacitor.Plugins`, by name. Calling `registerPlugin`
 // here threw on a device and took the whole shell down with it.
+import { handleBack } from './backButton.js';
 import { watchTheme } from './appTheme.js';
 
 const capacitor = window.Capacitor;
@@ -17,5 +18,10 @@ if (capacitor?.isNativePlatform?.()) {
       // A failed call only leaves the bars in the theme of the phone; there is nothing to tell the donor.
       appTheme.set({ preference }).catch(() => {});
     },
+  });
+
+  const app = capacitor.Plugins.App;
+  app.addListener('backButton', ({ canGoBack }) => {
+    handleBack({ canGoBack, document, location: window.location, history: window.history, minimize: () => app.minimizeApp() });
   });
 }
