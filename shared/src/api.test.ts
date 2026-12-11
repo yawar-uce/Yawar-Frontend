@@ -110,6 +110,35 @@ describe('createApiClient', () => {
       problem: { title: 'Problem', status },
     });
   });
+
+  it.each([
+    ['5', 5],
+    [' 30 ', 30],
+    ['Wed, 21 Oct 2026 07:28:00 GMT', undefined],
+    ['-1', undefined],
+    ['soon', undefined],
+  ])('reads Retry-After "%s" as %s seconds', async (header, expected) => {
+    const { client } = clientReturning(
+      new Response('{}', {
+        status: 503,
+        headers: { 'Content-Type': 'application/problem+json', 'Retry-After': header },
+      }),
+    );
+
+    await expect(client.request('/api/v1/appointments')).rejects.toMatchObject({
+      status: 503,
+      retryAfterSeconds: expected,
+    });
+  });
+
+  it('keeps the new problem fields of the appointments service', async () => {
+    const body = { type: 'https://yawar.ec/problems/not-eligible', status: 422, nextEligibleDate: '2027-01-02' };
+    const { client } = clientReturning(
+      new Response(JSON.stringify(body), { status: 422, headers: { 'Content-Type': 'application/problem+json' } }),
+    );
+
+    await expect(client.request('/api/v1/appointments')).rejects.toMatchObject({ problem: body });
+  });
 });
 
 describe('fileNameFromContentDisposition', () => {
