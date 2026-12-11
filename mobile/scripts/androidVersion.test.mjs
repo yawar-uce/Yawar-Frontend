@@ -67,8 +67,17 @@ describe('the Gradle build', () => {
   });
 
   it('refuses in Gradle the versions that versionCode() refuses', () => {
-    expect(gradle).toContain(`minor <= ${99}`);
-    expect(gradle).toContain(`patch <= ${99}`);
+    expect(gradle).toContain(`bigMinor <= ${99}`);
+    expect(gradle).toContain(`bigPatch <= ${99}`);
+    expect(gradle).toContain(`bigMajor <= ${MAX_MAJOR}`);
+    // The same shape of version as the JavaScript rules, and a GradleException with a clear message for each refusal.
+    const pattern = /"\$\{appVersion\}" =~ \/(.+)\/\)/.exec(gradle)[1];
+    expect(pattern).toBe('^(\\d+)\\.(\\d+)\\.(\\d+)(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$');
+    for (const version of ['1.2.3', '1.2.3-rc.1', '1.2.3+b.5']) expect(new RegExp(pattern).test(version), version).toBe(true);
+    for (const version of ['1', '1.2', 'v1.2.3', '1.2.3.4', '1.2.x']) expect(new RegExp(pattern).test(version), version).toBe(false);
+    expect(gradle.match(/throw new GradleException\(/g)).toHaveLength(2);
+    expect(gradle).toContain('is not a version like 1.2.3');
+    expect(gradle).toContain('does not fit versionCode');
   });
 
   it('has a package version that fits the rules', () => {

@@ -61,13 +61,28 @@ the app refetches itself on reconnection. The same wording and rules as the desk
 `desktop/shell/offlineState.js`: the two apps load their pages from different places). A phone that has a network but no server
 answering is told by the app's own error states, and by `error.html` (Capacitor's `errorPath`) when a page cannot be loaded at
 all: it says «No hay conexión» or «El servicio no responde», follows the donor's theme, and starts the app again on «Reintentar» or
-when the network returns. `navigator.onLine` was chosen over `@capacitor/network`: no new dependency, and the plugin has the same
+when the network returns. Back on `error.html` sends the app to the background, like on the overlay (going back would reload the
+address that failed and land on `error.html` again), and a second Escape does not dismiss the overlay either. `navigator.onLine` was chosen over `@capacitor/network`: no new dependency, and the plugin has the same
 limit for a wifi without data. Contrast and 44 px targets are checked by `shell/offlineScreen.test.js`.
 
 **Version.** The only source is `version` in `mobile/package.json` (like `desktop/package.json`; the root has none, and each app
 is tagged on its own). `android/app/build.gradle` reads it: `versionName` is the version, `versionCode` is
 `major * 10000 + minor * 100 + patch` (0.1.0 is 100, 1.2.3 is 10203; minor and patch up to 99, refused above; a pre-release has the
-code of its release). `scripts/androidVersion.mjs` holds the rules and the tests, which also run the line of Gradle.
+code of its release). `scripts/androidVersion.mjs` holds the rules and the tests, which also run the line of Gradle, and
+`build.gradle` refuses the same versions (a malformed one, a minor or patch above 99, a major above 209999) with a
+`GradleException`.
+
+An equal `versionCode` is accepted by Android as an update (`adb install -r` over the same signing key), so a release candidate
+and its release having the same code is not what keeps one from installing over the other: the signing keys are (a debug-signed
+APK cannot replace one signed with the release key, and the reverse). Release candidates are debug APKs that are not published.
+**If they are ever distributed** under one signing key, give each build its own code instead:
+`versionCode = (major * 10000 + minor * 100 + patch) * 100 + build`, with `build` 1 to 98 for `-rc.N` and 99 for the release, so
+`1.2.3-rc.1` (1020301) < `1.2.3-rc.2` (1020302) < `1.2.3` (1020399) < `1.2.4-rc.1` (1020401). That formula fits Google Play's cap of
+2 100 000 000 only up to major 2099, so it needs its own limits and tests when it is adopted.
+
+**Backups.** Nothing leaves the phone: `allowBackup` is `false` (Android 11 and older), `fullBackupContent` is `false` and
+`res/xml/data_extraction_rules.xml` excludes every domain from the cloud backup and from the device transfer (Android 12 and
+newer). The session of the WebView (cookies, storage) is not restored on another phone; the donor signs in again.
 
 ## Requirements
 - Android Studio with an Android SDK, and an emulator or device (Android 7 or newer).

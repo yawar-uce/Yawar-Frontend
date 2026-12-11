@@ -7,8 +7,10 @@
 //
 // Android needs a whole number that grows with every release, and Play caps it at 2 100 000 000. The formula is monotonic for
 // minor and patch up to 99, so a version beyond that is refused instead of giving a code lower than an earlier release. A
-// pre-release has the code of its release: rc builds are debug APKs that are never published, and `0.2.0-rc.1` must not
-// install over `0.2.0`.
+// pre-release has the code of its release. That does not stop one from installing over the other: Android accepts an equal
+// versionCode as an update. What keeps them apart is the signing key (rc builds are debug-signed APKs that are never
+// published, the release has its own key). If release candidates are ever distributed, give each build its own code (see
+// mobile/README.md, "Version").
 
 const SEMVER = /^(\d+)\.(\d+)\.(\d+)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
 export const MAX_MAJOR = 209999;
