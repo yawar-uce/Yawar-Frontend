@@ -64,6 +64,12 @@ Measured ratios are not recorded here (pending).
 | `--shadow-2` | `0 4px 12px rgb(34 27 51 / 0.1)` | `0 4px 12px rgb(0 0 0 / 0.45)` |
 | `--shadow-3` | `0 12px 32px rgb(34 27 51 / 0.16)` | `0 12px 32px rgb(0 0 0 / 0.55)` |
 
+| Overlay | Light | Dark |
+|---|---|---|
+| `--scrim` | `rgb(0 0 0 / 0.6)` | `rgb(0 0 0 / 0.7)` |
+
+`--scrim` is the backdrop behind modal dialogs (`Modal`).
+
 Breakpoints (360/768/1024/1440) are a design rule; no breakpoint tokens exist in `tokens.css` yet.
 
 ## 5. Status colours
@@ -222,9 +228,15 @@ The heading uses the display font.
 
 Accessibility contract:
 - `caption` is required, so every table has a name; headers use `scope="col"`.
-- The table sits in a `role="region"` wrapper labelled by the caption with `overflow-x: auto` and
-  `max-width: 100%`: wide tables scroll inside the region and the page never scrolls horizontally (360 px).
-- The region has `tabIndex={0}` so keyboard users can scroll it (WCAG 2.1.1).
+- The table sits in a wrapper with `overflow-x: auto`, `min-width: 0` and `max-width: 100%`: wide tables
+  scroll inside it and the page never scrolls horizontally (360 px).
+- Only when the table overflows (`scrollWidth > clientWidth`, tracked with a `ResizeObserver`) does the wrapper
+  become a tab stop (`tabIndex={0}`) and a `role="region"` named by the caption, so keyboard users can scroll
+  it (WCAG 2.1.1). A table that fits adds no tab stop and no region landmark.
+- Ancestors that are flex or grid items need `min-width: 0`, otherwise they grow with the table and it never overflows.
+- Without `ResizeObserver` (jsdom) the size is measured once on mount.
+- `key` of a column without `render` must be a property of the row; with `render` it can be any unique string.
+  `rowHeaderKey` is limited to the keys of `columns`.
 - `numeric` columns are right-aligned with tabular figures unless `align` overrides it.
 - Without `render`, a cell shows `String(row[key])` (empty for `null`/`undefined`).
 
@@ -258,10 +270,19 @@ Accessibility contract:
 
 Accessibility contract:
 - The parent owns `open`: Esc (the `cancel` event is prevented) and backdrop clicks only call `onClose`; the
-  dialog closes when the parent sets `open` to false.
-- Native modal behaviour traps focus and makes the rest of the page inert; the close button has the accessible name "Cerrar".
+  dialog closes when the parent sets `open` to false. If the browser closes the dialog by itself (for example a
+  second Esc while the parent ignored the first), the Modal releases the scroll lock, restores focus and calls
+  `onClose`; the parent must then set `open` to false to keep its state consistent.
+- Native modal behaviour keeps Tab within the dialog content (browser UI stays reachable) and makes the rest of
+  the page inert. Initial focus is on the "Cerrar" button (the first focusable element); it has the accessible name "Cerrar".
+- A backdrop click closes only when the press and the release both happened on the backdrop, so dragging a text
+  selection out of the panel does not close it.
+- Nested modals: Esc, backdrop and close events of the inner modal never close the outer one.
 - Focus returns to the element that opened the dialog when it closes (or the Modal unmounts), if it is still in the DOM.
-- While open, `body` gets the `ui-modal-open` class, which sets `overflow: hidden` (scroll lock); it is removed on close.
+  This also holds when the Modal is mounted already open under React StrictMode.
+- While at least one modal is open, `body` has the `ui-modal-open` class, which sets `overflow: hidden` (scroll
+  lock). Sibling modals share a counter: the class is removed only when the last one closes.
+- The backdrop colour is the `--scrim` token.
 - Falls back to the plain `open` attribute where `showModal` is missing (jsdom).
 
 ```tsx
@@ -286,6 +307,7 @@ const [open, setOpen] = useState(false);
 | `description` | node | Optional detail |
 | `action` | node | Call to action, usually a `Button` or `ButtonLink` |
 | `illustration` | node | Decorative; wrapped in `aria-hidden` |
+| `headingLevel` | `2`, `3` or `4` | Renders the title as `<h2>`..`<h4>` so it joins the page outline; default is a `<p>` |
 | `className` | string | |
 
 Accessibility contract: static content with no live-region role (it is the result of a completed load, not
@@ -304,7 +326,9 @@ an event); meaning comes from the text, never from the illustration.
 `<LoadingState label>` shows a spinner and a visible label (default "Cargando…"). `<Skeleton width height>`
 is a placeholder block (width defaults to full, height to one line of text).
 
-- `LoadingState` has `role="status"` (polite) and its spinner is `aria-hidden`.
+- `LoadingState` has `role="status"` (polite) and its spinner is `aria-hidden`. A status region that is mounted
+  together with its text is not reliably announced by screen readers: a page that needs an announcement keeps a
+  persistent `role="status"` region in the DOM and swaps its text instead.
 - `Skeleton` is `aria-hidden`: pair it with a `LoadingState` or a status message so screen readers still hear that content is loading.
 - Both accept `className`; `Skeleton` takes CSS lengths such as `"60%"` or `"8rem"`.
 
@@ -323,6 +347,7 @@ if (query.isPending) return <LoadingState label="Cargando tus citas…" />;
 | `title` | node | Default "No pudimos cargar la información" |
 | `detail` | node | Optional explanation |
 | `onRetry` | `() => void` | When set, renders a secondary "Reintentar" `Button` that calls it |
+| `headingLevel` | `2`, `3` or `4` | Renders the title as `<h2>`..`<h4>`; default is a `<p>` |
 | `className` | string | |
 
 Accessibility contract: `role="alert"` (assertive), so the failure is announced when it appears; the retry
