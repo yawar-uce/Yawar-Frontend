@@ -58,6 +58,17 @@ describe('the dialog', () => {
     expect(closed.isConnected).toBe(true);
   });
 
+  it('does not count the offline screen, which is a dialog but not one back closes', () => {
+    const offline = dialog(true);
+    offline.className = 'offline';
+    const app = dialog(true);
+
+    expect(topDialog(document)).toBe(app);
+    app.remove();
+    expect(topDialog(document)).toBeNull();
+    expect(offline.isConnected).toBe(true);
+  });
+
   it('is closed after a cancel event that nobody refuses', () => {
     const element = dialog(true);
     const cancelled = vi.fn();
