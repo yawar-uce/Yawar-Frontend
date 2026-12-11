@@ -850,7 +850,7 @@ folders, by name, as the default import or through a namespace import (`scripts/
 fixtures file and `*.tmp.*` scratch files are the exceptions, and `playwright.mock.config.ts` does not run `*.tmp.*`.
 The fixture also fails a test that STARTS with a violation already pending (a late request of the previous test in the
 same worker) and, before its final check, removes the routes and waits for the handlers in flight
-(`page.unrouteAll({ behavior: 'wait' })`), so nothing can report after the check. The only gap let through is the `null` the ms-donors snapshot leaves out of the `sex`, `preferredChannel` and
+(`page.unrouteAll({ behavior: 'wait' })`, bounded to 2 s because a handler that is stuck on purpose, like the Keycloak that never answers, never settles), so nothing can report after the check. The only gap let through is the `null` the ms-donors snapshot leaves out of the `sex`, `preferredChannel` and
 `bloodType` enums; `assertEnumNullGapStillOpen` throws when the snapshot lists null there, so the filter cannot outlive
 the gap.
 
