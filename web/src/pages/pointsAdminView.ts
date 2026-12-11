@@ -61,6 +61,10 @@ export function closeFailureMessage(problem: Pick<ParsedProblem, 'status' | 'cod
   const { status, code } = problem;
   if (status === 412) return 'Otra persona modificó este punto mientras lo cerrabas. No se cerró. Vuelve a intentarlo: se usará su versión actual.';
   if (status === 409 && code === 'concurrent-change') return 'El punto se estaba modificando al mismo tiempo. No se cerró nada: vuelve a intentarlo.';
+  // The PUT of a close repeats the data of the point: a stored point the service no longer accepts cannot be closed.
+  if (status === 400 || (status === 422 && code === 'invalid-point')) {
+    return 'No se pudo cerrar: el punto tiene datos que el servidor no acepta. Edítalo y vuelve a intentarlo.';
+  }
   if (status === 404) return 'Este punto ya no existe.';
   if (status === 403) return 'Tu cuenta no tiene permiso para cerrar puntos de donación.';
   if (status === 401) return 'Tu sesión expiró. Vuelve a ingresar.';

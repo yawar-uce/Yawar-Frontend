@@ -5,6 +5,8 @@ import {
   POINT_NO_SLOTS,
   POINT_TEMPORARY,
   PROBLEM_CONCURRENT_CHANGE,
+  PROBLEM_INVALID_POINT,
+  PROBLEM_INVALID_POINT_REQUEST,
   PROBLEM_POINT_NOT_FOUND,
   PROBLEM_STALE_POINT,
 } from '@yawar/shared/testing';
@@ -114,6 +116,10 @@ describe('closing a point', () => {
       'Vas a cerrar «Cruz Roja Quito». Es definitivo: un punto cerrado ya no se ofrece a los donantes, no se puede editar ni volver a abrir, y desaparece de esta lista.',
     );
     expect(within(dialog).getByRole('button', { name: 'Cancelar' })).toBe(document.activeElement);
+    // The X is named apart from the "Cerrar punto" action, and is available while nothing is pending.
+    const x = within(dialog).getByRole('button', { name: 'Cerrar diálogo' }) as HTMLButtonElement;
+    expect(x.disabled).toBe(false);
+    expect(within(dialog).queryByRole('button', { name: 'Cerrar' })).toBeNull();
     expect(within(dialog).getByRole('button', { name: 'Cerrar punto' }).className).toContain('ui-button--danger');
     expect(document.body.textContent).not.toMatch(/notific/i);
   });
@@ -173,6 +179,9 @@ describe('closing a point', () => {
     await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Cerrando…' })).toBeDefined());
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cerrando…' }));
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancelar' }));
+    // The X is disabled while the request is out.
+    expect((within(dialog).getByRole('button', { name: 'Cerrar diálogo' }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cerrar diálogo' }));
     // Cancelling or Escape while the request is out does not close the dialog.
     fireEvent(dialog, new Event('cancel', { bubbles: false, cancelable: true }));
     expect(screen.queryByRole('dialog')).not.toBeNull();
@@ -234,6 +243,20 @@ describe('closing a point', () => {
       fireEvent.click(within(dialog).getByRole('button', { name: 'Ingresar de nuevo' }));
 
       expect(auth.login).toHaveBeenCalledWith('/staff/points');
+    });
+
+    it('422 invalid-point: the stored data is not accepted, so it says to edit the point first', async () => {
+      const { dialog } = await failWith(() => problem(PROBLEM_INVALID_POINT, 422));
+
+      expect((await within(dialog).findByRole('alert')).textContent).toBe(
+        'No se pudo cerrar: el punto tiene datos que el servidor no acepta. Edítalo y vuelve a intentarlo.',
+      );
+    });
+
+    it('400 invalid-request: the same advice', async () => {
+      const { dialog } = await failWith(() => problem(PROBLEM_INVALID_POINT_REQUEST, 400));
+
+      expect((await within(dialog).findByRole('alert')).textContent).toContain('el punto tiene datos que el servidor no acepta');
     });
 
     it('404 on the PUT: says the point is gone', async () => {

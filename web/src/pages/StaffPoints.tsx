@@ -366,6 +366,9 @@ export function StaffPoints() {
         open={closing !== null}
         onClose={dismissClose}
         title={CLOSE_DIALOG_TITLE}
+        // The dialog has a "Cerrar punto" button: the X is named apart, and cannot dismiss it while the request is out.
+        closeLabel="Cerrar diálogo"
+        closeDisabled={closePending}
         description={closing ? closeDescription(closing.name) : undefined}
         footer={
           <>

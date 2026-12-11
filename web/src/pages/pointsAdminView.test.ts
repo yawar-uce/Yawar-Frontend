@@ -98,6 +98,8 @@ describe('closing', () => {
   it.each([
     [{ status: 412, code: 'stale-point' }, 'Otra persona modificó este punto mientras lo cerrabas.'],
     [{ status: 409, code: 'concurrent-change' }, 'No se cerró nada: vuelve a intentarlo.'],
+    [{ status: 400, code: 'invalid-request' }, 'No se pudo cerrar: el punto tiene datos que el servidor no acepta. Edítalo y vuelve a intentarlo.'],
+    [{ status: 422, code: 'invalid-point' }, 'No se pudo cerrar: el punto tiene datos que el servidor no acepta. Edítalo y vuelve a intentarlo.'],
     [{ status: 404, code: 'point-not-found' }, 'Este punto ya no existe.'],
     [{ status: 403 }, 'no tiene permiso para cerrar puntos'],
     [{ status: 401 }, 'Tu sesión expiró.'],
