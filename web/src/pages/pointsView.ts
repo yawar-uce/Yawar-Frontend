@@ -1,5 +1,8 @@
 import { formatLocalDate, parseProblem, type PointPageResponse, type PointResponse, type PointType } from '@yawar/shared';
 
+/** The mark of the point the donor chose in the profile (YAW-248). */
+export const PREFERRED_POINT_MARK = 'Tu punto preferido';
+
 /** Points per page asked of the API (its default; the maximum is 50). */
 export const POINTS_PAGE_SIZE = 20;
 

@@ -1,10 +1,21 @@
-import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
-import { effectiveRoles, ecuadorDayKey, listDonationPoints, summarizeSchedule, type FreeSlot, type PointResponse } from '@yawar/shared';
+import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  effectiveRoles,
+  ecuadorDayKey,
+  getDonationPoint,
+  getMyDonorProfile,
+  listDonationPoints,
+  summarizeSchedule,
+  type FreeSlot,
+  type PointResponse,
+} from '@yawar/shared';
+import { withPreferredFirst } from '@yawar/shared/preferredPoint';
+import { Star } from 'lucide-react';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { useApi } from '../api/context';
 import { useAuth } from '../auth/context';
-import { Alert, Button, buttonClassName, Card, EmptyState, ErrorState, LoadingState } from '../ui';
+import { Alert, Button, buttonClassName, Card, EmptyState, ErrorState, Icon, LoadingState } from '../ui';
 import type { BookingOutcome } from './booking/BookingDialog';
 import { createBookingIntents, DONATION_POINTS_QUERY_KEY } from './booking/bookingFlow';
 import { bookedText } from './booking/bookingMessages';
@@ -22,6 +33,7 @@ import {
   POINTS_STALE_TIME_MS,
   pointsErrorMessage,
   pointsOf,
+  PREFERRED_POINT_MARK,
   retryDelayMs,
   validityLabel,
 } from './pointsView';
@@ -47,7 +59,18 @@ interface Notice {
 }
 
 /** One point: where it is, when it opens and the places left in the next days; a donor can book one of them. */
-function PointCard({ point, canBook, onPick }: { point: PointResponse; canBook: boolean; onPick: (point: PointResponse, slot: FreeSlot) => void }) {
+function PointCard({
+  point,
+  canBook,
+  preferred,
+  onPick,
+}: {
+  point: PointResponse;
+  canBook: boolean;
+  /** The donor chose this point in the profile: it is listed first and says so. */
+  preferred: boolean;
+  onPick: (point: PointResponse, slot: FreeSlot) => void;
+}) {
   const schedule = summarizeSchedule(point.schedules);
   const validity = validityLabel(point);
   const directions = directionsUrl(point.lat, point.lon);
@@ -84,6 +107,13 @@ function PointCard({ point, canBook, onPick }: { point: PointResponse; canBook: 
       headingProps={{ tabIndex: -1 }}
       heading={<span id={headingId(point.id)}>{point.name}</span>}
     >
+      {preferred && (
+        // Text with an icon: the mark never depends on colour. Static, inside the card, so it adds no live region.
+        <p className="point__preferred">
+          <Icon icon={Star} size={16} />
+          <span>{PREFERRED_POINT_MARK}</span>
+        </p>
+      )}
       <p className="point__meta">
         <span className="point__type">{POINT_TYPE_LABEL[point.type]}</span>
         {validity && <span>{validity}</span>}
@@ -143,6 +173,28 @@ export function DonorPoints() {
   const age = data ? oldestDataAge(data.pages.map((page) => page.dataAgeSeconds)) : undefined;
   const isDonor = state.status === 'authenticated' && effectiveRoles(state.session.roles).includes('donor');
 
+  // The preferred point of the profile (YAW-248) goes first. The profile is the one of «Mi perfil» (same query), read only for a
+  // donor; a point that is not on the pages loaded so far is read by its id. A closed point answers 404 and is simply not
+  // shown, and so does any failure of these two reads: the list of points never waits for them nor depends on them.
+  const profile = useQuery({
+    queryKey: ['donors', 'me'],
+    queryFn: () => getMyDonorProfile(api),
+    enabled: isDonor,
+    staleTime: POINTS_STALE_TIME_MS,
+    retry: false,
+  });
+  const preferredId = profile.data?.data.preferredPointId ?? null;
+  const loadedPreferred = preferredId === null ? undefined : points.find((point) => point.id === preferredId);
+  const lookup = useQuery({
+    queryKey: [...DONATION_POINTS_QUERY_KEY, 'preferred', preferredId],
+    queryFn: ({ signal }) => getDonationPoint(api, String(preferredId), signal),
+    enabled: data !== undefined && preferredId !== null && loadedPreferred === undefined,
+    staleTime: POINTS_STALE_TIME_MS,
+    retry: false,
+  });
+  const preferred = loadedPreferred ?? (preferredId === null ? undefined : lookup.data?.data);
+  const shown = useMemo(() => withPreferredFirst(points, preferred), [points, preferred]);
+
   useEffect(() => {
     heading.current?.focus();
   }, []);
@@ -176,12 +228,14 @@ export function DonorPoints() {
   }
 
   async function loadMore() {
-    const before = points.length;
+    // What the donor already sees, the preferred point included: only a point that was not on screen is worth the focus.
+    const known = new Set(shown.map((point) => point.id));
     setOnlyRepeats(false);
     const result = await fetchNextPage();
     const after = result.data ? pointsOf(result.data.pages.map((page) => page.data)) : [];
-    if (!result.isError && after.length > before) {
-      moveFocusTo({ pointId: after[before].id });
+    const firstNew = after.find((point) => !known.has(point.id));
+    if (!result.isError && firstNew) {
+      moveFocusTo({ pointId: firstNew.id });
     } else {
       setOnlyRepeats(!result.isError);
       moveFocusTo('status');
@@ -267,13 +321,13 @@ export function DonorPoints() {
             </p>
           )}
 
-          {points.length === 0 ? (
+          {shown.length === 0 ? (
             <EmptyState title="Aún no hay puntos de donación abiertos." description="Vuelve a revisar más tarde." />
           ) : (
             <ul className="points-list">
-              {points.map((point) => (
+              {shown.map((point) => (
                 <li key={point.id}>
-                  <PointCard point={point} canBook={isDonor} onPick={choose} />
+                  <PointCard point={point} canBook={isDonor} preferred={point.id === preferredId} onPick={choose} />
                 </li>
               ))}
             </ul>

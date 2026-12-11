@@ -6,6 +6,7 @@ import {
   PROBLEM_NOT_ELIGIBLE,
   PROBLEM_SLOT_FULL,
 } from '@yawar/shared/testing/booking';
+import { DONOR_NO_POINT } from '@yawar/shared/testing/donors';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -35,6 +36,8 @@ function renderPage({ lists, bookings }: Gateway, roles: Array<'donor' | 'recrui
   let bookCount = 0;
   const calls: Array<{ method: string; url: string; key: string | null }> = [];
   const fetchMock = vi.fn<typeof fetch>(async (input, init) => {
+    // The profile (for the preferred point, YAW-248) is not what these scenarios count: a donor with no preference.
+    if (String(input).includes('/api/v1/donors/me')) return Response.json(DONOR_NO_POINT);
     const method = init?.method ?? 'GET';
     calls.push({ method, url: String(input), key: new Headers(init?.headers).get('Idempotency-Key') });
     if (method === 'POST') return bookings[Math.min(bookCount++, bookings.length - 1)]();

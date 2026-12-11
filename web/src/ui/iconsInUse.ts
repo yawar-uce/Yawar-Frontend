@@ -18,6 +18,7 @@ import {
   ShieldCheck,
   SlidersHorizontal,
   Snowflake,
+  Star,
   Tent,
   Trash2,
   TriangleAlert,
@@ -71,4 +72,5 @@ export const ICONS_IN_USE: ReadonlyArray<IconInUse> = [
   { name: 'ScrollText', icon: ScrollText, usage: 'Panel de auditoría: registro de auditoría' },
   { name: 'UserSearch', icon: UserSearch, usage: 'Panel de auditoría: accesos a datos personales' },
   { name: 'History', icon: History, usage: 'Panel de logística: historial de una unidad' },
+  { name: 'Star', icon: Star, usage: 'Puntos de donación: «Tu punto preferido»' },
 ];

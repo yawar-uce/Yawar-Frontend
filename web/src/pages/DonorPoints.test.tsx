@@ -12,6 +12,7 @@ import {
   PROBLEM_BUSY,
   PROBLEM_INVALID_REQUEST,
 } from '@yawar/shared/testing';
+import { DONOR_NO_POINT } from '@yawar/shared/testing/donors';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -28,7 +29,11 @@ function renderPoints(answer: (page: number) => Answer | Response, roles: Role[]
     const result = answer(page);
     return typeof result === 'function' ? result() : result;
   });
-  const api = createApiClient({ baseUrl: 'http://gateway', getToken: async () => 'jwt', fetch: fetchMock });
+  // The profile (for the preferred point, YAW-248) is answered apart, so the counts of the points reads stay what they were:
+  // a donor with no preference. DonorPointsPreferred.test.tsx covers the preference.
+  const routed: typeof fetch = async (input, init) =>
+    String(input).includes('/api/v1/donors/me') ? Response.json(DONOR_NO_POINT) : fetchMock(input, init);
+  const api = createApiClient({ baseUrl: 'http://gateway', getToken: async () => 'jwt', fetch: routed });
   const auth: AuthContextValue = {
     state: { status: 'authenticated', session: { name: 'Ana Torres', roles } },
     login: vi.fn(),
