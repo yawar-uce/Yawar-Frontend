@@ -270,6 +270,7 @@ the Card.
   announcing it on load.
 - Each tone has its own icon shape, so meaning never depends on colour alone (WCAG 1.4.1).
 - `onDismiss` adds a "Cerrar aviso" button (44 x 44 px, with an accessible name).
+- `ref` and `tabIndex` are forwarded to the root so a screen can focus an alert after a failed action.
 
 ### Table
 
@@ -477,3 +478,22 @@ Open questions for YAW-DOC (the documents disagree or are silent; the cards foll
 - HU-34 (audit log) has no operation in the 27-operation REST surface, so the auditor's card has no endpoint to call.
 - Jira YAW-238 says recruitment and the administrator manage donation points; services.md lists recruitment only, and
   the administrator panel has no points card.
+
+## 12. Donor screens
+
+Profile, edit profile, consents, export, delete account and sign-up are built with `Button`/`ButtonLink`, `Field`,
+`TextInput`, `Select`, `Card`, `Alert`, `LoadingState`, `ErrorState` and `EmptyState`. Their layout is in
+`web/src/pages/donor.css` (tokens only). Rules that came out of the restyle:
+
+- Page frame: `<div className="donor-page">` (one column, the grid gap sets the rhythm). The h1 keeps focus on arrival.
+- Labels, error ids and copy did not change: a required control keeps the "*" in its label (explained by a note above
+  the form) and the native `required`, instead of the "(obligatorio)" marker of `Field`, so accessible names stay the
+  same. Control ids equal the field names, so the error id is `<name>-error`.
+- Radio buttons and checkboxes use `.choice` (`.choice--check` for a checkbox): the native input is invisible and covers
+  the whole row, so the target is at least 44 px; the indicator is drawn on the label with tokens.
+- A message that appears after an action goes in a live region that is already on the page
+  (`<div className="donor-live" role="status">` with `<Alert live={false}>` inside); a failure is an `<Alert tone="danger">`.
+  `Alert` accepts `ref` and `tabIndex` so a screen can move the focus to a failure (delete account).
+- The irreversible-deletion warning is a static `danger` Alert with its own heading outline; it does not announce on load.
+- The legacy rules in `styles.css` that only these screens used are gone. What remains is for the header, the role
+  guard and the home page (`button`, `.button`, `button.secondary`, the hand-written `[role='alert']` box).
