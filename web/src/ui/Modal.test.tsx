@@ -1,3 +1,4 @@
+import { StrictMode } from 'react';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Modal } from './Modal';
@@ -103,8 +104,147 @@ describe('Modal', () => {
     fireEvent.click(screen.getByText('contenido'));
     expect(onClose).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByRole('dialog'));
+    const dialog = screen.getByRole('dialog');
+    fireEvent.mouseDown(dialog);
+    fireEvent.click(dialog);
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not close when a drag starts inside the panel and is released on the backdrop', () => {
+    const onClose = vi.fn();
+    render(
+      <Modal open onClose={onClose} title="Título">
+        <p>contenido</p>
+      </Modal>,
+    );
+    const dialog = screen.getByRole('dialog');
+
+    // The browser dispatches the click on the common ancestor, i.e. the dialog element.
+    fireEvent.mouseDown(screen.getByText('contenido'));
+    fireEvent.click(dialog);
+    expect(onClose).not.toHaveBeenCalled();
+
+    // A later real backdrop click still works.
+    fireEvent.mouseDown(dialog);
+    fireEvent.click(dialog);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('closes only the innermost modal on Esc, backdrop click and the close button', () => {
+    const onCloseOuter = vi.fn();
+    const onCloseInner = vi.fn();
+    render(
+      <Modal open onClose={onCloseOuter} title="Externo">
+        <Modal open onClose={onCloseInner} title="Interno">
+          x
+        </Modal>
+      </Modal>,
+    );
+    const inner = screen.getByRole('dialog', { name: 'Interno', hidden: true });
+
+    fireEvent(inner, new Event('cancel', { bubbles: false, cancelable: true }));
+    fireEvent.mouseDown(inner);
+    fireEvent.click(inner);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Cerrar', hidden: true })[1]);
+
+    expect(onCloseInner).toHaveBeenCalledTimes(3);
+    expect(onCloseOuter).not.toHaveBeenCalled();
+  });
+
+  it('releases the scroll lock, restores focus and calls onClose when the browser closes the dialog', () => {
+    const onClose = vi.fn();
+    const opener = document.createElement('button');
+    document.body.appendChild(opener);
+    opener.focus();
+    render(
+      <Modal open onClose={onClose} title="Título">
+        <button type="button">Dentro</button>
+      </Modal>,
+    );
+    screen.getByRole('button', { name: 'Dentro' }).focus();
+    const dialog = screen.getByRole('dialog');
+
+    // Parent ignores onClose; the browser closes the dialog on the second Esc.
+    dialog.removeAttribute('open');
+    fireEvent(dialog, new Event('close', { bubbles: false }));
+
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(document.body.classList.contains('ui-modal-open')).toBe(false);
+    expect(document.activeElement).toBe(opener);
+    opener.remove();
+  });
+
+  it('ignores close events from a nested modal and does not call onClose after a normal close', () => {
+    const onClose = vi.fn();
+    const { rerender } = render(
+      <Modal open onClose={onClose} title="Externo">
+        <Modal open onClose={() => {}} title="Interno">
+          x
+        </Modal>
+      </Modal>,
+    );
+    fireEvent(screen.getByRole('dialog', { name: 'Interno', hidden: true }), new Event('close', { bubbles: true }));
+    expect(onClose).not.toHaveBeenCalled();
+
+    rerender(
+      <Modal open={false} onClose={onClose} title="Externo">
+        <Modal open={false} onClose={() => {}} title="Interno">
+          x
+        </Modal>
+      </Modal>,
+    );
+    fireEvent(document.querySelector('dialog') as HTMLDialogElement, new Event('close'));
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('keeps the scroll lock until the last of several open modals closes', () => {
+    function Harness({ a, b }: { a: boolean; b: boolean }) {
+      return (
+        <>
+          <Modal open={a} onClose={() => {}} title="A">
+            x
+          </Modal>
+          <Modal open={b} onClose={() => {}} title="B">
+            x
+          </Modal>
+        </>
+      );
+    }
+    const { rerender } = render(<Harness a b />);
+    expect(document.body.classList.contains('ui-modal-open')).toBe(true);
+
+    rerender(<Harness a={false} b />);
+    expect(document.body.classList.contains('ui-modal-open')).toBe(true);
+
+    rerender(<Harness a={false} b={false} />);
+    expect(document.body.classList.contains('ui-modal-open')).toBe(false);
+  });
+
+  it('returns focus to the opener when mounted already open under StrictMode', () => {
+    const opener = document.createElement('button');
+    document.body.appendChild(opener);
+    opener.focus();
+    const { rerender } = render(
+      <StrictMode>
+        <Modal open onClose={() => {}} title="Título">
+          <button type="button">Dentro</button>
+        </Modal>
+      </StrictMode>,
+    );
+    expect(document.body.classList.contains('ui-modal-open')).toBe(true);
+    screen.getByRole('button', { name: 'Dentro' }).focus();
+
+    rerender(
+      <StrictMode>
+        <Modal open={false} onClose={() => {}} title="Título">
+          <button type="button">Dentro</button>
+        </Modal>
+      </StrictMode>,
+    );
+
+    expect(document.activeElement).toBe(opener);
+    expect(document.body.classList.contains('ui-modal-open')).toBe(false);
+    opener.remove();
   });
 
   it('adds ui-modal-open to the body while open and removes it when closed', () => {

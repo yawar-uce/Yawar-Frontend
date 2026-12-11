@@ -519,7 +519,9 @@ body.ui-modal-open {
   cursor: pointer;
 }
 
+/* `color` is re-stated so the legacy `button:hover` rule (white on accent) never wins. */
 .ui-modal__close:hover {
+  color: var(--text);
   background: var(--bg);
   border-color: var(--border-strong);
 }
