@@ -2,7 +2,6 @@ import { CalendarCheck, MapPin, Network, Snowflake, Tent, UserPlus, type LucideI
 import { Link } from 'react-router';
 import { useAuth } from '../auth/context';
 import { HeroArt } from '../brand/HeroArt';
-import { Logo } from '../brand/Logo';
 import { Button, ButtonLink, Card, Icon } from '../ui';
 import './home.css';
 
@@ -20,8 +19,8 @@ const VALUE_POINTS: ReadonlyArray<ValuePoint> = [
   },
   {
     icon: CalendarCheck,
-    title: 'Citas sin espera',
-    text: 'Reservas un horario con cupo libre en el punto que elijas, sin hacer fila.',
+    title: 'Citas con horario',
+    text: 'Reservas un horario con cupo libre en el punto que elijas.',
   },
   {
     icon: Snowflake,
@@ -33,11 +32,11 @@ const VALUE_POINTS: ReadonlyArray<ValuePoint> = [
 const STEPS: ReadonlyArray<{ title: string; text: string }> = [
   {
     title: 'Crea tu cuenta',
-    text: 'Con tu correo o con Google. Completas tu perfil de a poco, cuando quieras.',
+    text: 'Con tu correo o con Google. Puedes completar tu perfil después; lo necesitarás completo el día que dones.',
   },
   {
     title: 'Elige punto y horario',
-    text: 'Ves los puntos de donación con sus cupos libres y reservas tu cita en pocos pasos.',
+    text: 'Ves los puntos de donación con sus cupos libres y reservas tu cita.',
   },
   {
     title: 'Dona',
@@ -47,7 +46,7 @@ const STEPS: ReadonlyArray<{ title: string; text: string }> = [
 
 /**
  * Landing page for visitors, or a short entry to the right portal for a signed-in user. Visitors never trigger an API
- * call here: the donation points need a session (YAW-238), so the page invites them to sign in instead.
+ * call here: the list of donation points does not exist yet (YAW-238), so the page only says what is coming.
  *
  * The calls to action are worded differently from the header's "Crear cuenta" and "Iniciar sesión" on purpose: each
  * control of the page keeps a unique accessible name.
@@ -88,7 +87,7 @@ function Landing() {
         <div className="home-hero__copy">
           <p className="home-eyebrow">Yawar significa sangre en kichwa</p>
           <h1 id="home-title">
-            Dona <span className="home-hero__accent">sangre</span> en Ecuador. Reserva tu cita en tres pasos.
+            Dona <span className="home-hero__accent">sangre</span> en Ecuador. Reserva tu cita en pocos pasos.
           </h1>
           <p className="home-hero__lede">
             Yawar conecta a donantes, hospitales y bancos de sangre en una sola red, para que cada donación llegue a
@@ -118,10 +117,19 @@ function Landing() {
         <ul className="home-values" role="list">
           {VALUE_POINTS.map(({ icon, title, text }) => (
             <li key={title}>
-              <Card as="article" heading={title} headingLevel={3} className="home-value">
-                <span className="home-value__icon">
-                  <Icon icon={icon} size={24} />
-                </span>
+              <Card
+                as="article"
+                heading={
+                  <>
+                    <span className="home-value__icon" aria-hidden="true">
+                      <Icon icon={icon} size={24} />
+                    </span>
+                    {title}
+                  </>
+                }
+                headingLevel={3}
+                className="home-value"
+              >
                 <p>{text}</p>
               </Card>
             </li>
@@ -165,31 +173,16 @@ function Landing() {
             <p>Jornadas y campañas en un lugar y en fechas concretas.</p>
           </div>
         </div>
-        <p className="home-points__note">La lista de puntos con sus horarios y cupos se muestra al iniciar sesión.</p>
+        <p className="home-points__note">
+          Pronto podrás ver aquí la lista de puntos con sus horarios y cupos libres.
+        </p>
         <div className="home-actions">
-          <ButtonLink to="/signup">Crear mi cuenta para ver los puntos</ButtonLink>
-          <Button variant="secondary" onClick={() => void login('/donor')}>
-            Entrar para ver los puntos
+          <ButtonLink to="/signup">Quiero donar: crear mi cuenta</ButtonLink>
+          <Button variant="secondary" onClick={() => void login('/')}>
+            Entrar a mi cuenta
           </Button>
         </div>
       </section>
-
-      <footer className="home-footer">
-        <div className="home-footer__brand">
-          <Logo size="md" />
-          <p>Red de gestión de donación de sangre del Ecuador. «Yawar» significa sangre en kichwa.</p>
-        </div>
-        <nav aria-label="Pie de página" className="home-footer__links">
-          <Link to="/signup">Registrarme como donante</Link>
-          <Button variant="ghost" onClick={() => void login('/')}>
-            Ya tengo cuenta
-          </Button>
-        </nav>
-        <p className="home-footer__privacy">
-          Te pedimos tu consentimiento para tratar tus datos personales, como prevé la Ley Orgánica de Protección de
-          Datos Personales (LOPDP). Puedes revisarlo o retirarlo cuando quieras desde tu cuenta.
-        </p>
-      </footer>
     </div>
   );
 }

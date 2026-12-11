@@ -51,7 +51,7 @@ describe('Home for a visitor', () => {
     expect(outline).toEqual([
       'H2 Qué es Yawar',
       'H3 Una red de donación',
-      'H3 Citas sin espera',
+      'H3 Citas con horario',
       'H3 Trazabilidad y cadena de frío',
       'H2 Cómo donar',
       'H3 Crea tu cuenta',
@@ -75,15 +75,14 @@ describe('Home for a visitor', () => {
   it('sends the sign-up calls to action to /signup', () => {
     renderHome(visitor());
 
-    for (const name of ['Crear mi cuenta de donante', 'Crear mi cuenta para ver los puntos', 'Registrarme como donante']) {
+    for (const name of ['Crear mi cuenta de donante', 'Quiero donar: crear mi cuenta']) {
       expect(screen.getByRole('link', { name }).getAttribute('href')).toBe('/signup');
     }
   });
 
   it.each([
     ['Ya tengo cuenta: entrar', '/'],
-    ['Entrar para ver los puntos', '/donor'],
-    ['Ya tengo cuenta', '/'],
+    ['Entrar a mi cuenta', '/'],
   ])('the "%s" button signs in and returns to %s', (name, returnTo) => {
     const { login } = renderHome(visitor());
 
@@ -113,13 +112,14 @@ describe('Home for a visitor', () => {
     expect(hint.querySelector('a')).toBeNull();
   });
 
-  it('only invites to sign in to see the points: no invented addresses or schedules', () => {
+  it('only announces the list of points: no invented addresses or schedules, no promise that it needs a session', () => {
     renderHome(visitor());
 
     const section = screen.getByRole('region', { name: 'Puntos de donación' });
 
-    expect(within(section).getByText(/se muestra al iniciar sesión/)).toBeDefined();
+    expect(within(section).getByText('Pronto podrás ver aquí la lista de puntos con sus horarios y cupos libres.')).toBeDefined();
     expect(section.textContent).not.toMatch(/\d/);
+    expect(section.textContent).not.toMatch(/iniciar sesión/);
   });
 
   it('says the staff of the point confirm eligibility and gives no clinical advice', () => {
@@ -128,13 +128,10 @@ describe('Home for a visitor', () => {
     expect(container.textContent).toContain('El personal del punto confirma si puedes donar.');
   });
 
-  it('points the privacy note to consent and the LOPDP', () => {
+  it('leaves the footer landmark to the App layout', () => {
     renderHome(visitor());
 
-    const footer = screen.getByRole('contentinfo');
-
-    expect(footer.textContent).toMatch(/consentimiento/);
-    expect(footer.textContent).toMatch(/LOPDP/);
+    expect(screen.queryByRole('contentinfo')).toBeNull();
   });
 
   it('hides the decorative illustration and icons from assistive technology', () => {
