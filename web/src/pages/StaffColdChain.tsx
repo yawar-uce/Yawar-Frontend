@@ -6,7 +6,7 @@ import { Alert, Button, ErrorState } from '../ui';
 import { OpenExcursions } from './coldChain/OpenExcursions';
 import { Summary } from './coldChain/Summary';
 import { UnitsList } from './coldChain/UnitsList';
-import { ALERTS_INACTIVE, alertText, COLD_CHAIN_PATH, coldChainErrorMessage, NOTE_TIME, summaryText, type StatusFilter } from './coldChain/coldChainText';
+import { ALERTS_INACTIVE, alertText, COLD_CHAIN_PATH, coldChainErrorMessage, NOTE_DIFFER, NOTE_TIME, summaryText, type StatusFilter } from './coldChain/coldChainText';
 import { useColdChain } from './coldChain/useColdChain';
 import { isTransient, needsNewSignIn, statusOf } from './donorMessages';
 import { useColdChainTransport } from './coldChain/liveContext';
@@ -105,9 +105,18 @@ export function StaffColdChain() {
             </Button>
           </div>
 
+          {cold.refreshFailed && (
+            <Alert tone="warning" live={false} title="No pudimos actualizar la cadena de frío">
+              <p>Lo que ves puede estar desactualizado. {updatedText(age)}.</p>
+              <Button variant="secondary" onClick={cold.retry}>
+                Reintentar
+              </Button>
+            </Alert>
+          )}
           <Summary overview={overview} />
+          <p className="donor-note">{NOTE_DIFFER}</p>
           {cold.open ? (
-            <OpenExcursions fridges={cold.open.items} total={cold.open.total} complete={cold.open.complete} now={asOf} />
+            <OpenExcursions fridges={cold.open.items} total={cold.open.total} complete={cold.open.complete} summaryCount={overview.byStatus.excursion} now={asOf} />
           ) : (
             cold.openFailed && (
               <Alert tone="warning" live={false} title="No pudimos leer las excursiones abiertas">

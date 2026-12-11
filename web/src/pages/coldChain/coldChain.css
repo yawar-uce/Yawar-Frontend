@@ -89,6 +89,18 @@
   color: var(--danger-fg);
 }
 
+.cold-exceeded {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: var(--space-3) 0 0;
+}
+
+.cold-open__exceeded {
+  margin: 0;
+}
+
 .cold-open,
 .cold-cards {
   display: grid;
@@ -168,6 +180,13 @@
   border-color: var(--success);
   background: var(--success-bg);
   color: var(--success-fg);
+}
+
+/* The excursion lasted the allowed time: the same danger pair with a heavier border, its own icon and its own words. */
+.cold-chip--exceeded {
+  border: 2px solid var(--danger-fg);
+  background: var(--danger-bg);
+  color: var(--danger-fg);
 }
 
 .cold-chip--no-data {

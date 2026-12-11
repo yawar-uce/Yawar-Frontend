@@ -1,7 +1,7 @@
 import { ApiError } from '@yawar/shared';
 import type { FridgeOverview, FridgeStatus } from '@yawar/shared/coldChain';
 import { FRIDGE_STATUS_TEXT } from '@yawar/shared/coldChainView';
-import { CircleCheck, CircleHelp, TriangleAlert, type LucideIcon } from 'lucide-react';
+import { CircleCheck, CircleHelp, CircleX, TriangleAlert, type LucideIcon } from 'lucide-react';
 
 /** The cold-chain screen of logistics staff (YAW-249, HU-14, HU-16). Spanish copy and the small decisions of the view. */
 export const COLD_CHAIN_PATH = '/staff/cold-chain';
@@ -21,6 +21,16 @@ export const STATUS_ICON: Readonly<Record<FridgeStatus, LucideIcon>> = {
 
 export const STATUS_LABEL: Readonly<Record<FridgeStatus, string>> = FRIDGE_STATUS_TEXT;
 
+/** An open excursion that lasted the allowed time (the server decides it: `exceededAllowedTime`): icon plus these words. */
+export const EXCEEDED_ICON: LucideIcon = CircleX;
+export const EXCEEDED_ALLOWED_TEXT = 'Tiempo permitido superado';
+
+/** A unit the server says is in excursion (the last fresh reading is out of range) before its excursion is registered. */
+export const EXCURSION_NOT_REGISTERED = 'Fuera de rango (excursión aún no registrada)';
+
+/** The totals and the lists are read apart, so they can differ for a moment. */
+export const NOTE_DIFFER = 'Los totales y las listas pueden diferir unos segundos.';
+
 /** There is no WebSocket client in the app yet: the screen says so instead of letting the user wait for alerts. */
 export const ALERTS_INACTIVE =
   'Las alertas automáticas aún no están activas en esta pantalla: pulsa Actualizar para ver el estado actual.';
@@ -31,7 +41,13 @@ export const NOTE_TIME =
 export const NO_OPEN_EXCURSIONS = 'No hay excursiones abiertas';
 export const NO_OPEN_EXCURSIONS_DETAIL = 'Ninguna unidad tiene una excursión de temperatura en curso.';
 
-export const NO_UNITS = 'No hay refrigeradores registrados';
+/** The summary says there are units in excursion but the list of open excursions has none (they differ for a moment, or it failed). */
+export function openMismatchText(count: number): string {
+  const units = count === 1 ? '1 unidad en excursión' : `${count} unidades en excursión`;
+  return `El resumen cuenta ${units}, pero la lista aún no las muestra. Pulsa Actualizar para leerla de nuevo.`;
+}
+
+export const NO_UNITS ='No hay refrigeradores registrados';
 export const NO_UNITS_DETAIL = 'Cuando se registre uno, aparecerá aquí con su temperatura.';
 
 /** What «Sin datos» means; the number of minutes is the server's decision, so the text does not give one. */

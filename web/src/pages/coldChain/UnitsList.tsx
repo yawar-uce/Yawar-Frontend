@@ -6,6 +6,8 @@ import { Button, Card, EmptyState, ErrorState, Icon, Select, Table, type TableCo
 import { isTransient, statusOf } from '../donorMessages';
 import {
   coldChainErrorMessage,
+  EXCEEDED_ALLOWED_TEXT,
+  EXCEEDED_ICON,
   LOAD_MORE_ERROR,
   NO_DATA_NOTE,
   NO_MATCH,
@@ -30,7 +32,18 @@ export function StatusChip({ fridge, now }: { fridge: FridgeDashboardItem; now: 
         <Icon icon={STATUS_ICON[fridge.status]} size={16} />
         {STATUS_LABEL[fridge.status]}
       </span>
+      {fridge.openExcursion?.exceededAllowedTime && <ExceededChip />}
       {note && <span className="cold-silence">{note}</span>}
+    </span>
+  );
+}
+
+/** «Tiempo permitido superado»: the open excursion lasted the allowed time and the units were quarantined. Icon plus words, never colour alone. */
+export function ExceededChip() {
+  return (
+    <span className="cold-chip cold-chip--exceeded">
+      <Icon icon={EXCEEDED_ICON} size={16} />
+      {EXCEEDED_ALLOWED_TEXT}
     </span>
   );
 }

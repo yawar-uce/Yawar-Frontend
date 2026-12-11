@@ -34,7 +34,7 @@ export function serverAgeSeconds(response: Pick<ApiResponse<unknown>, 'dataAgeSe
 }
 
 export interface OpenExcursions {
-  /** The fridges whose server item carries an open excursion. */
+  /** Every fridge the server returns with status EXCURSION; the one without `openExcursion` has not got its excursion registered yet. */
   items: FridgeDashboardItem[];
   /** Fridges with status EXCURSION the server reports. */
   total: number;
@@ -66,6 +66,8 @@ export interface ColdChain {
   retryList: () => void;
   /** The list of open excursions could not be read (the rest of the screen still works). */
   openFailed: boolean;
+  /** A refresh of any of the three reads failed: the old answer is still on screen and the screen says so, with a retry. */
+  refreshFailed: boolean;
   /** Some request is in flight (the first read or a refresh). */
   fetching: boolean;
   /** The age the server gives to what is on screen, in seconds at the moment it was read; 0 when it does not say. */
@@ -116,17 +118,20 @@ export function useColdChain(filter: StatusFilter, onEvent?: (event: ColdChainEv
   const open = useQuery({
     queryKey: [...COLD_CHAIN_QUERY_KEY, 'open'],
     queryFn: async ({ signal }) => {
-      const items: FridgeDashboardItem[] = [];
+      // EVERY unit the server returns for the status stays: the server says «EXCURSION» when an excursion is open and also when
+      // the last fresh reading is out of range before the excursion is registered, so `openExcursion` may be missing. A unit
+      // that moved to another page while reading (the list changes) is kept once, by id.
+      const byId = new Map<string, FridgeDashboardItem>();
       let total = 0;
       let age = 0;
       for (let page = 0; page < MAX_OPEN_PAGES; page += 1) {
         const answer = await listFridges(api, { status: 'EXCURSION', page, size: COLD_CHAIN_PAGE_SIZE_MAX, signal });
-        items.push(...answer.data.items);
+        for (const fridge of answer.data.items) byId.set(fridge.id, fridge);
         total = answer.data.total;
         age = Math.max(age, serverAgeSeconds(answer));
-        if (answer.data.items.length === 0 || items.length >= total) break;
+        if (answer.data.items.length === 0 || byId.size >= total) break;
       }
-      return { items: items.filter((fridge) => fridge.openExcursion), total, complete: items.length >= total, age };
+      return { items: [...byId.values()], total, complete: byId.size >= total, age };
     },
     staleTime: COLD_STALE_TIME_MS,
     retry,
@@ -155,12 +160,19 @@ export function useColdChain(filter: StatusFilter, onEvent?: (event: ColdChainEv
   }, [client]);
 
   const overviewData = overview.data?.data;
-  const times = [overview.dataUpdatedAt, list.dataUpdatedAt].filter((time) => time > 0);
+  // The WORST of the three reads: what is on screen is as old as the oldest of the counts, the list and the open excursions.
+  const times = [overview.dataUpdatedAt, list.dataUpdatedAt, open.dataUpdatedAt].filter((time) => time > 0);
   const first = list.data?.pages[0];
   const baseAge = oldestDataAge([
     overview.data ? serverAgeSeconds(overview.data, overviewData?.generatedAt) : undefined,
     first ? serverAgeSeconds(first) : undefined,
+    open.data?.age,
   ]);
+  // A refresh failed while the old answer stays on screen (a failed «Cargar más» has its own message).
+  const refreshFailed =
+    (overview.isError && overview.data !== undefined) ||
+    (list.isError && list.data !== undefined && !list.isFetchNextPageError) ||
+    (open.isError && open.data !== undefined);
 
   return {
     overview: overviewData,
@@ -177,6 +189,7 @@ export function useColdChain(filter: StatusFilter, onEvent?: (event: ColdChainEv
     listError: list.data === undefined ? list.error : null,
     retryList: () => void list.refetch(),
     openFailed: open.data === undefined && Boolean(open.error),
+    refreshFailed,
     fetching: overview.isFetching || list.isFetching || open.isFetching,
     baseAgeSeconds: baseAge ?? 0,
     updatedAt: times.length === 0 ? 0 : Math.min(...times),

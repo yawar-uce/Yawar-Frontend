@@ -2,6 +2,7 @@ import type { FridgeOverview } from '@yawar/shared/coldChain';
 import { Snowflake, type LucideIcon } from 'lucide-react';
 import { Icon } from '../../ui';
 import { STATUS_ICON, STATUS_LABEL } from './coldChainText';
+import { ExceededChip } from './UnitsList';
 
 interface Tile {
   key: string;
@@ -41,6 +42,14 @@ export function Summary({ overview }: { overview: FridgeOverview }) {
           </div>
         ))}
       </dl>
+      {overview.openExceededAllowedTime > 0 && (
+        <p className="cold-exceeded">
+          <ExceededChip />{' '}
+          {overview.openExceededAllowedTime === 1
+            ? '1 excursión abierta superó el tiempo permitido: sus unidades están en cuarentena.'
+            : `${overview.openExceededAllowedTime} excursiones abiertas superaron el tiempo permitido: sus unidades están en cuarentena.`}
+        </p>
+      )}
     </section>
   );
 }
