@@ -1,13 +1,15 @@
 // The part of the app that lives in the shell, not in the web app (YAW-251). scripts/build.mjs copies this folder to
 // /_shell/ in the bundle and adds this file to index.html; the web app does not import it and does not know the shell is
 // there. Outside the Android app (no native bridge) it does nothing. The bridge object `window.Capacitor` is injected by
-// Capacitor before the page scripts run, and `registerPlugin` gives a plugin by the name the native side registered.
+// Capacitor before the page scripts run. That bridge has NO `registerPlugin` (it belongs to the bundled @capacitor/core, which the
+// shell does not load): the plugins the native side registered are in `Capacitor.Plugins`, by name. Calling `registerPlugin`
+// here threw on a device and took the whole shell down with it.
 import { watchTheme } from './appTheme.js';
 
 const capacitor = window.Capacitor;
 
 if (capacitor?.isNativePlatform?.()) {
-  const appTheme = capacitor.registerPlugin('AppTheme');
+  const appTheme = capacitor.Plugins.AppTheme;
   watchTheme({
     root: document.documentElement,
     storage: window.localStorage,

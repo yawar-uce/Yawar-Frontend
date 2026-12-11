@@ -14,19 +14,24 @@ declare global {
   }
 }
 
-/** Makes the page believe it runs inside the app: `registerPlugin(name)` answers every method by recording it. */
+/**
+ * Makes the page believe it runs inside the app: `Capacitor.Plugins.<name>` answers every method by recording it. Like the
+ * bridge Capacitor injects on a device, it has NO `registerPlugin` (a shell that called it passed here and crashed there).
+ */
 async function insideTheApp(page: Page) {
   await page.addInitScript(() => {
     window.nativeCalls = [];
     (window as unknown as { Capacitor: unknown }).Capacitor = {
       isNativePlatform: () => true,
-      registerPlugin: (plugin: string) =>
-        new Proxy({}, {
-          get: (_target, method: string) => (argument: unknown) => {
-            window.nativeCalls.push([plugin, method, argument]);
-            return Promise.resolve();
-          },
-        }),
+      Plugins: new Proxy({}, {
+        get: (_target, plugin: string) =>
+          new Proxy({}, {
+            get: (_t, method: string) => (argument: unknown) => {
+              window.nativeCalls.push([plugin, method, argument]);
+              return Promise.resolve();
+            },
+          }),
+      }),
     };
   });
   await mockBackend(page, ['donor'], ORIGIN);
