@@ -230,12 +230,16 @@ test('hu05_sc2 the donor grants and revokes the communications consent', async (
   await expect(box).not.toBeChecked();
   await expect(page.getByRole('checkbox')).toHaveCount(1);
 
-  await box.check();
+  // The box shows what the server answered, never what was asked, so it changes only after the request: click() and wait
+  // for the state instead of check()/uncheck(), which fail when the state does not change at once.
+  await box.click();
+  await expect(box).toBeChecked();
   await expect(page.getByText('Aceptaste recibir mensajes de campañas.')).toBeVisible();
   await page.reload();
   await expect(box).toBeChecked();
 
-  await box.uncheck();
+  await box.click();
+  await expect(box).not.toBeChecked();
   await expect(page.getByText('Ya no recibirás mensajes de campañas.')).toBeVisible();
   await page.reload();
   await expect(box).not.toBeChecked();
@@ -260,9 +264,12 @@ test('hu05 the donor downloads their data under the name the API gives', async (
   expect(data).toHaveProperty('consents');
   await expect(page.getByText('La descarga comenzó.')).toBeVisible();
 
-  // Nothing of the file stays in the browser.
-  const stored = await page.evaluate(() => localStorage.length + sessionStorage.length);
-  expect(stored).toBe(0);
+  // Nothing of the file stays in the browser. The only entry the app keeps from signing in is the path to return to
+  // (yawar.returnTo, a route and no data of the donor), which is left out of the count.
+  const stored = await page.evaluate(() =>
+    [...Object.keys(localStorage), ...Object.keys(sessionStorage)].filter((key) => key !== 'yawar.returnTo'),
+  );
+  expect(stored).toEqual([]);
 });
 
 test('hu01_sc2 an already registered email suggests sign-in or password recovery', async ({
@@ -310,6 +317,7 @@ test('hu05_sc1 the donor deletes their account after a strong confirmation', asy
   if (!(await page.locator('#password').isVisible())) await page.locator('[type="submit"]').click();
   await page.locator('#password').fill(password);
   await page.locator('[type="submit"]').click();
-  await expect(page).toHaveURL(/openid-connect/);
+  // Keycloak answers on its own pages (the sign-in form again, at login-actions/authenticate), never on the portal.
+  await expect(page).toHaveURL(/\/realms\/[^/]+\/(protocol\/openid-connect|login-actions)\//);
   await expect(page.getByRole('heading', { level: 1, name: 'Portal del donante' })).toHaveCount(0);
 });
