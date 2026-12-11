@@ -1,6 +1,7 @@
 import type { AppointmentFailure } from '@yawar/shared';
 import { describe, expect, it } from 'vitest';
-import { bookedText, eligibleFromText, failureView, refreshNotice, slotButtonName, slotWhen, type FailureAction } from './bookingMessages';
+import { failureView, refreshNotice, type FailureAction } from './bookingFailures';
+import { bookedText, eligibleFromText, slotButtonName, slotWhen } from './bookingMessages';
 
 describe('slotWhen and slotButtonName', () => {
   it('says the Ecuador day and hour of the slot', () => {

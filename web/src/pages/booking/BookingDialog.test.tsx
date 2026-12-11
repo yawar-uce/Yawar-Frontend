@@ -22,6 +22,12 @@ import { ELIGIBILITY_QUERY_KEY } from './EligibilityNotice';
 type Reply = () => Response | Promise<Response>;
 
 const slot = POINT_FIXED.freeSlots[0];
+/** What the dialog hands the page after a slot-full: the page reads the slots again and says the dialog's own words. */
+const REFRESH_AFTER_SLOT_FULL = {
+  kind: 'refresh',
+  failure: { kind: 'slot-full' },
+  notice: 'Ese cupo ya no está disponible. Actualizamos los horarios de Cruz Roja Quito: elige otro.',
+};
 const problem = (status: number, body: unknown, headers: Record<string, string> = {}) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/problem+json', ...headers } });
 const created = () => Response.json(APPOINTMENT_BOOKED, { status: 201, headers: { ETag: '"0"' } });
@@ -134,7 +140,7 @@ describe('BookingDialog: step 3, the booking', () => {
     const link = await screen.findByRole('link', { name: 'Ver mis citas' });
 
     expect(link.getAttribute('href')).toBe('/donor/appointments');
-    expect(document.activeElement).toBe(link);
+    await waitFor(() => expect(document.activeElement).toBe(link));
     fireEvent.click(screen.getByRole('button', { name: 'Cerrar' }));
     expect(onClose).toHaveBeenCalledWith({ kind: 'booked', appointment: APPOINTMENT_BOOKED });
   });
@@ -193,9 +199,9 @@ describe('BookingDialog: what each answer says and offers', () => {
 
     expect((await screen.findByRole('alert')).textContent).toContain('Ese cupo ya no está disponible.');
     expect(discard).toHaveBeenCalledTimes(1);
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Ver otros horarios' }));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Ver otros horarios' })));
     fireEvent.click(screen.getByRole('button', { name: 'Ver otros horarios' }));
-    expect(onClose).toHaveBeenCalledWith({ kind: 'refresh', failure: { kind: 'slot-full' } });
+    expect(onClose).toHaveBeenCalledWith(REFRESH_AFTER_SLOT_FULL);
   });
 
   it('asks to read the slots again also when it is closed with the X after a slot-full', async () => {
@@ -205,7 +211,7 @@ describe('BookingDialog: what each answer says and offers', () => {
     await screen.findByRole('alert');
     fireEvent.click(screen.getByRole('button', { name: 'Cerrar diálogo' }));
 
-    expect(onClose).toHaveBeenCalledWith({ kind: 'refresh', failure: { kind: 'slot-full' } });
+    expect(onClose).toHaveBeenCalledWith(REFRESH_AFTER_SLOT_FULL);
   });
 
   it('explains already-booked and links to "Mis citas"', async () => {
@@ -284,6 +290,121 @@ describe('BookingDialog: what each answer says and offers', () => {
     await screen.findByRole('alert');
 
     expect(intents.keyFor(slot.id)).not.toBe(keysSent()[0]);
+  });
+});
+
+describe('BookingDialog: when the outcome is not known', () => {
+  const read = (invalidate: { mock: { calls: unknown[][] } }) => invalidate.mock.calls.map(([filters]) => JSON.stringify(filters));
+
+  it.each([
+    ['a lost answer', () => Promise.reject(new TypeError('offline'))],
+    ['a 502 from the gateway', () => problem(502, { status: 502 })],
+  ])('reads the appointments and the points again when the donor closes the dialog after %s', async (_name, reply) => {
+    const { invalidate, onClose } = renderDialog(reply);
+
+    fireEvent.click(confirmButton());
+    await screen.findByRole('alert');
+    expect(invalidate).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Cerrar' }));
+
+    expect(read(invalidate)).toEqual(expect.arrayContaining([JSON.stringify({ queryKey: ['appointments', 'me'] }), JSON.stringify({ queryKey: ['donation-points'] })]));
+    expect(onClose).toHaveBeenCalledWith({ kind: 'dismissed' });
+  });
+
+  it('offers "Ver mis citas" next to "Reintentar", and reads the lists again when she follows it', async () => {
+    const { invalidate } = renderDialog(() => Promise.reject(new TypeError('offline')));
+
+    fireEvent.click(confirmButton());
+    await screen.findByRole('alert');
+    const link = screen.getByRole('link', { name: 'Ver mis citas' });
+
+    expect(link.getAttribute('href')).toBe('/donor/appointments');
+    expect(screen.getByRole('button', { name: 'Reintentar' })).toBeDefined();
+    fireEvent.click(link);
+    expect(read(invalidate)).toContain(JSON.stringify({ queryKey: ['appointments', 'me'] }));
+  });
+
+  it('does not offer "Ver mis citas" before anything was sent, nor after an answer that settles it', async () => {
+    renderDialog(() => problem(409, PROBLEM_SLOT_FULL));
+    expect(screen.queryByRole('link', { name: 'Ver mis citas' })).toBeNull();
+
+    fireEvent.click(confirmButton());
+    await screen.findByRole('alert');
+
+    expect(screen.queryByRole('link', { name: 'Ver mis citas' })).toBeNull();
+  });
+
+  it('does not read the lists again when the donor closes the dialog after a final answer: the page does it for a slot-full', async () => {
+    const { invalidate } = renderDialog(() => problem(422, PROBLEM_NOT_ELIGIBLE));
+
+    fireEvent.click(confirmButton());
+    await screen.findByRole('alert');
+    fireEvent.click(screen.getByRole('button', { name: 'Cerrar' }));
+
+    expect(invalidate).not.toHaveBeenCalled();
+  });
+
+  it('stops repeating by itself when the service asks for more than 10 s, and keeps the key for the manual retry', async () => {
+    const { fetchMock, keysSent } = renderDialog(() => problem(503, PROBLEM_APPOINTMENT_BUSY, { 'Retry-After': '30' }), created);
+
+    fireEvent.click(confirmButton());
+
+    expect((await screen.findByRole('alert')).textContent).toContain('El servicio está ocupado');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
+
+    await screen.findByRole('dialog', { name: 'Tu cita está reservada' });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(new Set(keysSent()).size).toBe(1);
+  });
+});
+
+describe('BookingDialog: leaving while the request is out', () => {
+  it('does not drop a 201 that arrives after the dialog is gone: lists read again, notice forgotten, key spent', async () => {
+    let answer: () => void = () => {};
+    const { fetchMock, invalidate, client, discard } = renderDialog(() => new Promise<Response>((resolve) => (answer = () => resolve(created()))));
+    client.setQueryData(ELIGIBILITY_QUERY_KEY, '2027-03-04');
+
+    fireEvent.click(confirmButton());
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    cleanup();
+    answer();
+
+    await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ['appointments', 'me'] }));
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['donation-points'] });
+    expect(client.getQueryData(ELIGIBILITY_QUERY_KEY)).toBeUndefined();
+    expect(discard).toHaveBeenCalledWith(slot.id);
+  });
+
+  it('keeps the key of a failure whose result is unknown when the dialog is gone, and shows nothing', async () => {
+    let fail: () => void = () => {};
+    const { fetchMock, discard, invalidate } = renderDialog(() => new Promise<Response>((_resolve, reject) => (fail = () => reject(new TypeError('offline')))));
+
+    fireEvent.click(confirmButton());
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    cleanup();
+    fail();
+    await act(async () => {});
+
+    expect(discard).not.toHaveBeenCalled();
+    expect(invalidate).not.toHaveBeenCalled();
+  });
+
+  it('stays open when the browser closes it while the request is out (a second Esc that cannot be cancelled)', async () => {
+    let answer: () => void = () => {};
+    const { fetchMock, onClose } = renderDialog(() => new Promise<Response>((resolve) => (answer = () => resolve(created()))));
+
+    fireEvent.click(confirmButton());
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    const dialog = screen.getByRole('dialog');
+    dialog.removeAttribute('open');
+    fireEvent(dialog, new Event('close', { bubbles: false }));
+
+    expect(dialog.hasAttribute('open')).toBe(true);
+    expect(onClose).not.toHaveBeenCalled();
+    answer();
+    expect(await screen.findByRole('dialog', { name: 'Tu cita está reservada' })).toBeDefined();
+    expect(screen.getByRole('status').textContent).toContain('Tu cita quedó reservada');
   });
 });
 
