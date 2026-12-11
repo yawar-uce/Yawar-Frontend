@@ -66,6 +66,25 @@ describe('CancelDialog', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it('starts with the focus on «No, mantener cita», not on the destructive action, which is the danger button', () => {
+    renderDialog();
+
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'No, mantener cita' }));
+    expect(yes().className).toContain('ui-button--danger');
+    expect(screen.getByRole('button', { name: 'No, mantener cita' }).className).toContain('ui-button--secondary');
+  });
+
+  it('moves the focus to «Reintentar» after a failure that can be repeated, as a plain button (nothing is destroyed yet)', async () => {
+    renderDialog(() => problem(503, PROBLEM_APPOINTMENT_BUSY));
+
+    fireEvent.click(yes());
+    await screen.findByRole('alert');
+
+    const retry = screen.getByRole('button', { name: 'Reintentar' });
+    await waitFor(() => expect(document.activeElement).toBe(retry));
+    expect(retry.className).not.toContain('ui-button--danger');
+  });
+
   it('keeps the appointment from "No, mantener cita" and from the X, with no request', () => {
     const { onClose, fetchMock } = renderDialog();
 
@@ -123,7 +142,7 @@ describe('CancelDialog', () => {
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toMatch(text);
     expect(screen.queryByRole('button', { name: 'Reintentar' })).toBeNull();
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Cerrar' }));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Cerrar' })));
     fireEvent.click(screen.getByRole('button', { name: 'Cerrar' }));
     expect(onClose).toHaveBeenCalledWith({ kind: 'refresh', text: alert.textContent });
   });

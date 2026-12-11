@@ -12,7 +12,7 @@ import {
   PROBLEM_SLOT_FULL,
   PROBLEM_STALE_APPOINTMENT,
 } from '@yawar/shared/testing/booking';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiContext } from '../../api/context';
@@ -70,7 +70,7 @@ function renderDialog({ lists = [POINTS_PAGE_ONLY], puts, get }: Gateway) {
     </QueryClientProvider>,
   );
   const puts_ = () => calls.filter((call) => call.method === 'PUT');
-  return { fetchMock, calls, puts: puts_, invalidate, onClose, auth };
+  return { fetchMock, calls, puts: puts_, invalidate, onClose, auth, client };
 }
 
 afterEach(cleanup);
@@ -78,7 +78,7 @@ afterEach(cleanup);
 const MONDAY_0830 = 'Reprogramar para el lunes 14 de diciembre a las 08:30, 1 cupo';
 const WEDNESDAY_0900 = 'Reprogramar para el miércoles 16 de diciembre a las 09:00, 5 cupos';
 const pickSlot = async (name: string) => fireEvent.click(await screen.findByRole('button', { name }));
-const confirmButton = () => screen.findByRole('button', { name: 'Confirmar cambio' });
+const confirmButton = () => screen.findByRole('button', { name: 'Confirmar reprogramación' });
 
 describe('RescheduleDialog: choosing the new slot', () => {
   it('lists the point of the appointment first, then the others, without the slot it already has or points with no free slot', async () => {
@@ -137,12 +137,35 @@ describe('RescheduleDialog: confirming', () => {
 
     await pickSlot(MONDAY_0830);
 
-    const dialog = screen.getByRole('dialog', { name: 'Confirma el cambio' });
+    const dialog = screen.getByRole('dialog', { name: 'Confirma la reprogramación' });
     expect(dialog.textContent).toContain('Cruz Roja Quito, el lunes 14 de diciembre a las 08:00');
     expect(dialog.textContent).toContain('Av. Colombia y Elia Liut, Quito');
     expect(dialog.textContent).toContain('08:30 (hora de Ecuador)');
     expect(puts()).toHaveLength(0);
-    expect(document.activeElement).toBe(await confirmButton());
+    const confirm = await confirmButton();
+    await waitFor(() => expect(document.activeElement).toBe(confirm));
+  });
+
+  it('does not take the focus back to the main button when the slots are read again in the background', async () => {
+    // The second read of the points differs from the first, so the dialog renders again with new data.
+    const { client, calls } = renderDialog({ lists: [POINTS_PAGE_ONLY, { ...POINTS_PAGE_ONLY, items: [POINT_FIXED] }], puts: [moved] });
+    await pickSlot(MONDAY_0830);
+    const confirm = await confirmButton();
+    await waitFor(() => expect(document.activeElement).toBe(confirm));
+    const other = screen.getByRole('button', { name: 'Elegir otro horario' });
+    other.focus();
+    const reads = () => calls.filter((call) => call.url.includes('/donation-points')).length;
+    const before = reads();
+
+    await act(async () => {
+      await client.invalidateQueries({ queryKey: ['donation-points'] });
+      // The observers of the query are told in a task of their own: give React the time to render the new data.
+      await new Promise((resolve) => setTimeout(resolve, 30));
+    });
+
+    expect(reads()).toBeGreaterThan(before);
+    expect(screen.queryByRole('button', { name: 'Elegir otro horario' })).toBe(other);
+    expect(document.activeElement).toBe(other);
   });
 
   it('goes back to the choice from "Elegir otro horario" and puts the focus on the first slot', async () => {
@@ -160,12 +183,12 @@ describe('RescheduleDialog: confirming', () => {
 
     fireEvent.click(await confirmButton());
 
-    expect(await screen.findByRole('dialog', { name: 'Tu cita se cambió' })).toBeDefined();
+    expect(await screen.findByRole('dialog', { name: 'Tu cita se reprogramó' })).toBeDefined();
     expect(puts()).toHaveLength(1);
     expect(puts()[0].url).toBe(`http://gateway/api/v1/appointments/${APPOINTMENT_BOOKED.id}`);
     expect(puts()[0].ifMatch).toBe('"0"');
     expect(puts()[0].body).toEqual({ slotId: POINT_FIXED.freeSlots[1].id });
-    expect(screen.getByRole('status').textContent).toBe('Tu cita se cambió a Cruz Roja Quito el lunes 14 de diciembre a las 08:30 (hora de Ecuador).');
+    expect(screen.getByRole('status').textContent).toBe('Tu cita se reprogramó para Cruz Roja Quito el lunes 14 de diciembre a las 08:30 (hora de Ecuador).');
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['appointments', 'me'] });
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['donation-points'] });
   });
@@ -174,13 +197,13 @@ describe('RescheduleDialog: confirming', () => {
     const { onClose } = renderDialog({ puts: [moved] });
     await pickSlot(MONDAY_0830);
     fireEvent.click(await confirmButton());
-    await screen.findByRole('dialog', { name: 'Tu cita se cambió' });
+    await screen.findByRole('dialog', { name: 'Tu cita se reprogramó' });
 
     fireEvent.click(screen.getByRole('button', { name: 'Cerrar' }));
 
     expect(onClose).toHaveBeenCalledWith({
       kind: 'rescheduled',
-      text: 'Tu cita se cambió a Cruz Roja Quito el lunes 14 de diciembre a las 08:30 (hora de Ecuador).',
+      text: 'Tu cita se reprogramó para Cruz Roja Quito el lunes 14 de diciembre a las 08:30 (hora de Ecuador).',
     });
   });
 
@@ -197,7 +220,7 @@ describe('RescheduleDialog: confirming', () => {
     expect(screen.getByRole('status').textContent).toBe('Reprogramando tu cita…');
     expect((screen.getByRole('button', { name: 'Cerrar diálogo' }) as HTMLButtonElement).disabled).toBe(true);
     answer(moved());
-    await screen.findByRole('dialog', { name: 'Tu cita se cambió' });
+    await screen.findByRole('dialog', { name: 'Tu cita se reprogramó' });
     expect(puts()).toHaveLength(1);
   });
 });
@@ -227,13 +250,15 @@ describe('RescheduleDialog: what each answer says', () => {
     expect((await screen.findByRole('status')).textContent).toContain('Ya tienes una cita para ese día');
   });
 
-  it('on 422 not-eligible says from which day she can donate, as a local date', async () => {
+  it('on 422 not-eligible says from which day she can donate, as a local date, and goes back to the choice of a later slot', async () => {
     renderDialog({ puts: [() => problem(422, PROBLEM_NOT_ELIGIBLE)] });
     await pickSlot(WEDNESDAY_0900);
 
     fireEvent.click(await confirmButton());
 
-    expect((await screen.findByRole('alert')).textContent).toBe('Puedes donar desde el 4 de marzo de 2027.');
+    expect((await screen.findByRole('status')).textContent).toBe('Puedes donar desde el 4 de marzo de 2027. Elige un horario desde ese día.');
+    expect(await screen.findByRole('button', { name: WEDNESDAY_0900 })).toBeDefined();
+    expect(screen.queryByRole('alert')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Reintentar' })).toBeNull();
   });
 
@@ -260,11 +285,59 @@ describe('RescheduleDialog: what each answer says', () => {
 
     expect((await screen.findByRole('status')).textContent).toContain('Tu cita cambió desde otro dispositivo');
     expect(calls.filter((call) => call.method === 'GET' && call.url.endsWith(APPOINTMENT_BOOKED.id))).toHaveLength(1);
-    expect(screen.getByRole('dialog', { name: 'Confirma el cambio' }).textContent).toContain('08:30');
+    expect(screen.getByRole('dialog', { name: 'Confirma la reprogramación' }).textContent).toContain('08:30');
     fireEvent.click(await confirmButton());
-    await screen.findByRole('dialog', { name: 'Tu cita se cambió' });
+    await screen.findByRole('dialog', { name: 'Tu cita se reprogramó' });
 
     expect(puts().map((call) => call.ifMatch)).toEqual(['"0"', '"5"']);
+  });
+
+  it('on 412 shows the appointment as it is NOW before she confirms again: where it is, which slot is left out, which point is first', async () => {
+    // Another device moved the appointment to Friday 19:00 of the same point and the version is now "5".
+    const elsewhere = { ...APPOINTMENT_BOOKED, slotId: POINT_FIXED.freeSlots[3].id, startsAt: POINT_FIXED.freeSlots[3].startsAt, etag: '"5"' };
+    const { puts } = renderDialog({
+      puts: [() => problem(412, PROBLEM_STALE_APPOINTMENT), moved],
+      get: () => Response.json(elsewhere, { headers: { ETag: '"5"' } }),
+    });
+    await pickSlot(MONDAY_0830);
+
+    fireEvent.click(await confirmButton());
+
+    const dialog = await screen.findByRole('dialog', { name: 'Confirma la reprogramación' });
+    await waitFor(() => expect(dialog.textContent).toContain('Cruz Roja Quito, el viernes 18 de diciembre a las 19:00'));
+    expect(dialog.textContent).not.toContain('Cruz Roja Quito, el lunes 14 de diciembre a las 08:00');
+    // Back at the choice: the slot she holds now is no longer offered, and the one she gave up is.
+    fireEvent.click(screen.getByRole('button', { name: 'Elegir otro horario' }));
+    expect(await screen.findByRole('button', { name: /^Reprogramar para el lunes 14 de diciembre a las 08:00, 3 cupos/ })).toBeDefined();
+    expect(screen.queryByRole('button', { name: /viernes 18 de diciembre a las 19:00/ })).toBeNull();
+    // And the next PUT goes with the version she saw.
+    await pickSlot(MONDAY_0830);
+    fireEvent.click(await confirmButton());
+    await screen.findByRole('dialog', { name: 'Tu cita se reprogramó' });
+    expect(puts().map((call) => call.ifMatch)).toEqual(['"0"', '"5"']);
+  });
+
+  it('on 412 lists the point where the appointment is now first', async () => {
+    // Another device moved it to the other point.
+    const held = POINT_TEMPORARY.freeSlots[0];
+    const temporary = { ...POINT_TEMPORARY, freeSlots: [held, { ...held, id: 'a2000000-0000-4000-8000-000000000002', startsAt: '2026-12-16T14:30:00Z' }] };
+    const elsewhere = { ...APPOINTMENT_BOOKED, pointId: POINT_TEMPORARY.id, pointName: POINT_TEMPORARY.name, slotId: held.id, startsAt: held.startsAt, etag: '"2"' };
+    renderDialog({
+      lists: [{ ...POINTS_PAGE_ONLY, items: [POINT_FIXED, temporary] }],
+      puts: [() => problem(412, PROBLEM_STALE_APPOINTMENT)],
+      get: () => Response.json(elsewhere, { headers: { ETag: '"2"' } }),
+    });
+    await pickSlot(MONDAY_0830);
+    fireEvent.click(await confirmButton());
+    await screen.findByRole('dialog', { name: 'Confirma la reprogramación' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Elegir otro horario' }));
+
+    await screen.findByRole('heading', { level: 3, name: /Jornada Universidad Central/ });
+    expect(screen.getAllByRole('heading', { level: 3 }).map((heading) => heading.textContent)).toEqual([
+      'Jornada Universidad Central (tu punto)',
+      'Cruz Roja Quito',
+    ]);
   });
 
   it('on 412 treats the change as done when the appointment is already in the slot the donor chose', async () => {
@@ -276,7 +349,7 @@ describe('RescheduleDialog: what each answer says', () => {
 
     fireEvent.click(await confirmButton());
 
-    expect(await screen.findByRole('dialog', { name: 'Tu cita se cambió' })).toBeDefined();
+    expect(await screen.findByRole('dialog', { name: 'Tu cita se reprogramó' })).toBeDefined();
   });
 
   it('on 412 closes asking for a new list when the appointment is no longer booked', async () => {
@@ -298,7 +371,7 @@ describe('RescheduleDialog: what each answer says', () => {
     fireEvent.click(await confirmButton());
     expect((await screen.findByRole('alert')).textContent).toContain('tu cita no cambió');
     fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
-    await screen.findByRole('dialog', { name: 'Tu cita se cambió' });
+    await screen.findByRole('dialog', { name: 'Tu cita se reprogramó' });
 
     expect(puts().map((call) => call.ifMatch)).toEqual(['"0"', '"0"']);
   });
@@ -314,7 +387,7 @@ describe('RescheduleDialog: what each answer says', () => {
     expect((await screen.findByRole('alert')).textContent).toContain('no sabemos si ya se aplicó');
     fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
 
-    expect(await screen.findByRole('dialog', { name: 'Tu cita se cambió' })).toBeDefined();
+    expect(await screen.findByRole('dialog', { name: 'Tu cita se reprogramó' })).toBeDefined();
   });
 
   it('sends a donor whose session expired to sign in again', async () => {

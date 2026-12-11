@@ -1,14 +1,7 @@
 import type { AppointmentFailure } from '@yawar/shared';
 import { describe, expect, it } from 'vitest';
-import {
-  canChange,
-  canReschedule,
-  cancelFailureView,
-  cancelledText,
-  rescheduledText,
-  rescheduleFailureView,
-  type ChangeAction,
-} from './appointmentActions';
+import { canChange, canReschedule } from './appointmentActions';
+import { cancelFailureView, cancelledText, rescheduledText, rescheduleFailureView, type ChangeAction } from './changeFailures';
 
 const NOW = Date.parse('2026-12-13T15:00:00Z');
 const BOOKED = { status: 'BOOKED', startsAt: '2026-12-14T13:00:00Z', etag: '"0"' } as const;
@@ -64,8 +57,8 @@ describe('rescheduleFailureView', () => {
     [{ kind: 'point-closed' }, 'pick', /ya no recibe citas/],
     [{ kind: 'slot-in-the-past' }, 'pick', /ya no está disponible/],
     [{ kind: 'slot-not-found' }, 'pick', /ya no está disponible/],
-    [{ kind: 'not-eligible', nextEligibleDate: '2027-03-04' }, 'close', /^Puedes donar desde el 4 de marzo de 2027\.$/],
-    [{ kind: 'not-eligible' }, 'close', /intervalo entre donaciones/],
+    [{ kind: 'not-eligible', nextEligibleDate: '2027-03-04' }, 'pick', /^Puedes donar desde el 4 de marzo de 2027\. Elige un horario desde ese día\.$/],
+    [{ kind: 'not-eligible' }, 'pick', /intervalo entre donaciones\. Elige una fecha posterior\.$/],
     [{ kind: 'stale-appointment' }, 'reload', /cambió desde otro dispositivo/],
     [{ kind: 'appointment-not-bookable-state' }, 'refresh', /ya no se puede reprogramar/],
     [{ kind: 'appointment-not-found' }, 'refresh', /No encontramos esta cita/],
@@ -81,7 +74,26 @@ describe('rescheduleFailureView', () => {
   });
 
   it('never moves the day of the next eligible date', () => {
-    expect(rescheduleFailureView({ kind: 'not-eligible', nextEligibleDate: '2027-01-01' }).text).toBe('Puedes donar desde el 1 de enero de 2027.');
+    expect(rescheduleFailureView({ kind: 'not-eligible', nextEligibleDate: '2027-01-01' }).text).toBe(
+      'Puedes donar desde el 1 de enero de 2027. Elige un horario desde ese día.',
+    );
+  });
+
+  it('asks for another slot only where the dialog can offer one: every "pick" text tells the donor to choose', () => {
+    const kinds: AppointmentFailure[] = [
+      { kind: 'slot-full' },
+      { kind: 'already-booked' },
+      { kind: 'point-closed' },
+      { kind: 'slot-in-the-past' },
+      { kind: 'not-eligible' },
+      { kind: 'not-eligible', nextEligibleDate: '2027-03-04' },
+    ];
+
+    for (const failure of kinds) {
+      const view = rescheduleFailureView(failure);
+      expect(view.action, failure.kind).toBe('pick');
+      expect(view.text, failure.kind).toMatch(/Elige /);
+    }
   });
 });
 
@@ -94,7 +106,7 @@ describe('cancelledText and rescheduledText', () => {
 
   it('says the new day and hour in Ecuador time, also late in the evening', () => {
     expect(rescheduledText('Cruz Roja Quito', '2026-12-19T00:30:00Z')).toBe(
-      'Tu cita se cambió a Cruz Roja Quito el viernes 18 de diciembre a las 19:30 (hora de Ecuador).',
+      'Tu cita se reprogramó para Cruz Roja Quito el viernes 18 de diciembre a las 19:30 (hora de Ecuador).',
     );
   });
 });
