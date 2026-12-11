@@ -113,7 +113,7 @@ describe('Modal', () => {
   it('does not close when a drag starts inside the panel and is released on the backdrop', () => {
     const onClose = vi.fn();
     render(
-      <Modal open onClose={onClose} title="Título">
+      <Modal open onClose={onClose} title="TÃ­tulo">
         <p>contenido</p>
       </Modal>,
     );
@@ -157,7 +157,7 @@ describe('Modal', () => {
     document.body.appendChild(opener);
     opener.focus();
     render(
-      <Modal open onClose={onClose} title="Título">
+      <Modal open onClose={onClose} title="TÃ­tulo">
         <button type="button">Dentro</button>
       </Modal>,
     );
@@ -226,7 +226,7 @@ describe('Modal', () => {
     opener.focus();
     const { rerender } = render(
       <StrictMode>
-        <Modal open onClose={() => {}} title="Título">
+        <Modal open onClose={() => {}} title="TÃ­tulo">
           <button type="button">Dentro</button>
         </Modal>
       </StrictMode>,
@@ -236,7 +236,7 @@ describe('Modal', () => {
 
     rerender(
       <StrictMode>
-        <Modal open={false} onClose={() => {}} title="Título">
+        <Modal open={false} onClose={() => {}} title="TÃ­tulo">
           <button type="button">Dentro</button>
         </Modal>
       </StrictMode>,

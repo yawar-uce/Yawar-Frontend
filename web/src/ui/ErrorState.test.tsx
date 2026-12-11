@@ -43,9 +43,9 @@ describe('ErrorState', () => {
   });
 
   it.each([2, 3, 4] as const)('renders the title as an h%i when headingLevel is set', (level) => {
-    render(<ErrorState title="Falló" headingLevel={level} />);
+    render(<ErrorState title="FallÃ³" headingLevel={level} />);
 
-    const heading = screen.getByRole('heading', { level, name: 'Falló' });
+    const heading = screen.getByRole('heading', { level, name: 'FallÃ³' });
     expect(heading.tagName).toBe(`H${level}`);
     expect(heading.className).toBe('ui-state__title');
     expect(screen.getByRole('alert')).toBeDefined();

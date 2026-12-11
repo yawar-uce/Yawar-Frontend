@@ -36,7 +36,7 @@ describe('EmptyState', () => {
   });
 
   it('renders the title as a paragraph by default', () => {
-    const { container } = render(<EmptyState title="Vacío" />);
+    const { container } = render(<EmptyState title="VacÃ­o" />);
 
     expect(screen.queryByRole('heading')).toBeNull();
     expect(container.querySelector('p.ui-state__title')).not.toBeNull();
