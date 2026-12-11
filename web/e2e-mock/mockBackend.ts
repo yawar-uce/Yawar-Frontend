@@ -26,6 +26,7 @@ import {
   PROBLEM_STALE_POINT,
 } from '@yawar/shared/testing';
 import { validateAgainstSchema, type OpenApiDocument } from '../../shared/src/testing/openapiSchema';
+import { assertEnumNullGapStillOpen, reportViolation } from './contractGuard';
 
 // The simulated API checks every body it receives against the OpenAPI snapshot of ms-appointments, like the real one: a
 // field the contract does not know, or a value out of its limits, answers 400 invalid-request with the fields named.
@@ -41,6 +42,8 @@ const DONORS_CONTRACT = load(readFileSync(new URL('../../contracts/ms-donors.ope
  * not reported as a violation of the mock; anything else is.
  */
 const isEnumNullGap = (problem: string) => problem.includes('null is not one of');
+// The filter above must not outlive the gap: this throws once the snapshot lists null in those enums.
+assertEnumNullGapStillOpen(DONORS_CONTRACT, 'DonorResponse', ['sex', 'preferredChannel', 'bloodType']);
 
 /** The names of the fields a validation of the contract complains about ("$.schedules[0].opens: ..." gives "schedules[0].opens"). */
 const fieldsOf = (problems: string[]) => [...new Set(problems.map((entry) => entry.slice(2, entry.indexOf(':'))))].sort();
@@ -379,6 +382,12 @@ export async function mockBackend(
     const json = (status: number, payload: unknown, extra: Record<string, string> = {}) =>
       route.fulfill({ status, headers: { ...CORS, 'Content-Type': 'application/json', ...extra }, body: JSON.stringify(payload) });
 
+    /** What ms-appointments answers for the points, checked against its snapshot before it is served (see contractGuard.ts). */
+    const servedPoints = (schema: 'PointPageResponse' | 'PointResponse', payload: unknown, where: string, extra: Record<string, string> = {}) => {
+      for (const found of validateAgainstSchema(CONTRACT, schema, payload)) reportViolation('ms-appointments', where, found);
+      return json(200, payload, extra);
+    };
+
     if (!headers.authorization?.startsWith('Bearer ')) return problem(route, 401, 'Unauthorized');
     // ms-appointments: any signed-in user reads the points (HU-06), whatever the role.
     if (path === '/api/v1/donation-points' && request.method() === 'GET') {
@@ -411,17 +420,17 @@ export async function mockBackend(
           .filter((point) => point.status === 'ACTIVE' && !(point.validTo && point.validTo < today))
           .sort((a, b) => a.name.localeCompare(b.name, 'es'));
         const slice = { page: requested, size, hasNext: (requested + 1) * size < open.length, items: open.slice(requested * size, (requested + 1) * size) };
-        return json(200, slice, pointsAge === undefined ? {} : { 'X-Data-Age': String(pointsAge) });
+        return servedPoints('PointPageResponse', slice, 'GET /donation-points', pointsAge === undefined ? {} : { 'X-Data-Age': String(pointsAge) });
       }
 
       const canonicalSize = pointPages[0]?.size ?? 20;
       if (size === canonicalSize) {
         const served = pointPages[requested] ?? { page: requested, size, hasNext: false, items: [] };
-        return json(200, served, pointsAge === undefined ? {} : { 'X-Data-Age': String(pointsAge) });
+        return servedPoints('PointPageResponse', served, 'GET /donation-points', pointsAge === undefined ? {} : { 'X-Data-Age': String(pointsAge) });
       }
       const items = pointPages.flatMap((entry) => entry.items);
       const slice = { page: requested, size, hasNext: (requested + 1) * size < items.length, items: items.slice(requested * size, (requested + 1) * size) };
-      return json(200, slice, pointsAge === undefined ? {} : { 'X-Data-Age': String(pointsAge) });
+      return servedPoints('PointPageResponse', slice, 'GET /donation-points', pointsAge === undefined ? {} : { 'X-Data-Age': String(pointsAge) });
     }
     const pointId = /^\/api\/v1\/donation-points\/([^/]+)$/.exec(path)?.[1];
     if (store && pointId !== undefined && request.method() === 'GET') {
@@ -434,14 +443,14 @@ export async function mockBackend(
           body: JSON.stringify(PROBLEM_POINT_NOT_FOUND),
         });
       }
-      return json(200, entry.point, { ETag: `"${entry.version}"` });
+      return servedPoints('PointResponse', entry.point, 'GET /donation-points/{id}', { ETag: `"${entry.version}"` });
     }
     // Without a managed store the points are the pages served with servePoints: one of them is read by its id (the read view of
     // the profile names the preferred point so), and a point that is not in them answers 404, like a closed one.
     if (!store && pointId !== undefined && request.method() === 'GET') {
       const found = pointPages.flatMap((entry) => entry.items).find((point) => point.id === decodeURIComponent(pointId));
       if (!found) return refuse(404, PROBLEM_POINT_NOT_FOUND);
-      return json(200, found, { ETag: '"0"' });
+      return servedPoints('PointResponse', found, 'GET /donation-points/{id}', { ETag: '"0"' });
     }
     // ms-appointments: staff create and edit points. Every body is checked against the contract; If-Match is required.
     if (store && path === '/api/v1/donation-points' && request.method() === 'POST') {
@@ -522,7 +531,9 @@ export async function mockBackend(
     /** What the service answers, checked against the snapshot of ms-donors before it is served. */
     const checked = (schema: string, payload: unknown, where: string) => {
       for (const found of validateAgainstSchema(DONORS_CONTRACT, schema, payload)) {
-        if (!isEnumNullGap(found)) donorViolations.push(`${where}: ${found}`);
+        if (isEnumNullGap(found)) continue;
+        donorViolations.push(`${where}: ${found}`);
+        reportViolation('ms-donors', where, found);
       }
     };
     /** 400 invalid-request as the schema of ms-donors describes it: the invalid fields under `properties` (no values). */
