@@ -5,6 +5,8 @@ import {
   isLocalDate,
   isPointValid,
   parseClockTime,
+  parseDecimal,
+  parseWholeNumber,
   POINT_LIMITS,
   toApiTime,
   validatePoint,
@@ -43,11 +45,12 @@ describe('parseClockTime', () => {
     ['08:30', 8 * 3600 + 30 * 60],
     ['23:59:59', 86399],
     [' 09:15 ', 9 * 3600 + 15 * 60],
+    ['8:00', 8 * 3600],
   ])('reads %s', (text, seconds) => {
     expect(parseClockTime(text)).toBe(seconds);
   });
 
-  it.each(['', '8:00', '24:00', '12:60', '12:00:60', '12-00', 'noon', '12:00 PM'])('rejects %j', (text) => {
+  it.each(['', '008:00', '24:00', '12:60', '12:00:60', '12-00', 'noon', '12:00 PM'])('rejects %j', (text) => {
     expect(parseClockTime(text)).toBeUndefined();
   });
 });
@@ -116,8 +119,8 @@ describe('validateWindow', () => {
 });
 
 describe('validateSchedules', () => {
-  it('accepts an empty schedule and several windows on one day that do not overlap', () => {
-    expect(validateSchedules([]).windows).toEqual([]);
+  it('reports a point without windows as no-windows, and accepts several windows on one day that do not overlap', () => {
+    expect(validateSchedules([])).toMatchObject({ windows: [], noWindows: true, tooMany: false });
     const result = validateSchedules([
       window({ opens: '08:00', closes: '12:00' }),
       window({ opens: '14:00', closes: '18:00' }),
@@ -125,6 +128,7 @@ describe('validateSchedules', () => {
 
     expect(result.windows).toEqual([[], []]);
     expect(result.tooMany).toBe(false);
+    expect(result.noWindows).toBe(false);
   });
 
   it('lets two windows of a day touch, and the same hours on different days', () => {
@@ -192,8 +196,18 @@ describe('validatePoint', () => {
     expect(Object.keys(result)).toEqual(['schedules']);
   });
 
-  it('accepts a point without any window', () => {
-    expect(isPointValid(validatePoint(draft({ schedules: [] }), TODAY))).toBe(true);
+  it('refuses a point without any window: the service rejects it (no-windows)', () => {
+    const result = validatePoint(draft({ schedules: [] }), TODAY);
+
+    expect(result.schedules.noWindows).toBe(true);
+    expect(isPointValid(result)).toBe(false);
+  });
+
+  it('keeps slotMinutes and capacity required in every window', () => {
+    expect(validateWindow(window({ slotMinutes: undefined, capacity: undefined }))).toEqual([
+      'slot-minutes-out-of-range',
+      'capacity-out-of-range',
+    ]);
   });
 
   it('requires a name and an address, trimmed, of at most 120 and 250 characters', () => {
@@ -274,11 +288,30 @@ describe('validatePoint', () => {
   });
 });
 
+describe('parseWholeNumber and parseDecimal', () => {
+  it.each([['12', 12], [' 7 ', 7], ['007', 7], ['0', 0]])('reads the integer %j', (text, value) => {
+    expect(parseWholeNumber(text)).toBe(value);
+  });
+
+  it.each(['', ' ', '0x1E', '1e1', '1.5', '-3', '+3', '3,0', 'Infinity', '12abc'])('does not read %j as an integer', (text) => {
+    expect(parseWholeNumber(text)).toBeUndefined();
+  });
+
+  it.each([['-0.2102', -0.2102], ['-0,2102', -0.2102], [' 78.5 ', 78.5], ['12', 12], ['0,5', 0.5]])('reads the decimal %j', (text, value) => {
+    expect(parseDecimal(text)).toBe(value);
+  });
+
+  it.each(['', ' ', '0x1E', '1e1', '1E5', '.5', '5.', '+1', '1,2,3', '1.2.3', 'Infinity', 'NaN', '--1'])('does not read %j as a decimal', (text) => {
+    expect(parseDecimal(text)).toBeNaN();
+  });
+});
+
 describe('toApiTime', () => {
   it('adds the seconds the API returns and keeps a time that has them', () => {
     expect(toApiTime('08:00')).toBe('08:00:00');
     expect(toApiTime(' 08:00 ')).toBe('08:00:00');
     expect(toApiTime('08:00:30')).toBe('08:00:30');
+    expect(toApiTime('8:05')).toBe('08:05:00');
   });
 });
 

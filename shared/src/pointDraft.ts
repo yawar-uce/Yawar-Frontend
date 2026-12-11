@@ -6,6 +6,9 @@ import type { CreatePointRequest, DayOfWeek, PointSchedule, PointType, UpdatePoi
  * UpdatePointRequest and PointSchedule of contracts/ms-appointments.openapi.yaml). The functions are pure so the web form,
  * the desktop and mobile apps, and the tests of the simulated API all apply the same rules. They return codes, never text:
  * each client words them in its own copy. The server is the authority: these checks only save a round trip.
+ *
+ * Import it from `@yawar/shared/pointDraft`, not from the barrel: only the staff forms need it, and keeping it out of
+ * `@yawar/shared` keeps it out of the entry chunk every visitor downloads.
  */
 export const POINT_LIMITS = {
   nameMaxLength: 120,
@@ -65,6 +68,8 @@ export interface ScheduleValidation {
   overlapsWith: (number | undefined)[];
   /** More than POINT_LIMITS.maxWindows windows. */
   tooMany: boolean;
+  /** No window at all: the issue `no-windows`. The service rejects a point without schedules (see contracts/README.md). */
+  noWindows: boolean;
 }
 
 export interface PointValidation {
@@ -77,9 +82,9 @@ export interface PointValidation {
   schedules: ScheduleValidation;
 }
 
-/** Seconds since midnight of "HH:mm" or "HH:mm:ss"; undefined when it is not a time of the day. */
+/** Seconds since midnight of "HH:mm", "H:mm" or "HH:mm:ss"; undefined when it is not a time of the day. */
 export function parseClockTime(text: string): number | undefined {
-  const match = /^(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(text.trim());
+  const match = /^(\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec(text.trim());
   if (!match) return undefined;
   const [hours, minutes, seconds] = [Number(match[1]), Number(match[2]), Number(match[3] ?? 0)];
   if (hours > 23 || minutes > 59 || seconds > 59) return undefined;
@@ -139,7 +144,7 @@ export function validateSchedules(windows: readonly ScheduleWindowDraft[]): Sche
     });
   });
 
-  return { windows: issues, overlapsWith, tooMany: windows.length > POINT_LIMITS.maxWindows };
+  return { windows: issues, overlapsWith, tooMany: windows.length > POINT_LIMITS.maxWindows, noWindows: windows.length === 0 };
 }
 
 function textIssue(value: string, maxLength: number): FieldIssue | undefined {
@@ -188,14 +193,34 @@ export function isPointValid(validation: PointValidation): boolean {
   return (
     Object.values(fields).every((issue) => issue === undefined) &&
     !schedules.tooMany &&
+    !schedules.noWindows &&
     schedules.windows.every((issues) => issues.length === 0)
   );
 }
 
-/** "08:00" as "08:00:00"; a time that already has seconds stays. The time is local Ecuador time and is never converted. */
+/**
+ * "08:00" and "8:00" as "08:00:00"; a time that already has seconds keeps them ("08:00:30" stays). The time is local Ecuador
+ * time and is never converted.
+ */
 export function toApiTime(time: string): string {
   const trimmed = time.trim();
-  return /^\d{2}:\d{2}$/.test(trimmed) ? `${trimmed}:00` : trimmed;
+  const match = /^(\d{1,2}):(\d{2})(:\d{2})?$/.exec(trimmed);
+  return match ? `${match[1].padStart(2, '0')}:${match[2]}${match[3] ?? ':00'}` : trimmed;
+}
+
+/** A whole number typed as digits only ("12"); undefined for anything else ("", "1e1", "0x1E", "1.5", "-3", " "). */
+export function parseWholeNumber(text: string): number | undefined {
+  const trimmed = text.trim();
+  return /^\d+$/.test(trimmed) ? Number(trimmed) : undefined;
+}
+
+/**
+ * A decimal typed as digits with an optional sign and a point or a comma as separator ("-0.2102", "-0,2102"; es-EC uses the
+ * comma). NaN for anything else ("", "0x1E", "1e1", "Infinity", "1,2,3"): free text never goes through Number().
+ */
+export function parseDecimal(text: string): number {
+  const trimmed = text.trim();
+  return /^-?\d+([.,]\d+)?$/.test(trimmed) ? Number(trimmed.replace(',', '.')) : Number.NaN;
 }
 
 function scheduleOf(window: ScheduleWindowDraft): PointSchedule {

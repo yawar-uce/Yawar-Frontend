@@ -168,8 +168,8 @@ export function toUpdatePointRequest(point: PointResponse, status: PointStatus =
 
 /**
  * Closes a point for good: the PUT with `status` CLOSED and the data it has now (`point` and `etag` come from the same read
- * of the point). Closing a closed point answers 200 and changes nothing. The API's description of the PUT says the slots
- * with bookings are kept, so existing appointments are honoured.
+ * of the point). Closing a closed point answers 200 and changes nothing. What happens to the appointments already booked at
+ * the point is not settled by the contract (open question in contracts/README.md): the client makes no promise about it.
  */
 export function closeDonationPoint(api: ApiClient, point: PointResponse, etag: string) {
   return updateDonationPoint(api, point.id, toUpdatePointRequest(point, 'CLOSED'), etag);
