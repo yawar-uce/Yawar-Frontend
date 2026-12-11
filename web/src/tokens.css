@@ -11,6 +11,74 @@
  * Contrast (WCAG 2.2 AA): every text/background pair is >= 4.5:1, borders of form controls
  * (--border-strong) and the focus ring are >= 3:1 against their surroundings.
  */
+
+/*
+ * Metric-matched fallback faces. The web fonts are `font-display: swap` and are preloaded (vite.config.ts), but a slow
+ * network still shows text in the fallback font first. These faces are the local Arial (or Liberation Sans, its metric twin)
+ * scaled so a line of Spanish text takes the width and height it will have in the web font: the swap then changes the shapes
+ * and not the layout. The numbers come from the font files, measured on the average advance of Spanish letter frequencies
+ * (the method of Capsize):
+ *   size-adjust = average advance of the web font / average advance of Arial (regular 0.4665 em, bold 0.5006 em);
+ *   ascent / descent = the web font's hhea ascent and descent divided by size-adjust (Bricolage 0.930 / 0.270 em,
+ *   Atkinson 0.984 / 0.316 em); line-gap 0 in both, as in the web fonts.
+ * Bricolage Grotesque is a variable font whose width depends on its axes (the hero h1 is condensed, wdth 80), so there is one
+ * face per range of font-stretch, with the average of the instances in it (wght 800/wdth 80 at opsz 39 and 68: 0.816 and
+ * 0.774; wdth 88 at opsz 28: 0.889; wdth 100: 1.004). Atkinson has one width; bold text gets the bold Arial.
+ * Where Arial is absent (Android), the faces do not exist and the next family of the stack is used, as before.
+ */
+@font-face {
+  font-family: 'Bricolage Fallback';
+  src: local('Arial Bold'), local('Arial-BoldMT'), local('Liberation Sans Bold'), local('LiberationSans-Bold');
+  font-weight: 100 900;
+  font-stretch: 75% 84%;
+  size-adjust: 80%;
+  ascent-override: 116.3%;
+  descent-override: 33.8%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: 'Bricolage Fallback';
+  src: local('Arial Bold'), local('Arial-BoldMT'), local('Liberation Sans Bold'), local('LiberationSans-Bold');
+  font-weight: 100 900;
+  font-stretch: 85% 94%;
+  size-adjust: 89%;
+  ascent-override: 104.5%;
+  descent-override: 30.3%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: 'Bricolage Fallback';
+  src: local('Arial Bold'), local('Arial-BoldMT'), local('Liberation Sans Bold'), local('LiberationSans-Bold');
+  font-weight: 100 900;
+  font-stretch: 95% 100%;
+  size-adjust: 100%;
+  ascent-override: 93%;
+  descent-override: 27%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: 'Atkinson Fallback';
+  src: local('Arial'), local('ArialMT'), local('Liberation Sans'), local('LiberationSans');
+  font-weight: 100 599;
+  size-adjust: 98.9%;
+  ascent-override: 99.5%;
+  descent-override: 31.9%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: 'Atkinson Fallback';
+  src: local('Arial Bold'), local('Arial-BoldMT'), local('Liberation Sans Bold'), local('LiberationSans-Bold');
+  font-weight: 600 900;
+  size-adjust: 98.7%;
+  ascent-override: 99.7%;
+  descent-override: 32%;
+  line-gap-override: 0%;
+}
+
 :root {
   color-scheme: light;
 
@@ -75,8 +143,8 @@
   --radius-full: 9999px;
 
   /* Typography */
-  --font-display: 'Bricolage Grotesque Variable', 'Arial Narrow', sans-serif;
-  --font-text: 'Atkinson Hyperlegible Next Variable', system-ui, sans-serif;
+  --font-display: 'Bricolage Grotesque Variable', 'Bricolage Fallback', 'Arial Narrow', sans-serif;
+  --font-text: 'Atkinson Hyperlegible Next Variable', 'Atkinson Fallback', system-ui, sans-serif;
   --step--1: 0.875rem;
   --step-0: 1.0625rem;
   --step-1: 1.3125rem;

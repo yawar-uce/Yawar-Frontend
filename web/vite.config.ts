@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname } from 'node:path';
 import { defineConfig, type Plugin } from 'vitest/config';
+import { fontPreload } from './src/build/fontPreload';
 
 /** Packages whose licence we must ship with the build: the icon library and the two self-hosted fonts. */
 const LICENSED_PACKAGES = [
@@ -35,7 +36,7 @@ function thirdPartyLicenses(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [react(), thirdPartyLicenses()],
+  plugins: [react(), thirdPartyLicenses(), fontPreload()],
   server: { port: 5173, strictPort: true },
   test: {
     name: 'web',
