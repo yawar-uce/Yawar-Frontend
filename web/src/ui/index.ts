@@ -18,5 +18,6 @@ export {
   type SelectProps,
   type TextInputProps,
 } from './Field';
+export { Modal, type ModalProps } from './Modal';
 export { ThemeToggle, type ThemeToggleProps } from './ThemeToggle';
 export { Table, type TableColumn, type TableProps } from './Table';
