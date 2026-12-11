@@ -58,10 +58,12 @@ function useNow(items: readonly AppointmentResponse[], readAt: number): number {
 
 type Dialog = { kind: 'cancel' | 'reschedule'; item: AppointmentResponse };
 
-/** What the page says after a dialog closed: announced in the persistent polite region. */
+/** What the page says after a dialog closed. */
 interface Notice {
   tone: 'success' | 'warning';
   text: string;
+  /** False when the dialog already announced this text (the reschedule says it in its status): shown, not read out twice. */
+  live: boolean;
 }
 
 interface Actions {
@@ -168,7 +170,12 @@ export function DonorAppointments() {
       return;
     }
     if (outcome.kind === 'refresh') void queryClient.invalidateQueries({ queryKey: APPOINTMENTS_QUERY_KEY });
-    setNotice({ tone: outcome.kind === 'refresh' ? 'warning' : 'success', text: outcome.kind === 'refresh' ? `${outcome.text} ${REFRESHED_TEXT}` : outcome.text });
+    setNotice({
+      tone: outcome.kind === 'refresh' ? 'warning' : 'success',
+      text: outcome.kind === 'refresh' ? `${outcome.text} ${REFRESHED_TEXT}` : outcome.text,
+      // The cancel dialog closes at once, so the page is the only one to say it; the reschedule dialog said it in its own status.
+      live: outcome.kind !== 'rescheduled',
+    });
     focusTitle.current = true;
     setDialog(null);
   }
@@ -213,9 +220,17 @@ export function DonorAppointments() {
         <Link to="/donor">Volver al portal del donante</Link>
       </p>
       <p className="donor-note">Los horarios son hora de Ecuador.</p>
-      {/* Mounted empty with the page, so what a cancel or a reschedule says is announced politely. */}
+      {/* Mounted empty with the page, so what a cancel or a list read again says is announced politely. */}
       <div role="status" className="appointments-notice">
-        {notice && (
+        {notice?.live && (
+          <Alert tone={notice.tone} live={false}>
+            <p>{notice.text}</p>
+          </Alert>
+        )}
+      </div>
+      {/* A reschedule was announced by its dialog: the page shows it without reading it out a second time. */}
+      <div className="appointments-notice">
+        {notice !== null && !notice.live && (
           <Alert tone={notice.tone} live={false}>
             <p>{notice.text}</p>
           </Alert>
