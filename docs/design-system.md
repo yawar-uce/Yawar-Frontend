@@ -595,7 +595,14 @@ Rules the dialog follows:
 - **One `Idempotency-Key` per intent**, made when the donor confirms, reused by every retry of that confirmation (also after
   the dialog was closed and opened again for the same slot), dropped on success, on a final answer and when she picks another
   slot. It lives in memory only (`createBookingIntents`); it is never written to the browser storage.
-- **A second press is ignored** while the request is out, and the dialog cannot be closed meanwhile.
+- **A second press is ignored** while the request is out, and the dialog cannot be closed meanwhile. Escape twice does not
+  close it either: Chromium makes the second Escape one the page cannot cancel, so `Modal` shows the dialog again when the
+  browser closes it and the parent still wants it open (`BookingDialog` has `key={slot id}`; e2e "Escape twice while the
+  booking is in flight"). A 201 that arrives after the donor left the page is not lost: the queries are invalidated and the
+  eligibility notice forgotten anyway.
+- **Unknown outcome** (no answer, 503 exhausted): the appointment may exist, so closing the dialog (or following «Ver mis
+  citas», offered as a second action) reads the points and the appointments again.
+- **`Retry-After` above 10 s** is not waited for: the automatic repeats stop and the manual retry (same key) is offered.
 - **`donor-not-ready` (409)** shows «Estamos preparando tu cuenta…» and repeats the same request up to three times after the
   `Retry-After` (clamped to 1 to 10 s); then a clear message and «Reintentar» with the same key. **503 `busy-try-again`**
   repeats up to twice the same way. **No answer** (network, timeout, 502, 504) is never repeated by itself: the message
@@ -608,12 +615,18 @@ Rules the dialog follows:
   **401** offers «Ingresar de nuevo».
 - After a booking the points and the appointments are read again (`invalidateQueries`); nothing polls.
 - Mismatch: the API has **no operation to read the next eligible date** outside a booking attempt (HU-12), so the notice
-  only appears after a 422 and is not worked out from RN-01 (contracts/README.md, question 15).
+  only appears after a 422 and is not worked out from RN-01 (contracts/README.md, question 15). It is kept in the query
+  cache (`gcTime: Infinity`, nothing in the browser storage) until the page is closed, and the whole cache is cleared when
+  the session ends (`clearCacheOnSessionEnd`). The notice is a plain paragraph, not a second live region: the dialog already
+  announced the text.
+- On a phone the slots of a point come before its weekly schedule (the donor came to book).
 
 ### My appointments (`/donor/appointments`, HU-07, HU-08, YAW-239)
 
 `DonorAppointments.tsx`, `appointmentsView.ts`, `appointments.css`; the dialogs are lazy chunks in `pages/appointments/`
-(`CancelDialog.tsx`, `RescheduleDialog.tsx`, rules and wording in `appointmentActions.ts`).
+(`CancelDialog.tsx`, `RescheduleDialog.tsx`, rules in `appointmentActions.ts`, wording of the failures in
+`changeFailures.ts`). A page left open moves an appointment to the history when its start time passes (a timer to the next
+`startsAt`), so «Reprogramar» and «Cancelar cita» disappear on time.
 
 - `GET /api/v1/appointments/me?page&size=20` as an infinite query ("Cargar más", same focus rules as the points). "Tu próxima
   cita" / "Tus próximas citas" (BOOKED and not started) come first, then "Historial". Each card: point (h3), status in words,
@@ -626,10 +639,14 @@ Rules the dialog follows:
   the dialog and read the list again with the reason; 503 offers «Reintentar». The result is announced in the page's
   persistent polite region and the focus goes to the title.
 - **Reschedule**: choose another slot (the point of the appointment first, then the others; the slot it already has is not
-  listed), confirm, `PUT` with the `etag` of the item in `If-Match`. 412 reads the appointment again (and treats the change as
-  done when it is already in the slot chosen) and asks again with the new ETag; 409 `slot-full` goes back to the choice with
-  the slots read again; 422 `not-eligible` says from which day she can donate.
-- The dashboard card «Mis citas» of the donor links here.
+  listed), «Confirma la reprogramación» (button «Confirmar reprogramación»), `PUT` with the `etag` of the item in `If-Match`;
+  the result is «Tu cita se reprogramó para …». 412 reads the appointment again (and treats the change as done when it is
+  already in the slot chosen) and the dialog then shows the appointment as it is now («Ahora», the excluded slot, the point
+  listed first) and asks again with the new ETag; 409 `slot-full` goes back to the choice with the slots read again;
+  422 `not-eligible` goes back to the choice with «Puedes donar desde … Elige un horario desde ese día.».
+  The focus follows the main action when the phase changes; a background read of the points never takes it away.
+- Cancel: the focus starts on «No, mantener cita»; «Sí, cancelar cita» is the danger button.
+- The dashboard card «Mis citas» of the donor links here («Consulta, reprograma o cancela tus citas.»).
 
 ### Tests of the appointments
 
@@ -641,8 +658,9 @@ Rules the dialog follows:
   2026, 10:00 in Ecuador). Retry-After of `donor-not-ready` is 1 s there (the contract says 5) so the scenarios do not wait.
 - It covers booking in three steps, `slot-full` when another donor takes the last place, `already-booked`, `not-eligible` with
   and without the date, `donor-not-ready` then ready, 503, a lost answer retried with the same key (the server holds one
-  appointment), a double click, keyboard only, cancel, reschedule (412, `slot-full`, `not-eligible`), a device in Tokyo, axe in
-  both themes on every screen and dialog, and 320 and 360 px with 44 px targets.
+  appointment), a double click, keyboard only, Escape twice during a delayed POST, cancel, reschedule (412, `slot-full`,
+  `not-eligible`), devices in Tokyo (ahead of Ecuador) and Los Angeles (behind it), axe in both themes on every screen and
+  dialog, and 320 and 360 px with 44 px targets.
 - Not covered by the backend yet: against the real stack every donor gets 409 `donor-not-ready` (no gateway route and the
   eligibility projection is not fed), so these scenarios only run on the simulated API.
 
