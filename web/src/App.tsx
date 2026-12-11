@@ -32,6 +32,7 @@ const DesignSystem = lazyRoute(() => import('./pages/DesignSystem'), 'DesignSyst
 const SignUp = lazyRoute(() => import('./pages/SignUp'), 'SignUp');
 const DonorHome = lazyRoute(() => import('./pages/DonorHome'), 'DonorHome');
 const StaffDashboard = lazyRoute(() => import('./pages/dashboard/RoleDashboard'), 'StaffDashboard');
+const DonorPoints = lazyRoute(() => import('./pages/DonorPoints'), 'DonorPoints');
 const DonorProfile = lazyRoute(() => import('./pages/DonorProfile'), 'DonorProfile');
 const DonorProfileEdit = lazyRoute(() => import('./pages/DonorProfileEdit'), 'DonorProfileEdit');
 const DonorConsents = lazyRoute(() => import('./pages/DonorConsents'), 'DonorConsents');
@@ -92,6 +93,15 @@ export function App() {
             element={
               <RequireRole allowed={['donor']}>
                 <DonorHome />
+              </RequireRole>
+            }
+          />
+          {/* HU-06: the API lets any signed-in user read the points, so staff roles may open the screen too. */}
+          <Route
+            path="/donor/points"
+            element={
+              <RequireRole allowed={['donor', ...STAFF_ROLES]}>
+                <DonorPoints />
               </RequireRole>
             }
           />
