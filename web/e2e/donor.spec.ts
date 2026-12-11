@@ -185,7 +185,7 @@ test('hu03_complete the donor fills birth date and sex and the notice disappears
 
   // Nothing is mandatory to save (RF-03, RN-11): birth date and sex say they are needed for the first donation, and the
   // form does not block the save without them.
-  await expect(page.getByText('Necesario para registrar tu primera donación.')).toHaveCount(2);
+  await expect(page.getByText('Necesario para registrar una donación.')).toHaveCount(2);
 
   await page.getByLabel('Fecha de nacimiento').fill('1995-03-07');
   await page.getByLabel('Femenino').check();

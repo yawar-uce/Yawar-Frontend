@@ -55,6 +55,11 @@ describe('validate', () => {
     expect(validate({ ...valid, birthDate }, today).birthDate).toBe('Escribe una fecha válida.');
   });
 
+  it('reports a partial entry of the date control as invalid instead of an empty date', () => {
+    expect(validate({ ...valid, birthDate: '' }, today, { birthDateBadInput: true }).birthDate).toBe('Escribe una fecha válida.');
+    expect(validate({ ...valid, birthDate: '' }, today, { birthDateBadInput: false })).toEqual({});
+  });
+
   it('rejects a birth date in the future but accepts today, by the local calendar', () => {
     expect(validate({ ...valid, birthDate: '2026-12-09' }, today).birthDate).toContain('futuro');
     expect(validate({ ...valid, birthDate: '2026-12-08' }, today).birthDate).toBeUndefined();

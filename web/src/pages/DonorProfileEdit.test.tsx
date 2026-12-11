@@ -173,6 +173,23 @@ describe('DonorProfileEdit', () => {
     expect(methodsOf(fetchMock)).not.toContain('PUT');
   });
 
+  it('does not save a partial date as "no date": the stored date stays and the field asks for a valid one', async () => {
+    const { fetchMock } = renderEdit({
+      get: () => Response.json({ ...incomplete, birthDate: '1990-01-02' }, { headers: { ETag: '"3"' } }),
+    });
+    const birthDate = (await screen.findByLabelText('Fecha de nacimiento')) as HTMLInputElement;
+    // A date input with a half-typed or impossible entry reports '' and `validity.badInput`.
+    Object.defineProperty(birthDate, 'validity', { configurable: true, value: { badInput: true } });
+    fireEvent.change(birthDate, { target: { value: '' } });
+
+    save();
+
+    expect(await screen.findByText('Escribe una fecha válida.')).toBeDefined();
+    expect(birthDate.getAttribute('aria-invalid')).toBe('true');
+    await waitFor(() => expect(document.activeElement).toBe(birthDate));
+    expect(methodsOf(fetchMock)).not.toContain('PUT');
+  });
+
   it('rejects a weight, phone and Telegram user that are not valid', async () => {
     const { fetchMock } = renderEdit({});
     await fillMandatory();
@@ -378,11 +395,11 @@ describe('DonorProfileEdit', () => {
     const birthDate = (await screen.findByLabelText('Fecha de nacimiento')) as HTMLInputElement;
     expect(birthDate.required).toBe(false);
     expect(birthDate.getAttribute('aria-describedby')).toBe('birthDate-hint');
-    expect(document.getElementById('birthDate-hint')?.textContent).toBe('Necesario para registrar tu primera donación.');
+    expect(document.getElementById('birthDate-hint')?.textContent).toBe('Necesario para registrar una donación.');
     expect(birthDate.classList.contains('ui-input')).toBe(true);
     const group = screen.getByRole('group', { name: 'Sexo' });
     expect(group.getAttribute('aria-describedby')).toBe('sex-hint');
-    expect(document.getElementById('sex-hint')?.textContent).toBe('Necesario para registrar tu primera donación.');
+    expect(document.getElementById('sex-hint')?.textContent).toBe('Necesario para registrar una donación.');
     const radios = group.querySelectorAll<HTMLInputElement>('input[type="radio"]');
     expect(radios).toHaveLength(2);
     expect([...radios].some((radio) => radio.required)).toBe(false);

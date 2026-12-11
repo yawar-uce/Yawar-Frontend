@@ -42,7 +42,7 @@ test('edit: a typed value is checked for its format, then the whole profile is s
   await expectNoSeriousA11yViolations(page);
 
   // Birth date and sex say they are needed for the first donation, not to save; a malformed value is still refused.
-  await expect(page.getByText('Necesario para registrar tu primera donación.')).toHaveCount(2);
+  await expect(page.getByText('Necesario para registrar una donación.')).toHaveCount(2);
   await page.getByLabel('Teléfono (opcional)').fill('12-34');
   await page.getByRole('button', { name: 'Guardar cambios' }).click();
   await expect(page.getByLabel('Teléfono (opcional)')).toBeFocused();
