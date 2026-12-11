@@ -14,7 +14,10 @@ interface LookProps {
 }
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement>, LookProps {
-  /** Shows a spinner, sets aria-busy and disables the button. The label stays visible. */
+  /**
+   * Shows a spinner and sets aria-busy and aria-disabled; clicks are ignored. The button is not
+   * natively disabled, so it keeps keyboard focus. The label stays visible.
+   */
   loading?: boolean;
 }
 
@@ -31,7 +34,7 @@ export function buttonClassName(
 }
 
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
-  { variant, size, icon, loading = false, disabled, className, type = 'button', children, ...rest },
+  { variant, size, icon, loading = false, disabled, className, type = 'button', children, onClick, ...rest },
   ref,
 ) {
   return (
@@ -40,8 +43,10 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       ref={ref}
       type={type}
       className={buttonClassName({ variant, size }, className)}
-      disabled={disabled || loading}
+      disabled={disabled}
       aria-busy={loading || undefined}
+      aria-disabled={loading || undefined}
+      onClick={loading ? (event) => event.preventDefault() : onClick}
     >
       {loading ? (
         <span className="ui-button__spinner" aria-hidden="true" />

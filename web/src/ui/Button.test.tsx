@@ -55,7 +55,7 @@ describe('Button', () => {
     expect(onClick).toHaveBeenCalledTimes(1);
   });
 
-  it('while loading it is busy and disabled, keeps its label and ignores clicks', () => {
+  it('while loading it is busy and aria-disabled, keeps its label and ignores clicks', () => {
     const onClick = vi.fn();
     render(
       <Button loading onClick={onClick}>
@@ -67,15 +67,42 @@ describe('Button', () => {
     fireEvent.click(button);
 
     expect(button.getAttribute('aria-busy')).toBe('true');
-    expect((button as HTMLButtonElement).disabled).toBe(true);
+    expect(button.getAttribute('aria-disabled')).toBe('true');
     expect(onClick).not.toHaveBeenCalled();
     expect(button.querySelector('.ui-button__spinner')?.getAttribute('aria-hidden')).toBe('true');
   });
 
-  it('is not busy when not loading', () => {
+  it('stays focusable while loading (not natively disabled)', () => {
+    render(<Button loading>Guardando</Button>);
+
+    const button = screen.getByRole('button', { name: 'Guardando' });
+    button.focus();
+
+    expect((button as HTMLButtonElement).disabled).toBe(false);
+    expect(document.activeElement).toBe(button);
+  });
+
+  it('does not submit its form while loading', () => {
+    const onSubmit = vi.fn((event: { preventDefault: () => void }) => event.preventDefault());
+    render(
+      <form onSubmit={onSubmit}>
+        <Button loading type="submit">
+          Enviando
+        </Button>
+      </form>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Enviando' }));
+
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it('is not busy nor aria-disabled when not loading', () => {
     render(<Button>Ok</Button>);
 
-    expect(screen.getByRole('button').hasAttribute('aria-busy')).toBe(false);
+    const button = screen.getByRole('button');
+    expect(button.hasAttribute('aria-busy')).toBe(false);
+    expect(button.hasAttribute('aria-disabled')).toBe(false);
   });
 
   it('respects disabled', () => {
