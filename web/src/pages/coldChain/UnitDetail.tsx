@@ -3,7 +3,7 @@ import { componentName, formatDegrees, formatSince, formatTemperature, rangeText
 import { lazy, Suspense, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Button, EmptyState, ErrorState, Icon, Table, type TableColumn } from '../../ui';
 import { isTransient, statusOf } from '../donorMessages';
-import { coldChainErrorMessage, STATUS_ICON } from './coldChainText';
+import { coldChainErrorMessage, NOTE_BUCKET_LAG, STATUS_ICON } from './coldChainText';
 import {
   chartExcursions,
   chartTitle,
@@ -72,10 +72,12 @@ export function UnitDetail({ fridge, detail, serverNow, hours, onHours, onClose,
     return new Date(Math.max(Date.parse(readings?.serverTime ?? serverNow), Date.parse(serverNow), newest));
   }, [points, readings?.serverTime, serverNow]);
 
-  const excursions = useMemo(
-    () => (fridge && windowStart && detail.history ? excursionsOf(fridge, detail.history, windowStart, end.toISOString()) : undefined),
-    [fridge, windowStart, detail.history, end],
-  );
+  // The history failing must not leave the chart without its shading: the open excursion of the fridge (the server's) still draws.
+  const { history: serverHistory, historyError } = detail;
+  const excursions = useMemo(() => {
+    const history = serverHistory ?? (historyError ? [] : undefined);
+    return fridge && windowStart && history ? excursionsOf(fridge, history, windowStart, end.toISOString()) : undefined;
+  }, [fridge, windowStart, serverHistory, historyError, end]);
   const shades = useMemo(() => (excursions ? chartExcursions(excursions) : []), [excursions]);
 
   const rows: Row[] = useMemo(
@@ -84,6 +86,9 @@ export function UnitDetail({ fridge, detail, serverNow, hours, onHours, onClose,
   );
   const outCount = useMemo(() => rows.filter((row) => row.kind !== 'in').length, [rows]);
   const visible = useMemo(() => (onlyOut ? rows.filter((row) => row.kind !== 'in') : rows), [rows, onlyOut]);
+
+  // The chart starts where what was read starts: a part that was not read is neither drawn nor shown as a gap of the sensor.
+  const chartFrom = readings?.missingBefore ?? windowStart;
 
   const name = fridge?.label ?? 'unidad';
   const bucket = resolution === '5min';
@@ -172,6 +177,7 @@ export function UnitDetail({ fridge, detail, serverNow, hours, onHours, onClose,
               ))}
             </div>
           </fieldset>
+          {bucket && <p className="donor-note">{NOTE_BUCKET_LAG}</p>}
 
           {detail.readingsError ? (
             <Alert tone="danger" live={false} title="No pudimos leer las lecturas de esta unidad">
@@ -190,7 +196,8 @@ export function UnitDetail({ fridge, detail, serverNow, hours, onHours, onClose,
                 <Alert tone="warning" live={false} title="Lista incompleta">
                   <p>
                     Se leyeron {readings.pagesRead} de {readings.pagesTotal} páginas de lecturas, las más recientes.
-                    {readings.missingBefore && ` Faltan las anteriores a ${formatSince(readings.missingBefore, serverNow)}.`}
+                    {readings.missingBefore &&
+                      ` Faltan las anteriores a ${formatSince(readings.missingBefore, serverNow)}: el gráfico y la tabla empiezan ahí, y eso no es una interrupción del sensor.`}
                   </p>
                 </Alert>
               )}
@@ -206,7 +213,7 @@ export function UnitDetail({ fridge, detail, serverNow, hours, onHours, onClose,
                         points={readings.points}
                         resolution={resolution}
                         range={range}
-                        from={new Date(windowStart!)}
+                        from={new Date(chartFrom!)}
                         to={end}
                         now={end}
                         excursions={shades}
@@ -220,7 +227,12 @@ export function UnitDetail({ fridge, detail, serverNow, hours, onHours, onClose,
               <section aria-labelledby="cold-detail-excursions" className="cold-section">
                 <h3 id="cold-detail-excursions">Excursiones de {hoursText(hours)}</h3>
                 {detail.historyError ? (
-                  <p className="donor-note">No pudimos leer el historial de excursiones. Pulsa «Reintentar» para intentarlo de nuevo.</p>
+                  <>
+                    <p className="donor-note">No pudimos leer el historial de excursiones.{excursions && excursions.length > 0 ? ' El gráfico sombrea solo la excursión abierta.' : ''}</p>
+                    <Button variant="secondary" onClick={detail.retryHistory}>
+                      Reintentar
+                    </Button>
+                  </>
                 ) : !excursions ? (
                   <p className="donor-note">Cargando las excursiones…</p>
                 ) : excursions.length === 0 ? (
