@@ -102,23 +102,29 @@ describe('DonorExport', () => {
     expect(sessionStorage.length).toBe(0);
   });
 
-  it('disables the button and marks it busy while the file is prepared', async () => {
+  it('marks the button busy and aria-disabled, keeps its focus and ignores a second click', async () => {
     let release: (response: Response) => void = () => {};
     const pending = new Promise<Response>((resolve) => {
       release = resolve;
     });
     const { fetchMock } = renderExport(() => pending);
 
+    button().focus();
     fireEvent.click(button());
 
     const busy = await screen.findByRole('button', { name: 'Preparando el archivo…' });
-    expect((busy as HTMLButtonElement).disabled).toBe(true);
+    expect((busy as HTMLButtonElement).disabled).toBe(false);
+    expect(busy.getAttribute('aria-disabled')).toBe('true');
     expect(busy.getAttribute('aria-busy')).toBe('true');
+    expect(document.activeElement).toBe(busy);
+    fireEvent.click(busy);
     fireEvent.click(busy);
     expect(fetchMock).toHaveBeenCalledTimes(1);
 
     release(file());
-    await waitFor(() => expect((button() as HTMLButtonElement).disabled).toBe(false));
+    await waitFor(() => expect(button().getAttribute('aria-busy')).toBeNull());
+    expect(button().getAttribute('aria-disabled')).toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(downloads).toEqual([FILE_NAME]);
   });
 

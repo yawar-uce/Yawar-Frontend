@@ -14,6 +14,7 @@ export function DonorExport() {
   const api = useApi();
   const { login } = useAuth();
   const heading = useRef<HTMLHeadingElement>(null);
+  const inFlight = useRef(false);
   const [downloading, setDownloading] = useState(false);
   const [started, setStarted] = useState(false);
   const [failedStatus, setFailedStatus] = useState<number | null>(null);
@@ -24,7 +25,9 @@ export function DonorExport() {
 
   /** Runs only on click. The file is saved and dropped: it is never cached or kept in state. */
   async function download() {
-    if (downloading) return;
+    // The ref guards the same tick; the button (aria-disabled, not disabled) keeps the focus while it loads.
+    if (inFlight.current) return;
+    inFlight.current = true;
     setDownloading(true);
     setStarted(false);
     setFailedStatus(null);
@@ -34,6 +37,7 @@ export function DonorExport() {
     } catch (failure) {
       setFailedStatus(failure instanceof Error ? statusOf(failure) : 0);
     } finally {
+      inFlight.current = false;
       setDownloading(false);
     }
   }
@@ -49,7 +53,7 @@ export function DonorExport() {
 
       <Card
         footer={
-          <Button disabled={downloading} loading={downloading} onClick={() => void download()}>
+          <Button loading={downloading} onClick={() => void download()}>
             {downloading ? 'Preparando el archivo…' : 'Descargar mis datos'}
           </Button>
         }
