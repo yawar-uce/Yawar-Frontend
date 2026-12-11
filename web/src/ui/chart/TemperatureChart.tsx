@@ -115,7 +115,10 @@ export function TemperatureChart({ title, points: series, resolution, range, fro
       resolution === '5min'
         ? `${points.length} intervalos de 5 minutos, de ${formatTemperature(Math.min(...lows))} a ${formatTemperature(Math.max(...highs))}.`
         : `${points.length} lecturas, de ${formatTemperature(Math.min(...lows))} a ${formatTemperature(Math.max(...highs))}.`,
-      `Último valor ${formatTemperature(last.point.avg)} a las ${formatEcuadorHour(new Date(last.point.t))}, hora de Ecuador.`,
+      // A bucket is an average that arrives late: it is not «the last value» of the unit, which the screen takes from the server.
+      resolution === '5min'
+        ? `Último tramo: promedio ${formatTemperature(last.point.avg)} desde las ${formatEcuadorHour(new Date(last.point.t))}, hora de Ecuador.`
+        : `Último valor ${formatTemperature(last.point.avg)} a las ${formatEcuadorHour(new Date(last.point.t))}, hora de Ecuador.`,
       open ? `En excursión: abierta desde ${formatSince(open.startedAt, now)}, ${formatDuration((nowMs - Date.parse(open.startedAt)) / 1000)}.` : '',
       excursions.length > 0 ? `${excursions.length} ${excursions.length === 1 ? 'excursión' : 'excursiones'} en el periodo.` : 'Ninguna excursión en el periodo.',
       silences > 0 ? `${silences} ${silences === 1 ? 'interrupción' : 'interrupciones'} sin datos.` : '',
