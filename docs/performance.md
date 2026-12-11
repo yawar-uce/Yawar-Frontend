@@ -19,18 +19,23 @@ the stylesheets of all of them, without the files the initial load already has. 
 two routes import counts for both. The total CSS is only reported: splitting it is what keeps a page light, and a limit
 on the sum would punish adding a page.
 
-| Budget | Limit | Measured 2026-12-11 | Headroom |
+| Budget | Limit | Measured 2026-12-11, before the staff points screens | With the staff points screens (YAW-238) |
 |---|---|---|---|
-| Entry JS (`index-*.js`) | 130 kB | 110.1 kB | 18 % |
-| CSS of `index.html` | 7 kB | 5.9 kB | 19 % |
-| Initial load (entry + CSS of `index.html`) | 135 kB | 116.0 kB | 16 % |
-| Fonts of the first paint of `/` | 182 kB | 165.5 kB | 10 % |
-| Any lazy JS chunk (page or shared) | 10 kB | 4.6 kB (`DonorExport`) | a page may double; a chunk that swallows a library is caught |
-| Any lazy stylesheet | 2 kB | 1.0 kB (`donor-*.css`) | 2x |
-| A lazy route as a whole (JS + CSS) | 20 kB | 10.2 kB (`DonorHome`, with the dashboard it embeds) | 2x |
-| Chunks named `vendor-chart-*` | 40 kB | none yet | for the chart library of the dashboards; a route that imports one gets this on top of its 20 kB |
-| All lazy JS together (20 chunks) | 120 kB | 37.0 kB | a tripwire, high on purpose: pages are added every sprint |
-| All CSS | reported only | 8.9 kB | no limit |
+| Entry JS (`index-*.js`) | 130 kB | 110.1 kB | 110.3 kB |
+| CSS of `index.html` | 7 kB | 5.9 kB | 5.9 kB |
+| Initial load (entry + CSS of `index.html`) | 135 kB | 116.0 kB | 116.2 kB |
+| Fonts of the first paint of `/` | 182 kB | 165.5 kB | 165.5 kB |
+| Any lazy JS chunk (page or shared) | 10 kB | 4.6 kB (`DonorExport`) | 7.6 kB (`StaffPointForm`) |
+| Any lazy stylesheet | 2 kB | 1.0 kB (`donor-*.css`) | 1.0 kB (`donor-*.css`) |
+| A lazy route as a whole (JS + CSS) | 20 kB | 10.2 kB (`DonorHome`, with the dashboard it embeds) | 17.3 kB (`StaffPointForm`) |
+| Chunks named `vendor-chart-*` | 40 kB | none yet | none yet (a route that imports one gets this on top of its 20 kB) |
+| All lazy JS together | 120 kB | 37.0 kB (20 chunks) | 49.0 kB (25 chunks) |
+| All CSS | reported only | 8.9 kB | 9.8 kB |
+
+The form of a staff point is the heaviest route (17.3 kB of 20 kB): the validation of `@yawar/shared/pointDraft`, the
+messages and the form itself. That is why the validation has its own subpath and is not in the entry chunk: none of its
+strings (`window-not-multiple-of-slot`, `overlaps-another-window`, `closes-not-after-opens`) is in `index-*.js`, only in the
+`StaffPointForm` chunk. If the form grows, split the schedule editor into its own lazy chunk before raising the limit.
 
 Fonts of the first paint: the build has five woff2 (latin, latin-ext, vietnamese). The check reads the `@font-face` rules
 of the CSS that `index.html` loads and keeps those whose `unicode-range` covers Spanish text (A and the n with tilde: the
