@@ -12,7 +12,9 @@ import {
   intakeLinesOf,
   intakeListErrorMessage,
   intakePointsErrorMessage,
+  markRecorded,
   pointOptionLabel,
+  recordAvailability,
   resultSummary,
   STATUS_LABEL,
 } from './intakeView';
@@ -103,6 +105,69 @@ describe('labels', () => {
     expect(pointOptionLabel(points[0], points)).toBe('Cruz Roja (Quito)');
     expect(pointOptionLabel(points[1], points)).toBe('Cruz Roja (Cuenca)');
     expect(pointOptionLabel(points[2], points)).toBe('Hospital');
+  });
+});
+
+describe('recordAvailability', () => {
+  const booked = { status: 'BOOKED', profileComplete: true, eligibleToday: true } as const;
+
+  it('offers the button for a booked line of today whose service flags are clear', () => {
+    expect(recordAvailability(booked, true)).toEqual({ kind: 'available' });
+  });
+
+  it('offers nothing for a line that is already closed, on any day', () => {
+    for (const status of ['COMPLETED', 'NO_SHOW'] as const) {
+      expect(recordAvailability({ ...booked, status }, true)).toEqual({ kind: 'none' });
+      expect(recordAvailability({ ...booked, status }, false)).toEqual({ kind: 'none' });
+    }
+  });
+
+  it('says the donation is recorded on the day of the appointment for a booked line of yesterday or tomorrow', () => {
+    expect(recordAvailability(booked, false)).toEqual({ kind: 'other-day', text: 'La donación se registra el día de la cita.' });
+    expect(recordAvailability({ ...booked, profileComplete: false }, false).kind).toBe('other-day');
+  });
+
+  it('says why a flagged line has no button, instead of a disabled one', () => {
+    expect(recordAvailability({ ...booked, profileComplete: false }, true)).toEqual({
+      kind: 'blocked',
+      text: 'No se puede registrar la donación. El donante debe completar su perfil en Yawar («Mi perfil»).',
+    });
+    expect(recordAvailability({ ...booked, eligibleToday: false }, true)).toEqual({
+      kind: 'blocked',
+      text: 'No se puede registrar la donación. El donante todavía no cumple el intervalo entre donaciones.',
+    });
+    expect(recordAvailability({ ...booked, profileComplete: false, eligibleToday: false }, true).kind).toBe('blocked');
+  });
+});
+
+describe('markRecorded', () => {
+  const cache = {
+    pages: [
+      { status: 200, data: INTAKE_PAGE_FIRST },
+      { status: 200, data: INTAKE_PAGE_LAST },
+    ],
+    pageParams: [0, 1],
+  };
+
+  it('completes the line and gives it its donation, in whatever page it is', () => {
+    const next = markRecorded(cache, INTAKE_BOOKED.appointmentId, 'e1000000-0000-4000-8000-000000000099');
+
+    expect(next.pages[0].data.items[0]).toMatchObject({ appointmentId: INTAKE_BOOKED.appointmentId, status: 'COMPLETED', donationId: 'e1000000-0000-4000-8000-000000000099' });
+    expect(next.pageParams).toEqual([0, 1]);
+  });
+
+  it('leaves every other line, and the pages without the line, as the same objects', () => {
+    const next = markRecorded(cache, INTAKE_BOOKED.appointmentId, 'e1000000-0000-4000-8000-000000000099');
+
+    expect(next.pages[0].data.items[1]).toBe(INTAKE_PAGE_FIRST.items[1]);
+    expect(next.pages[1]).toBe(cache.pages[1]);
+    expect(INTAKE_BOOKED.status).toBe('BOOKED');
+  });
+
+  it('changes nothing for an appointment that is not in the cache', () => {
+    const next = markRecorded(cache, 'unknown', 'e1000000-0000-4000-8000-000000000099');
+
+    expect(next.pages).toEqual(cache.pages);
   });
 });
 

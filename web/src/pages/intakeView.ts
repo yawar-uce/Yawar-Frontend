@@ -1,4 +1,5 @@
-import { formatEcuadorHour, formatLocalDate, parseProblem, type PointResponse } from '@yawar/shared';
+import type { InfiniteData } from '@tanstack/react-query';
+import { formatEcuadorHour, formatLocalDate, parseProblem, type ApiResponse, type PointResponse } from '@yawar/shared';
 import type { IntakeAppointmentResponse, IntakePageResponse, IntakeStatus } from '@yawar/shared/intake';
 import { INTAKE_DAYS, type IntakeDayKey } from '@yawar/shared/intakeDays';
 import type { IntakeFailure } from '@yawar/shared/intakeFailure';
@@ -63,6 +64,57 @@ export function intakeLinesOf(pages: readonly Pick<IntakePageResponse, 'items'>[
       seen.add(line.appointmentId);
       return true;
     });
+}
+
+/**
+ * The cache of the list after a donation was recorded: the line is COMPLETED and has its donation, so the row says
+ * «Donación registrada» at once, before the list is read again. Pure: the pages and lines it does not touch are the same objects.
+ */
+export function markRecorded(
+  cache: InfiniteData<ApiResponse<IntakePageResponse>>,
+  appointmentId: string,
+  donationId: string,
+): InfiniteData<ApiResponse<IntakePageResponse>> {
+  return {
+    ...cache,
+    pages: cache.pages.map((page) =>
+      page.data.items.some((line) => line.appointmentId === appointmentId)
+        ? {
+            ...page,
+            data: {
+              ...page.data,
+              items: page.data.items.map((line) => (line.appointmentId === appointmentId ? { ...line, status: 'COMPLETED' as const, donationId } : line)),
+            },
+          }
+        : page,
+    ),
+  };
+}
+
+/** What the action column says about a line: a button to record the donation, or why there is none. */
+export type RecordAvailability =
+  /** Nothing to offer: the line is closed (recorded, no-show). */
+  | { kind: 'none' }
+  /** The donation is recorded on the day of the appointment only. */
+  | { kind: 'other-day'; text: string }
+  /** The service said so already (the flags): the reason, in words. The server stays the authority. */
+  | { kind: 'blocked'; text: string }
+  | { kind: 'available' };
+
+export const OTHER_DAY_TEXT = 'La donación se registra el día de la cita.';
+export const PROFILE_INCOMPLETE_TEXT = 'El donante debe completar su perfil en Yawar («Mi perfil»).';
+export const NOT_ELIGIBLE_TEXT = 'El donante todavía no cumple el intervalo entre donaciones.';
+
+/**
+ * Whether the donation of a line can be recorded from the screen. Only a BOOKED line of today can: yesterday's and tomorrow's
+ * lines, and the lines that are already closed, offer no button. A line the service flags says why instead of a button that
+ * does nothing. This only saves a refused request; the answer of the server is the final one.
+ */
+export function recordAvailability(line: Pick<IntakeAppointmentResponse, 'status' | 'profileComplete' | 'eligibleToday'>, isToday: boolean): RecordAvailability {
+  if (line.status !== 'BOOKED') return { kind: 'none' };
+  if (!isToday) return { kind: 'other-day', text: OTHER_DAY_TEXT };
+  const reasons = flagsOf(line).map((flag) => (flag === 'profile-incomplete' ? PROFILE_INCOMPLETE_TEXT : NOT_ELIGIBLE_TEXT));
+  return reasons.length === 0 ? { kind: 'available' } : { kind: 'blocked', text: `No se puede registrar la donación. ${reasons.join(' ')}` };
 }
 
 /** "Citas del 14 de diciembre de 2026 (hora de Ecuador)", the title of the list. */
