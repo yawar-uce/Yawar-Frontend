@@ -1,5 +1,5 @@
 import { CircleCheck, CircleX, Info, TriangleAlert, X, type LucideIcon } from 'lucide-react';
-import type { ReactNode } from 'react';
+import type { ReactNode, Ref } from 'react';
 import { Icon } from './Icon';
 
 export type AlertTone = 'info' | 'success' | 'warning' | 'danger';
@@ -16,6 +16,9 @@ export interface AlertProps {
    * to false for a notice that is already on the page when it loads: it then has no role and is read in page order.
    */
   live?: boolean;
+  /** Lets a screen move the focus to the alert after a failed action (use with `tabIndex={-1}`). */
+  ref?: Ref<HTMLDivElement>;
+  tabIndex?: number;
   className?: string;
   children?: ReactNode;
 }
@@ -28,11 +31,22 @@ const ICONS: Record<AlertTone, LucideIcon> = {
   danger: CircleX,
 };
 
-export function Alert({ tone = 'info', title, onDismiss, live = true, className, children }: AlertProps) {
+export function Alert({
+  tone = 'info',
+  title,
+  onDismiss,
+  live = true,
+  ref,
+  tabIndex,
+  className,
+  children,
+}: AlertProps) {
   const urgent = tone === 'danger' || tone === 'warning';
 
   return (
     <div
+      ref={ref}
+      tabIndex={tabIndex}
       className={['ui-alert', `ui-alert--${tone}`, className].filter(Boolean).join(' ')}
       role={live ? (urgent ? 'alert' : 'status') : undefined}
     >
