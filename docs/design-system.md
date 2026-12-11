@@ -95,10 +95,8 @@ Defined at the end of `:root` so existing screens keep working.
 | `--ink` | `--text` | `--text` |
 | `--vein` | `--text-muted` | `--text-muted` |
 | `--crimson` | `--accent` | `--accent` (or `--accent-text` for text) |
-| `--crimson-deep` | `--accent-hover` | `--accent-hover` |
 | `--mist` | `--bg` | `--bg` |
 | `--sheet` | `--surface` | `--surface` |
-| `--plasma` | `--warning-bg` | `--warning-bg` |
 | `--rule` | `--border` | `--border` |
 | `--radius` | `--radius-md` | `--radius-md` |
 
@@ -482,18 +480,31 @@ Open questions for YAW-DOC (the documents disagree or are silent; the cards foll
 ## 12. Donor screens
 
 Profile, edit profile, consents, export, delete account and sign-up are built with `Button`/`ButtonLink`, `Field`,
-`TextInput`, `Select`, `Card`, `Alert`, `LoadingState`, `ErrorState` and `EmptyState`. Their layout is in
+`TextInput`, `Select`, `Card`, `Alert`, `LoadingState` and `ErrorState`. Their layout is in
 `web/src/pages/donor.css` (tokens only). Rules that came out of the restyle:
 
 - Page frame: `<div className="donor-page">` (one column, the grid gap sets the rhythm). The h1 keeps focus on arrival.
-- Labels, error ids and copy did not change: a required control keeps the "*" in its label (explained by a note above
-  the form) and the native `required`, instead of the "(obligatorio)" marker of `Field`, so accessible names stay the
-  same. Control ids equal the field names, so the error id is `<name>-error`.
-- Radio buttons and checkboxes use `.choice` (`.choice--check` for a checkbox): the native input is invisible and covers
-  the whole row, so the target is at least 44 px; the indicator is drawn on the label with tokens.
+- Copy that was added (everything else is unchanged): the `ErrorState` titles "No pudimos cargar tu perfil" (profile
+  and edit-profile screens) and the `ErrorState` default "No pudimos cargar la información" (consents screen).
+- Labels and error ids did not change: a required control keeps the "*" in its label (explained by a note above the
+  form) and the native `required`, instead of the "(obligatorio)" marker of `Field`, so accessible names stay the
+  same. Both sex radios are `required`, and the birth date has `autoComplete="bday"`. Control ids are now the field
+  names, so the error id is `<name>-error`.
+- Layout change: on the profile screen the actions (edit, consents, export) sit below the profile data, and
+  "Eliminar mi cuenta" is a `danger` `ButtonLink`.
+- Radio buttons and checkboxes use `.choice` (`.choice--check` for a checkbox). The native input stays visible
+  (about 1.25 rem, `accent-color: var(--accent-text)`) and the label stretches over the rest of the row, so the whole
+  row is the target (at least 44 px). Keyboard focus is drawn on the row
+  (`.choice:has(.choice__input:focus-visible)`, with the native outline as the fallback where `:has` is not supported)
+  and the checked state is the browser's own, so it also works in `forced-colors: active`. Never hide a native
+  control with `opacity: 0`: it removes the focus indicator (WCAG 2.4.7) and the state in forced-colors mode.
+- One live region per form: a form with a summary (`<Alert tone="danger">Revisa los campos…</Alert>`) passes
+  `announceError={false}` to its `Field`, `TextInput` and `Select` so the field errors have no `role="alert"`; they stay
+  linked with `aria-describedby` and `aria-invalid`. A form without a summary (sign-up) keeps the per-field alerts.
 - A message that appears after an action goes in a live region that is already on the page
   (`<div className="donor-live" role="status">` with `<Alert live={false}>` inside); a failure is an `<Alert tone="danger">`.
-  `Alert` accepts `ref` and `tabIndex` so a screen can move the focus to a failure (delete account).
+  `Alert` accepts `ref` and `tabIndex` so a screen can move the focus to a failure (delete account); that alert uses
+  `live={false}` because the focus move is what announces it, once.
 - The irreversible-deletion warning is a static `danger` Alert with its own heading outline; it does not announce on load.
 - The legacy rules in `styles.css` that only these screens used are gone. What remains is for the header, the role
   guard and the home page (`button`, `.button`, `button.secondary`, the hand-written `[role='alert']` box).
