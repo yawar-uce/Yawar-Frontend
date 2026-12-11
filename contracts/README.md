@@ -175,6 +175,27 @@ Appointments (HU-07, HU-08, YAW-239):
     can send it. Is the answer 200 with no change, 409 `already-booked`, or 422?
 27. **`already-booked` on `PUT`.** See question 20: the client treats it like `slot-full` (back to the choice, with the
     message of the answer) because it cannot tell the two apart.
+28. **How does staff identify the donor without names?** The intake list has ids, no names and no contact data. The
+    screen shows a short reference of the appointment and says the donor is identified in person with their ID document,
+    but nothing links that document to the line. Is a field (initials, the last digits of the document) or another
+    operation planned? Until then the staff member cannot tell two lines of the same hour apart except by asking.
+29. **Who sets `NO_SHOW`?** The list can return it and the screen shows «No asistió», but no operation sets it. Is it a
+    job after the slot, and when? A booked line of a past day stays BOOKED until then, and the screen offers no action
+    for it (the donation is recorded on the day only).
+30. **Should the administrator read the intake list?** The contract says recruitment only for both operations, and the
+    route is guarded the same way (the administrator sees the unauthorized page). The administrator manages points and may
+    need to see the day of a point.
+31. **Date window and the clock.** The window is today by the database clock, one day either side. The screen counts the
+    days with the clock of the device in Ecuador and answers 400 `invalid-request` (field `date`) with a message to read the
+    list again. Near midnight, or with a device whose clock is wrong, the two can differ; should the list also return
+    the day the service takes as today (a header or a field)?
+32. **Confirming the blood type and completing data at intake (HU-11 scenario 2, HU-03 scenario 3, RF-15).** The
+    recording has no body, so the type cannot be confirmed from the screen, and there is no operation for staff to complete
+    the donor's profile: `profile-incomplete` only says it is missing. The screen asks the donor to complete the profile in
+    Yawar. Is an operation (or a body with the confirmed type) planned?
+33. **`donor-not-ready` and `Retry-After: 5`.** The client repeats up to three times after the header (at most 10 s each),
+    then lets the staff member retry with the same key. Is that enough for the projection to arrive, and is the same key
+    safe to reuse after a 409 `donor-not-ready` (nothing stored)?
 
 Reception (YAW-240):
 
