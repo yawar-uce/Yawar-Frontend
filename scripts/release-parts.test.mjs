@@ -657,6 +657,7 @@ describe('workflows', () => {
     ['functional', 'vitest run', 'test-results/functional.xml'],
     ['e2e-web', '@yawar/web', 'e2e-web.xml'],
     ['visual-web', 'VISUAL=1', 'test-results/visual-web.xml'],
+    ['lighthouse-web', 'npm run lighthouse', 'npm run size'],
     ['e2e-desktop', 'xvfb-run', 'e2e-desktop.xml'],
     ['e2e-mobile', '@yawar/mobile', 'e2e-mobile.xml'],
     ['load', 'grafana/k6', 'test-results/load.xml'],
