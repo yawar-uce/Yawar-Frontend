@@ -411,6 +411,21 @@ describe('App', () => {
     expect(await heading('Acceso no autorizado')).toBeDefined();
   });
 
+  it.each(['donor', 'recruitment', 'logistics', 'hospital', 'administrator', 'auditor'] as const)(
+    'opens the donation points to the %s role',
+    async (role) => {
+      renderApp('/donor/points', signedIn(role));
+
+      expect(await heading('Puntos de donación')).toBeDefined();
+    },
+  );
+
+  it('asks a visitor to sign in before showing the donation points', async () => {
+    renderApp('/donor/points', anonymous);
+
+    expect(await heading('Inicia sesión para continuar')).toBeDefined();
+  });
+
   it('lets staff into the panel of their role', async () => {
     renderApp('/staff', signedIn('auditor'));
 
