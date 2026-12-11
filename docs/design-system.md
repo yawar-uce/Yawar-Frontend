@@ -58,8 +58,8 @@ and `line-gap-override`. A face whose `local()` fonts are missing is skipped by 
 
 | System font | Where | `local()` names | Bricolage `size-adjust` (wdth 75-84 / 85-94 / 95-100) | Atkinson `size-adjust` (regular / bold) |
 |---|---|---|---|---|
-| Arial, Liberation Sans, Arimo | Windows, macOS, iOS, Linux, ChromeOS | Arial, ArialMT, Liberation Sans, Arimo (and Bold) | 80% / 89% / 100% | 98.9% / 98.7% |
-| Roboto | Android, ChromeOS | Roboto, Roboto Regular, Roboto Bold | 84.7% / 94.3% / 105.9% | 97.8% / 104.6% |
+| Arial, Liberation Sans, Arimo | Windows, macOS, iOS, Linux, ChromeOS | Arial, ArialMT, Liberation Sans, Arimo, Arimo Regular (and Bold) | 80% / 89% / 100% | 98.9% / 98.7% |
+| Roboto | Android, ChromeOS | Roboto, Roboto Regular, Roboto Bold (the bold faces also try Roboto and Roboto-Regular) | 84.7% / 94.3% / 105.9% | 97.8% / 104.6% |
 | DejaVu Sans | minimal Linux | DejaVu Sans, DejaVu Sans Bold | 67.7% / 75.3% / 84.6% | 87.3% / 83.5% |
 
 Helvetica Neue and San Francisco have no face: macOS and iOS also have Arial, and numbers for fonts that cannot be measured
@@ -85,8 +85,12 @@ Derivation:
   only to measure, not committed. DejaVu Sans from the Ubuntu package `fonts-dejavu-core` (Bitstream Vera / DejaVu licence).
   The web fonts from `@fontsource-variable` (SIL OFL 1.1). Android's Roboto is a newer cut; its advances are the same to
   within a fraction of a percent, but it has not been measured on a device.
-- **Not covered.** A machine with none of these fonts uses the generic sans and the swap may shift the layout. On Android, a
-  Roboto whose bold is not matched by `local('Roboto Bold')` (a variable cut with one name) loses the Bricolage face.
+- **Variable Roboto.** Android 12 and later ship Roboto as one variable file that is not named "Roboto Bold". The bold faces
+  therefore list `local('Roboto')` and `local('Roboto-Regular')` after the bold names: the variable file matches and the
+  browser applies the weight of the face to it, with the same `size-adjust` (its advances are those of the static cut to
+  within a fraction of a percent). Likewise Arimo is also found by its regular names (`Arimo Regular`, `Arimo-Regular`).
+  This was not checked on a device.
+- **Not covered.** A machine with none of these fonts uses the generic sans and the swap may shift the layout.
 
 ## 4. Spacing, radii, shadows, motion
 

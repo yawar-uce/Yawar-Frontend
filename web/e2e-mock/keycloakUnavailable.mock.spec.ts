@@ -217,14 +217,14 @@ for (const { width, height } of [
     expect(await layoutShift()).toBeLessThan(0.1);
   });
 
-
   // The footer used to be in view while a guarded page loaded, and the answer pushed it down (CLS 0.112 here).
   test(`Keycloak never answers: /donor loading, then "Inicia sesión", shifts nothing at ${width}x${height}`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     const layoutShift = await countLayoutShifts(page);
     await open(page, '/donor', never);
-    await expect(page.getByRole('status')).toContainText('Cargando');
-    await expect(page.getByRole('heading', { level: 1, name: 'Inicia sesión para continuar' })).toBeVisible({ timeout: FALLBACK_MS });
+    await expect(page.getByRole('status').filter({ hasText: 'Cargando' })).toBeVisible();
+    await page.clock.runFor(BOUND_MS + JUST_AFTER_MS);
+    await expect(page.getByRole('heading', { level: 1, name: 'Inicia sesión para continuar' })).toBeVisible();
     await expect(notice(page)).toBeVisible();
 
     const cls = await layoutShift();

@@ -9,10 +9,11 @@ import { mockBackend } from './mockBackend';
 // overrides, so the check holds on any machine that has one of them (Windows, macOS, Linux, Android) without depending on
 // which: it does not look at the system fonts and does not skip. A machine with none of the three (a font set of its own)
 // uses the generic sans and may shift; that case is not supported and not tested.
-const FONTS: ReadonlyArray<{ name: string; handle: Parameters<Page['route']>[1] }> = [
+const FONTS: ReadonlyArray<{ name: string; delayed?: boolean; handle: Parameters<Page['route']>[1] }> = [
   { name: 'fast', handle: (route) => route.continue() },
   {
     name: 'delayed 2 s',
+    delayed: true,
     handle: async (route) => {
       await new Promise((resolve) => setTimeout(resolve, 2000));
       await route.continue();
@@ -21,7 +22,7 @@ const FONTS: ReadonlyArray<{ name: string; handle: Parameters<Page['route']>[1] 
   { name: 'failing', handle: (route) => route.abort('failed') },
 ];
 
-for (const { name, handle } of FONTS) {
+for (const { name, delayed, handle } of FONTS) {
   test(`the landing at 390 px shifts nothing when the fonts are ${name}`, async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await mockBackend(page, ['donor'], undefined, { startSignedIn: false });
@@ -41,15 +42,24 @@ for (const { name, handle } of FONTS) {
     // Long enough for fonts that arrive after 2 s, and for the session answer, to have swapped in.
     await page.waitForTimeout(3500);
 
-    const { cls, fcp } = await page.evaluate(() => ({
+    const { cls, fcp, fontsArrived } = await page.evaluate(() => ({
       cls: (window as unknown as { __cls: { cls: number } }).__cls.cls,
       fcp: performance.getEntriesByName('first-contentful-paint')[0]?.startTime ?? -1,
+      // When each web font finished downloading, on the same clock as the first paint.
+      fontsArrived: performance
+        .getEntriesByType('resource')
+        .filter((entry) => /\.woff2/.test(entry.name))
+        .map((entry) => entry.responseEnd),
     }));
     test.info().annotations.push({ type: 'CLS', description: cls.toFixed(4) }, { type: 'FCP (ms)', description: String(Math.round(fcp)) });
 
     expect(cls).toBeLessThan(0.1);
-    // Nothing waits for the fonts: the first paint comes long before the 2 s at which they arrive.
     expect(fcp).toBeGreaterThan(0);
-    expect(fcp).toBeLessThan(1500);
+    if (delayed) {
+      // Nothing waits for the fonts: the first paint happens before any of the delayed fonts has finished downloading. A
+      // relative check, so it does not depend on how fast the machine is (a fixed number of ms would).
+      expect(fontsArrived.length).toBeGreaterThan(0);
+      expect(fcp).toBeLessThan(Math.min(...fontsArrived));
+    }
   });
 }

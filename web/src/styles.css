@@ -140,7 +140,16 @@ main {
    * content that arrives later (a lazy page, the answer of the session) grows inside main and moves nothing in view. The
    * header is about 4.4 rem tall (one row); 4.5 rem keeps the footer from showing at the bottom of a short page.
    */
-  min-block-size: calc(100dvh - 4.5rem);
+  min-block-size: calc(100vh - 4.5rem);
+  /* The small viewport: it does not change when the address bar of a phone hides, so the footer never moves with it. */
+  min-block-size: calc(100svh - 4.5rem);
+}
+
+/* A printed page has no fold: the minimum height would only add a blank page after a short one. */
+@media print {
+  main {
+    min-block-size: auto;
+  }
 }
 
 main > :where(h1, p, form, ul, div, section) {

@@ -21,11 +21,11 @@ describe('fontPreloadTags', () => {
     ]);
   });
 
-  it('writes a font preload in CORS mode, at the start of the head', () => {
+  it('writes a font preload in CORS mode, in the head', () => {
     for (const tag of fontPreloadTags(EMITTED)) {
       expect(tag.tag).toBe('link');
       expect(tag.attrs).toMatchObject({ rel: 'preload', as: 'font', type: 'font/woff2', crossorigin: true });
-      expect(tag.injectTo).toBe('head-prepend');
+      expect(tag.injectTo).toBe('head');
     }
   });
 

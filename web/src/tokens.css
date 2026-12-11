@@ -66,7 +66,7 @@
 
 @font-face {
   font-family: 'Atkinson Fallback Arial';
-  src: local('Arial'), local('ArialMT'), local('Liberation Sans'), local('LiberationSans'), local('Arimo');
+  src: local('Arial'), local('ArialMT'), local('Liberation Sans'), local('LiberationSans'), local('Arimo'), local('Arimo Regular'), local('Arimo-Regular');
   font-weight: 100 599;
   size-adjust: 98.9%;
   ascent-override: 99.5%;
@@ -86,7 +86,7 @@
 
 @font-face {
   font-family: 'Bricolage Fallback Roboto';
-  src: local('Roboto Bold'), local('Roboto-Bold');
+  src: local('Roboto Bold'), local('Roboto-Bold'), local('Roboto'), local('Roboto-Regular');
   font-weight: 100 900;
   font-stretch: 75% 84%;
   size-adjust: 84.7%;
@@ -97,7 +97,7 @@
 
 @font-face {
   font-family: 'Bricolage Fallback Roboto';
-  src: local('Roboto Bold'), local('Roboto-Bold');
+  src: local('Roboto Bold'), local('Roboto-Bold'), local('Roboto'), local('Roboto-Regular');
   font-weight: 100 900;
   font-stretch: 85% 94%;
   size-adjust: 94.3%;
@@ -108,7 +108,7 @@
 
 @font-face {
   font-family: 'Bricolage Fallback Roboto';
-  src: local('Roboto Bold'), local('Roboto-Bold');
+  src: local('Roboto Bold'), local('Roboto-Bold'), local('Roboto'), local('Roboto-Regular');
   font-weight: 100 900;
   font-stretch: 95% 100%;
   size-adjust: 105.9%;
@@ -129,7 +129,7 @@
 
 @font-face {
   font-family: 'Atkinson Fallback Roboto';
-  src: local('Roboto Bold'), local('Roboto-Bold');
+  src: local('Roboto Bold'), local('Roboto-Bold'), local('Roboto'), local('Roboto-Regular');
   font-weight: 600 900;
   size-adjust: 104.6%;
   ascent-override: 94.1%;

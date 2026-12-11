@@ -25,7 +25,9 @@ export function fontPreloadTags(fileNames: readonly string[], base = '/'): HtmlT
         tag: 'link',
         // Fonts are always fetched in CORS mode, so a preload without `crossorigin` would be fetched twice.
         attrs: { rel: 'preload', as: 'font', type: 'font/woff2', crossorigin: true, href: `${prefix}${fileName}` },
-        injectTo: 'head-prepend',
+        // 'head', not 'head-prepend': the links go after `<meta charset>` (which must be within the first 1024 bytes) and
+        // still start the download long before the fonts are asked for by the layout.
+        injectTo: 'head',
       } satisfies HtmlTagDescriptor,
     ];
   });
