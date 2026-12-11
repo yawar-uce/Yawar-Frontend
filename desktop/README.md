@@ -30,6 +30,14 @@ A minimal Electron wrapper over the web build (YAW-220): same screens, same API 
   painted (`src/showWindow.js`).
 - **Developer tools** exist only in a run from the sources (`npm start`): a packaged app has no menu entry and no F12.
 
+## Loading screen
+Until the app has rendered, the window shows the isotype and «Cargando…» on the app's background, light or dark as the
+system. It is part of the page itself, inside the empty `<div id="root">` of `index.html`, so it is painted with the first
+frame (before any script) and React replaces it when the app mounts. `scripts/build.mjs` adds it to the **desktop build
+only**, with a Vite plugin (`src/splash.js`); the web and mobile builds keep their `index.html`. It is self-contained: no
+image, font, script or address, so it appears with no network. The build fails if `web/index.html` stops having an empty
+root. It follows the system theme (the theme chosen inside the app applies once the app is up).
+
 ## Menu and shortcuts
 In Spanish, with the standard shortcuts (Ctrl on Windows and Linux, Cmd on macOS):
 
