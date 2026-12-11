@@ -1,0 +1,135 @@
+/*
+ * Staff screens of the donation points (HU-10, YAW-238): the list and, later, the form. Layout only: the frame comes from
+ * donor.css and points.css, the table, cards, buttons and fields from ../ui/ui.css, colours and spacing from tokens.
+ * Mobile first: one column at 320 px, nothing wider than the viewport; the table appears from 60rem.
+ */
+
+.points-admin__toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.points-admin__toolbar > * {
+  flex: 1 1 12rem;
+}
+
+@media (min-width: 40rem) {
+  .points-admin__toolbar > * {
+    flex: 0 0 auto;
+  }
+}
+
+/* The name takes the focus after "Cargar más": show where it is, but only for the programmatic focus. */
+.points-admin__name {
+  overflow-wrap: anywhere;
+}
+
+.points-admin__name:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.points-admin__address {
+  display: block;
+  margin: 0;
+  font-size: var(--step--1);
+  font-weight: 400;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+.points-admin__table .point__type + .points-admin__address {
+  margin-top: var(--space-2);
+}
+
+.points-admin__table td,
+.points-admin__table th {
+  min-width: 0;
+}
+
+.points-admin__schedule {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.points-admin__schedule > li + li {
+  margin-top: var(--space-1);
+}
+
+.points-admin__none {
+  margin: 0;
+  color: var(--text-muted);
+}
+
+.points-admin__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.points-admin__actions > * {
+  flex: 1 1 8rem;
+}
+
+/* On a phone the cards take two columns only when there is room for them. */
+@media (min-width: 40rem) and (max-width: 59.99rem) {
+  .points-admin .points-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+}
+
+/* Facts of a point as a definition list: a term above its value on a phone, side by side when there is room. */
+.points-admin__facts {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+}
+
+.points-admin__facts > div {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.points-admin__facts dt {
+  font-size: var(--step--1);
+  color: var(--text-muted);
+}
+
+.points-admin__facts dd {
+  margin: 0;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.points-admin__facts .points-admin__schedule {
+  font-weight: 400;
+}
+
+/* The staff list needs more than the reading measure that styles.css gives the children of main. */
+.points-admin {
+  max-width: none;
+}
+
+.points-admin > :where(h1, p, div, ul) {
+  max-width: none;
+}
+
+.points-admin .donor-note {
+  max-width: var(--measure);
+}
+
+.points-admin__card .points-admin__address {
+  margin-bottom: var(--space-3);
+}
+
+/* Short facts take one row (term and value side by side); the schedule keeps its own block below them. */
+@media (min-width: 22.5rem) {
+  .points-admin__facts > div:not(:last-child) {
+    grid-template-columns: 6rem minmax(0, 1fr);
+    align-items: baseline;
+    gap: var(--space-3);
+  }
+}

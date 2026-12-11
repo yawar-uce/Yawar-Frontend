@@ -1,4 +1,4 @@
-import { STAFF_ROLES } from '@yawar/shared';
+import { STAFF_ROLES, type Role } from '@yawar/shared';
 import { lazy, Suspense, type ComponentType } from 'react';
 import { Link, Navigate, Route, Routes } from 'react-router';
 import { Logo } from './brand/Logo';
@@ -33,11 +33,15 @@ const SignUp = lazyRoute(() => import('./pages/SignUp'), 'SignUp');
 const DonorHome = lazyRoute(() => import('./pages/DonorHome'), 'DonorHome');
 const StaffDashboard = lazyRoute(() => import('./pages/dashboard/RoleDashboard'), 'StaffDashboard');
 const DonorPoints = lazyRoute(() => import('./pages/DonorPoints'), 'DonorPoints');
+const StaffPoints = lazyRoute(() => import('./pages/StaffPoints'), 'StaffPoints');
 const DonorProfile = lazyRoute(() => import('./pages/DonorProfile'), 'DonorProfile');
 const DonorProfileEdit = lazyRoute(() => import('./pages/DonorProfileEdit'), 'DonorProfileEdit');
 const DonorConsents = lazyRoute(() => import('./pages/DonorConsents'), 'DonorConsents');
 const DonorExport = lazyRoute(() => import('./pages/DonorExport'), 'DonorExport');
 const DonorDeleteAccount = lazyRoute(() => import('./pages/DonorDeleteAccount'), 'DonorDeleteAccount');
+
+/** Who may create, edit and close donation points (POST and PUT /api/v1/donation-points). */
+const POINT_MANAGER_ROLES: readonly Role[] = ['recruitment', 'administrator'];
 
 export function App() {
   const { state, login, logout } = useAuth();
@@ -150,6 +154,15 @@ export function App() {
             element={
               <RequireRole allowed={STAFF_ROLES}>
                 <StaffDashboard />
+              </RequireRole>
+            }
+          />
+          {/* HU-10: the API lets recruitment and administrator create, edit and close the donation points. */}
+          <Route
+            path="/staff/points"
+            element={
+              <RequireRole allowed={POINT_MANAGER_ROLES}>
+                <StaffPoints />
               </RequireRole>
             }
           />
