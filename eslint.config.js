@@ -14,6 +14,25 @@ export default tseslint.config(
     rules: reactHooks.configs.recommended.rules,
   },
   {
+    // Test data and helpers (@yawar/shared/testing, shared/src/testing/) must not end up in the app bundle: only tests and
+    // the simulated API of the end-to-end tests may import them.
+    files: ['web/src/**/*.{ts,tsx}', 'shared/src/**/*.ts'],
+    ignores: ['**/*.test.{ts,tsx}', 'shared/src/testing/**'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['@yawar/shared/testing', '@yawar/shared/testing/*', '**/testing', '**/testing/*'],
+              message: 'Test fixtures and helpers are for tests only; import them from a *.test.ts file or the e2e mock.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     files: ['web/e2e/**/*.ts', 'web/e2e-mock/**/*.ts', 'web/playwright.config.ts', 'web/playwright.mock.config.ts', 'desktop/**/*.{js,mjs,ts}', 'mobile/**/*.{mjs,ts}', 'scripts/**/*.mjs'],
     languageOptions: { globals: globals.node },
   },
