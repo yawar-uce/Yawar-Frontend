@@ -1,4 +1,5 @@
 export * from './api';
+export * from './appointments';
 export * from './donors';
 export * from './guayaquilTime';
 export * from './idempotencyKey';
