@@ -182,8 +182,11 @@ for (const width of [360, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     await openList(page);
 
+    // The buttons of the closed dialog are in the page but not drawn (no box): only what is drawn counts.
     const small = await page.locator('main .ui-button').evaluateAll((buttons) =>
-      buttons.map((button) => ({ text: button.textContent, ...button.getBoundingClientRect().toJSON() })).filter((box) => box.height < 44 || box.width < 44),
+      buttons
+        .map((button) => ({ text: button.textContent, ...button.getBoundingClientRect().toJSON() }))
+        .filter((box) => box.height > 0 && (box.height < 44 || box.width < 44)),
     );
 
     expect(small).toEqual([]);
@@ -642,4 +645,162 @@ test('mobile: a row of the schedule is one column at 320 px and pairs its fields
     expect(boxes.filter((box) => box.scroll), `${width} px`).toEqual([]);
     expect(Math.min(...boxes.map((box) => box.width)), `${width} px`).toBeGreaterThan(110);
   }
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Close
+// ---------------------------------------------------------------------------------------------------------------------
+const closeDialog = (page: Page) => page.getByRole('dialog', { name: '¿Cerrar este punto?' });
+const closeButton = (page: Page, name: string) => page.getByRole('button', { name: `Cerrar punto ${name}` });
+
+test('close: the dialog asks first, then the point leaves the list and the donor screen, with a notice', async ({ page }) => {
+  const { backend, points } = await openList(page);
+
+  await closeButton(page, 'Cruz Roja Quito').click();
+
+  await expect(closeDialog(page)).toBeVisible();
+  await expect(closeDialog(page)).toContainText('Vas a cerrar «Cruz Roja Quito».');
+  await expect(closeDialog(page)).toContainText('Es definitivo');
+  // The contract does not say what happens to the appointments already booked, so the dialog says nothing about them.
+  await expect(closeDialog(page)).not.toContainText(/cita|reserva|respet|notific|se cancel/i);
+  await expect(closeDialog(page).getByRole('button', { name: 'Cancelar' })).toBeFocused();
+  expect(backend.calls.filter((call) => call.method === 'PUT')).toHaveLength(0);
+
+  await closeDialog(page).getByRole('button', { name: 'Cerrar punto' }).click();
+
+  await expect(closeDialog(page)).toHaveCount(0);
+  await expect(page.getByRole('rowheader', { name: /Cruz Roja Quito/ })).toHaveCount(0);
+  await expect(page.getByRole('status').first()).toContainText('Punto cerrado.');
+  await expect(h1(page)).toBeFocused();
+  const [read, put] = backend.calls.filter((call) => call.path === `/api/v1/donation-points/${POINT_FIXED.id}`);
+  expect([read.method, put.method]).toEqual(['GET', 'PUT']);
+  expect(put.ifMatch).toBe('"0"');
+  expect(put.body).toMatchObject({ status: 'CLOSED', name: 'Cruz Roja Quito' });
+  expect(points.all().find((point) => point.id === POINT_FIXED.id)?.status).toBe('CLOSED');
+
+  await page.goto('/donor/points');
+  await expect(page.getByRole('article', { name: 'Jornada Universidad Central' })).toBeVisible();
+  await expect(page.getByRole('article', { name: 'Cruz Roja Quito' })).toHaveCount(0);
+});
+
+test('close: Escape and Cancelar keep the point and give the focus back to the button', async ({ page }) => {
+  const { backend } = await openList(page);
+  const opener = closeButton(page, 'Cruz Roja Quito');
+
+  await opener.focus();
+  await page.keyboard.press('Enter');
+  await expect(closeDialog(page)).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(closeDialog(page)).toHaveCount(0);
+  await expect(opener).toBeFocused();
+
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Enter');
+  await expect(closeDialog(page)).toHaveCount(0);
+  await expect(opener).toBeFocused();
+  await expect(page.getByRole('rowheader', { name: /Cruz Roja Quito/ })).toBeVisible();
+  expect(backend.calls.filter((call) => call.method === 'PUT')).toHaveLength(0);
+});
+
+test('close with the keyboard only: Tab inside the dialog stays in it, and the danger button closes', async ({ page }) => {
+  await openList(page);
+  await closeButton(page, 'Hospital Eugenio Espejo').focus();
+  await page.keyboard.press('Enter');
+
+  await page.keyboard.press('Tab');
+  await expect(closeDialog(page).getByRole('button', { name: 'Cerrar punto' })).toBeFocused();
+  // The page behind is inert (modal dialog): Tab never lands on it, only inside the dialog or on the browser itself (body).
+  for (let presses = 0; presses < 6; presses += 1) {
+    await page.keyboard.press('Tab');
+    expect(await page.evaluate(() => document.activeElement === document.body || document.activeElement?.closest('dialog') != null)).toBe(true);
+  }
+  await closeDialog(page).getByRole('button', { name: 'Cerrar punto' }).focus();
+  await page.keyboard.press('Enter');
+
+  await expect(page.getByRole('rowheader', { name: /Hospital Eugenio Espejo/ })).toHaveCount(0);
+});
+
+test('close: a 412 keeps the dialog open with the reason, and trying again closes the point', async ({ page }) => {
+  const { points } = await openList(page);
+  await closeButton(page, 'Cruz Roja Quito').click();
+  points.failNextSave(412);
+
+  await closeDialog(page).getByRole('button', { name: 'Cerrar punto' }).click();
+
+  await expect(closeDialog(page).getByRole('alert')).toContainText('Otra persona modificó este punto mientras lo cerrabas. No se cerró.');
+  await expectNoSeriousA11yViolations(page);
+  await closeDialog(page).getByRole('button', { name: 'Cerrar punto' }).click();
+  await expect(closeDialog(page)).toHaveCount(0);
+  await expect(page.getByRole('rowheader', { name: /Cruz Roja Quito/ })).toHaveCount(0);
+});
+
+test('close: 403, 409 and a busy service are told in the dialog', async ({ page }) => {
+  const { points } = await openList(page);
+  await closeButton(page, 'Cruz Roja Quito').click();
+  const confirmButton = closeDialog(page).getByRole('button', { name: 'Cerrar punto' });
+
+  for (const [status, text] of [
+    [409, 'No se cerró nada: vuelve a intentarlo.'],
+    [403, 'no tiene permiso para cerrar puntos'],
+    [503, 'No pudimos cerrar el punto.'],
+  ] as const) {
+    points.failNextSave(status);
+    await confirmButton.click();
+    await expect(closeDialog(page).getByRole('alert')).toContainText(text, { timeout: 10_000 });
+  }
+  await expect(page.getByRole('rowheader', { name: /Cruz Roja Quito/ })).toBeVisible();
+});
+
+test('close from the card on a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await openList(page);
+
+  await page.getByRole('article', { name: 'Cruz Roja Quito' }).getByRole('button', { name: 'Cerrar punto Cruz Roja Quito' }).click();
+  expect(await noHorizontalScroll(page)).toBe(true);
+  await closeDialog(page).getByRole('button', { name: 'Cerrar punto' }).click();
+
+  await expect(page.getByRole('article', { name: 'Cruz Roja Quito' })).toHaveCount(0);
+});
+
+for (const theme of ['Claro', 'Oscuro']) {
+  test(`a11y: the close dialog has no serious violations in the ${theme} theme`, async ({ page }) => {
+    await openList(page);
+    await page.getByLabel('Tema').selectOption({ label: theme });
+    await closeButton(page, 'Cruz Roja Quito').click();
+    await expect(closeDialog(page)).toBeVisible();
+
+    await expectNoSeriousA11yViolations(page);
+
+    await page.setViewportSize({ width: 360, height: 800 });
+    await expectNoSeriousA11yViolations(page);
+  });
+}
+
+for (const width of [320, 360, 768, 1440]) {
+  test(`layout: the close dialog fits at ${width} px, with 44 px buttons`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 700 });
+    await openList(page);
+    await closeButton(page, 'Cruz Roja Quito').click();
+    const dialog = closeDialog(page);
+    await expect(dialog).toBeVisible();
+
+    const box = (await dialog.boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(width);
+    const small = await dialog.locator('.ui-button').evaluateAll((buttons) =>
+      buttons.map((button) => ({ text: button.textContent, ...button.getBoundingClientRect().toJSON() })).filter((rect) => rect.height < 44),
+    );
+    expect(small).toEqual([]);
+  });
+}
+
+test('layout: the close dialog is centred in the window', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openList(page);
+  await closeButton(page, 'Cruz Roja Quito').click();
+
+  const box = (await closeDialog(page).boundingBox())!;
+
+  expect(Math.abs(box.x + box.width / 2 - 640)).toBeLessThan(2);
+  expect(Math.abs(box.y + box.height / 2 - 400)).toBeLessThan(2);
 });

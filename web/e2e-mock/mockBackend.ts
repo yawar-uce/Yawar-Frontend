@@ -84,7 +84,7 @@ export interface ApiCall {
  * The donation points of a test, kept in memory like ms-appointments keeps them: each with a version (its strong ETag
  * `"<version>"`). Switched on by `managePoints`; the list and the single point read from it.
  */
-export type SaveFailureStatus = 400 | 409 | 422 | 403 | 503 | 502 | 504 | 'network';
+export type SaveFailureStatus = 400 | 409 | 412 | 422 | 403 | 503 | 502 | 504 | 'network';
 
 export interface ManagedPoints {
   /** Every point of the store, closed ones included, in the order they were added. */
@@ -97,8 +97,8 @@ export interface ManagedPoints {
   editElsewhere(id: string, changes?: Partial<Pick<PointResponse, 'name' | 'address'>>): void;
   /**
    * The next save (POST or PUT) of a staff user answers with this problem instead of saving: 400 invalid-request (naming
-   * `fields`, "name" by default), 409 concurrent-change, 422
-   * invalid-point (with a Spanish detail and an English reason), 403, 502 or 504 (empty body, like the gateway), 503
+   * `fields`, "name" by default), 409 concurrent-change, 412 stale-point, 422 invalid-point (with a Spanish detail and an
+   * English reason), 403, 502 or 504 (empty body, like the gateway), 503
    * busy-try-again, or `network` (the connection drops: nothing is answered).
    */
   failNextSave(status: SaveFailureStatus, fields?: string[]): void;
@@ -272,9 +272,11 @@ export async function mockBackend(
         ? { ...PROBLEM_INVALID_POINT_REQUEST, fields: nextSaveFields }
         : status === 409
           ? PROBLEM_CONCURRENT_CHANGE
-          : status === 422
-            ? PROBLEM_INVALID_POINT
-            : { ...PROBLEM_BUSY, status };
+          : status === 412
+            ? PROBLEM_STALE_POINT
+            : status === 422
+              ? PROBLEM_INVALID_POINT
+              : { ...PROBLEM_BUSY, status };
     return route.fulfill({
       status,
       headers: { ...CORS, 'Content-Type': 'application/problem+json', ...(status === 503 ? { 'Retry-After': '1' } : {}) },
