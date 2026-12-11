@@ -22,7 +22,6 @@ import {
   NEW_POINT_PATH,
   NOTICE_TEXT,
   noticeOf,
-  POINT_STATUS_LABEL,
   scheduleLines,
   staffPointsErrorMessage,
   validitySummary,
@@ -114,7 +113,6 @@ const COLUMNS: ReadonlyArray<TableColumn<PointResponse>> = [
       </>
     ),
   },
-  { key: 'status', header: 'Estado', render: (point) => POINT_STATUS_LABEL[point.status] },
   { key: 'schedule', header: 'Horario (hora de Ecuador)', render: (point) => <Schedule point={point} /> },
   { key: 'actions', header: 'Acciones', render: (point) => <PointActions point={point} /> },
 ];
@@ -138,10 +136,6 @@ function PointCard({ point }: { point: PointResponse }) {
         <div>
           <dt>Vigencia</dt>
           <dd>{validitySummary(point)}</dd>
-        </div>
-        <div>
-          <dt>Estado</dt>
-          <dd>{POINT_STATUS_LABEL[point.status]}</dd>
         </div>
         <div>
           <dt>Horario (hora de Ecuador)</dt>

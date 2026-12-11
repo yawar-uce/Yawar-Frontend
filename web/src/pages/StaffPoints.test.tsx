@@ -1,9 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createApiClient } from '@yawar/shared';
 import {
-  POINT_CLOSED,
   POINT_FIXED,
-  POINT_NO_SLOTS,
   POINT_SECOND_PAGE,
   POINT_TEMPORARY,
   POINTS_PAGE_EMPTY,
@@ -91,7 +89,6 @@ describe('StaffPoints', () => {
     expect(fixed.getByText('Av. Colombia y Elia Liut, Quito')).toBeDefined();
     expect(fixed.getByText('Fijo')).toBeDefined();
     expect(fixed.getByText('Permanente')).toBeDefined();
-    expect(fixed.getByText('Activo')).toBeDefined();
     expect(fixed.getByText('Lunes a jueves: 08:00 a 12:00')).toBeDefined();
     expect(fixed.getByText('Viernes: 08:00 a 12:00, 14:00 a 20:00')).toBeDefined();
 
@@ -101,7 +98,6 @@ describe('StaffPoints', () => {
     expect(within(table).getAllByRole('columnheader').map((cell) => cell.textContent)).toEqual([
       'Punto',
       'Tipo y vigencia',
-      'Estado',
       'Horario (hora de Ecuador)',
       'Acciones',
     ]);
@@ -134,17 +130,16 @@ describe('StaffPoints', () => {
 
     await screen.findByRole('table');
 
-    expect(screen.getByText(/Los puntos cerrados ya no aparecen en esta lista\./)).toBeDefined();
+    expect(screen.getByText(/Los puntos cerrados y las jornadas que ya terminaron no aparecen en esta lista\./)).toBeDefined();
     expect(screen.getByText(/Los horarios son hora de Ecuador\./)).toBeDefined();
   });
 
-  it('shows a closed point it is given with its status, without inventing a filter', async () => {
-    renderPoints(() => page({ ...POINTS_PAGE_ONLY, items: [POINT_CLOSED, POINT_NO_SLOTS] }));
+  it('has no status column and no filter: every listed point is open', async () => {
+    renderPoints(() => page(POINTS_PAGE_ONLY));
 
     const table = await screen.findByRole('table');
 
-    expect(within(table).getByText('Cerrado')).toBeDefined();
-    expect(within(table).getByText('Activo')).toBeDefined();
+    expect(within(table).queryByRole('columnheader', { name: 'Estado' })).toBeNull();
     expect(screen.queryByRole('combobox')).toBeNull();
   });
 
@@ -167,7 +162,7 @@ describe('StaffPoints', () => {
       expect(facts.getByText('Av. Colombia y Elia Liut, Quito')).toBeDefined();
       expect(facts.getByText('Tipo').nextElementSibling?.textContent).toBe('Fijo');
       expect(facts.getByText('Vigencia').nextElementSibling?.textContent).toBe('Permanente');
-      expect(facts.getByText('Estado').nextElementSibling?.textContent).toBe('Activo');
+      expect(facts.queryByText('Estado')).toBeNull();
       expect(facts.getByText('Lunes a jueves: 08:00 a 12:00')).toBeDefined();
       expect(facts.getByRole('link', { name: 'Editar Cruz Roja Quito' }).getAttribute('href')).toBe(`/staff/points/${POINT_FIXED.id}/edit`);
     });

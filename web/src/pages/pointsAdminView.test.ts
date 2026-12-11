@@ -7,7 +7,6 @@ import {
   NEW_POINT_PATH,
   NOTICE_TEXT,
   noticeOf,
-  POINT_STATUS_LABEL,
   scheduleLines,
   STAFF_POINTS_PATH,
   staffPointsErrorMessage,
@@ -24,9 +23,8 @@ describe('the routes', () => {
 });
 
 describe('the words of the screen', () => {
-  it('labels the statuses and says closed points are not listed', () => {
-    expect(POINT_STATUS_LABEL).toEqual({ ACTIVE: 'Activo', CLOSED: 'Cerrado' });
-    expect(CLOSED_NOT_LISTED).toBe('Los puntos cerrados ya no aparecen en esta lista.');
+  it('says closed points and drives that have ended are not listed', () => {
+    expect(CLOSED_NOT_LISTED).toBe('Los puntos cerrados y las jornadas que ya terminaron no aparecen en esta lista.');
   });
 
   it('has a notice text for each notice', () => {

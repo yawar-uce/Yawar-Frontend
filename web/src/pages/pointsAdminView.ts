@@ -1,4 +1,4 @@
-import { parseProblem, summarizeSchedule, type PointResponse, type PointStatus } from '@yawar/shared';
+import { parseProblem, summarizeSchedule, type PointResponse } from '@yawar/shared';
 import { capitalizeFirst, pointsErrorMessage, validityLabel } from './pointsView';
 
 /** Routes of the staff screens that manage the donation points (HU-10). */
@@ -6,16 +6,12 @@ export const STAFF_POINTS_PATH = '/staff/points';
 export const NEW_POINT_PATH = '/staff/points/new';
 export const editPointPath = (id: string) => `/staff/points/${encodeURIComponent(id)}/edit`;
 
-export const POINT_STATUS_LABEL: Readonly<Record<PointStatus, string>> = {
-  ACTIVE: 'Activo',
-  CLOSED: 'Cerrado',
-};
-
 /**
- * The API lists only the points that are open for booking: a closed or expired point is never returned, and there is no
- * filter to ask for them (FALTA EN API). The screen says it instead of pretending the list is complete.
+ * The API lists only the points that are open for booking: a closed point or a drive whose last day has passed is never
+ * returned, and there is no filter to ask for them (FALTA EN API). The screen says it instead of pretending the list is
+ * complete. Every point it shows is therefore open, so it has no "Estado" column.
  */
-export const CLOSED_NOT_LISTED = 'Los puntos cerrados ya no aparecen en esta lista.';
+export const CLOSED_NOT_LISTED = 'Los puntos cerrados y las jornadas que ya terminaron no aparecen en esta lista.';
 
 /** What happened on the screen the user comes from; carried by the router state, never stored in the browser. */
 export type PointsNotice = 'created' | 'updated' | 'closed';
