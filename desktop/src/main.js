@@ -2,10 +2,11 @@
 // The app itself (screens, sign-in, API calls) is the web build; nothing is duplicated here.
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { app, BrowserWindow, dialog, Menu, nativeTheme, screen, session, shell } from 'electron';
+import { app, BrowserWindow, dialog, Menu, nativeTheme, net, screen, session, shell } from 'electron';
 import { aboutDetails, APP_ID, APP_NAME, backgroundFor } from './appInfo.js';
 import { createMenuTemplate } from './menu.js';
 import { createNavigationPolicy } from './navigation.js';
+import { ABORTED, classifyFailure, isShellAddress, offlineUrl } from './offline.js';
 import { startServer } from './server.js';
 import { showWhenReady } from './showWindow.js';
 import { loadWindowState, STATE_FILE, trackWindowState, windowGeometry } from './windowState.js';
@@ -14,6 +15,10 @@ import { loadWindowState, STATE_FILE, trackWindowState, windowGeometry } from '.
 const PORT = 5180;
 const ORIGIN = `http://localhost:${PORT}`;
 const dist = path.join(import.meta.dirname, '..', 'dist');
+/** The static pages of the shell (the offline screen), served by the loopback server under /_shell/. */
+const shellDir = path.join(import.meta.dirname, '..', 'shell');
+/** The page that failed to load; the "Reintentar" of the offline screen goes back to it (server.js, /_shell/retry). */
+let failedUrl;
 
 function guard(contents, policy) {
   const openOutside = (url) => {
@@ -53,11 +58,20 @@ function createMenu() {
   );
 }
 
-/** A page that cannot load (Keycloak unreachable, no network) offers the way back to the app. */
+/**
+ * A page that cannot load. When the cause is the network (no connection, or Keycloak not answering) the window shows the
+ * offline screen of the shell, which retries when the user asks and when the system says the network is back. Any other
+ * failure (a certificate, a blocked page) keeps an error box with the way back to the app.
+ */
 function offerWayBack(window) {
-  window.webContents.on('did-fail-load', async (_event, code, _description, _url, isMainFrame) => {
-    const aborted = -3; // a newer navigation, or one refused by the guard
-    if (!isMainFrame || code === aborted) return;
+  window.webContents.on('did-fail-load', async (_event, code, _description, url, isMainFrame) => {
+    if (!isMainFrame || code === ABORTED || isShellAddress(ORIGIN, url)) return;
+    const kind = classifyFailure(code, net.isOnline());
+    if (kind) {
+      failedUrl = url;
+      window.loadURL(offlineUrl(ORIGIN, kind));
+      return;
+    }
     await dialog.showMessageBox(window, {
       type: 'error',
       title: 'Yawar',
@@ -113,7 +127,7 @@ async function start() {
   session.defaultSession.setSpellCheckerEnabled(false);
   Menu.setApplicationMenu(createMenu());
 
-  await startServer(path.join(dist, 'web'), PORT);
+  await startServer(path.join(dist, 'web'), PORT, undefined, { root: shellDir, retryTarget: () => failedUrl });
   createWindow(policy);
 
   app.on('second-instance', () => {

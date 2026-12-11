@@ -12,6 +12,8 @@ files:
   - src/**/*.js
   - '!src/**/*.test.js'
   - build/icon.png
+  - shell/**
+  - '!shell/**/*.test.js'
   - dist/web/**
   - dist/config.json
 win:

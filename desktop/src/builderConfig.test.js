@@ -117,9 +117,25 @@ describe('the files in the package', () => {
     for (const name of sources) expect(name).toMatch(/^[A-Za-z]+\.js$/);
   });
 
-  it('carry the web build, its configuration, the manifest and the window icon', () => {
-    expect(patterns).toEqual(expect.arrayContaining(['package.json', 'dist/web/**', 'dist/config.json', 'build/icon.png']));
+  it('carry the web build, its configuration, the manifest, the window icon and the pages of the shell', () => {
+    expect(patterns).toEqual(expect.arrayContaining(['package.json', 'dist/web/**', 'dist/config.json', 'build/icon.png', 'shell/**']));
+    expect(config.files).toContain('!shell/**/*.test.js');
     expect(existsSync(path.join(desktop, 'build', 'icon.png'))).toBe(true);
+    expect(existsSync(path.join(desktop, 'shell', 'offline.html'))).toBe(true);
+  });
+
+  it('cover every folder the main process reads at run time, so nothing it needs is left out of the installer', () => {
+    const main = readFileSync(path.join(desktop, 'src', 'main.js'), 'utf8');
+    const folders = [...main.matchAll(/import\.meta\.dirname,\s*'\.\.',\s*'([\w-]+)'/g)].map((match) => match[1]);
+
+    expect(folders.sort()).toEqual(['build', 'dist', 'shell']);
+    for (const folder of folders) {
+      expect(patterns.some((pattern) => pattern.startsWith(`${folder}/`)), folder).toBe(true);
+    }
+    // And every module it imports is a file of src/, which the `src/**/*.js` pattern packs.
+    for (const [, file] of main.matchAll(/from '\.\/([\w]+\.js)'/g)) {
+      expect(existsSync(path.join(desktop, 'src', file)), file).toBe(true);
+    }
   });
 
   it('keep the build output out of git', () => {
