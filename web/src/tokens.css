@@ -94,10 +94,8 @@
   --ink: var(--text);
   --vein: var(--text-muted);
   --crimson: var(--accent);
-  --crimson-deep: var(--accent-hover);
   --mist: var(--bg);
   --sheet: var(--surface);
-  --plasma: var(--warning-bg);
   --rule: var(--border);
   --radius: var(--radius-md);
 }
