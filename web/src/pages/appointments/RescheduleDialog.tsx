@@ -10,7 +10,7 @@ import {
   type FreeSlot,
   type PointResponse,
 } from '@yawar/shared';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useApi } from '../../api/context';
 import { useAuth } from '../../auth/context';
 import { Alert, Button, ErrorState, LoadingState, Modal } from '../../ui';
@@ -19,7 +19,7 @@ import { DONATION_POINTS_QUERY_KEY } from '../booking/bookingFlow';
 import { slotWhen } from '../booking/bookingMessages';
 import { SlotPicker } from '../booking/SlotPicker';
 import { capitalizeFirst } from '../pointsView';
-import { rescheduledText, rescheduleFailureView, type ChangeFailureView } from './appointmentActions';
+import { rescheduledText, rescheduleFailureView, type ChangeFailureView } from './changeFailures';
 import '../booking/booking.css';
 import '../points.css';
 
@@ -47,8 +47,9 @@ const POINTS_KEY = [...DONATION_POINTS_QUERY_KEY, 'reschedule'] as const;
 
 /**
  * Moving an appointment: choose another slot (the point of the appointment first, then the others), check the change and
- * confirm. The PUT carries the ETag of the appointment as If-Match. 412 reads the appointment again and asks again; 409
- * slot-full goes back to the choice with the slots read again.
+ * confirm. The PUT carries the ETag of the appointment as If-Match. 412 reads the appointment again, shows what it holds now
+ * (where it is, which slot is excluded, which point comes first) and asks again; 409 slot-full goes back to the choice with
+ * the slots read again.
  */
 export function RescheduleDialog({ appointment, onClose }: RescheduleDialogProps) {
   const api = useApi();
@@ -59,12 +60,18 @@ export function RescheduleDialog({ appointment, onClose }: RescheduleDialogProps
   const [failure, setFailure] = useState<ChangeFailureView | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [doneText, setDoneText] = useState('');
+  // What the appointment is NOW: the one the list gave, until a 412 reads it again. «Ahora», the slot left out of the choice
+  // and the point listed first all come from it, and so does the ETag sent in If-Match.
+  const [current, setCurrent] = useState(appointment);
   const [etag, setEtag] = useState(appointment.etag ?? '');
   const running = useRef(false);
   const primary = useRef<HTMLElement | null>(null);
   const body = useRef<HTMLDivElement>(null);
-  // Set when the dialog comes back to the choice from another phase: the focus goes to the first slot then, not on first open.
-  const refocusSlots = useRef(false);
+  // Counts the reads of the slots that the dialog asked for itself when it went back to the choice.
+  const [slotsRead, setSlotsRead] = useState(0);
+  // Set when the dialog comes back to the choice from another phase: the count of reads that must be in before the focus goes
+  // to the first slot (not on the first open, and not before the new slots are there).
+  const refocusAfter = useRef<number | null>(null);
 
   const points = useQuery({
     queryKey: POINTS_KEY,
@@ -75,21 +82,26 @@ export function RescheduleDialog({ appointment, onClose }: RescheduleDialogProps
   const options = useMemo(() => {
     const items = points.data?.data.items ?? [];
     const withSlots = items
-      .map((point) => ({ ...point, freeSlots: point.freeSlots.filter((slot) => slot.free > 0 && slot.id !== appointment.slotId) }))
+      .map((point) => ({ ...point, freeSlots: point.freeSlots.filter((slot) => slot.free > 0 && slot.id !== current.slotId) }))
       .filter((point) => point.freeSlots.length > 0);
-    return [...withSlots.filter((point) => point.id === appointment.pointId), ...withSlots.filter((point) => point.id !== appointment.pointId)];
-  }, [points.data, appointment.pointId, appointment.slotId]);
+    return [...withSlots.filter((point) => point.id === current.pointId), ...withSlots.filter((point) => point.id !== current.pointId)];
+  }, [points.data, current.pointId, current.slotId]);
 
+  // The focus follows the main action when the dialog changes phase, before the browser paints. It depends on the phase and on
+  // nothing else: a read of the slots in the background (the points are read by other screens too) never takes the focus away
+  // from where the donor is. The first phase has no main action, so nothing runs on mount (the dialog is not open yet then).
+  useLayoutEffect(() => {
+    if (phase !== 'pick') primary.current?.focus();
+  }, [phase]);
+
+  // Back at the choice, the focus goes to the first slot, but only once the dialog's own read of the slots is in: the slot that
+  // was full is gone by then, and the focus must not be on a button that is about to disappear.
   useEffect(() => {
-    if (phase === 'pick') {
-      if (refocusSlots.current && points.data) {
-        refocusSlots.current = false;
-        (body.current?.querySelector('.slot') as HTMLElement | null)?.focus();
-      }
-    } else {
-      primary.current?.focus();
+    if (phase === 'pick' && refocusAfter.current !== null && slotsRead >= refocusAfter.current) {
+      refocusAfter.current = null;
+      (body.current?.querySelector('.slot') as HTMLElement | null)?.focus();
     }
-  }, [phase, points.data, points.dataUpdatedAt]);
+  }, [phase, slotsRead]);
 
   const requestOut = phase === 'sending';
 
@@ -97,9 +109,9 @@ export function RescheduleDialog({ appointment, onClose }: RescheduleDialogProps
     setNotice(text);
     setFailure(null);
     setChosen(null);
-    refocusSlots.current = true;
+    refocusAfter.current = slotsRead + 1;
     setPhase('pick');
-    void points.refetch();
+    void points.refetch().then(() => setSlotsRead((count) => count + 1));
   }
 
   function done(next: AppointmentResponse) {
@@ -114,14 +126,16 @@ export function RescheduleDialog({ appointment, onClose }: RescheduleDialogProps
   async function reload(view: ChangeFailureView) {
     try {
       const fresh = await getAppointment(api, appointment.id);
-      const current = fresh.data;
-      if (current.status !== 'BOOKED') {
+      const latest = fresh.data;
+      if (latest.status !== 'BOOKED') {
         setFailure({ text: 'Esta cita ya no se puede reprogramar porque ya no está reservada. Actualizamos tu lista.', action: 'refresh' });
         setPhase('failed');
-      } else if (chosen !== null && current.slotId === chosen.slot.id) {
-        done(current);
+      } else if (chosen !== null && latest.slotId === chosen.slot.id) {
+        done(latest);
       } else {
-        setEtag(fresh.etag ?? current.etag ?? etag);
+        // What the donor sees before she confirms again is what the appointment is now, with the version to send.
+        setCurrent(latest);
+        setEtag(fresh.etag ?? latest.etag ?? etag);
         setNotice(view.text);
         setFailure(null);
         setPhase('confirm');
@@ -176,7 +190,7 @@ export function RescheduleDialog({ appointment, onClose }: RescheduleDialogProps
   let description: string | undefined;
 
   if (phase === 'pick') {
-    description = 'Elige otro horario. Tu cita actual se mantiene hasta que confirmes el cambio.';
+    description = 'Elige otro horario. Tu cita actual se mantiene hasta que confirmes la reprogramación.';
     content = points.isPending ? (
       <LoadingState label="Cargando horarios…" />
     ) : points.isError && !points.data ? (
@@ -189,7 +203,7 @@ export function RescheduleDialog({ appointment, onClose }: RescheduleDialogProps
           <section key={point.id} aria-labelledby={`reschedule-${point.id}`} className="reschedule-point">
             <h3 id={`reschedule-${point.id}`}>
               {point.name}
-              {point.id === appointment.pointId && <span className="reschedule-point__same"> (tu punto)</span>}
+              {point.id === current.pointId && <span className="reschedule-point__same"> (tu punto)</span>}
             </h3>
             <p className="reschedule-point__address">{point.address}</p>
             <SlotPicker
@@ -206,14 +220,14 @@ export function RescheduleDialog({ appointment, onClose }: RescheduleDialogProps
       </div>
     );
   } else if (chosen !== null && phase !== 'done') {
-    title = 'Confirma el cambio';
-    description = 'Revisa los datos. La cita se cambia cuando pulsas «Confirmar cambio».';
+    title = 'Confirma la reprogramación';
+    description = 'Revisa los datos. La cita se reprograma cuando pulsas «Confirmar reprogramación».';
     content = (
       <dl className="booking-summary">
         <div>
           <dt>Ahora</dt>
           <dd>
-            {appointment.pointName}, {slotWhen(appointment.startsAt)}
+            {current.pointName}, {slotWhen(current.startsAt)}
           </dd>
         </div>
         <div>
@@ -235,7 +249,7 @@ export function RescheduleDialog({ appointment, onClose }: RescheduleDialogProps
       </dl>
     );
   } else if (phase === 'done') {
-    title = 'Tu cita se cambió';
+    title = 'Tu cita se reprogramó';
     content = null;
   }
 
@@ -250,7 +264,7 @@ export function RescheduleDialog({ appointment, onClose }: RescheduleDialogProps
         )}
         {canRetry ? (
           <Button ref={setPrimary} loading={phase === 'sending'} onClick={() => void confirm()}>
-            {phase === 'failed' ? 'Reintentar' : 'Confirmar cambio'}
+            {phase === 'failed' ? 'Reintentar' : 'Confirmar reprogramación'}
           </Button>
         ) : failure?.action === 'sign-in' ? (
           <Button ref={setPrimary} onClick={() => void login('/donor/appointments')}>

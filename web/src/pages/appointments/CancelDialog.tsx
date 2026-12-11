@@ -1,13 +1,13 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { appointmentFailure, cancelAppointment, formatEcuadorDay, formatEcuadorHour, type AppointmentResponse } from '@yawar/shared';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useApi } from '../../api/context';
 import { useAuth } from '../../auth/context';
 import { Alert, Button, Modal } from '../../ui';
 import { APPOINTMENTS_QUERY_KEY } from '../appointmentsView';
 import { DONATION_POINTS_QUERY_KEY } from '../booking/bookingFlow';
 import { capitalizeFirst } from '../pointsView';
-import { cancelFailureView, cancelledText } from './appointmentActions';
+import { cancelFailureView, cancelledText } from './changeFailures';
 import '../booking/booking.css';
 
 /** How the cancel dialog ended, for the page behind it. */
@@ -34,9 +34,19 @@ export function CancelDialog({ appointment, onClose }: CancelDialogProps) {
   const [failure, setFailure] = useState<ReturnType<typeof cancelFailureView> | null>(null);
   const running = useRef(false);
   const primary = useRef<HTMLButtonElement>(null);
+  const keep = useRef<HTMLButtonElement>(null);
 
+  // A destructive action never starts with the focus: it is on «No, mantener cita», so a press of Enter by mistake keeps the
+  // appointment. The first time it has to wait for the effect of Modal, which opens the dialog (a button of a dialog that is
+  // not open yet cannot take the focus). Once something failed it moves to the button that answers the failure, before the
+  // browser paints.
+  const shown = useRef(false);
   useEffect(() => {
-    primary.current?.focus();
+    shown.current = true;
+    keep.current?.focus();
+  }, []);
+  useLayoutEffect(() => {
+    if (shown.current) primary.current?.focus();
   }, [failure]);
 
   async function cancel() {
@@ -79,7 +89,7 @@ export function CancelDialog({ appointment, onClose }: CancelDialogProps) {
     );
   } else {
     action = (
-      <Button ref={primary} loading={sending} onClick={() => void cancel()}>
+      <Button ref={primary} variant={failure === null ? 'danger' : 'primary'} loading={sending} onClick={() => void cancel()}>
         {label}
       </Button>
     );
@@ -97,7 +107,7 @@ export function CancelDialog({ appointment, onClose }: CancelDialogProps) {
       footer={
         <>
           {showKeep && (
-            <Button variant="secondary" disabled={sending} onClick={finish}>
+            <Button ref={keep} variant="secondary" disabled={sending} onClick={finish}>
               No, mantener cita
             </Button>
           )}
