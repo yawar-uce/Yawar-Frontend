@@ -100,6 +100,27 @@ export function fileNameFromContentDisposition(header: string | null): string | 
   return safe;
 }
 
+/**
+ * The signal of a request: the caller's (to cancel it) together with the timeout, so a caller-provided signal never
+ * removes the time limit. AbortSignal.any is missing before Chrome 116, Firefox 124 and Safari 17.4, so those get an
+ * equivalent signal wired by hand.
+ */
+export function requestSignal(timeoutMs: number, signal?: AbortSignal): AbortSignal {
+  const timeout = AbortSignal.timeout(timeoutMs);
+  if (signal === undefined) return timeout;
+  if (typeof AbortSignal.any === 'function') return AbortSignal.any([signal, timeout]);
+
+  const controller = new AbortController();
+  for (const source of [signal, timeout]) {
+    if (source.aborted) {
+      controller.abort(source.reason);
+      break;
+    }
+    source.addEventListener('abort', () => controller.abort(source.reason), { once: true });
+  }
+  return controller.signal;
+}
+
 export function createApiClient({
   baseUrl,
   getToken,
@@ -126,7 +147,7 @@ export function createApiClient({
         method,
         headers,
         body: body === undefined ? undefined : JSON.stringify(body),
-        signal: signal ?? AbortSignal.timeout(timeoutMs),
+        signal: requestSignal(timeoutMs, signal),
       });
     } catch {
       throw new ApiError(0);
