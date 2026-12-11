@@ -68,9 +68,33 @@ describe('the manifest', () => {
     expect(attr(application, 'theme')).toBe('@style/AppTheme');
   });
 
+  it('opts in to the predictive back gesture: the AndroidX dispatcher of Capacitor and of MainActivity handles back', () => {
+    expect(attr(application, 'enableOnBackInvokedCallback')).toBe('true');
+    expect(readFileSync(path.join(main, 'java', 'ec', 'yawar', 'mobile', 'MainActivity.java'), 'utf8')).toContain('getOnBackPressedDispatcher()');
+  });
+
+  it('never closes the app on back: MainActivity sends it to the background and does not finish', () => {
+    const activitySource = readFileSync(path.join(main, 'java', 'ec', 'yawar', 'mobile', 'MainActivity.java'), 'utf8');
+
+    expect(activitySource).toContain('moveTaskToBack(true)');
+    expect(activitySource).not.toMatch(/\bfinish(AndRemoveTask|Affinity)?\(/);
+  });
+
   it('opens the app with the launch theme, the one of the splash screen', () => {
     expect(attr(activity, 'theme')).toBe('@style/AppTheme.NoActionBarLaunch');
     expect(attr(activity, 'exported')).toBe('true');
+  });
+});
+
+describe('the plugins', () => {
+  it('include the App plugin, which brings the back button to the page, in the Gradle project and in the package', () => {
+    const settings = readFileSync(path.join(mobile, 'android', 'capacitor.settings.gradle'), 'utf8');
+    const build = readFileSync(path.join(mobile, 'android', 'app', 'capacitor.build.gradle'), 'utf8');
+    const manifest = JSON.parse(readFileSync(path.join(mobile, 'package.json'), 'utf8'));
+
+    expect(settings).toContain("include ':capacitor-app'");
+    expect(build).toContain("implementation project(':capacitor-app')");
+    expect(manifest.dependencies['@capacitor/app']).toMatch(/^8\./);
   });
 });
 
