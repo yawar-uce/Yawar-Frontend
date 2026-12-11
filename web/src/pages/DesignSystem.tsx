@@ -1,4 +1,4 @@
-import { CircleAlert, CircleCheck, CircleX, Inbox, Info, TriangleAlert, X, type LucideIcon } from 'lucide-react';
+import { Info } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Isotype } from '../brand/Isotype';
 import { Logo, type LogoSize } from '../brand/Logo';
@@ -9,8 +9,8 @@ import {
   Card,
   EmptyState,
   ErrorState,
-  LoadingState,
   Icon,
+  LoadingState,
   Modal,
   Select,
   Skeleton,
@@ -21,21 +21,11 @@ import {
   type ButtonVariant,
   type TableColumn,
 } from '../ui';
+import { ICONS_IN_USE } from '../ui/iconsInUse';
 import './designSystem.css';
 
 const ISOTYPE_SIZES: ReadonlyArray<number> = [16, 48, 128];
 const LOGO_SIZES: ReadonlyArray<LogoSize> = ['sm', 'md', 'lg'];
-
-/** Icons used so far, with their Lucide name. Add a row when a component starts using a new one. */
-const ICONS_IN_USE: ReadonlyArray<{ name: string; icon: LucideIcon; usage: string }> = [
-  { name: 'Info', icon: Info, usage: 'Aviso informativo' },
-  { name: 'CircleCheck', icon: CircleCheck, usage: 'Aviso de éxito' },
-  { name: 'TriangleAlert', icon: TriangleAlert, usage: 'Aviso de advertencia' },
-  { name: 'CircleX', icon: CircleX, usage: 'Aviso de peligro' },
-  { name: 'X', icon: X, usage: 'Cerrar aviso y diálogo' },
-  { name: 'CircleAlert', icon: CircleAlert, usage: 'Estado de error' },
-  { name: 'Inbox', icon: Inbox, usage: 'Estado vacío' },
-];
 
 interface Swatch {
   /** CSS custom property, shown as the name. */
@@ -268,6 +258,9 @@ export function DesignSystem() {
         <div className="ds-row">
           <Button loading>Guardando</Button>
           <Button disabled>Deshabilitado</Button>
+          <Button variant="secondary" icon={<Icon icon={Info} />}>
+            Con ícono
+          </Button>
           <ButtonLink to="/" variant="secondary">
             Enlace como botón
           </ButtonLink>

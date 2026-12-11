@@ -84,6 +84,15 @@ describe('DesignSystem', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
+  it('shows a button with a Lucide icon that is a decorative stroke glyph', () => {
+    renderPage();
+
+    const svg = screen.getByRole('button', { name: 'Con ícono' }).querySelector('svg')!;
+    expect(svg.classList.contains('ui-icon')).toBe(true);
+    expect(svg.getAttribute('fill')).toBe('none');
+    expect(svg.getAttribute('aria-hidden')).toBe('true');
+  });
+
   it('removes the dismissible alert when it is closed', () => {
     renderPage();
     expect(screen.getByText('Aviso descartable')).toBeDefined();
