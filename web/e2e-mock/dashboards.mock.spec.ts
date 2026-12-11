@@ -13,8 +13,7 @@ const STAFF = [
   { role: 'auditor', title: 'Panel de auditoría', cards: ['Registro de auditoría', 'Accesos a datos personales'], linked: [] },
 ] as const;
 
-const DONOR_LINKS = ['Mi perfil', 'Mis consentimientos', 'Descargar mis datos', 'Eliminar mi cuenta', 'Puntos de donación'];
-const DONOR_SOON = ['Mis citas'];
+const DONOR_LINKS = ['Mi perfil', 'Mis consentimientos', 'Descargar mis datos', 'Eliminar mi cuenta', 'Puntos de donación', 'Mis citas'];
 
 const h1 = (page: Page, name: string) => page.getByRole('heading', { level: 1, name });
 const noHorizontalScroll = (page: Page) =>
@@ -61,19 +60,14 @@ test('several staff roles share one portal grouped by role', async ({ page }) =>
   await expect(page.getByRole('heading', { level: 3, name: 'Registro de auditoría' })).toBeVisible();
 });
 
-test('donor: cards link to the existing screens and the rest are "Próximamente"', async ({ page }) => {
+test('donor: every card links to its screen and none is "Próximamente"', async ({ page }) => {
   await openDonor(page);
 
   for (const name of DONOR_LINKS) {
     await expect(page.getByRole('heading', { level: 2, name })).toBeVisible();
     await expect(page.getByRole('link', { name, exact: true })).toBeVisible();
   }
-  for (const name of DONOR_SOON) {
-    await expect(page.getByRole('heading', { level: 2, name })).toBeVisible();
-    await expect(page.getByRole('link', { name })).toHaveCount(0);
-    await expect(page.getByRole('button', { name })).toHaveCount(0);
-  }
-  await expect(page.getByText('Próximamente')).toHaveCount(DONOR_SOON.length);
+  await expect(page.getByText('Próximamente')).toHaveCount(0);
   await expect(page.getByText('Hola, Ana Prueba.')).toBeVisible();
   await expect(page.getByText('Tu perfil está incompleto')).toBeVisible();
 
