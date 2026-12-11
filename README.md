@@ -133,6 +133,11 @@ of Yawar-Backend sets them per environment.
 | `REALM` | `yawar-production` |
 | `CLIENT_ID` | `yawar-web` |
 
+nginx serves the build with a `.gz` next to each text file (`gzip_static`), `Cache-Control: immutable` for `/assets/*`,
+`no-cache` for `index.html` and the SPA routes and `no-store` for `/config.js`, plus `nosniff`, `Referrer-Policy` and
+`X-Frame-Options: SAMEORIGIN`. [docs/performance.md](docs/performance.md) (sections 4 and 5) has the reasons, the k6
+load, stress and spike tests and how to run them.
+
 The app takes each value from `/config.js`, else from the `VITE_*` variable of the build (`web/.env.example`: local
 development, desktop and mobile), else the local default.
 

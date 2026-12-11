@@ -132,17 +132,132 @@ covered, and the tests do not depend on which font the machine has. The Roboto n
 Roboto and the faces match the `local()` names `Roboto`, `Roboto Regular` and `Roboto Bold`; neither has been tried on an
 Android device.
 
-## 4. Differences from production
+## 4. The web image: compression, cache and headers
+
+`web/Dockerfile` + `web/nginx.conf` (YAW-247). Checked by `scripts/check-web-image.sh` against a running container (it
+fails on the old configuration with 30 expectations) and loaded by k6 (section 5), both in the suite "load (k6)".
+
+**Compression.** The build runs `scripts/precompress.mjs`, which writes a `.gz` (level 9) next to each JS, CSS, HTML, SVG,
+JSON, XML and TXT file of 1 kB or more, and nginx sends it with `gzip_static on`. What has no `.gz` (the runtime
+`/config.js`) is compressed on the fly (`gzip on`, level 5, `gzip_min_length 1024`, `gzip_vary on`, `gzip_proxied any`, which
+CloudFront needs because it sends a `Via` header). woff2 is not compressed again. Why pre-compress: on-the-fly gzip costs CPU on
+every request, and with the 0.5 CPU limit of the tests it was the bottleneck (table below). A Vite plugin would be a new
+dependency; a 60-line script run by the Dockerfile is not. The files of `web/dist` are untouched, so S3 gets the same build.
+Brotli is not in the stock `nginx-unprivileged` image; no module is added. If CloudFront compresses with Brotli at the edge
+(section 6), the clients that support it get it from there.
+
+Level, measured on the entry script (353 kB raw), Node zlib, mean of 200 runs:
+
+| Level | Bytes | CPU per request |
+|---|---|---|
+| 4 | 114.2 kB | 3.1 ms |
+| **5 (on the fly)** | 110.6 kB | 4.1 ms |
+| 6 | 109.9 kB | 5.3 ms |
+| 9 (build time) | 109.7 kB | 7.0 ms |
+
+Level 5 is the on-the-fly choice (0.8 % bigger than level 9 for 58 % of the CPU); level 9 costs nothing at request time.
+
+**Cache-Control.** The Vite build puts a content hash in every file under `/assets/`, so those never change.
+
+| Path | Cache-Control |
+|---|---|
+| `/assets/*` (JS, CSS, fonts) | `public, max-age=31536000, immutable` |
+| `/` and any SPA route (`/donor/profile`, `/callback`, ...), `index.html`, `silent-check-sso.html`, `robots.txt`, icons | `no-cache` (revalidate with ETag; a deploy takes effect at once) |
+| `/config.js` | `no-store` |
+| `/assets/<missing>` | 404, no cache header (not `index.html` cached for a year) |
+
+The `Cache-Control` of `/assets/` is added without `always`, so only successful answers carry it. The SPA fallback is served
+by `location /`, so it has `no-cache` and never the immutable header.
+
+**Security headers**, on every response, 404 included, from `web/docker/yawar-security-headers.inc` (an `add_header` in a
+`location` replaces those of the `server`, so each location includes the same file):
+
+| Header | Value | Note |
+|---|---|---|
+| `X-Content-Type-Options` | `nosniff` | it was already set |
+| `Referrer-Policy` | `strict-origin-when-cross-origin` | |
+| `X-Frame-Options` | `SAMEORIGIN` | the app frames its own `/silent-check-sso.html` (keycloak-js, `src/auth/keycloakAuth.ts`), so `DENY` would break the sign-in; Lighthouse against the image, whose silent check loads that page, scores best practices 1.00 |
+
+There is no Content-Security-Policy: the API and Keycloak addresses are runtime values and a wrong policy would break the
+sign-in. It is a decision for when the deployed hosts are fixed. The container is still unprivileged (user 101, port 8080).
+
+## 5. Load, stress and spike (k6)
+
+`load-tests/web.js`, run by `.github/suites/load.sh` (suite "load (k6)", about 2.5 minutes of k6 plus the image build). The
+suite builds the image, starts it with `--cpus 0.5 --memory 128m` (the repository has no Helm values for the web yet: when
+`deploy/helm` has them, copy them into `WEB_LIMITS`), runs `scripts/check-web-image.sh` and then the three scenarios one
+after the other. Each user opens `/`, the entry script and the stylesheet (their hashed names are read from `index.html` in
+`setup()`), `/config.js` and `/donor/profile`, all with `Accept-Encoding: gzip`, and checks status, `gzip`, `immutable` and
+the content.
+
+| Scenario | Users | Duration | Thresholds (each scenario apart) |
+|---|---|---|---|
+| load | 50, constant | 30 s | p95 < 200 ms, failed requests = 0, checks = 100 % |
+| stress | 0 to 100 to 200 to 300, 20 s each | 60 s | p95 < 500 ms, failed < 1 %, checks > 99 % |
+| spike | 10, to 400 in 3 s, 15 s, back to 10 | 31 s | p95 < 1000 ms, failed < 2 %, checks > 98 % |
+
+The limits are far above the results (the runner is shared) but below what the image does with gzip on the fly (next table),
+so that regression fails them. k6 `1.0.0` runs in CI (`grafana/k6`); the results below used the `1.7.1` image that was on the
+machine (`K6_IMAGE`). Each threshold and check is a JUnit case in `test-results/load.xml`; the table of the run is in the
+Summary of the job.
+
+Measured on 2026-12-11 (WSL2, Docker, 6 cores, the image with the limits above, k6 on the same machine, so numbers are
+relative; one run each):
+
+| Scenario | Users | Duration | Requests | Req/s | p95 | p99 | Failed | Thresholds |
+|---|---|---|---|---|---|---|---|---|
+| load | 50 | 30 s | 7 500 | 250 | 2.8 ms | 8.8 ms | 0 % | pass |
+| stress | 300 | 60 s | 89 820 | 1 497 | 1.8 ms | 2.4 ms | 0 % | pass |
+| spike | 400 | 31 s | 73 758 | 2 379 | 1.9 ms | 3.1 ms | 0 % | pass |
+
+k6 users wait between iterations, so the requests per second follow the number of users; a `docker stats` snapshot in the
+stress run showed 24 % of one CPU, i.e. 300 and 400 users did not find its limit. Where it is found is the next table: the same scenario against three
+variants of the image (LOAD, 50 users; CPU is the container's cgroup `usage_usec` over the run, not a `docker stats` snapshot,
+which jumped between 2 % and 29 % for the same run):
+
+| Image | Requests | p95 | p99 | Received | CPU used by nginx |
+|---|---|---|---|---|---|
+| gzip off | 7 500 | 1.1 ms | 2.8 ms | 575.9 MB | 0.5 s |
+| gzip on the fly (level 5) | 6 780 | 100.5 ms | 209.8 ms | 163.0 MB | 9.4 s |
+| **gzip_static (this branch)** | 7 500 | 2.4 ms | 5.4 ms | 178.4 MB | 0.6 s |
+
+Without compression a visit of the k6 user (no fonts) weighs 3.2 times more on the wire (76.8 kB against 23.8 kB); on the
+loopback of the test that costs nothing, on a phone it is the transfer that Lighthouse throttles. On the fly, 9.4 s of CPU in 30 s is 62 % of the 0.5 CPU, and in STRESS
+(300 users) that variant reached 346 requests/s with p95 1 502 ms, against 1 498 requests/s and 1.8 ms with `gzip_static`
+(`gzip_static` is the reason for the precompression). To run it locally:
+
+```
+docker build -f web/Dockerfile -t yawar-web:local .
+docker run -d --name yawar-web --cpus 0.5 --memory 128m -p 8090:8080 -e API_URL=http://localhost:8000 \
+  -e KEYCLOAK_URL=http://localhost:8081 -e REALM=yawar-dev -e CLIENT_ID=yawar-web yawar-web:local
+scripts/check-web-image.sh http://localhost:8090
+docker run --rm --network host -e BASE_URL=http://localhost:8090 -e SCENARIO=stress \
+  -v "$PWD/load-tests:/scripts:ro" -v "$PWD/load-results:/results" grafana/k6:1.0.0 run /scripts/web.js
+```
+
+`SCENARIO=load|stress|spike` runs one (default all); `EXPECT_GZIP=false` skips the gzip checks, for an image without it.
+`.github/suites/load.sh` does all of it and accepts `WEB_IMAGE`, `WEB_NAME`, `WEB_PORT`, `WEB_LIMITS` and `K6_IMAGE`.
+
+## 6. Differences from production
 
 The audit is a lab measure of the build, not of the deployment. What differs:
 
-- **Compression.** The LHCI static server gzips every response. `web/nginx.conf` currently has **no** `gzip` and sets no
-  cache headers for `/assets` (hashed, immutable files). Production transfer sizes and repeat-visit speed will be worse
-  than measured until that is fixed; it is planned for a following branch together with k6 load, stress and spike tests.
+- **Compression and cache.** The LHCI static server gzips every response and sets no cache headers. The image now does
+  both (section 4): `npm run lighthouse -- --url=http://localhost:8090/` (from `web/`, image running with a
+  `KEYCLOAK_URL` that answers, e.g. the stub of `lighthouse-audit.mjs`) audits the real nginx instead of a copy of the build;
+  reports in `web/lighthouse-results/{mobile,desktop}-url`. Measured the same day with the image above and the stub
+  Keycloak, median of 3: mobile 1.00 / 1.00 / 1.00 / 1.00 (performance, accessibility, best practices, SEO), FCP = LCP
+  901 ms, CLS 0, TBT 20 ms; desktop 1.00 in the four, FCP = LCP 241 ms. The mode does not replace the four audits of
+  section 2 (they need the stub and the copy to set Keycloak apart).
+- **CloudFront** (a recommendation for the distribution; nothing here changes the infrastructure): compress objects
+  automatically on (it also gives Brotli, which nginx here does not), a cache policy that honours the `Cache-Control` of the
+  origin (so `/assets/*` is kept at the edge for a year and `index.html` is revalidated), forward `Accept-Encoding`, and for
+  the single-page app a fallback to `/index.html` with status 200 that must not be cached longer than `index.html` itself
+  (a custom error response for 403/404 caches for 10 s by default: set it to 0). The 404 of a missing `/assets/` file
+  should stay a 404 for the same reason. The same applies to the S3 + CloudFront deployment: `index.html` and
+  `config.js`-like files `no-cache`, `assets/` immutable, set as metadata when the build is uploaded.
 - **`/config.js`.** The audit serves a generated file pointing at the stub; production serves the one written by
   `web/docker/40-yawar-config.sh` with `Cache-Control: no-store`. It is one small blocking script in both.
-- **CloudFront.** Whether text is compressed and assets cached at the edge depends on the distribution settings (cache
-  policy, "compress objects automatically"), not on this repository.
 - **Network and CPU.** Lighthouse simulates a slow 4G phone (mobile) with a throttled CPU on a developer machine or a CI
   runner; real devices and networks vary.
 - **Keycloak.** The stub answers instantly with no session; a real Keycloak adds a round trip in an iframe that does not
