@@ -10,7 +10,7 @@ export const SERVICE = 'service';
 export const MESSAGES = {
   [NO_NETWORK]: {
     title: 'No hay conexión',
-    detail: 'Revisa tu conexión a internet. Yawar volverá a intentarlo solo cuando vuelva la red, o puedes pulsar «Reintentar».',
+    detail: 'Revisa tu conexión a internet. Yawar lo intentará de nuevo cuando vuelva la conexión, o pulsa «Reintentar».',
     waiting: 'Sin conexión. Esperando a que vuelva la red…',
   },
   [SERVICE]: {

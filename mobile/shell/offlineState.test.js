@@ -88,6 +88,8 @@ describe('the messages', () => {
       expect(text).not.toMatch(/\b(error|timeout|http|dns|socket|exception|failed|offline)\b/i);
       expect(message.detail.length).toBeGreaterThan(40);
     }
-    expect(MESSAGES[NO_NETWORK].detail).toContain('«Reintentar»');
+    expect(MESSAGES[NO_NETWORK].detail).toBe(
+      'Revisa tu conexión a internet. Yawar lo intentará de nuevo cuando vuelva la conexión, o pulsa «Reintentar».',
+    );
   });
 });
