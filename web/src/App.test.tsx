@@ -156,6 +156,15 @@ describe('App', () => {
     expect(await heading('Crea tu cuenta de donante')).toBeDefined();
   });
 
+  it('shows the theme selector in the header to an anonymous visitor', async () => {
+    renderApp('/', anonymous);
+
+    const selector = (await screen.findByLabelText('Tema')) as HTMLSelectElement;
+
+    expect(selector.tagName).toBe('SELECT');
+    expect(selector.closest('header')).not.toBeNull();
+  });
+
   it('sends a signed-in user away from sign-up', async () => {
     renderApp('/signup', signedIn('donor'));
 
