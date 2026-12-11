@@ -206,6 +206,38 @@ describe('DonorConsents', () => {
     expect(auth.login).toHaveBeenCalledWith('/donor/consents');
   });
 
+  it('shows a loading state, then each purpose in its own card', async () => {
+    renderConsents({});
+
+    expect(screen.getByRole('status').textContent).toContain('Cargando tus consentimientos');
+    expect(await screen.findByRole('region', { name: 'Tratamiento de datos personales' })).toBeDefined();
+    expect(screen.getByRole('region', { name: 'Comunicaciones y campañas' })).toBeDefined();
+    expect(screen.queryByText('Cargando tus consentimientos…')).toBeNull();
+  });
+
+  it('shows the error state with a retry when the service is down', async () => {
+    const { fetchMock } = renderConsents({ get: () => new Response(null, { status: 503 }) });
+
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain('no está disponible');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole('button', { name: 'Reintentar' })).toBeDefined();
+  });
+
+  it('keeps the live region on the page and puts the result inside it', async () => {
+    renderConsents({
+      post: () => Response.json(profile([DATA_PROCESSING, COMMUNICATIONS]), { headers: { ETag: '"2"' } }),
+    });
+    const box = await toggleBox();
+    const region = screen.getByRole('status');
+    expect(region.textContent).toBe('');
+
+    fireEvent.click(box);
+
+    await waitFor(() => expect(region.textContent).toBe('Aceptaste recibir mensajes de campañas.'));
+    expect(screen.getAllByRole('status')).toHaveLength(1);
+  });
+
   it('writes nothing to the browser storage', async () => {
     renderConsents({
       post: () => Response.json(profile([DATA_PROCESSING, COMMUNICATIONS]), { headers: { ETag: '"2"' } }),

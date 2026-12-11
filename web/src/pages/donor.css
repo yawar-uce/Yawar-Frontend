@@ -220,3 +220,63 @@
 .donor-block {
   width: 100%;
 }
+
+.donor-block + .donor-note {
+  margin-top: var(--space-3);
+}
+
+.donor-page > .donor-signin {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.donor-signin .ui-button {
+  padding-inline: var(--space-2);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+/* ---------- Account screens ---------- */
+
+/* A live region that is empty must not add a gap of its own. */
+.donor-page > .donor-live:empty {
+  margin-bottom: calc(var(--space-4) * -1);
+}
+
+.donor-gap {
+  margin-bottom: var(--space-4);
+}
+
+.donor-match {
+  min-height: 1.5em;
+  margin: calc(var(--space-3) * -1) 0 var(--space-3);
+  font-size: var(--step--1);
+  color: var(--text-muted);
+}
+
+.donor-actions--after {
+  margin-top: var(--space-5);
+}
+
+/* The irreversible-deletion warning: an Alert with a heading outline inside. */
+.donor-warning h2 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--step-1);
+}
+
+.donor-warning h3 {
+  margin: var(--space-3) 0 var(--space-1);
+  font-family: var(--font-display);
+  font-size: var(--step-0);
+}
+
+.donor-warning ul {
+  margin: 0 0 var(--space-3);
+  padding-left: var(--space-5);
+}
+
+.donor-warning p {
+  max-width: none;
+}
