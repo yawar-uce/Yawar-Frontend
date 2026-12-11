@@ -4,7 +4,7 @@
  * Yawar visual system.
  * Ink and crimson on páramo mist; plasma straw for notices.
  * Display: Bricolage Grotesque (condensed for the wordmark). Text: Atkinson Hyperlegible Next.
- * Every colour pair used for text meets WCAG 2.1 AA.
+ * Every colour pair used for text meets WCAG 2.2 AA.
  */
 
 *,
@@ -154,8 +154,8 @@ button,
   border-radius: var(--radius);
   cursor: pointer;
   transition:
-    background-color 120ms ease,
-    border-color 120ms ease;
+    background-color var(--duration-fast) ease,
+    border-color var(--duration-fast) ease;
 }
 
 button:hover,
@@ -213,7 +213,7 @@ button.text:hover {
   border-radius: 2px;
   background: var(--crimson);
   transform-origin: top;
-  animation: flow 900ms cubic-bezier(0.3, 0.7, 0.2, 1) both;
+  animation: flow 900ms var(--ease-standard) both;
 }
 
 .hero::after {
