@@ -75,6 +75,11 @@ describe.each(themes)('WCAG AA contrast, %s theme', (_name, props) => {
     ['--accent-text', '--bg'],
     ['--accent-text', '--surface'],
     ['--on-accent', '--accent'],
+    ['--on-accent', '--accent-hover'],
+    ['--accent-text-hover', '--bg'],
+    ['--accent-text-hover', '--surface'],
+    ['--text', '--warning-bg'],
+    ['--accent-text', '--surface-raised'],
     ...statuses.map((s): [string, string] => [`--${s}-fg`, `--${s}-bg`]),
   ];
 
@@ -85,6 +90,7 @@ describe.each(themes)('WCAG AA contrast, %s theme', (_name, props) => {
   const uiPairs: Array<[string, string]> = [
     ['--border-strong', '--surface'],
     ['--border-strong', '--bg'],
+    ['--border-strong', '--surface-raised'],
     ['--focus', '--bg'],
     ['--focus', '--surface'],
   ];

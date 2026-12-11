@@ -99,6 +99,7 @@
   --radius: var(--radius-md);
 }
 
+/* Keep identical to the [data-theme='dark'] block below; tokens.contrast.test.ts fails on drift. */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
     color-scheme: dark;
