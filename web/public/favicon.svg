@@ -7,8 +7,8 @@
     }
   </style>
   <mask id="pulse" maskUnits="userSpaceOnUse" x="0" y="0" width="32" height="32">
-    <path fill="#fff" d="M16 2.5C16 2.5 5.5 13.6 5.5 20a10.5 10.5 0 0 0 21 0C26.5 13.6 16 2.5 16 2.5Z"/>
-    <polyline points="9.5,20.5 13,20.5 15,15.5 18,25 20,20.5 22.5,20.5" fill="none" stroke="#000" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+    <path fill="white" d="M16 2.5C16 2.5 5.5 13.6 5.5 20a10.5 10.5 0 0 0 21 0C26.5 13.6 16 2.5 16 2.5Z"/>
+    <polyline points="9.5,20.5 13,20.5 15,15.5 18,25 20,20.5 22.5,20.5" fill="none" stroke="black" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
   </mask>
   <path class="drop" mask="url(#pulse)" d="M16 2.5C16 2.5 5.5 13.6 5.5 20a10.5 10.5 0 0 0 21 0C26.5 13.6 16 2.5 16 2.5Z"/>
 </svg>

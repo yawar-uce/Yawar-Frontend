@@ -12,7 +12,7 @@
 
 .ui-logo__mark {
   flex: none;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .ui-logo__word {

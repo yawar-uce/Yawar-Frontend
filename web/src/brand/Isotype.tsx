@@ -16,8 +16,8 @@ export interface IsotypeProps {
  * Keep the geometry in sync with public/favicon.svg and public/icon-maskable.svg (32 x 32 grid).
  */
 export function Isotype({ size = 24, title, className }: IsotypeProps) {
-  // useId returns ":r1:"; colons are not safe inside url(#...).
-  const maskId = `yawar-pulse-${useId().replace(/:/g, '')}`;
+  // useId returns ":r1:" (or "«r1»" in React 19.1+); keep only characters that are safe inside url(#...) and in an id.
+  const maskId = `yawar-pulse-${useId().replace(/[^A-Za-z0-9_-]/g, '')}`;
   const labelled = title !== undefined && title !== '';
 
   return (
@@ -30,11 +30,12 @@ export function Isotype({ size = 24, title, className }: IsotypeProps) {
       {...(labelled ? { role: 'img', 'aria-label': title } : { 'aria-hidden': true })}
     >
       <mask id={maskId} maskUnits="userSpaceOnUse" x="0" y="0" width="32" height="32">
-        <path fill="#fff" d="M16 2.5C16 2.5 5.5 13.6 5.5 20a10.5 10.5 0 0 0 21 0C26.5 13.6 16 2.5 16 2.5Z" />
+        {/* Mask luminance, not a colour: white keeps the drop, black cuts the pulse out of it. */}
+        <path fill="white" d="M16 2.5C16 2.5 5.5 13.6 5.5 20a10.5 10.5 0 0 0 21 0C26.5 13.6 16 2.5 16 2.5Z" />
         <polyline
           points="9.5,20.5 13,20.5 15,15.5 18,25 20,20.5 22.5,20.5"
           fill="none"
-          stroke="#000"
+          stroke="black"
           strokeWidth="2.4"
           strokeLinecap="round"
           strokeLinejoin="round"

@@ -57,7 +57,7 @@ describe('Isotype', () => {
     expect(ids).toHaveLength(2);
     expect(new Set(ids).size).toBe(2);
     for (const id of ids) {
-      expect(id).not.toContain(':');
+      expect(id).toMatch(/^[A-Za-z][\w-]*$/);
       expect(container.querySelector(`[mask="url(#${id})"]`)).not.toBeNull();
     }
   });
