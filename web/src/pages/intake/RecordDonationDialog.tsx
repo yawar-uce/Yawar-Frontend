@@ -6,6 +6,8 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import { useApi } from '../../api/context';
 import { useAuth } from '../../auth/context';
 import { Alert, Button, Modal } from '../../ui';
+import { CodeValue } from '../appointments/AppointmentCode';
+import { COLLISION_NOTE, donorPart, isExtended, spellCode } from '../appointments/codeDisplay';
 import { INTAKE_QUERY_KEY, lineIsToday, markRecorded, STAFF_INTAKE_PATH } from '../intakeView';
 import { capitalizeFirst } from '../pointsView';
 import { recordWithRetries, type RecordIntents, type RecordProgress } from './recordFlow';
@@ -21,7 +23,7 @@ export type RecordOutcome =
 
 export interface RecordDonationDialogProps {
   line: IntakeAppointmentResponse;
-  /** The code of the appointment as the list shows it, «Cita …a1b2c3» (longer when another line ends the same way). */
+  /** The code of the appointment as the list shows it, «a1b2c3» (longer when another line ends the same way). */
   code: string;
   pointName: string;
   intents: RecordIntents;
@@ -63,7 +65,9 @@ export function RecordDonationDialog({ line, code, pointName, intents, onClose }
   const failure = view.phase === 'failed' ? failureView(view.failure, view.deviceSaysToday) : null;
   // The result is unknown (no answer, a busy service): the donation may exist, and the list on screen may be out of date.
   const unsettled = view.phase === 'failed' && isIntakeRetryable(view.failure);
-  const reference = code;
+  // In a sentence the code is spelled character by character, so a screen reader does not read «0a1b2c» as a word.
+  const reference = spellCode(code);
+  const extended = isExtended(code);
   const hour = formatEcuadorHour(line.startsAt);
 
   // The focus starts on «Cancelar», the safe choice, because the action cannot be undone from here; once the dialog changes what
@@ -226,13 +230,24 @@ export function RecordDonationDialog({ line, code, pointName, intents, onClose }
     >
       {/* The two facts that tie this dialog to the person at the door, large: the code they read out and the hour. */}
       <p className="intake-confirm__id">
-        <span className="intake-confirm__code">{reference}</span>
+        <span className="intake-confirm__code">
+          <CodeValue code={code} />
+        </span>
         <span className="intake-confirm__hour">
           {hour} <span className="intake-confirm__zone">(hora de Ecuador)</span>
         </span>
       </p>
+      {view.phase !== 'done' && extended && <p className="intake-confirm__note">{COLLISION_NOTE}</p>}
       {view.phase !== 'done' && (
-        <p className="intake-confirm__check">Confirma que el donante te dijo este código y que verificaste su documento.</p>
+        <p className="intake-confirm__check">
+          {extended ? (
+            <>
+              Confirma que el donante te dijo el final del código, <CodeValue code={donorPart(code)} />, y que verificaste su documento.
+            </>
+          ) : (
+            'Confirma que el donante te dijo este código y que verificaste su documento.'
+          )}
+        </p>
       )}
       <dl className="booking-summary">
         <div>

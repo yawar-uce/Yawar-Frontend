@@ -202,7 +202,7 @@ describe('StaffIntake', () => {
     expect(within(table).getAllByRole('columnheader').map((cell) => cell.textContent)).toEqual(['Hora (Ecuador)', 'Cita', 'Estado', 'Avisos', 'Acción']);
     expect(rows).toHaveLength(1 + INTAKE_PAGE_ONLY.items.length);
     expect(rows.slice(1).map((row) => within(row).getByRole('rowheader').textContent)).toEqual(['08:00', '08:30', '09:00', '09:30', '10:00']);
-    expect(within(rows[1]).getByText('Cita …000001')).toBeDefined();
+    expect(within(rows[1]).getByText('000 001')).toBeDefined();
     expect(within(rows[1]).getByText('Reservada')).toBeDefined();
     expect(within(rows[1]).getByText('Sin avisos')).toBeDefined();
     expect(within(rows[2]).getByText('Perfil incompleto')).toBeDefined();
@@ -337,7 +337,7 @@ describe('StaffIntake', () => {
       renderIntake({ intake: () => json({ ...INTAKE_PAGE_ONLY, items: [SAME_END[2]] }) });
       await choosePoint('Cruz Roja Quito');
 
-      expect(await screen.findByText('Cita …654321')).toBeDefined();
+      expect(await screen.findByText('654 321')).toBeDefined();
     });
 
     it('grows to 8 characters on both lines that share the 6, and only on them', async () => {
@@ -346,10 +346,12 @@ describe('StaffIntake', () => {
 
       const table = await screen.findByRole('table');
 
-      expect(within(table).getByText('Cita …aa123456')).toBeDefined();
-      expect(within(table).getByText('Cita …bb123456')).toBeDefined();
-      expect(within(table).getByText('Cita …654321')).toBeDefined();
-      expect(within(table).queryByText('Cita …123456')).toBeNull();
+      expect(within(table).getByText('aa 123 456')).toBeDefined();
+      expect(within(table).getByText('bb 123 456')).toBeDefined();
+      expect(within(table).getByText('654 321')).toBeDefined();
+      expect(within(table).queryByText('123 456')).toBeNull();
+      // Only the two extended lines say another line ends the same way, and ask for the hour to be confirmed.
+      expect(within(table).getAllByText('Otra cita termina igual: confirma también la hora.')).toHaveLength(2);
     });
 
     it('grows when the colliding line arrives with "Cargar más", so a code never names two lines', async () => {
@@ -357,12 +359,12 @@ describe('StaffIntake', () => {
         intake: (query) => json(query.get('page') === '0' ? { ...INTAKE_PAGE_FIRST, items: [SAME_END[0]] } : { ...INTAKE_PAGE_LAST, items: [SAME_END[1]] }),
       });
       await choosePoint('Cruz Roja Quito');
-      expect(await screen.findByText('Cita …123456')).toBeDefined();
+      expect(await screen.findByText('123 456')).toBeDefined();
 
       fireEvent.click(screen.getByRole('button', { name: 'Cargar más' }));
 
-      expect(await screen.findByText('Cita …aa123456')).toBeDefined();
-      expect(screen.getByText('Cita …bb123456')).toBeDefined();
+      expect(await screen.findByText('aa 123 456')).toBeDefined();
+      expect(screen.getByText('bb 123 456')).toBeDefined();
     });
   });
 
@@ -513,7 +515,7 @@ describe('StaffIntake', () => {
       expect(screen.queryByRole('table')).toBeNull();
       expect(cards).toHaveLength(INTAKE_PAGE_ONLY.items.length);
       expect(within(cards[0]).getByRole('heading', { level: 2, name: '08:00' })).toBeDefined();
-      expect(within(cards[0]).getByText('Cita …000001')).toBeDefined();
+      expect(within(cards[0]).getByText('000 001')).toBeDefined();
       expect(within(cards[0]).getByText('Reservada')).toBeDefined();
       expect(within(cards[1]).getByText('Perfil incompleto')).toBeDefined();
       expect(within(cards[2]).getByText('No puede donar hoy')).toBeDefined();

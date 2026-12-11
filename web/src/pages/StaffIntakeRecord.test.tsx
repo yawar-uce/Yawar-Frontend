@@ -99,7 +99,7 @@ const dialogSays = (fragment: string) =>
 
 /** Opens the dialog of the first line (08:00, ready to donate). */
 async function openFirst() {
-  const row = await rowOf('Cita …000001');
+  const row = await rowOf('000 001');
   fireEvent.click(recordButton(row));
   return within(await dialog());
 }
@@ -134,14 +134,14 @@ describe('the action of each line', () => {
     const table = await screen.findByRole('table');
 
     expect(within(table).getAllByRole('button', { name: /^Registrar donación/ })).toHaveLength(1);
-    expect(within(await rowOf('Cita …000001')).getByRole('button', { name: 'Registrar donación de la cita de las 08:00, Cita …000001' })).toBeDefined();
+    expect(within(await rowOf('000 001')).getByRole('button', { name: 'Registrar donación de la cita de las 08:00, Código de cita: 0 0 0 0 0 1' })).toBeDefined();
   });
 
   it('says why a flagged line has no button, instead of a disabled one', async () => {
     renderIntake();
 
-    const incomplete = within(await rowOf('Cita …000002'));
-    const ineligible = within(await rowOf('Cita …000003'));
+    const incomplete = within(await rowOf('000 002'));
+    const ineligible = within(await rowOf('000 003'));
 
     expect(incomplete.queryByRole('button')).toBeNull();
     expect(incomplete.getByText('No se puede registrar la donación. El donante debe completar su perfil en Yawar («Mi perfil»).')).toBeDefined();
@@ -152,8 +152,8 @@ describe('the action of each line', () => {
   it('offers nothing on a line that is recorded or a no-show', async () => {
     renderIntake();
 
-    expect(within(await rowOf('Cita …000004')).queryByRole('button')).toBeNull();
-    expect(within(await rowOf('Cita …000005')).queryByRole('button')).toBeNull();
+    expect(within(await rowOf('000 004')).queryByRole('button')).toBeNull();
+    expect(within(await rowOf('000 005')).queryByRole('button')).toBeNull();
   });
 
   it.each(['Ayer', 'Mañana'])('offers no button on %s, and says the donation is recorded on the day of the appointment', async (day) => {
@@ -195,7 +195,7 @@ describe('the action of each line', () => {
 
   it('reads the clock again when the button is pressed: after midnight no dialog opens and nothing is sent', async () => {
     const { posts } = renderIntake();
-    const opener = recordButton(await rowOf('Cita …000001'));
+    const opener = recordButton(await rowOf('000 001'));
     // The tab slept through the midnight of Ecuador: no timer ran, the clock moved on.
     vi.setSystemTime(new Date('2026-12-15T05:30:00Z'));
 
@@ -242,9 +242,10 @@ describe('the confirmation', () => {
     const modal = await dialog();
 
     // The two facts that tie the dialog to the person at the door, once and large, not repeated in the list of details.
-    expect(modal.querySelector('.intake-confirm__code')?.textContent).toBe('Cita …000001');
+    expect(modal.querySelector('.intake-confirm__code')?.textContent).toBe('000 001Código de cita: 0 0 0 0 0 1');
+    expect(modal.querySelector('.intake-confirm__note')).toBeNull();
     expect(modal.querySelector('.intake-confirm__hour')?.textContent).toBe('08:00 (hora de Ecuador)');
-    expect(dialogView.getAllByText('Cita …000001')).toHaveLength(1);
+    expect(dialogView.getAllByText('000 001')).toHaveLength(1);
     expect(dialogView.getByText('Confirma que el donante te dijo este código y que verificaste su documento.')).toBeDefined();
   });
 
@@ -253,16 +254,39 @@ describe('the confirmation', () => {
     lines[0] = { ...lines[0], appointmentId: 'b2000000-0000-4000-8000-0000aa123456' };
     lines[1] = { ...lines[1], appointmentId: 'b2000000-0000-4000-8000-0000bb123456' };
     renderIntake({ lines });
-    fireEvent.click(recordButton(await rowOf('Cita …aa123456')));
+    fireEvent.click(recordButton(await rowOf('aa 123 456')));
 
     const modal = await dialog();
 
-    expect(modal.querySelector('.intake-confirm__code')?.textContent).toBe('Cita …aa123456');
+    expect(modal.querySelector('.intake-confirm__code')?.textContent).toBe('aa 123 456Código de cita: a a 1 2 3 4 5 6');
+  });
+
+  it('tells reception to confirm the hour too, and does not say the donor read out the extra characters', async () => {
+    const lines = structuredClone(INTAKE_PAGE_ONLY.items);
+    lines[0] = { ...lines[0], appointmentId: 'b2000000-0000-4000-8000-0000aa123456' };
+    lines[1] = { ...lines[1], appointmentId: 'b2000000-0000-4000-8000-0000bb123456' };
+    renderIntake({ lines });
+    const row = await rowOf('aa 123 456');
+
+    // On the line: the note next to the code. The line that is not extended has none.
+    expect(within(row).getByText('Otra cita termina igual: confirma también la hora.')).toBeDefined();
+    expect(within(await rowOf('000 003')).queryByText('Otra cita termina igual: confirma también la hora.')).toBeNull();
+
+    fireEvent.click(recordButton(row));
+    const modal = await dialog();
+    const dialogView = within(modal);
+
+    expect(dialogView.getByText('Otra cita termina igual: confirma también la hora.')).toBeDefined();
+    const check = modal.querySelector('.intake-confirm__check')?.textContent ?? '';
+    expect(check).toContain('el final del código');
+    expect(check).toContain('123 456');
+    expect(check).not.toContain('aa');
+    expect(check).not.toBe('Confirma que el donante te dijo este código y que verificaste su documento.');
   });
 
   it('records nothing when it is cancelled, and gives the focus back to the button that opened it', async () => {
     const { posts } = renderIntake();
-    const opener = recordButton(await rowOf('Cita …000001'));
+    const opener = recordButton(await rowOf('000 001'));
     // A real click focuses the button; fireEvent does not.
     opener.focus();
     fireEvent.click(opener);
@@ -282,7 +306,7 @@ describe('recording the donation', () => {
 
     fireEvent.click(dialogView.getByRole('button', { name: 'Registrar donación' }));
 
-    expect(await dialogView.findByText('Donación registrada: Cita …000001, 08:00. La cita quedó completada.')).toBeDefined();
+    expect(await dialogView.findByText('Donación registrada: código 0 0 0 0 0 1, 08:00. La cita quedó completada.')).toBeDefined();
     const [call] = fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST');
     expect(call[0]).toBe(`http://gateway/api/v1/appointments/${INTAKE_BOOKED.appointmentId}/donation`);
     expect(call[1]?.body).toBeUndefined();
@@ -302,17 +326,17 @@ describe('recording the donation', () => {
     });
     const dialogView = await openFirst();
     fireEvent.click(dialogView.getByRole('button', { name: 'Registrar donación' }));
-    await dialogView.findByText(/Donación registrada: Cita …000001/);
+    await dialogView.findByText(/Donación registrada: código 0 0 0 0 0 1/);
 
     fireEvent.click(dialogView.getByRole('button', { name: 'Cerrar' }));
 
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    const row = within(await rowOf('Cita …000001'));
+    const row = within(await rowOf('000 001'));
     expect(row.getByText('Donación registrada')).toBeDefined();
     expect(row.queryByRole('button')).toBeNull();
     const regions = view.container.querySelectorAll('[role="status"]');
     expect(regions).toHaveLength(1);
-    expect(regions[0].textContent).toContain('Donación registrada: Cita …000001, 08:00. La cita quedó completada.');
+    expect(regions[0].textContent).toContain('Donación registrada: código 0 0 0 0 0 1, 08:00. La cita quedó completada.');
     await waitFor(() => expect(document.activeElement?.id).toBe(`intake-line-${INTAKE_BOOKED.appointmentId}`));
   });
 
@@ -320,7 +344,7 @@ describe('recording the donation', () => {
     renderIntake();
     const dialogView = await openFirst();
     fireEvent.click(dialogView.getByRole('button', { name: 'Registrar donación' }));
-    await dialogView.findByText(/Donación registrada: Cita …000001/);
+    await dialogView.findByText(/Donación registrada: código 0 0 0 0 0 1/);
 
     fireEvent.click(dialogView.getByRole('button', { name: 'Cerrar' }));
 
@@ -342,7 +366,7 @@ describe('recording the donation', () => {
     expect((dialogView.getByRole('button', { name: 'Cerrar diálogo' }) as HTMLButtonElement).disabled).toBe(true);
     expect((dialogView.getByRole('button', { name: 'Cancelar' }) as HTMLButtonElement).disabled).toBe(true);
     release(created());
-    await dialogView.findByText(/Donación registrada: Cita …000001/);
+    await dialogView.findByText(/Donación registrada: código 0 0 0 0 0 1/);
     expect(posts()).toHaveLength(1);
   });
 
@@ -361,7 +385,7 @@ describe('recording the donation', () => {
     expect(await dialogView.findByText(/No recibimos respuesta, así que no sabemos si la donación quedó registrada/)).toBeDefined();
     fireEvent.click(dialogView.getByRole('button', { name: 'Reintentar' }));
 
-    await dialogView.findByText(/Donación registrada: Cita …000001/);
+    await dialogView.findByText(/Donación registrada: código 0 0 0 0 0 1/);
     expect(posts()).toHaveLength(2);
     expect(new Set(keysSent()).size).toBe(1);
     expect(stored.size).toBe(1);
@@ -380,7 +404,7 @@ describe('recording the donation', () => {
     await waitFor(() => expect(listReads()).toBeGreaterThan(readsBefore));
     const again = await openFirst();
     fireEvent.click(again.getByRole('button', { name: 'Registrar donación' }));
-    await again.findByText(/Donación registrada: Cita …000001/);
+    await again.findByText(/Donación registrada: código 0 0 0 0 0 1/);
     expect(new Set(keysSent()).size).toBe(1);
     expect(keysSent()).toHaveLength(2);
   });
@@ -422,7 +446,7 @@ describe('what the service answers', () => {
     expect(screen.queryByRole('alert')).toBeNull();
     fireEvent.click(dialogView.getByRole('button', { name: 'Actualizar la lista' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    expect(within(await rowOf('Cita …000001')).getByText('Donación registrada')).toBeDefined();
+    expect(within(await rowOf('000 001')).getByText('Donación registrada')).toBeDefined();
     expect(view.container.querySelector('[role="status"]')?.textContent).toContain('La donación de esta cita ya estaba registrada. Actualizamos la lista.');
   });
 
@@ -456,7 +480,7 @@ describe('what the service answers', () => {
 
     const again = await openFirst();
     fireEvent.click(again.getByRole('button', { name: 'Registrar donación' }));
-    await again.findByText(/Donación registrada: Cita …000001/);
+    await again.findByText(/Donación registrada: código 0 0 0 0 0 1/);
 
     expect(keysSent()).toHaveLength(2);
     expect(new Set(keysSent()).size).toBe(2);
@@ -517,7 +541,7 @@ describe('what the service answers', () => {
     await dialogSays('todavía no llegaron al sistema');
     fireEvent.click(dialogView.getByRole('button', { name: 'Reintentar' }));
 
-    await dialogView.findByText(/Donación registrada: Cita …000001/);
+    await dialogView.findByText(/Donación registrada: código 0 0 0 0 0 1/);
     expect(keysSent()).toHaveLength(2);
     expect(new Set(keysSent()).size).toBe(1);
   });
@@ -531,7 +555,7 @@ describe('what the service answers', () => {
     fireEvent.click(dialogView.getByRole('button', { name: 'Registrar donación' }));
 
     expect(await dialogView.findByText('Los datos del donante todavía están llegando. Volvemos a intentarlo en unos segundos…')).toBeDefined();
-    await dialogView.findByText(/Donación registrada: Cita …000001/, undefined, { timeout: 3000 });
+    await dialogView.findByText(/Donación registrada: código 0 0 0 0 0 1/, undefined, { timeout: 3000 });
     expect(keysSent()).toHaveLength(2);
     expect(new Set(keysSent()).size).toBe(1);
   });
@@ -546,7 +570,7 @@ describe('what the service answers', () => {
     await dialogSays('El servicio está ocupado y todavía no se registró nada');
     fireEvent.click(dialogView.getByRole('button', { name: 'Reintentar' }));
 
-    await dialogView.findByText(/Donación registrada: Cita …000001/);
+    await dialogView.findByText(/Donación registrada: código 0 0 0 0 0 1/);
     expect(new Set(keysSent()).size).toBe(1);
   });
 
@@ -603,7 +627,7 @@ describe('the data of the screen', () => {
     const { view, fetchMock } = renderIntake();
     const dialogView = await openFirst();
     fireEvent.click(dialogView.getByRole('button', { name: 'Registrar donación' }));
-    await dialogView.findByText(/Donación registrada: Cita …000001/);
+    await dialogView.findByText(/Donación registrada: código 0 0 0 0 0 1/);
 
     expect(document.body.textContent).not.toContain(INTAKE_BOOKED.donorId);
     expect(view.container.textContent).not.toContain(INTAKE_DONATION.donationId);

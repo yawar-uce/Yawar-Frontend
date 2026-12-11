@@ -116,5 +116,5 @@ export function refreshNotice(failure: IntakeFailure, deviceSaysToday = false): 
 
 /** The text of the page notice after a donation was recorded: the reference and the Ecuador hour of the appointment. */
 export function recordedText(reference: string, hour: string): string {
-  return `Donación registrada: ${reference}, ${hour}. La cita quedó completada.`;
+  return `Donación registrada: código ${reference}, ${hour}. La cita quedó completada.`;
 }

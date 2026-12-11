@@ -1,6 +1,6 @@
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { listDonationPoints } from '@yawar/shared';
-import { referenceLabel, referencesOf } from '@yawar/shared/appointmentReference';
+import { appointmentReference, referencesOf } from '@yawar/shared/appointmentReference';
 import { INTAKE_PAGE_SIZE_DEFAULT, listIntakeAppointments, type IntakeAppointmentResponse } from '@yawar/shared/intake';
 import { intakeDays, type IntakeDayKey } from '@yawar/shared/intakeDays';
 import { intakeFailure } from '@yawar/shared/intakeFailure';
@@ -39,6 +39,8 @@ import {
   STATUS_LABEL,
   type IntakeFlag,
 } from './intakeView';
+import { CodeValue } from './appointments/AppointmentCode';
+import { codeName, COLLISION_NOTE, isExtended } from './appointments/codeDisplay';
 import { createRecordIntents } from './intake/recordFlow';
 import type { RecordOutcome } from './intake/RecordDonationDialog';
 import { oldestDataAge, POINTS_PAGE_SIZE, POINTS_STALE_TIME_MS, pointsOf, retryDelayMs } from './pointsView';
@@ -103,9 +105,18 @@ function Hour({ line }: { line: IntakeAppointmentResponse }) {
  */
 type Codes = ReadonlyMap<string, string>;
 
-const codeOf = (line: IntakeAppointmentResponse, codes: Codes) => referenceLabel(line.appointmentId, codes.get(line.appointmentId)?.length);
+const codeOf = (line: IntakeAppointmentResponse, codes: Codes) => codes.get(line.appointmentId) ?? appointmentReference(line.appointmentId);
 
-const reference = (line: IntakeAppointmentResponse, codes: Codes) => <span className="intake__ref">{codeOf(line, codes)}</span>;
+/** The code, grouped and spelled for a screen reader; longer than the default, it says another line ends the same way. */
+function Reference({ line, codes }: { line: IntakeAppointmentResponse; codes: Codes }) {
+  const code = codeOf(line, codes);
+  return (
+    <span className="intake__ref">
+      <CodeValue code={code} />
+      {isExtended(code) && <span className="intake__ref-note">{COLLISION_NOTE}</span>}
+    </span>
+  );
+}
 
 interface Actions {
   /**
@@ -130,7 +141,7 @@ function LineAction({ line, actions }: { line: IntakeAppointmentResponse; action
       <Button variant="secondary" onClick={() => actions.onRecord(line)}>
         Registrar donación{' '}
         <span className="visually-hidden">
-          de la cita de las {hourLabel(line)}, {codeOf(line, actions.codes)}
+          de la cita de las {hourLabel(line)}, {codeName(codeOf(line, actions.codes))}
         </span>
       </Button>
     );
@@ -141,7 +152,7 @@ function LineAction({ line, actions }: { line: IntakeAppointmentResponse; action
 function columnsFor(actions: Actions): ReadonlyArray<TableColumn<IntakeAppointmentResponse>> {
   return [
     { key: 'hour', header: 'Hora (Ecuador)', render: (line) => <Hour line={line} /> },
-    { key: 'ref', header: 'Cita', render: (line) => reference(line, actions.codes) },
+    { key: 'ref', header: 'Cita', render: (line) => <Reference line={line} codes={actions.codes} /> },
     { key: 'status', header: 'Estado', render: (line) => <StatusChip line={line} /> },
     { key: 'flags', header: 'Avisos', render: (line) => <Flags line={line} /> },
     { key: 'action', header: 'Acción', render: (line) => <LineAction line={line} actions={actions} /> },
@@ -159,7 +170,10 @@ function LineCard({ line, actions }: { line: IntakeAppointmentResponse; actions:
       heading={<Hour line={line} />}
       footer={action ? <LineAction line={line} actions={actions} /> : undefined}
     >
-      <p className="intake__card-ref">{reference(line, actions.codes)}</p>
+      <p className="intake__card-ref">
+        <span aria-hidden="true">Cita </span>
+        <Reference line={line} codes={actions.codes} />
+      </p>
       <p className="intake__card-status">
         <StatusChip line={line} />
       </p>

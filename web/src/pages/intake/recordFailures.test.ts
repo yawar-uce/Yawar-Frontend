@@ -86,6 +86,6 @@ describe('texts', () => {
   });
 
   it('words the success with the reference and the hour, and no personal data', () => {
-    expect(recordedText('Cita …a1b2c3', '08:00')).toBe('Donación registrada: Cita …a1b2c3, 08:00. La cita quedó completada.');
+    expect(recordedText('a 1 b 2 c 3', '08:00')).toBe('Donación registrada: código a 1 b 2 c 3, 08:00. La cita quedó completada.');
   });
 });

@@ -120,8 +120,23 @@
 }
 
 .intake__ref {
-  overflow-wrap: anywhere;
+  display: inline-grid;
+  gap: var(--space-1);
   font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+}
+
+/* Said on a line whose code was extended because another line ends the same way: text, in the muted text token. */
+.intake__ref-note,
+.intake-confirm__note {
+  font-size: var(--step--1);
+  font-weight: 400;
+  letter-spacing: normal;
+  color: var(--text-muted);
+}
+
+.intake-confirm__note {
+  margin: 0 0 var(--space-2);
 }
 
 /* State and flags are told by an icon and their words, never by colour alone. */
@@ -216,7 +231,10 @@
   font-size: var(--step-1);
   font-weight: 700;
   font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
+}
+
+.intake-confirm__code {
+  letter-spacing: 0.04em;
 }
 
 .intake-confirm__zone {
