@@ -141,6 +141,50 @@ describe('DonorProfile', () => {
   });
 });
 
+describe('DonorProfile states', () => {
+  it('shows a loading state until the profile arrives', async () => {
+    renderProfile(() => Response.json(complete));
+
+    expect(screen.getByRole('status').textContent).toContain('Cargando tu perfil');
+    await screen.findByText('Femenino');
+    expect(screen.queryByText('Cargando tu perfil…')).toBeNull();
+  });
+
+  it('shows the error state with its title, the reason and the way out', async () => {
+    renderProfile(() => new Response(null, { status: 403 }));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain('No pudimos cargar tu perfil');
+    expect(alert.textContent).toContain('no tiene acceso');
+    expect(screen.queryByRole('link', { name: 'Editar mis datos' })).toBeNull();
+  });
+
+  it('shows the incomplete notice as a static message, not a live region, and keeps the page usable', async () => {
+    renderProfile(() => Response.json(empty));
+
+    const notice = (await screen.findByText(/Tu perfil está incompleto/)).closest('.ui-alert') as HTMLElement;
+    expect(notice.hasAttribute('role')).toBe(false);
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByRole('link', { name: 'Editar mis datos' })).toBeDefined();
+  });
+
+  it('tells how old the data is when the gateway sends X-Data-Age', async () => {
+    renderProfile(() => Response.json(complete, { headers: { 'X-Data-Age': '45' } }));
+
+    expect(await screen.findByText('Actualizado hace 45 s.')).toBeDefined();
+    expect(screen.getByRole('status').textContent).toBe('Actualizado hace 45 s.');
+  });
+
+  it('lists the data in a card with the account actions and keeps the three links', async () => {
+    renderProfile(() => Response.json(complete));
+
+    const card = await screen.findByRole('region', { name: 'Mis datos' });
+    expect(card.querySelectorAll('dl dt')).toHaveLength(7);
+    expect(screen.getByRole('link', { name: 'Mis consentimientos' }).getAttribute('href')).toBe('/donor/consents');
+    expect(screen.getByRole('link', { name: 'Descargar mis datos' }).getAttribute('href')).toBe('/donor/export');
+  });
+});
+
 describe('missingLabels', () => {
   it('maps known fields and drops unknown ones', () => {
     expect(missingLabels(['sex', 'x', 'birthDate'])).toEqual(['sexo', 'fecha de nacimiento']);
