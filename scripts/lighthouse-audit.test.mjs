@@ -283,6 +283,45 @@ describe('runAudit', () => {
   });
 });
 
+describe('runAudit of a page that is already served', () => {
+  let web;
+  const log = vi.fn();
+  beforeEach(() => {
+    web = mkdtempSync(join(tmpdir(), 'yawar-web-'));
+    log.mockClear();
+  });
+  afterEach(() => rmSync(web, { recursive: true, force: true }));
+
+  it('needs no build, starts no stub and keeps the reports in <config>-url', async () => {
+    const calls = [];
+    const spawn = async (config, dist) => {
+      calls.push({ name: config.name, url: config.url, outputDir: config.outputDir, dist });
+      mkdirSync(join(web, '.lighthouseci'), { recursive: true });
+      writeFileSync(join(web, '.lighthouseci', 'lhr-1.json'), JSON.stringify(lhr()));
+      return 0;
+    };
+
+    const { ok } = await runAudit({ web, url: 'http://localhost:8090/', spawn, log });
+
+    expect(ok).toBe(true);
+    expect(calls.map((call) => [call.name, call.url, call.outputDir])).toEqual([
+      ['mobile', 'http://localhost:8090/', './lighthouse-results/mobile-url'],
+      ['desktop', 'http://localhost:8090/', './lighthouse-results/desktop-url'],
+    ]);
+    expect(calls.every((call) => !call.dist.includes('yawar-lighthouse-'))).toBe(true);
+  });
+
+  it('still fails when what was audited is not the landing page', async () => {
+    const spawn = async () => {
+      mkdirSync(join(web, '.lighthouseci'), { recursive: true });
+      writeFileSync(join(web, '.lighthouseci', 'lhr-1.json'), JSON.stringify(lhr(undefined, { runtimeError: { code: 'NO_FCP' } })));
+      return 0;
+    };
+
+    expect((await runAudit({ web, url: 'http://localhost:8090/', configs: [CONFIGS[0]], spawn, log })).ok).toBe(false);
+  });
+});
+
 describe('runGuard', () => {
   let web;
   const log = vi.fn();
@@ -391,6 +430,14 @@ describe('spawnLhci', () => {
     const status = await spawnLhci({ ...config, outputDir: './lighthouse-results/mobile-down' }, '/d', process.env, tmpdir(), [process.execPath, '-e', script, '--']);
 
     expect(status).toBe(4);
+  });
+
+  it('audits a page that is already served: its address, and no static server', async () => {
+    const script = 'process.exit(process.argv.includes("--collect.url=http://x:8/") && process.argv.includes("--collect.staticDistDir=") ? 5 : 9)';
+
+    const status = await spawnLhci({ ...config, url: 'http://x:8/' }, null, process.env, tmpdir(), [process.execPath, '-e', script, '--']);
+
+    expect(status).toBe(5);
   });
 
   it('resolves with 1 when the program does not exist', async () => {

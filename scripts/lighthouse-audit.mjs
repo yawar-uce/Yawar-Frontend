@@ -25,6 +25,10 @@
 //   node ../scripts/lighthouse-audit.mjs [--keycloak=all|stub|down|hang|dist]
 //   all (default): the four audits above. stub, down, hang: one of them, mobile and desktop. dist: the config.js of the
 //   build as it is (whatever runs on localhost:8080).
+//   node ../scripts/lighthouse-audit.mjs --url=http://localhost:8080/
+//   audits a page that is already served (the web image running in Docker, a deployed site) instead of a copy of web/dist:
+//   what nginx sends (compression, cache headers) counts, and so does the Keycloak the page is configured for. Reports in
+//   web/lighthouse-results/{mobile,desktop}-url.
 import { spawn as spawnChild } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -141,9 +145,9 @@ export function prepareAuditDist(dist, keycloakUrl, target) {
  * promise of it (injectable for tests); `config.outputDir` is where it keeps the reports. All the configs always run, even
  * if the first fails; the result is ok only when every run and every report check passed.
  */
-export async function runAudit({ web, keycloak = 'stub', configs = CONFIGS, spawn = spawnLhci, log = console.log, clean = true }) {
+export async function runAudit({ web, keycloak = 'stub', url, configs = CONFIGS, spawn = spawnLhci, log = console.log, clean = true }) {
   const dist = join(web, 'dist');
-  if (!existsSync(join(dist, 'index.html'))) {
+  if (!url && !existsSync(join(dist, 'index.html'))) {
     log(`No build in ${dist}: run "npm run build" first.`);
     return { ok: false, results: [] };
   }
@@ -155,20 +159,22 @@ export async function runAudit({ web, keycloak = 'stub', configs = CONFIGS, spaw
   let stub;
   try {
     let keycloakUrl;
-    if (keycloak === 'stub' || keycloak === 'hang') {
+    if (url) {
+      // A page that is already served: no copy of the build and no stub.
+    } else if (keycloak === 'stub' || keycloak === 'hang') {
       stub = await startKeycloakStub({ silentFrame: keycloak === 'hang' ? 'never' : 'answers' });
       keycloakUrl = stub.url;
     } else if (keycloak === 'down') keycloakUrl = await closedPortUrl();
     let audited = dist;
     if (keycloakUrl) audited = prepareAuditDist(dist, keycloakUrl, join(work, 'dist'));
-    log(`Audit build: ${audited}; Keycloak: ${keycloak}${keycloakUrl ? ` (${keycloakUrl})` : ' (config.js of the build)'}`);
+    log(url ? `Audit page: ${url} (its own Keycloak)` : `Audit build: ${audited}; Keycloak: ${keycloak}${keycloakUrl ? ` (${keycloakUrl})` : ' (config.js of the build)'}`);
 
     const env = { ...process.env, TMPDIR: join(work, 'tmp'), TMP: join(work, 'tmp'), TEMP: join(work, 'tmp') };
     const results = [];
     for (const config of configs) {
       // The reports of every mode are kept side by side: lighthouse-results/mobile, mobile-down, mobile-hang, desktop.
-      const label = keycloak === 'stub' ? config.name : `${config.name}-${keycloak}`;
-      const status = await spawn({ ...config, outputDir: `./lighthouse-results/${label}` }, audited, env, web);
+      const label = url ? `${config.name}-url` : keycloak === 'stub' ? config.name : `${config.name}-${keycloak}`;
+      const status = await spawn({ ...config, ...(url ? { url } : {}), outputDir: `./lighthouse-results/${label}` }, audited, env, web);
       const { reports, problems } = checkReports(join(web, '.lighthouseci'));
       for (const problem of problems) log(`::error::Lighthouse ${label}: ${problem}`);
       if (status !== 0) log(`::error::Lighthouse ${label}: lhci exited with ${status} (a category under 0.9 or a failed run).`);
@@ -207,7 +213,9 @@ export function spawnLhci(config, distDir, env, web, command = ['npx', 'lhci']) 
   return new Promise((resolve) => {
     const [program, ...prefix] = command;
     const outputDir = config.outputDir ? [`--upload.outputDir=${config.outputDir}`] : [];
-    const child = spawnChild(program, [...prefix, 'autorun', `--config=${config.file}`, `--collect.staticDistDir=${distDir}`, ...outputDir], {
+    // A page that is already served is audited as it is: the static server of lhci is turned off (the rc names a folder).
+    const target = config.url ? [`--collect.url=${config.url}`, '--collect.staticDistDir='] : [`--collect.staticDistDir=${distDir}`];
+    const child = spawnChild(program, [...prefix, 'autorun', `--config=${config.file}`, ...target, ...outputDir], {
       cwd: web,
       env,
       stdio: 'inherit',
@@ -218,6 +226,12 @@ export function spawnLhci(config, distDir, env, web, command = ['npx', 'lhci']) 
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const url = process.argv.find((arg) => arg.startsWith('--url='))?.slice('--url='.length);
+  if (url !== undefined && !/^https?:\/\//.test(url)) {
+    console.error('--url needs an address that starts with http:// or https://.');
+    process.exit(2);
+  }
+  if (url) process.exit((await runAudit({ web: process.cwd(), url })).ok ? 0 : 1);
   const keycloak = (process.argv.find((arg) => arg.startsWith('--keycloak=')) ?? '--keycloak=all').split('=')[1];
   if (keycloak !== 'all' && !MODES.includes(keycloak)) {
     console.error(`Unknown --keycloak=${keycloak}: use all, ${MODES.join(', ')}.`);
