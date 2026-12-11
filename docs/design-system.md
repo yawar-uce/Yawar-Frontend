@@ -456,3 +456,20 @@ Rules:
   gets "Portal del personal" with one `h2` group per role (fixed order) and the card titles as `h3`.
 - Cards are not list items, so a page keeps a single list of its own (the donor's consents).
 - To add a task, add a card to the config; when its screen ships, add `to` and the route in `App.tsx`.
+- Trade-off of the stretched link: the `::after` covers the card, so the text of a linked card cannot be selected with
+  the mouse. We accept it: the cards are short task names, and the whole card as one 44 px target matters more.
+- A "Próximamente" card describes its heading with `aria-describedby` (description and badge), so heading navigation
+  announces the state. `Card` cannot pass that attribute yet, so `TaskCard` writes the markup with the same classes;
+  move it to `Card` when the component is restyled.
+- The incomplete-profile notice of the donor is a persistent notice with three controls, not a status change. It reuses
+  the `Alert` classes in a plain container instead of `Alert`, which is always a live region. Add `live={false}` to
+  `Alert` in the restyle branch and use it here.
+- Role -> cards follow the story text: the unit history (HU-38) and recording units (HU-18) are logistics stories, the
+  auditor has the audit log (HU-34) and the personal-data access check (HU-39), and campaigns (HU-23) are launched
+  automatically, so recruitment only follows them.
+
+Open questions for YAW-DOC (the documents disagree or are silent; the cards follow the story text):
+- `GET /audit/access` is listed for the administrator in services.md, but HU-39 is an auditor story.
+- HU-34 (audit log) has no operation in the 27-operation REST surface, so the auditor's card has no endpoint to call.
+- Jira YAW-238 says recruitment and the administrator manage donation points; services.md lists recruitment only, and
+  the administrator panel has no points card.
