@@ -24,7 +24,12 @@ export function createKeycloakAuth(
   let started: Promise<Session | null> | undefined;
   let settled: { session: Session | null } | undefined;
 
-  keycloak.onAuthLogout = () => listeners.forEach((listener) => listener());
+  // When the session ends (logout, rejected refresh token) the settled answer becomes "no session": a page mounted later in
+  // the same load must not start from a snapshot of a session that no longer exists.
+  keycloak.onAuthLogout = () => {
+    settled = { session: null };
+    listeners.forEach((listener) => listener());
+  };
 
   async function start(): Promise<Session | null> {
     // Read before init: keycloak-js removes the response from the URL while it starts.
@@ -70,7 +75,12 @@ export function createKeycloakAuth(
 
   return {
     // keycloak-js accepts a single init call, and React Strict Mode runs effects twice.
-    init: () => (started ??= start().then((session) => ((settled = { session }), session))),
+    init: () =>
+      (started ??= start().then((session) => {
+        // An init that answers after the session ended keeps the "no session" of the logout.
+        settled ??= { session };
+        return session;
+      })),
     snapshot: () => settled,
     login: (returnTo) => keycloak.login(redirectOptions(returnTo)),
     register: (returnTo, email) =>

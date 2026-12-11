@@ -127,6 +127,32 @@ describe('createKeycloakAuth', () => {
       expect(auth.snapshot?.()).toEqual({ session: null });
     });
 
+    it('becomes "no session" when Keycloak ends the session, so a later page does not start from the old one', async () => {
+      const keycloak = fakeKeycloak() as ReturnType<typeof fakeKeycloak> & { onAuthLogout?: () => void };
+      const auth = authFor(keycloak);
+      await auth.init();
+      expect(auth.snapshot?.()).toEqual({ session: { name: 'Ana Torres', roles: ['donor'] } });
+
+      keycloak.onAuthLogout?.();
+
+      expect(auth.snapshot?.()).toEqual({ session: null });
+    });
+
+    it('keeps the logout when init answers after it', async () => {
+      let answer: (authenticated: boolean) => void = () => {};
+      const keycloak = fakeKeycloak({ init: vi.fn(() => new Promise<boolean>((resolve) => (answer = resolve))) }) as ReturnType<typeof fakeKeycloak> & {
+        onAuthLogout?: () => void;
+      };
+      const auth = authFor(keycloak);
+      const pending = auth.init();
+
+      keycloak.onAuthLogout?.();
+      answer(true);
+      await pending;
+
+      expect(auth.snapshot?.()).toEqual({ session: null });
+    });
+
     it('stays undefined when init fails', async () => {
       const auth = authFor(fakeKeycloak({ init: vi.fn().mockRejectedValue(new Error('down')) }));
 

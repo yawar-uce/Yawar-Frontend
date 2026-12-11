@@ -20,6 +20,26 @@ async function countLayoutShifts(page: Page) {
   return () => page.evaluate(() => (window as unknown as { __cls: { cls: number } }).__cls.cls);
 }
 
+/** Records every moment at which a visitor's call to action is in the page, not just the final state. */
+async function recordVisitorButtons(page: Page) {
+  await page.addInitScript(() => {
+    const seen = { visitor: false };
+    (window as unknown as { __visitor: typeof seen }).__visitor = seen;
+    const check = () => {
+      const labels = ['Ya tengo cuenta: entrar', 'Crear mi cuenta de donante'];
+      const headerLabels = ['Crear cuenta', 'Iniciar sesión'];
+      const offered = [...document.querySelectorAll('a, button')].some(
+        (element) => labels.some((label) => element.textContent?.includes(label)) || headerLabels.includes(element.textContent?.trim() ?? ''),
+      );
+      if (offered) {
+        seen.visitor = true;
+      }
+    };
+    new MutationObserver(check).observe(document, { childList: true, subtree: true, characterData: true });
+  });
+  return () => page.evaluate(() => (window as unknown as { __visitor: { visitor: boolean } }).__visitor.visitor);
+}
+
 async function delayToken(page: Page, ms: number) {
   // Registered after mockBackend, so it runs first and hands the request on to it.
   await page.route(/\/protocol\/openid-connect\/token/, async (route) => {
@@ -41,6 +61,7 @@ for (const { width, height } of [
       await mockBackend(page, ['donor']);
       if (delay > 0) await delayToken(page, delay);
       const layoutShift = await countLayoutShifts(page);
+      const visitorButtonSeen = await recordVisitorButtons(page);
 
       await page.goto('/');
       await expect(page.getByRole('link', { name: 'Ir a mi portal de donante' })).toBeVisible({ timeout: 5000 });
@@ -49,6 +70,9 @@ for (const { width, height } of [
       await expect(page.getByRole('heading', { level: 2 })).toHaveCount(0);
       // Let any late shift be reported.
       await page.waitForTimeout(500);
+
+      // Not even for one frame: the observer saw every change of the page, from the first paint on.
+      expect(await visitorButtonSeen()).toBe(false);
 
       const cls = await layoutShift();
       test.info().annotations.push({ type: 'CLS', description: cls.toFixed(4) });
@@ -70,7 +94,7 @@ test('a signed-in user on /signup never sees the sign-up form: a loading state, 
   });
 
   await page.goto('/signup');
-  await expect(page.getByRole('status')).toContainText('Cargando');
+  await expect(page.getByRole('status').filter({ hasText: 'Cargando' })).toBeVisible();
   await expect(page).toHaveURL('/', { timeout: 5000 });
   await expect(page.getByRole('link', { name: 'Ir a mi portal de donante' })).toBeVisible();
 
