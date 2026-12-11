@@ -6,7 +6,7 @@
 // request, where "skipped" would hide a snapshot that is out of date.
 //
 // Usage: node scripts/check-contracts.mjs [--strict]   (`npm run contracts:check`, `npm run contracts:check -- --strict`)
-// Env:   YAWAR_BACKEND_DIR    the backend checkout (default ../backend-ms next to this repository)
+// Env:   YAWAR_BACKEND_DIR    the backend checkout (default ../backend-ms next to this repository; the one used is printed)
 //        CONTRACTS_REQUIRED=1 the same as --strict
 //
 // Convention: contracts/<service>.openapi.yaml is a copy of <backend>/docs/openapi/<service>.yaml.
@@ -62,10 +62,23 @@ export function checkContracts(contractsDir, backendDir) {
   return { status: results.every((result) => result.state === 'equal') ? 'ok' : 'differs', results };
 }
 
+/** The checkout used when YAWAR_BACKEND_DIR is not set: the folder next to this repository. */
+export const DEFAULT_BACKEND_FOLDER = 'backend-ms';
+
+/**
+ * The backend checkout to compare with: YAWAR_BACKEND_DIR when set (used as given, even if it does not exist, so a typo is
+ * reported instead of silently comparing with something else), else ../backend-ms next to the repository. There is no guessing
+ * among several folders: another location is always chosen explicitly.
+ */
+export function resolveBackendDir(root, env = {}) {
+  if (env.YAWAR_BACKEND_DIR) return { dir: resolve(root, env.YAWAR_BACKEND_DIR), source: 'YAWAR_BACKEND_DIR' };
+  return { dir: resolve(root, '..', DEFAULT_BACKEND_FOLDER), source: 'default' };
+}
+
 /** Runs the check and prints the outcome; returns the exit code. */
 export function main({ root, env = {}, argv = [], log = console.log, error = console.error }) {
   const strict = argv.includes('--strict') || ['1', 'true'].includes(env.CONTRACTS_REQUIRED ?? '');
-  const backendDir = resolve(root, env.YAWAR_BACKEND_DIR || join('..', 'backend-ms'));
+  const { dir: backendDir, source } = resolveBackendDir(root, env);
   const { status, results } = checkContracts(join(root, 'contracts'), backendDir);
 
   if (status === 'skipped' && strict) {
@@ -76,6 +89,7 @@ export function main({ root, env = {}, argv = [], log = console.log, error = con
     log(`contracts: skipped: backend checkout not found at ${backendDir} (set YAWAR_BACKEND_DIR to check against it)`);
     return 0;
   }
+  log(`contracts: comparing with ${backendDir} (${source === 'default' ? `default ../${DEFAULT_BACKEND_FOLDER}` : source})`);
   for (const { name, state } of results) log(`${state === 'equal' ? 'ok  ' : 'FAIL'} ${name}: ${state}`);
   if (status === 'ok') {
     log(`contracts: ${results.length} snapshot(s) equal to the backend files.`);
