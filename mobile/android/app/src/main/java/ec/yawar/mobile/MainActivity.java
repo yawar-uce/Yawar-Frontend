@@ -1,16 +1,43 @@
 package ec.yawar.mobile;
 
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.webkit.WebView;
 import androidx.activity.OnBackPressedCallback;
+import androidx.core.splashscreen.SplashScreen;
 import com.getcapacitor.BridgeActivity;
+import com.getcapacitor.WebViewListener;
 
 public class MainActivity extends BridgeActivity {
 
+    /** The splash screen never stays longer than this, whatever the page does. */
+    private static final long SPLASH_LIMIT_MS = 3000;
+
+    private boolean painted;
+
     @Override
     public void onCreate(Bundle savedInstanceState) {
+        // Before super.onCreate: it switches the window from the launch theme (the splash screen) to the app theme.
+        SplashScreen splash = SplashScreen.installSplashScreen(this);
+        // The splash screen stays until the WebView has something to show, so the donor never sees it empty.
+        splash.setKeepOnScreenCondition(() -> !painted);
+        registerPlugin(AppThemePlugin.class);
         super.onCreate(savedInstanceState);
+
         bridge.setWebViewClient(new AppRedirectWebViewClient(bridge));
+        bridge.addWebViewListener(new WebViewListener() {
+            @Override
+            public void onPageCommitVisible(WebView view, String url) {
+                painted = true;
+            }
+        });
+        new Handler(Looper.getMainLooper()).postDelayed(() -> painted = true, SPLASH_LIMIT_MS);
+
+        // The bars take the theme the donor chose in the app (kept from the last run). Posted: Capacitor paints them in the
+        // theme of the phone while it starts, and this has to come after.
+        getWindow().getDecorView().post(() -> AppThemePlugin.applyStored(this));
+
         // Back goes to the previous page; on the first one it leaves the app without closing the session.
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
