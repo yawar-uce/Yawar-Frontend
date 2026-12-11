@@ -8,10 +8,38 @@ A minimal Electron wrapper over the web build (YAW-220): same screens, same API 
   (Yawar-Backend, `deploy/keycloak`). Tokens stay in memory, as on the web.
 - The window shows only the app, Keycloak and Google's sign-in page; other web links open in the system
   browser.
-- The menu has "Volver al inicio" (Ctrl+Shift+H) to leave a sign-in page, and a page that fails to load
-  offers the same.
+- The menu (in Spanish, see below) has "Volver al inicio" (Ctrl+Shift+H) to leave a sign-in page, and a page that
+  fails to load offers the same.
 - The API Gateway must allow the origin `http://localhost:5180` in its CORS configuration (the local
   defaults do).
+
+## The window
+- **Size.** It opens at 1100 x 800 (smaller if the screen is) and never gets smaller than 360 x 600, the narrowest layout
+  of the web app. The sizes are those of the content, so the minimum is the page's, not the frame's.
+- **Remembered between runs.** Position, size and whether it was maximised are written to `window-state.json` in the
+  user data folder of the app (on Windows `%APPDATA%\Yawar`), a few hundred milliseconds after the last move or resize and
+  when the window closes. The file holds those five values and nothing else (no account, address or page); a damaged
+  file, or one with anything unexpected, is ignored. Before a saved position is used it is checked against the displays
+  that exist now: a window whose title bar no display shows (a monitor unplugged, a resolution change) opens centred on
+  the main screen, at its size shrunk to fit. A window closed while maximised comes back maximised and restores to the
+  size it had. Logic and tests: `src/windowState.js`.
+- **No white flash.** The window is created hidden, painted with the page's own background (`--bg` of the light or
+  dark theme, following the system; a test keeps it equal to `web/src/tokens.css`) and shown when its first page has
+  painted (`src/showWindow.js`).
+- **Developer tools** exist only in a run from the sources (`npm start`): a packaged app has no menu entry and no F12.
+
+## Menu and shortcuts
+In Spanish, with the standard shortcuts (Ctrl on Windows and Linux, Cmd on macOS):
+
+| Menu | Entries |
+|---|---|
+| Archivo | Volver al inicio (Ctrl+Shift+H), Salir (Ctrl+Q) |
+| Editar | Deshacer (Ctrl+Z), Rehacer (Ctrl+Y), Cortar (Ctrl+X), Copiar (Ctrl+C), Pegar (Ctrl+V), Seleccionar todo (Ctrl+A) |
+| Ver | Recargar (Ctrl+R), Tamaño real (Ctrl+0), Acercar (Ctrl+Plus), Alejar (Ctrl+-), Pantalla completa (F11) |
+| Ayuda | Acerca de Yawar (the version of `package.json`) |
+
+There is no entry that opens a project page: the app only opens web links the navigation policy allows (`src/navigation.js`),
+and no address of the project is on that list. Add it there first if one is wanted.
 
 ## Run it
 From the repository root, with the local stack of Yawar-Backend running
