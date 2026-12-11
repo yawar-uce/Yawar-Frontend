@@ -1,5 +1,5 @@
-import { useInfiniteQuery } from '@tanstack/react-query';
-import { listDonationPoints, type PointResponse } from '@yawar/shared';
+import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
+import { closeDonationPoint, getDonationPoint, listDonationPoints, parseProblem, type PointResponse } from '@yawar/shared';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Link, useLocation } from 'react-router';
 import { useApi } from '../api/context';
@@ -12,16 +12,21 @@ import {
   EmptyState,
   ErrorState,
   LoadingState,
+  Modal,
   Table,
   type TableColumn,
 } from '../ui';
 import { isTransient, needsNewSignIn, statusOf } from './donorMessages';
 import {
+  CLOSE_DIALOG_TITLE,
+  closeDescription,
+  closeFailureMessage,
   CLOSED_NOT_LISTED,
   editPointPath,
   NEW_POINT_PATH,
   NOTICE_TEXT,
   noticeOf,
+  type PointsNotice,
   scheduleLines,
   staffPointsErrorMessage,
   validitySummary,
@@ -58,6 +63,8 @@ function useWideScreen(): boolean {
   );
 }
 
+type CloseHandler = (point: PointResponse) => void;
+
 const nameId = (pointId: string) => `staff-point-${pointId}`;
 
 /** The name of the point, a target for the focus once "Cargar más" has added points. */
@@ -70,12 +77,19 @@ function PointName({ point }: { point: PointResponse }) {
 }
 
 /** The actions on one point. The name is part of every label, so a list of links reads "Editar Cruz Roja Quito". */
-function PointActions({ point }: { point: PointResponse }) {
+function PointActions({ point, onClose }: { point: PointResponse; onClose: CloseHandler }) {
   return (
     <div className="points-admin__actions">
       <ButtonLink variant="secondary" to={editPointPath(point.id)}>
-        Editar{' '}<span className="visually-hidden">{point.name}</span>
+        Editar{' '}
+        <span className="visually-hidden">{point.name}</span>
       </ButtonLink>
+      {point.status === 'ACTIVE' && (
+        <Button variant="secondary" onClick={() => onClose(point)}>
+          Cerrar punto{' '}
+          <span className="visually-hidden">{point.name}</span>
+        </Button>
+      )}
     </div>
   );
 }
@@ -92,7 +106,8 @@ function Schedule({ point }: { point: PointResponse }) {
   );
 }
 
-const COLUMNS: ReadonlyArray<TableColumn<PointResponse>> = [
+function columnsFor(onClose: CloseHandler): ReadonlyArray<TableColumn<PointResponse>> {
+  return [
   {
     key: 'name',
     header: 'Punto',
@@ -114,18 +129,19 @@ const COLUMNS: ReadonlyArray<TableColumn<PointResponse>> = [
     ),
   },
   { key: 'schedule', header: 'Horario (hora de Ecuador)', render: (point) => <Schedule point={point} /> },
-  { key: 'actions', header: 'Acciones', render: (point) => <PointActions point={point} /> },
-];
+  { key: 'actions', header: 'Acciones', render: (point) => <PointActions point={point} onClose={onClose} /> },
+  ];
+}
 
 /** One point on a narrow screen: the same facts, stacked, with the actions at the bottom. */
-function PointCard({ point }: { point: PointResponse }) {
+function PointCard({ point, onClose }: { point: PointResponse; onClose: CloseHandler }) {
   return (
     <Card
       as="article"
       className="point points-admin__card"
       headingLevel={2}
       heading={<PointName point={point} />}
-      footer={<PointActions point={point} />}
+      footer={<PointActions point={point} onClose={onClose} />}
     >
       <p className="points-admin__address">{point.address}</p>
       <dl className="points-admin__facts">
@@ -154,8 +170,18 @@ export function StaffPoints() {
   const { login } = useAuth();
   const heading = useRef<HTMLHeadingElement>(null);
   const wide = useWideScreen();
-  const notice = noticeOf(useLocation().state);
+  const routerNotice = noticeOf(useLocation().state);
+  const queryClient = useQueryClient();
   const [announced, setAnnounced] = useState(false);
+  // What happened here (a point closed): the status region is already on the page, so the text is announced as it appears.
+  const [localNotice, setLocalNotice] = useState<PointsNotice | null>(null);
+  const notice = localNotice ?? (announced ? routerNotice : undefined);
+  // The point whose closing is being confirmed, and what that request is doing.
+  const [closing, setClosing] = useState<PointResponse | null>(null);
+  const [closePending, setClosePending] = useState(false);
+  const [closeError, setCloseError] = useState<{ message: string; signIn: boolean } | null>(null);
+  const cancelButton = useRef<HTMLButtonElement>(null);
+  const [closedTick, setClosedTick] = useState(0);
   // Where the focus goes once "Cargar más" has added points: the first new one. Read once.
   const focusTarget = useRef<string | null>(null);
   const [focusTick, setFocusTick] = useState(0);
@@ -180,10 +206,20 @@ export function StaffPoints() {
 
   // The region is mounted empty and filled a moment later: a region that appears with its text is not announced.
   useEffect(() => {
-    if (!notice) return undefined;
+    if (!routerNotice) return undefined;
     const timer = setTimeout(() => setAnnounced(true), 100);
     return () => clearTimeout(timer);
-  }, [notice]);
+  }, [routerNotice]);
+
+  // Closing is irreversible: the focus starts on "Cancelar", the safe choice, once the dialog is open.
+  useEffect(() => {
+    if (closing) cancelButton.current?.focus();
+  }, [closing]);
+
+  // The row that opened the dialog is gone after a close: the focus goes to the title, where the notice is.
+  useEffect(() => {
+    if (closedTick > 0) heading.current?.focus();
+  }, [closedTick]);
 
   useEffect(() => {
     const target = focusTarget.current;
@@ -191,6 +227,44 @@ export function StaffPoints() {
     if (target === null) return;
     (document.getElementById(nameId(target)) ?? heading.current)?.focus();
   }, [focusTick]);
+
+  function askToClose(point: PointResponse) {
+    setCloseError(null);
+    setClosing(point);
+  }
+
+  function dismissClose() {
+    if (!closePending) setClosing(null);
+  }
+
+  /**
+   * Reads the point (its data and ETag) and closes it with that read, so the version is the current one. A failure leaves
+   * the dialog open with the reason; pressing the button again reads the point again.
+   */
+  async function confirmClose() {
+    if (!closing || closePending) return;
+    setClosePending(true);
+    setCloseError(null);
+    try {
+      const current = await getDonationPoint(api, closing.id);
+      if (!current.etag) throw new Error('The API sent no ETag');
+      await closeDonationPoint(api, current.data, current.etag);
+      await queryClient.invalidateQueries({ queryKey: ['donation-points'] });
+      queryClient.removeQueries({ queryKey: ['donation-point', closing.id] });
+      setClosing(null);
+      setLocalNotice('closed');
+      setClosedTick((tick) => tick + 1);
+    } catch (failure) {
+      const problem = parseProblem(failure);
+      setCloseError({ message: closeFailureMessage(problem), signIn: problem.status === 401 });
+      // A point that no longer exists must leave the list.
+      if (problem.status === 404) void queryClient.invalidateQueries({ queryKey: ['donation-points'] });
+    } finally {
+      setClosePending(false);
+    }
+  }
+
+  const columns = useMemo(() => columnsFor(askToClose), []);
 
   async function loadMore() {
     const before = points.length;
@@ -213,7 +287,7 @@ export function StaffPoints() {
 
       {/* Mounted empty, filled after the first render, so screen readers announce what happened on the previous screen. */}
       <div role="status">
-        {notice && announced && (
+        {notice && (
           <Alert tone="success" live={false}>
             <p>{NOTICE_TEXT[notice]}</p>
           </Alert>
@@ -258,7 +332,7 @@ export function StaffPoints() {
               caption="Puntos de donación abiertos"
               captionHidden
               className="points-admin__table"
-              columns={COLUMNS}
+              columns={columns}
               rows={points}
               getRowKey={(point) => point.id}
               rowHeaderKey="name"
@@ -267,7 +341,7 @@ export function StaffPoints() {
             <ul className="points-list">
               {points.map((point) => (
                 <li key={point.id}>
-                  <PointCard point={point} />
+                  <PointCard point={point} onClose={askToClose} />
                 </li>
               ))}
             </ul>
@@ -287,6 +361,30 @@ export function StaffPoints() {
           )}
         </>
       )}
+
+      <Modal
+        open={closing !== null}
+        onClose={dismissClose}
+        title={CLOSE_DIALOG_TITLE}
+        description={closing ? closeDescription(closing.name) : undefined}
+        footer={
+          <>
+            <Button ref={cancelButton} variant="secondary" disabled={closePending} onClick={dismissClose}>
+              Cancelar
+            </Button>
+            <Button variant="danger" loading={closePending} onClick={() => void confirmClose()}>
+              {closePending ? 'Cerrando…' : 'Cerrar punto'}
+            </Button>
+          </>
+        }
+      >
+        {closeError && (
+          <Alert tone="danger">
+            <p>{closeError.message}</p>
+            {closeError.signIn && <Button onClick={() => void login('/staff/points')}>Ingresar de nuevo</Button>}
+          </Alert>
+        )}
+      </Modal>
     </div>
   );
 }

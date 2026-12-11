@@ -11,8 +11,11 @@
   gap: var(--space-4);
 }
 
-/* The grid gap sets the rhythm: drop the margins the element rules give to headings and paragraphs. */
-.donor-page > * {
+/*
+ * The grid gap sets the rhythm: drop the margins the element rules give to headings and paragraphs. A modal dialog is not
+ * part of the flow: it is centred by its own `margin: auto` (ui.css), so it is left out, with no extra specificity.
+ */
+.donor-page > :where(:not(dialog)) {
   margin: 0;
 }
 
