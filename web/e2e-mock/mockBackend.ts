@@ -436,6 +436,13 @@ export async function mockBackend(
       }
       return json(200, entry.point, { ETag: `"${entry.version}"` });
     }
+    // Without a managed store the points are the pages served with servePoints: one of them is read by its id (the read view of
+    // the profile names the preferred point so), and a point that is not in them answers 404, like a closed one.
+    if (!store && pointId !== undefined && request.method() === 'GET') {
+      const found = pointPages.flatMap((entry) => entry.items).find((point) => point.id === decodeURIComponent(pointId));
+      if (!found) return refuse(404, PROBLEM_POINT_NOT_FOUND);
+      return json(200, found, { ETag: '"0"' });
+    }
     // ms-appointments: staff create and edit points. Every body is checked against the contract; If-Match is required.
     if (store && path === '/api/v1/donation-points' && request.method() === 'POST') {
       if (!isPointStaff) return route.fulfill({ status: 403, headers: CORS });

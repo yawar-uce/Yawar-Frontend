@@ -105,6 +105,28 @@ test.describe('choose, change and clear the preferred point', () => {
   });
 });
 
+test.describe('the read view names the point with one read', () => {
+  test('«Mi perfil» reads GET /donation-points/{id} once and never the list of points', async ({ page }) => {
+    const backend = await arrange(page, { preferred: POINT_SECOND_PAGE.id });
+
+    await page.goto('/donor/profile');
+
+    // The point is on the second page of the list: reading pages would need two requests, and the name comes from one.
+    await expect(readView(page)).toContainText(POINT_SECOND_PAGE.name);
+    const reads = backend.calls.filter((call) => call.method === 'GET' && call.path.startsWith('/api/v1/donation-points'));
+    expect(reads.map((call) => call.path)).toEqual([`/api/v1/donation-points/${POINT_SECOND_PAGE.id}`]);
+  });
+
+  test('says «ya no disponible» when that point answers 404', async ({ page }) => {
+    const backend = await arrange(page, { preferred: POINT_GONE_ID });
+
+    await page.goto('/donor/profile');
+
+    await expect(readView(page)).toContainText(GONE);
+    expect(backend.calls.filter((call) => call.path === `/api/v1/donation-points/${POINT_GONE_ID}`)).toHaveLength(1);
+  });
+});
+
 test.describe('a saved point that is no longer open', () => {
   test('stays selected as «ya no disponible», is kept when the rest is saved, and the read view never gives it a name', async ({ page }) => {
     const backend = await arrange(page, { preferred: POINT_GONE_ID });
@@ -161,18 +183,29 @@ test.describe('a saved point that is no longer open', () => {
     expect(puts(backend)).toHaveLength(2);
   });
 
-  test('a 412 reads the profile again and the selector shows the point of the new version', async ({ page }) => {
+  test('a 412 reads the profile again and keeps what the donor chose; saving again sends it with the new ETag', async ({ page }) => {
     const backend = await arrange(page);
     await openEdit(page);
     await optionsAreLoaded(page);
     await selector(page).selectOption(POINT_TEMPORARY.id);
 
-    Object.assign(backend.profile(), { preferredPointId: POINT_FIXED.id });
+    // Elsewhere the point was changed (and the version with it): the donor's own choice stays on screen after the reload.
+    Object.assign(backend.profile(), { preferredPointId: POINT_FIXED.id, phone: '+593995555555' });
     backend.changedElsewhere();
     await save(page);
 
     await expect(page.getByRole('alert')).toContainText('Tus datos cambiaron en otro lugar');
-    await expect(selector(page)).toHaveValue(POINT_FIXED.id);
+    await expect(page.getByRole('alert')).toContainText('Mantuvimos los cambios que habías hecho');
+    await expect(selector(page)).toHaveValue(POINT_TEMPORARY.id);
+    // What the donor did not touch is the fresh version.
+    await expect(page.getByLabel('Teléfono (opcional)')).toHaveValue('+593995555555');
+
+    await save(page);
+
+    await expect(page.getByText('Cambios guardados.')).toBeVisible();
+    expect(puts(backend)).toHaveLength(2);
+    expect(puts(backend)[1].ifMatch).not.toBe(puts(backend)[0].ifMatch);
+    expect(puts(backend)[1].body).toMatchObject({ preferredPointId: POINT_TEMPORARY.id, phone: '+593995555555' });
   });
 });
 
@@ -224,18 +257,38 @@ test.describe('the selector never blocks the profile', () => {
     await expect(page.getByText('Cambios guardados.')).toBeVisible();
   });
 
-  test('a Google donor with an empty profile can save the point alone: nothing else is asked of the selector', async ({ page }) => {
+  test('a Google donor with an empty profile saves the point alone: one PUT with only the point set, and success (RF-03, RN-11)', async ({ page }) => {
+    // The profile of a new Google sign-up: nothing filled in, and the donor never completed birth date and sex.
     const backend = await mockBackend(page);
     used.push(backend);
     await openEdit(page);
     await optionsAreLoaded(page);
-
     await expect(selector(page)).not.toHaveAttribute('required', /.*/);
+
+    await selector(page).selectOption(POINT_TEMPORARY.id);
     await save(page);
 
-    // The profile is still incomplete (birth date and sex), and that, not the selector, is what the form asks for.
-    await expect(page.getByLabel('Fecha de nacimiento *')).toBeFocused();
-    expect(puts(backend)).toHaveLength(0);
+    // Nothing blocked the save: the profile page says so, and the point is named there.
+    await expect(page).toHaveURL(/\/donor\/profile$/);
+    await expect(page.getByText('Cambios guardados.')).toBeVisible();
+    await expect(readView(page)).toContainText(POINT_TEMPORARY.name);
+    // One PUT, with the ETag of the read, and every member empty but the point (null clears, never '').
+    expect(puts(backend)).toHaveLength(1);
+    expect(puts(backend)[0].ifMatch).toBe('"1"');
+    expect(puts(backend)[0].body).toEqual({
+      birthDate: null,
+      sex: null,
+      weightKg: null,
+      phone: null,
+      telegramUsername: null,
+      preferredChannel: null,
+      preferredPointId: POINT_TEMPORARY.id,
+      bloodType: null,
+    });
+    // The server kept it as the donor sent it; the profile is still incomplete, and the page says what is missing.
+    expect(backend.profile().preferredPointId).toBe(POINT_TEMPORARY.id);
+    expect(backend.profile().profileComplete).toBe(false);
+    await expect(page.getByText('falta fecha de nacimiento y sexo')).toBeVisible();
   });
 });
 
