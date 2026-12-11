@@ -83,3 +83,94 @@ export function listDonationPoints(api: ApiClient, { page = 0, size = 20 }: List
 export function getDonationPoint(api: ApiClient, id: string, signal?: AbortSignal) {
   return api.request<PointResponse>(`/api/v1/donation-points/${encodeURIComponent(id)}`, { signal });
 }
+
+/**
+ * A new donation point (schema CreatePointRequest). A FIXED point has no validity dates; a TEMPORARY one needs both. Times
+ * are local Ecuador time and are not converted.
+ */
+export interface CreatePointRequest {
+  /** At most 120 characters. */
+  name: string;
+  /** At most 250 characters. */
+  address: string;
+  /** -90 to 90. */
+  lat: number;
+  /** -180 to 180. */
+  lon: number;
+  type: PointType;
+  /** Local date (yyyy-mm-dd), inclusive; only for a TEMPORARY point. */
+  validFrom?: string;
+  validTo?: string;
+  /** At most 28 windows; the windows of a day must not overlap. */
+  schedules: PointSchedule[];
+}
+
+/**
+ * The editable data of a point, complete: the PUT replaces them (schema UpdatePointRequest). The type is not part of it, it
+ * never changes. `status` CLOSED closes the point for good.
+ */
+export interface UpdatePointRequest {
+  name: string;
+  address: string;
+  lat: number;
+  lon: number;
+  /** ACTIVE (the default) keeps the point open. */
+  status?: PointStatus;
+  /** Only for a TEMPORARY point; a FIXED point sends none (the schema does not allow null). */
+  validFrom?: string;
+  validTo?: string;
+  schedules: PointSchedule[];
+}
+
+/** Creates a point (recruitment, administrator). 201 carries the new point and its ETag. */
+export function createDonationPoint(api: ApiClient, body: CreatePointRequest) {
+  return api.request<PointResponse>('/api/v1/donation-points', { method: 'POST', body });
+}
+
+/**
+ * Saves a point (recruitment, administrator). `etag` is the one of the last read, sent as received in If-Match: 412 means
+ * somebody saved first, 409 that nothing was saved and the request can be repeated.
+ */
+export function updateDonationPoint(api: ApiClient, id: string, body: UpdatePointRequest, etag: string) {
+  return api.request<PointResponse>(`/api/v1/donation-points/${encodeURIComponent(id)}`, {
+    method: 'PUT',
+    body,
+    headers: { 'If-Match': etag },
+  });
+}
+
+/**
+ * The PUT body that keeps everything the point has today. Times are sent as the API returned them; the validity dates only
+ * for a TEMPORARY point. Used to close a point (the PUT replaces the data, so it must repeat them) and as the start of an
+ * edit.
+ */
+export function toUpdatePointRequest(point: PointResponse, status: PointStatus = point.status): UpdatePointRequest {
+  const request: UpdatePointRequest = {
+    name: point.name,
+    address: point.address,
+    lat: point.lat,
+    lon: point.lon,
+    status,
+    schedules: point.schedules.map(({ dayOfWeek, opens, closes, slotMinutes, capacity }) => ({
+      dayOfWeek,
+      opens,
+      closes,
+      ...(slotMinutes === undefined ? {} : { slotMinutes }),
+      ...(capacity === undefined ? {} : { capacity }),
+    })),
+  };
+  if (point.type === 'TEMPORARY') {
+    if (point.validFrom) request.validFrom = point.validFrom;
+    if (point.validTo) request.validTo = point.validTo;
+  }
+  return request;
+}
+
+/**
+ * Closes a point for good: the PUT with `status` CLOSED and the data it has now (`point` and `etag` come from the same read
+ * of the point). Closing a closed point answers 200 and changes nothing. The API's description of the PUT says the slots
+ * with bookings are kept, so existing appointments are honoured.
+ */
+export function closeDonationPoint(api: ApiClient, point: PointResponse, etag: string) {
+  return updateDonationPoint(api, point.id, toUpdatePointRequest(point, 'CLOSED'), etag);
+}

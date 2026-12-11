@@ -1,4 +1,11 @@
-import type { FreeSlot, PointPageResponse, PointResponse, Problem } from '../points';
+import type {
+  CreatePointRequest,
+  FreeSlot,
+  PointPageResponse,
+  PointResponse,
+  Problem,
+  UpdatePointRequest,
+} from '../points';
 
 /**
  * Canonical payloads of ms-appointments, in one place. The simulated API of the end-to-end tests (web/e2e-mock) and the
@@ -124,6 +131,124 @@ export const PROBLEM_POINT_NOT_FOUND: Problem = {
   status: 404,
   detail: 'No existe ese punto de donación.',
   instance: '/api/v1/donation-points/3f1b6a52-8c1e-4d6f-9a57-0b6f6c1d2eff',
+};
+
+/** A point staff closed: it keeps its data and its schedule, and offers no slots. */
+export const POINT_CLOSED: PointResponse = {
+  id: '3f1b6a52-8c1e-4d6f-9a57-0b6f6c1d2e05',
+  name: 'Jornada Mercado Central',
+  address: 'Av. Pichincha y Esmeraldas, Guayaquil',
+  lat: -2.1894,
+  lon: -79.8891,
+  type: 'TEMPORARY',
+  status: 'CLOSED',
+  validFrom: '2026-12-01',
+  validTo: '2026-12-05',
+  schedules: [{ dayOfWeek: 'TUESDAY', opens: '08:00:00', closes: '12:00:00', slotMinutes: 30, capacity: 3 }],
+  freeSlots: [],
+};
+
+/** Body of POST /api/v1/donation-points for a fixed point (times as HH:mm, which the API accepts). */
+export const POINT_CREATE_FIXED: CreatePointRequest = {
+  name: 'Cruz Roja Cuenca',
+  address: 'Av. Loja y Remigio Crespo, Cuenca',
+  lat: -2.9001,
+  lon: -79.0059,
+  type: 'FIXED',
+  schedules: [
+    { dayOfWeek: 'MONDAY', opens: '08:00', closes: '12:00', slotMinutes: 30, capacity: 4 },
+    { dayOfWeek: 'MONDAY', opens: '14:00', closes: '18:00', slotMinutes: 30, capacity: 4 },
+  ],
+};
+
+/** Body of POST /api/v1/donation-points for a drive with validity dates. */
+export const POINT_CREATE_TEMPORARY: CreatePointRequest = {
+  name: 'Jornada Colegio Mejía',
+  address: 'Av. Mariana de Jesús, Quito',
+  lat: -0.1807,
+  lon: -78.4941,
+  type: 'TEMPORARY',
+  validFrom: '2026-12-14',
+  validTo: '2026-12-18',
+  schedules: [{ dayOfWeek: 'WEDNESDAY', opens: '09:00:00', closes: '13:00:00', slotMinutes: 60, capacity: 6 }],
+};
+
+/** Body of PUT /api/v1/donation-points/{id}: the whole editable data; the type is not part of it. */
+export const POINT_UPDATE: UpdatePointRequest = {
+  name: 'Cruz Roja Quito Norte',
+  address: 'Av. Colombia y Elia Liut, Quito',
+  lat: -0.2102,
+  lon: -78.5043,
+  status: 'ACTIVE',
+  schedules: [{ dayOfWeek: 'MONDAY', opens: '08:00:00', closes: '12:00:00', slotMinutes: 30, capacity: 4 }],
+};
+
+/** Body of the PUT that closes the temporary drive POINT_TEMPORARY. */
+export const POINT_CLOSE_TEMPORARY: UpdatePointRequest = {
+  name: POINT_TEMPORARY.name,
+  address: POINT_TEMPORARY.address,
+  lat: POINT_TEMPORARY.lat,
+  lon: POINT_TEMPORARY.lon,
+  status: 'CLOSED',
+  validFrom: '2026-12-14',
+  validTo: '2026-12-18',
+  schedules: POINT_TEMPORARY.schedules,
+};
+
+/** 400 of POST and PUT: the names of the invalid fields, sorted. */
+export const PROBLEM_INVALID_POINT_REQUEST: Problem = {
+  type: 'https://yawar.ec/problems/invalid-request',
+  title: 'Solicitud no válida',
+  status: 400,
+  detail: 'Revisa los campos del punto.',
+  instance: '/api/v1/donation-points',
+  fields: ['lat', 'name'],
+};
+
+/** 422 of POST and PUT: a business rule; `reason` is English text for logs, `detail` is for the user. */
+export const PROBLEM_INVALID_POINT: Problem = {
+  type: 'https://yawar.ec/problems/invalid-point',
+  title: 'Punto no válido',
+  status: 422,
+  detail: 'La fecha final de la jornada ya pasó.',
+  instance: '/api/v1/donation-points',
+  reason: 'validTo is before today',
+};
+
+/** 422 of PUT: a closed point cannot be edited. */
+export const PROBLEM_POINT_CLOSED: Problem = {
+  type: 'https://yawar.ec/problems/point-closed',
+  title: 'Punto cerrado',
+  status: 422,
+  detail: 'Este punto ya está cerrado y no se puede modificar.',
+  instance: '/api/v1/donation-points/3f1b6a52-8c1e-4d6f-9a57-0b6f6c1d2e05',
+};
+
+/** 409 of PUT: the point was being changed at the same time; nothing was saved. */
+export const PROBLEM_CONCURRENT_CHANGE: Problem = {
+  type: 'https://yawar.ec/problems/concurrent-change',
+  title: 'Cambio simultáneo',
+  status: 409,
+  detail: 'El punto se estaba modificando al mismo tiempo. Inténtalo de nuevo.',
+  instance: '/api/v1/donation-points/3f1b6a52-8c1e-4d6f-9a57-0b6f6c1d2e01',
+};
+
+/** 412 of PUT: If-Match is not the current version. */
+export const PROBLEM_STALE_POINT: Problem = {
+  type: 'https://yawar.ec/problems/stale-point',
+  title: 'Punto desactualizado',
+  status: 412,
+  detail: 'El punto cambió desde que lo leíste. Vuelve a cargarlo.',
+  instance: '/api/v1/donation-points/3f1b6a52-8c1e-4d6f-9a57-0b6f6c1d2e01',
+};
+
+/** 428 of PUT: If-Match is missing. */
+export const PROBLEM_IF_MATCH_REQUIRED: Problem = {
+  type: 'https://yawar.ec/problems/if-match-required',
+  title: 'Falta If-Match',
+  status: 428,
+  detail: 'Envía la versión del punto en If-Match.',
+  instance: '/api/v1/donation-points/3f1b6a52-8c1e-4d6f-9a57-0b6f6c1d2e01',
 };
 
 export const PROBLEM_BUSY: Problem = {
