@@ -1,0 +1,140 @@
+/* The offline screen of the app (the overlay of the shell and error.html). The colours are those of the web app
+   (web/src/tokens.css) in its light and dark themes, which follow the choice of the donor (data-theme on the root element)
+   and, when there is none, the phone. Text 4.5:1 or better, the button and the focus ring 3:1 or better against what they
+   sit on (WCAG 2.2 AA); mobile/shell/offlineScreen.test.js checks it. */
+.offline {
+  --offline-bg: #f1f2ee;
+  --offline-text: #221b33;
+  --offline-muted: #5b5470;
+  --offline-mark: #a3132b;
+  --offline-accent: #a3132b;
+  --offline-accent-hover: #7c0d20;
+  --offline-on-accent: #ffffff;
+  --offline-focus: #1f5fbf;
+}
+
+/* Keep identical to the data-theme block below; offlineScreen.test.js fails on drift. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .offline {
+    --offline-bg: #14101c;
+    --offline-text: #f3eff8;
+    --offline-muted: #b9b1c9;
+    --offline-mark: #ff8d9b;
+    --offline-accent: #c8203d;
+    --offline-accent-hover: #a3132b;
+    --offline-on-accent: #ffffff;
+    --offline-focus: #7fb2ff;
+  }
+}
+
+:root[data-theme='dark'] .offline {
+  --offline-bg: #14101c;
+  --offline-text: #f3eff8;
+  --offline-muted: #b9b1c9;
+  --offline-mark: #ff8d9b;
+  --offline-accent: #c8203d;
+  --offline-accent-hover: #a3132b;
+  --offline-on-accent: #ffffff;
+  --offline-focus: #7fb2ff;
+}
+
+.offline,
+.offline * {
+  box-sizing: border-box;
+}
+
+/* error.html is only the screen: no margin of the page around it. */
+:root:has([data-offline-page]) body {
+  margin: 0;
+}
+
+.offline {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  padding: 24px;
+  background: var(--offline-bg);
+  color: var(--offline-text);
+  font: 400 1rem/1.5 system-ui, sans-serif;
+}
+
+/* The overlay is a modal dialog, so it is drawn in the top layer, above an open dialog of the app too. */
+dialog.offline {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  border: 0;
+  overflow: auto;
+}
+
+dialog.offline:not([open]) {
+  display: none;
+}
+
+.offline__box {
+  max-width: 32rem;
+  text-align: center;
+}
+
+.offline__mark {
+  color: var(--offline-mark);
+}
+
+.offline__title {
+  margin: 16px 0 8px;
+  font-size: 1.75rem;
+  line-height: 1.25;
+}
+
+.offline__title:focus {
+  outline: none;
+}
+
+.offline__detail {
+  margin: 0 0 16px;
+}
+
+.offline__status {
+  min-height: 1.5em;
+  margin: 0 0 16px;
+  color: var(--offline-muted);
+}
+
+.offline__retry {
+  display: inline-block;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 12px 28px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--offline-accent);
+  color: var(--offline-on-accent);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.offline__retry:hover {
+  background: var(--offline-accent-hover);
+}
+
+.offline__retry:focus-visible {
+  outline: 3px solid var(--offline-focus);
+  outline-offset: 3px;
+}
+
+/* Said to a screen reader only: the overlay has closed, so what it said last is announced from here. */
+.offline-announcement {
+  position: fixed;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

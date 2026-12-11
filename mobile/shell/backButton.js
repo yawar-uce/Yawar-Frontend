@@ -31,9 +31,12 @@ export function decideBack({ dialogOpen, offlineScreen = false, atRoot, canGoBac
   return canGoBack ? HISTORY_BACK : MINIMIZE;
 }
 
-/** The dialog on top: the last open one in the document (a dialog opened from another one comes after it). */
+/**
+ * The dialog of the app on top: the last open one in the document (a dialog opened from another one comes after it). The
+ * offline screen is a dialog too, but back does not close it (see decideBack), so it is not counted.
+ */
 export function topDialog(root) {
-  const open = root.querySelectorAll('dialog[open]');
+  const open = root.querySelectorAll('dialog[open]:not(.offline)');
   return open.length > 0 ? open[open.length - 1] : null;
 }
 
