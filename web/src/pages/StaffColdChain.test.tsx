@@ -43,6 +43,7 @@ function overviewOf(fleet: readonly FridgeDashboardItem[]): FridgeOverview {
     fridges: fleet.length,
     byStatus: { excursion: count('EXCURSION'), inRange: count('IN_RANGE'), noData: count('NO_DATA') },
     openExcursions: fleet.filter((fridge) => fridge.openExcursion).length,
+    openExceededAllowedTime: fleet.filter((fridge) => fridge.openExcursion?.exceededAllowedTime).length,
   };
 }
 
@@ -235,12 +236,83 @@ describe('StaffColdChain', () => {
     expect(card.textContent).toContain('En excursión desde hoy 08:21');
     expect(within(card).getByText('sin lecturas desde hoy 09:20')).toBeDefined();
     expect(card.textContent).not.toContain('Sin datos');
-    expect(card.textContent).toContain('Superado: las unidades quedaron en cuarentena');
+    expect(within(card).getByText('Tiempo permitido superado')).toBeDefined();
 
     const row = screen.getByRole('row', { name: new RegExp(FRIDGE_WHOLE.label) });
     expect(within(row).getByText('En excursión')).toBeDefined();
     expect(within(row).getByText('sin lecturas desde hoy 09:20')).toBeDefined();
     expect(within(row).queryByText('Sin datos')).toBeNull();
+  });
+
+  it('marks an excursion that exceeded the allowed time with an icon and words in the card, the row and the summary, and only that one', async () => {
+    const { view } = renderColdChain();
+    await ready();
+    const section = await screen.findByRole('region', { name: 'Excursiones abiertas' });
+
+    const chip = (scope: HTMLElement) => [...scope.querySelectorAll('.cold-chip--exceeded')];
+    expect(chip(within(section).getByRole('article', { name: FRIDGE_WHOLE.label }))).toHaveLength(1);
+    expect(chip(within(section).getByRole('article', { name: FRIDGE_RED.label }))).toHaveLength(0);
+    expect(chip(screen.getByRole('row', { name: new RegExp(FRIDGE_WHOLE.label) }))).toHaveLength(1);
+    expect(chip(screen.getByRole('row', { name: new RegExp(FRIDGE_RED.label) }))).toHaveLength(0);
+    // Icon and words, never colour alone.
+    expect(view.container.querySelector('.cold-chip--exceeded svg')).not.toBeNull();
+    expect(screen.getByText('1 excursión abierta superó el tiempo permitido: sus unidades están en cuarentena.')).toBeDefined();
+  });
+
+  it('writes the summary line in the plural and leaves it out when no open excursion exceeded the allowed time', async () => {
+    const twice = [FRIDGE_RED, FRIDGE_WHOLE, { ...FRIDGE_WHOLE, id: 'f1000000-0000-4000-8000-0000000000aa', label: 'Otra con tiempo superado' }];
+    renderColdChain({ fleet: twice });
+    expect(await screen.findByText('2 excursiones abiertas superaron el tiempo permitido: sus unidades están en cuarentena.')).toBeDefined();
+    cleanup();
+
+    renderColdChain({ fleet: [FRIDGE_RED, FRIDGE_PLASMA] });
+    await ready();
+    expect(document.querySelector('.cold-exceeded')).toBeNull();
+  });
+
+  it('keeps every unit the server returns in excursion: one without an open excursion gets a card with its last reading', async () => {
+    const unregistered: FridgeDashboardItem = { ...FRIDGE_RED, id: 'f1000000-0000-4000-8000-0000000000bb', label: 'Roja sin registro', openExcursion: null };
+    renderColdChain({ fleet: [FRIDGE_RED, unregistered, FRIDGE_PLASMA] });
+    await ready();
+
+    const section = await screen.findByRole('region', { name: 'Excursiones abiertas' });
+    const card = within(section).getByRole('article', { name: 'Roja sin registro' });
+
+    expect(card.textContent).toContain('Fuera de rango (excursión aún no registrada)');
+    expect(card.textContent).not.toContain('En excursión desde');
+    expect(within(card).queryByText('Duración')).toBeNull();
+    expect(within(card).getByText('7,6 °C')).toBeDefined();
+    expect(within(card).getByText('2 a 6 °C')).toBeDefined();
+    expect(within(section).getAllByRole('article')).toHaveLength(2);
+    expect(screen.queryByText('No hay excursiones abiertas')).toBeNull();
+  });
+
+  it('never says «No hay excursiones abiertas» while the summary counts units in excursion', async () => {
+    const emptyPage = json({ items: [], page: 0, size: 50, total: 0 });
+    renderColdChain({ fridges: (query) => (query.get('status') === 'EXCURSION' ? emptyPage : undefined) });
+    await ready();
+
+    expect(await screen.findByText('El resumen cuenta 2 unidades en excursión, pero la lista aún no las muestra. Pulsa Actualizar para leerla de nuevo.')).toBeDefined();
+    expect(screen.queryByText('No hay excursiones abiertas')).toBeNull();
+  });
+
+  it('shows a unit once when it moves to the next page of the open excursions while they are read', async () => {
+    const other = { ...FRIDGE_RED, id: 'f1000000-0000-4000-8000-0000000000cc', label: 'Roja tercera' };
+    renderColdChain({
+      fridges: (query) => {
+        if (query.get('status') !== 'EXCURSION') return undefined;
+        // A list that shifts while it is read: the second one is on both pages.
+        const items = query.get('page') === '0' ? [FRIDGE_RED, FRIDGE_WHOLE] : [FRIDGE_WHOLE, other];
+        return json({ items, page: Number(query.get('page')), size: 50, total: 3 });
+      },
+    });
+    await ready();
+
+    const section = await screen.findByRole('region', { name: 'Excursiones abiertas' });
+    await within(section).findByRole('article', { name: 'Roja tercera' });
+
+    expect(within(section).getAllByRole('article').map((article) => article.querySelector('h3')?.textContent)).toEqual([FRIDGE_RED.label, FRIDGE_WHOLE.label, 'Roja tercera']);
+    expect(screen.queryByText(/Lista incompleta/)).toBeNull();
   });
 
   it('shows «Sin datos» for a silent unit with no open excursion, with its note', async () => {
@@ -334,9 +406,17 @@ describe('StaffColdChain', () => {
       expect(await screen.findByText('Actualizado hace 1 min')).toBeDefined();
     });
 
+    it('is as old as the oldest of the three reads: the open excursions can be the stale ones', async () => {
+      renderColdChain({ fridges: (query) => (query.get('status') === 'EXCURSION' ? json(fridgePageOf(COLD_FRIDGES, 0, 50, 'EXCURSION'), { 'X-Data-Age': '130' }) : undefined) });
+      await ready();
+
+      expect(await screen.findByText('Actualizado hace 2 min')).toBeDefined();
+    });
+
     it('does not poll: no request is made while time passes, only on «Actualizar»', async () => {
+      // Only the clock and the 10-second ticker of the screen are fake: the timers of the requests and of the queries stay real.
       vi.useRealTimers();
-      vi.useFakeTimers({ shouldAdvanceTime: true });
+      vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
       vi.setSystemTime(new Date(COLD_NOW));
       const { requests } = renderColdChain();
       await ready();
@@ -347,10 +427,18 @@ describe('StaffColdChain', () => {
         await vi.advanceTimersByTimeAsync(10 * 60_000);
       });
       expect(requests()).toHaveLength(before);
+      expect(screen.getByText('Actualizado hace 10 min')).toBeDefined();
 
       fireEvent.click(screen.getByRole('button', { name: 'Actualizar' }));
       await waitFor(() => expect(requests().length).toBeGreaterThan(before));
     });
+  });
+
+  it('says the totals and the lists can differ for a few seconds', async () => {
+    renderColdChain();
+    await ready();
+
+    expect(screen.getByText('Los totales y las listas pueden diferir unos segundos.')).toBeDefined();
   });
 
   describe('alerts', () => {
@@ -443,6 +531,39 @@ describe('StaffColdChain', () => {
 
       expect(await screen.findByText(/No pudimos cargar más unidades\./)).toBeDefined();
       expect(document.querySelectorAll('.cold-table tbody tr')).toHaveLength(20);
+    });
+
+    describe.each([
+      ['the counts', (_query: URLSearchParams, path: string) => path === '/api/v1/fridges/summary'],
+      ['the list of units', (query: URLSearchParams, path: string) => path === '/api/v1/fridges' && !query.has('status')],
+      ['the open excursions', (query: URLSearchParams, path: string) => path === '/api/v1/fridges' && query.get('status') === 'EXCURSION'],
+    ])('when a refresh of %s fails while the old data stays on screen', (_name, breaks) => {
+      it('says so with a visible warning and a retry, keeps the old data and recovers', async () => {
+        let broken = false;
+        const { fetchMock } = renderColdChain();
+        const served = fetchMock.getMockImplementation()!;
+        fetchMock.mockImplementation(async (input, init) => {
+          const url = new URL(String(input));
+          return broken && breaks(url.searchParams, url.pathname) ? empty(403) : served(input, init);
+        });
+        await ready();
+        await screen.findByRole('region', { name: 'Excursiones abiertas' });
+        await screen.findByRole('row', { name: new RegExp(FRIDGE_PLASMA.label) });
+        expect(screen.queryByText('No pudimos actualizar la cadena de frío')).toBeNull();
+
+        broken = true;
+        fireEvent.click(screen.getByRole('button', { name: 'Actualizar' }));
+
+        expect(await screen.findByText('No pudimos actualizar la cadena de frío')).toBeDefined();
+        expect(screen.getByText(/Lo que ves puede estar desactualizado\. Actualizado hace \d+ s\./)).toBeDefined();
+        // The old answer is still there.
+        expect(screen.getByRole('region', { name: 'Excursiones abiertas' })).toBeDefined();
+        expect(screen.getByRole('row', { name: new RegExp(FRIDGE_PLASMA.label) })).toBeDefined();
+        broken = false;
+        fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
+
+        await waitFor(() => expect(screen.queryByText('No pudimos actualizar la cadena de frío')).toBeNull());
+      });
     });
 
     it('says that the excursions could not be read and still shows the rest', async () => {
