@@ -10,6 +10,7 @@ import {
   POINTS_PAGE_LAST,
   POINTS_PAGE_ONLY,
   PROBLEM_BUSY,
+  PROBLEM_INVALID_REQUEST,
 } from '@yawar/shared/testing';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
@@ -21,7 +22,7 @@ import { DonorPoints } from './DonorPoints';
 type Answer = () => Response;
 
 /** Serves the pages of the points by their `page` query, like the gateway. */
-function renderPoints(answer: (page: number) => Answer | Response, roles: Role[] = ['donor']) {
+function renderPoints(answer: (page: number) => Answer | Response, roles: Role[] = ['donor'], client = new QueryClient({ defaultOptions: { queries: { retryDelay: 0 } } })) {
   const fetchMock = vi.fn<typeof fetch>(async (input) => {
     const page = Number(new URL(String(input)).searchParams.get('page'));
     const result = answer(page);
@@ -36,8 +37,8 @@ function renderPoints(answer: (page: number) => Answer | Response, roles: Role[]
     logout: vi.fn(),
     getToken: vi.fn(),
   };
-  render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retryDelay: 0 } } })}>
+  const { unmount } = render(
+    <QueryClientProvider client={client}>
       <AuthContext.Provider value={auth}>
         <ApiContext.Provider value={api}>
           <MemoryRouter>
@@ -47,7 +48,7 @@ function renderPoints(answer: (page: number) => Answer | Response, roles: Role[]
       </AuthContext.Provider>
     </QueryClientProvider>,
   );
-  return { auth, fetchMock };
+  return { auth, fetchMock, unmount };
 }
 
 const problem = (status: number, body: unknown = { status }, headers: Record<string, string> = {}) =>
@@ -85,9 +86,9 @@ describe('DonorPoints', () => {
 
     // The schedule is text in a description list, in the compact form.
     const schedule = fixed.getByRole('heading', { name: 'Horario semanal (hora de Ecuador)' }).nextElementSibling as HTMLElement;
-    expect(within(schedule).getByText('lunes a jueves').nextElementSibling?.textContent).toBe('08:00 a 12:00');
-    expect(within(schedule).getByText('viernes').nextElementSibling?.textContent).toBe('08:00 a 12:00, 14:00 a 20:00');
-    expect(within(schedule).getByText('sábado').nextElementSibling?.textContent).toBe('09:00 a 13:00');
+    expect(within(schedule).getByText('Lunes a jueves').nextElementSibling?.textContent).toBe('08:00 a 12:00');
+    expect(within(schedule).getByText('Viernes').nextElementSibling?.textContent).toBe('08:00 a 12:00, 14:00 a 20:00');
+    expect(within(schedule).getByText('Sábado').nextElementSibling?.textContent).toBe('09:00 a 13:00');
   });
 
   it('shows the start and end of a temporary drive', async () => {
@@ -97,8 +98,8 @@ describe('DonorPoints', () => {
 
     expect(temporary.getByText('Temporal')).toBeDefined();
     expect(temporary.getByText('Del 14 de diciembre de 2026 al 18 de diciembre de 2026')).toBeDefined();
-    expect(temporary.getByText('lunes')).toBeDefined();
-    expect(temporary.getByText('miércoles')).toBeDefined();
+    expect(temporary.getByText('Lunes')).toBeDefined();
+    expect(temporary.getByText('Miércoles')).toBeDefined();
   });
 
   it('groups the free slots by Ecuador day: the evening slots that are already the next day in UTC stay on Friday', async () => {
@@ -106,7 +107,7 @@ describe('DonorPoints', () => {
     await screen.findByRole('article', { name: 'Cruz Roja Quito' });
     const fixed = within(card('Cruz Roja Quito'));
 
-    const days = fixed.getAllByText(/^(lunes|viernes|sábado) \d+ de diciembre$/).map((day) => ({
+    const days = fixed.getAllByText(/^(Lunes|Viernes|Sábado) \d+ de diciembre$/).map((day) => ({
       day: day.textContent,
       slots: within(day.nextElementSibling as HTMLElement)
         .getAllByRole('listitem')
@@ -114,10 +115,10 @@ describe('DonorPoints', () => {
     }));
 
     expect(days).toEqual([
-      { day: 'lunes 14 de diciembre', slots: ['08:00: 3 cupos', '08:30: 1 cupo'] },
-      { day: 'viernes 18 de diciembre', slots: ['18:30: 2 cupos', '19:00: 4 cupos', '19:30: 1 cupo'] },
+      { day: 'Lunes 14 de diciembre', slots: ['08:00: 3 cupos', '08:30: 1 cupo'] },
+      { day: 'Viernes 18 de diciembre', slots: ['18:30: 2 cupos', '19:00: 4 cupos', '19:30: 1 cupo'] },
     ]);
-    expect(fixed.queryByText('sábado 19 de diciembre')).toBeNull();
+    expect(fixed.queryByText('Sábado 19 de diciembre')).toBeNull();
   });
 
   it('says so when a point has no free slots, and keeps its schedule', async () => {
@@ -126,7 +127,7 @@ describe('DonorPoints', () => {
     const full = within(card(POINT_NO_SLOTS.name));
 
     expect(full.getByText('Sin cupos en los próximos días.')).toBeDefined();
-    expect(full.getByText('jueves')).toBeDefined();
+    expect(full.getByText('Jueves')).toBeDefined();
   });
 
   it('leaves out a slot with no place left', async () => {
@@ -150,16 +151,60 @@ describe('DonorPoints', () => {
     expect(screen.getByText(/Pronto podrás reservar desde aquí/)).toBeDefined();
   });
 
-  it('offers a plain external link to OpenStreetMap that is safe and says it opens a new tab', async () => {
+  it.each([['recruitment'], ['logistics'], ['hospital'], ['administrator'], ['auditor'], ['donor', 'recruitment']] as const)(
+    'does not promise booking to staff (%s): the note only gives the time zone',
+    async (...roles) => {
+      renderPoints(() => Response.json(POINTS_PAGE_ONLY), [...roles]);
+      await screen.findByRole('article', { name: 'Cruz Roja Quito' });
+
+      expect(screen.getByText('Los horarios son hora de Ecuador.')).toBeDefined();
+      expect(screen.queryByText(/Pronto podrás reservar/)).toBeNull();
+    },
+  );
+
+  it('tells a donor the hours are Ecuador time and that booking is coming', async () => {
+    renderPoints(() => Response.json(POINTS_PAGE_ONLY), ['donor']);
+    await screen.findByRole('article', { name: 'Cruz Roja Quito' });
+
+    expect(screen.getByText('Los horarios son hora de Ecuador. Pronto podrás reservar desde aquí.')).toBeDefined();
+  });
+
+  it('shows the free slots as plain text rows, not as something to press', async () => {
     renderPoints(() => Response.json(POINTS_PAGE_ONLY));
     await screen.findByRole('article', { name: 'Cruz Roja Quito' });
 
-    const link = within(card('Cruz Roja Quito')).getByRole('link', { name: /^Cómo llegar a Cruz Roja Quito/ });
+    const slot = within(card('Cruz Roja Quito')).getByText('08:00').closest('li') as HTMLElement;
+
+    expect(slot.textContent).toBe('08:00: 3 cupos');
+    expect(slot.querySelector('button, a, [role="button"], [tabindex]')).toBeNull();
+  });
+
+  it('keeps the data for 30 s: coming back to the screen does not read the points again', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retryDelay: 0 } } });
+    const first = renderPoints(() => Response.json(POINTS_PAGE_ONLY), ['donor'], client);
+    await screen.findByRole('article', { name: 'Cruz Roja Quito' });
+    first.unmount();
+    cleanup();
+
+    const second = renderPoints(() => Response.json(POINTS_PAGE_ONLY), ['donor'], client);
+    await screen.findByRole('article', { name: 'Cruz Roja Quito' });
+
+    expect(first.fetchMock).toHaveBeenCalledTimes(1);
+    expect(second.fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('offers a plain external link to the map (OpenStreetMap) that is safe and says it opens a new tab', async () => {
+    renderPoints(() => Response.json(POINTS_PAGE_ONLY));
+    await screen.findByRole('article', { name: 'Cruz Roja Quito' });
+
+    const link = within(card('Cruz Roja Quito')).getByRole('link', { name: /^Ver en el mapa de Cruz Roja Quito/ });
 
     expect(link.getAttribute('href')).toBe('https://www.openstreetmap.org/?mlat=-0.2102&mlon=-78.5043#map=17/-0.2102/-78.5043');
     expect(link.getAttribute('target')).toBe('_blank');
     expect(link.getAttribute('rel')).toBe('noopener noreferrer');
     expect(link.textContent).toContain('pestaña nueva');
+    expect(link.textContent).toMatch(/^Ver en el mapa/);
+    expect(screen.queryByText(/Cómo llegar/)).toBeNull();
   });
 
   it('shows how old the data is when the gateway serves a cached answer', async () => {
@@ -217,7 +262,7 @@ describe('DonorPoints: more points', () => {
     renderPoints((page) => {
       if (page === 0) return Response.json(POINTS_PAGE_FIRST);
       second += 1;
-      return second < 3 ? problem(503, PROBLEM_BUSY, { 'Retry-After': '3' }) : Response.json(POINTS_PAGE_LAST);
+      return second < 3 ? problem(503, PROBLEM_BUSY, { 'Retry-After': '0' }) : Response.json(POINTS_PAGE_LAST);
     });
     await screen.findByRole('article', { name: 'Cruz Roja Quito' });
 
@@ -233,13 +278,76 @@ describe('DonorPoints: more points', () => {
   });
 });
 
+describe('DonorPoints: where the focus goes after "Cargar más"', () => {
+  const repeated = (hasNext: boolean) => ({ page: 1, size: 20, hasNext, items: [POINT_FIXED] });
+
+  it('goes to the message when the page only repeats points already shown, and the button leaves', async () => {
+    renderPoints((page) => Response.json(page === 0 ? POINTS_PAGE_FIRST : repeated(false)));
+    await screen.findByRole('article', { name: 'Cruz Roja Quito' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cargar más' }));
+
+    const message = await screen.findByText('Ya ves todos los puntos disponibles.');
+    await waitFor(() => expect(document.activeElement).toBe(message));
+    expect(message.getAttribute('role')).toBe('status');
+    expect(screen.getAllByRole('article')).toHaveLength(3);
+    expect(screen.queryByRole('button', { name: 'Cargar más' })).toBeNull();
+    expect(document.activeElement).not.toBe(document.body);
+  });
+
+  it('goes to the message also while the button stays (the page repeats and another follows)', async () => {
+    renderPoints((page) => Response.json(page === 0 ? POINTS_PAGE_FIRST : repeated(true)));
+    await screen.findByRole('article', { name: 'Cruz Roja Quito' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cargar más' }));
+
+    const message = await screen.findByText('Ya ves todos los puntos disponibles.');
+    await waitFor(() => expect(document.activeElement).toBe(message));
+    expect(screen.getByRole('button', { name: 'Cargar más' })).toBeDefined();
+  });
+
+  it('goes to the error message when the load fails, not to the body, and the old points stay', async () => {
+    renderPoints((page) => (page === 0 ? Response.json(POINTS_PAGE_FIRST) : problem(400, PROBLEM_INVALID_REQUEST)));
+    await screen.findByRole('article', { name: 'Cruz Roja Quito' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cargar más' }));
+
+    const alert = await screen.findByRole('alert');
+    await waitFor(() => expect(document.activeElement?.textContent).toContain('No pudimos cargar más puntos'));
+    expect(alert.contains(document.activeElement)).toBe(true);
+    expect(screen.getAllByRole('article')).toHaveLength(3);
+  });
+
+  it('uses each target once: after a failure the next successful load goes to its own first new point', async () => {
+    let second = 0;
+    renderPoints((page) => {
+      if (page === 0) return Response.json(POINTS_PAGE_FIRST);
+      second += 1;
+      return second === 1 ? problem(400, PROBLEM_INVALID_REQUEST) : Response.json(POINTS_PAGE_LAST);
+    });
+    await screen.findByRole('article', { name: 'Cruz Roja Quito' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cargar más' }));
+    await screen.findByRole('alert');
+    await waitFor(() => expect(document.activeElement?.textContent).toContain('No pudimos cargar más puntos'));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cargar más' }));
+
+    await screen.findByRole('article', { name: POINT_SECOND_PAGE.name });
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('heading', { level: 2, name: POINT_SECOND_PAGE.name })),
+    );
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+});
+
 describe('DonorPoints: errors', () => {
   it('offers to retry a failure that may pass, and shows the points when it does', async () => {
     let calls = 0;
     renderPoints(() => {
       calls += 1;
       // The first read and its automatic retry fail; the user's retry works.
-      return calls <= 2 ? problem(503, PROBLEM_BUSY) : Response.json(POINTS_PAGE_ONLY);
+      return calls <= 2 ? problem(503, PROBLEM_BUSY, { 'Retry-After': '0' }) : Response.json(POINTS_PAGE_ONLY);
     });
 
     expect((await screen.findByRole('alert')).textContent).toContain('El servicio está ocupado');
@@ -273,7 +381,8 @@ describe('DonorPoints: errors', () => {
       </QueryClientProvider>,
     );
 
-    expect((await screen.findByRole('alert')).textContent).toContain('El servicio no está disponible');
+    // The retry of a failure without Retry-After waits one second.
+    expect((await screen.findByRole('alert', undefined, { timeout: 3000 })).textContent).toContain('El servicio no está disponible');
     expect(screen.getByRole('button', { name: 'Reintentar' })).toBeDefined();
   });
 

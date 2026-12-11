@@ -7,20 +7,24 @@ import {
   summarizeSchedule,
   type PointResponse,
 } from '@yawar/shared';
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { useApi } from '../api/context';
 import { useAuth } from '../auth/context';
 import { Alert, Button, buttonClassName, Card, EmptyState, ErrorState, LoadingState } from '../ui';
 import { isTransient, needsNewSignIn, statusOf } from './donorMessages';
 import {
+  capitalizeFirst,
   directionsUrl,
   LOAD_MORE_ERROR,
+  NO_NEW_POINTS,
   oldestDataAge,
   POINT_TYPE_LABEL,
   POINTS_PAGE_SIZE,
+  POINTS_STALE_TIME_MS,
   pointsErrorMessage,
   pointsOf,
+  retryDelayMs,
   seatsLabel,
   validityLabel,
 } from './pointsView';
@@ -57,7 +61,7 @@ function PointCard({ point }: { point: PointResponse }) {
         <dl className="point__schedule">
           {schedule.map((line) => (
             <div key={line.days}>
-              <dt>{line.days}</dt>
+              <dt>{capitalizeFirst(line.days)}</dt>
               <dd>{line.windows.join(', ')}</dd>
             </div>
           ))}
@@ -71,7 +75,7 @@ function PointCard({ point }: { point: PointResponse }) {
         <ul className="point__days">
           {days.map((day) => (
             <li key={day.key}>
-              <span className="point__day">{day.label}</span>
+              <span className="point__day">{capitalizeFirst(day.label)}</span>
               <ul className="point__slots">
                 {day.slots.map((slot) => (
                   <li key={slot.id}>
@@ -89,8 +93,8 @@ function PointCard({ point }: { point: PointResponse }) {
       {directions && (
         <p className="point__directions">
           <a className={buttonClassName({ variant: 'secondary' })} href={directions} target="_blank" rel="noopener noreferrer">
-            Cómo llegar{' '}
-            <span className="visually-hidden">a {point.name} (abre OpenStreetMap en una pestaña nueva)</span>
+            Ver en el mapa{' '}
+            <span className="visually-hidden">de {point.name} (abre OpenStreetMap en una pestaña nueva)</span>
           </a>
         </p>
       )}
@@ -103,15 +107,21 @@ export function DonorPoints() {
   const api = useApi();
   const { state, login } = useAuth();
   const heading = useRef<HTMLHeadingElement>(null);
-  // Index of the first point that "Cargar más" will add: the focus moves there once it is on the page.
-  const focusFrom = useRef<number | null>(null);
+  // The message that follows "Cargar más" when there is no new point to go to (the load failed, or held only repeats).
+  const status = useRef<HTMLParagraphElement>(null);
+  // Where the focus goes once the result of "Cargar más" is on the page: a point (by id) or the status message. Read once.
+  const focusTarget = useRef<{ pointId: string } | 'status' | null>(null);
+  const [focusTick, setFocusTick] = useState(0);
+  const [onlyRepeats, setOnlyRepeats] = useState(false);
 
   const { data, error, refetch, fetchNextPage, hasNextPage, isFetchingNextPage, isFetchNextPageError } = useInfiniteQuery({
     queryKey: ['donation-points'],
     initialPageParam: 0,
     queryFn: ({ pageParam }) => listDonationPoints(api, { page: pageParam, size: POINTS_PAGE_SIZE }),
     getNextPageParam: (last) => (last.data.hasNext ? last.data.page + 1 : undefined),
+    staleTime: POINTS_STALE_TIME_MS,
     retry: (failures, failure) => failures < 1 && isTransient(statusOf(failure)),
+    retryDelay: (failures, failure) => retryDelayMs(failures, failure),
   });
 
   const points = useMemo(() => (data ? pointsOf(data.pages.map((page) => page.data)) : []), [data]);
@@ -122,17 +132,29 @@ export function DonorPoints() {
     heading.current?.focus();
   }, []);
 
-  // The button that was pressed may disappear (last page): the focus goes to the first point it added.
+  // The button that was pressed may disappear (last page) and would leave the focus on the page: it goes to the first point
+  // the page added, or to the message that says why there is none. The target is used once, so a later change of the list
+  // never takes the focus.
   useEffect(() => {
-    const from = focusFrom.current;
-    if (from === null || points.length <= from) return;
-    focusFrom.current = null;
-    document.getElementById(headingId(points[from].id))?.parentElement?.focus();
-  }, [points]);
+    const target = focusTarget.current;
+    focusTarget.current = null;
+    if (target === null) return;
+    const element = target === 'status' ? status.current : document.getElementById(headingId(target.pointId))?.parentElement;
+    (element ?? heading.current)?.focus();
+  }, [focusTick]);
 
-  function loadMore() {
-    focusFrom.current = points.length;
-    void fetchNextPage();
+  async function loadMore() {
+    const before = points.length;
+    setOnlyRepeats(false);
+    const result = await fetchNextPage();
+    const after = result.data ? pointsOf(result.data.pages.map((page) => page.data)) : [];
+    if (!result.isError && after.length > before) {
+      focusTarget.current = { pointId: after[before].id };
+    } else {
+      focusTarget.current = 'status';
+      setOnlyRepeats(!result.isError);
+    }
+    setFocusTick((tick) => tick + 1);
   }
 
   return (
@@ -143,7 +165,9 @@ export function DonorPoints() {
       <p>
         <Link to={isDonor ? '/donor' : '/staff'}>{isDonor ? 'Volver al portal del donante' : 'Volver al portal del personal'}</Link>
       </p>
-      <p className="donor-note">Los horarios son hora de Ecuador. Pronto podrás reservar desde aquí.</p>
+      <p className="donor-note">
+        Los horarios son hora de Ecuador.{isDonor ? ' Pronto podrás reservar desde aquí.' : ''}
+      </p>
 
       {!data && !error && <LoadingState label="Cargando los puntos…" />}
 
@@ -180,12 +204,19 @@ export function DonorPoints() {
 
           {isFetchNextPageError && (
             <Alert tone="danger">
-              <p>{LOAD_MORE_ERROR}</p>
+              <p ref={status} tabIndex={-1} className="points-status">
+                {LOAD_MORE_ERROR}
+              </p>
             </Alert>
+          )}
+          {onlyRepeats && !isFetchNextPageError && (
+            <p ref={status} tabIndex={-1} className="points-status" role="status">
+              {NO_NEW_POINTS}
+            </p>
           )}
           {hasNextPage && (
             <div className="points-more">
-              <Button variant="secondary" loading={isFetchingNextPage} onClick={loadMore}>
+              <Button variant="secondary" loading={isFetchingNextPage} onClick={() => void loadMore()}>
                 Cargar más
               </Button>
             </div>
