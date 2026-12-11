@@ -11,6 +11,7 @@ import { DonorProfile } from './pages/DonorProfile';
 import { DonorProfileEdit } from './pages/DonorProfileEdit';
 import { Home } from './pages/Home';
 import { SignUp } from './pages/SignUp';
+import { ThemeToggle } from './ui';
 
 export function App() {
   const { state, login, logout } = useAuth();
@@ -43,6 +44,7 @@ export function App() {
               </button>
             </>
           )}
+          <ThemeToggle />
         </nav>
       </header>
       <main>

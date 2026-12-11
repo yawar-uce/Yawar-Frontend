@@ -18,3 +18,4 @@ export {
   type SelectProps,
   type TextInputProps,
 } from './Field';
+export { ThemeToggle, type ThemeToggleProps } from './ThemeToggle';
