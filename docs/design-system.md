@@ -135,14 +135,56 @@ or personal data are stored. If storage is blocked, the choice applies for the s
 
 ## 9. Components
 
-Base components planned for the next branches. None exists yet.
+Base components live in `web/src/ui/` (exported from `index.ts`); their styles are in `ui/ui.css`, which
+`main.tsx` imports after `styles.css` so they win over the legacy element rules.
 
 | Component | Status |
 |---|---|
-| Button | planned |
-| Field (input, label, hint, error) | planned |
-| Card | planned |
+| Button, ButtonLink | implemented |
+| Field, TextInput, Select | implemented |
+| Card | implemented |
+| Alert | implemented |
 | Table | planned |
-| Alert | planned |
 | Modal | planned |
 | Empty / loading / error states | planned |
+
+### Button and ButtonLink
+
+`<Button variant size icon loading>` and `<ButtonLink to ...>` (a react-router `Link` styled as a button).
+
+| Prop | Values | Notes |
+|---|---|---|
+| `variant` | `primary` (default), `secondary`, `ghost`, `danger` | |
+| `size` | `md` (default), `lg` | Both at least 44 x 44 px |
+| `icon` | node | Decorative; wrapped in `aria-hidden` |
+| `loading` | boolean | Button only. Shows a spinner, sets `aria-busy` and `aria-disabled="true"` and ignores clicks |
+| `type` | `button` (default), `submit`, `reset` | Never submits by accident |
+
+Accessibility contract: a loading button is not natively disabled, so it keeps keyboard focus and screen
+readers keep announcing it; the `disabled` prop does disable it natively. Hover styles apply only to enabled
+buttons. The focus ring comes from the global `:focus-visible` rule.
+
+### Field, TextInput and Select
+
+`<TextInput label hint error required ...input props>` and `<Select label hint error required>` wrap the
+generic `<Field>`, which takes a render function that receives the control props.
+
+- `label` is always visible and bound with `htmlFor`; `required` adds a visible "(obligatorio)" and the `required` attribute.
+- `hint` and `error` get ids and are linked through `aria-describedby`. A consumer `aria-describedby` is
+  kept and appended after them.
+- `error` sets `aria-invalid="true"` and is rendered with `role="alert"` so it is announced.
+- `id` is generated with `useId()` when omitted; refs and native props are forwarded.
+
+### Card
+
+`<Card as heading headingLevel footer>`: `as` is `div` (default), `section` or `article`; the latter two are
+labelled by the heading (`aria-labelledby`). `headingLevel` (2 to 6, default 2) must fit the page outline.
+The heading uses the display font.
+
+### Alert
+
+`<Alert tone title onDismiss>` with `tone` `info` (default), `success`, `warning` or `danger`.
+
+- `danger` and `warning` use `role="alert"` (assertive); `info` and `success` use `role="status"` (polite).
+- Each tone has its own icon shape, so meaning never depends on colour alone (WCAG 1.4.1).
+- `onDismiss` adds a "Cerrar aviso" button (44 x 44 px, with an accessible name).
