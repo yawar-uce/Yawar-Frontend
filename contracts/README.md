@@ -13,9 +13,15 @@ The simulated API of the end-to-end tests must match what the backend really ans
 `shared/src/testing/appointmentsFixtures.ts` (the unit tests use the same objects), the list of what each response must
 satisfy in `shared/src/testing/contractFixtures.ts`, and the contract test validates them against the snapshot:
 
-- the operations the client calls exist (`GET /api/v1/donation-points` and `GET /api/v1/donation-points/{id}`), their
-  schemas are resolved from `paths` (200 and 400 of the list, 200 and 404 of one point), `page` and `size` exist with
-  `size` from 1 to 50 and the defaults the client sends, and the ETag header of the single point is declared;
+- the operations the client calls exist (`GET /api/v1/donation-points`, `GET /api/v1/donation-points/{id}`, and for
+  staff `POST /api/v1/donation-points` and `PUT /api/v1/donation-points/{id}`), their schemas are resolved from `paths`
+  (200 and 400 of the list, 200 and 404 of one point, 201, 400 and 422 of the POST, 200, 400, 404, 409, 412, 422 and 428
+  of the PUT), `page` and `size` exist with `size` from 1 to 50 and the defaults the client sends, and the ETag header of
+  the single point, of the 201 and of the PUT is declared;
+- the request bodies the client sends (`REQUEST_FIXTURES`, and the PUT body built from a point) are validated against
+  `CreatePointRequest` and `UpdatePointRequest` taken from `requestBody` of the operations, `If-Match` is declared as a
+  required header of the PUT, and the limits of `pointDraft.ts` (name 120, address 250, coordinates, 28 windows, slot 5 to
+  240 minutes, capacity 1 to 500) are the ones the snapshot declares;
 - a property the schema does not declare fails (a renamed field is caught in the fixture or in the backend);
 - a `required` property that is missing, a wrong type, format (`uuid`, `date`, `date-time`) or enum value fails;
 - the members the client reads (`CLIENT_READS` in the test) must still be declared by the snapshot, and the members the
