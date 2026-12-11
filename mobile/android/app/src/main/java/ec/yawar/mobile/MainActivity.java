@@ -16,6 +16,15 @@ public class MainActivity extends BridgeActivity {
     private static final long SPLASH_LIMIT_MS = 3000;
 
     private boolean painted;
+    private NetworkAvailability networkAvailability;
+
+    @Override
+    public void onDestroy() {
+        if (networkAvailability != null) {
+            networkAvailability.stop();
+        }
+        super.onDestroy();
+    }
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
@@ -34,6 +43,10 @@ public class MainActivity extends BridgeActivity {
             }
         });
         new Handler(Looper.getMainLooper()).postDelayed(() -> painted = true, SPLASH_LIMIT_MS);
+
+        // The WebView does not know when the phone loses its network unless told (see NetworkAvailability).
+        networkAvailability = new NetworkAvailability(this, bridge.getWebView());
+        networkAvailability.start();
 
         // The bars take the theme the donor chose in the app (kept from the last run). Posted: Capacitor paints them in the
         // theme of the phone while it starts, and this has to come after.

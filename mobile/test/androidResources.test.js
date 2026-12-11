@@ -80,6 +80,20 @@ describe('the manifest', () => {
     expect(activitySource).not.toMatch(/\bfinish(AndRemoveTask|Affinity)?\(/);
   });
 
+  it('tells the WebView when the phone loses its network: it does not follow it by itself, so the permission and the callback exist', () => {
+    const permissions = [...manifest.getElementsByTagName('uses-permission')].map((element) => attr(element, 'name'));
+    const java = path.join(main, 'java', 'ec', 'yawar', 'mobile');
+    const availability = readFileSync(path.join(java, 'NetworkAvailability.java'), 'utf8');
+    const activitySource = readFileSync(path.join(java, 'MainActivity.java'), 'utf8');
+
+    expect(permissions).toContain('android.permission.ACCESS_NETWORK_STATE');
+    expect(availability).toContain('registerDefaultNetworkCallback(this)');
+    expect(availability).toContain('setNetworkAvailable(online)');
+    expect(availability).toContain('runOnUiThread');
+    expect(activitySource).toMatch(/new NetworkAvailability\(this, bridge\.getWebView\(\)\)[\s\S]*networkAvailability\.start\(\)/);
+    expect(activitySource).toContain('networkAvailability.stop()');
+  });
+
   it('tells the pages of the app from other ones by scheme and authority, not by a prefix of the address', () => {
     const activitySource = readFileSync(path.join(main, 'java', 'ec', 'yawar', 'mobile', 'MainActivity.java'), 'utf8');
 
