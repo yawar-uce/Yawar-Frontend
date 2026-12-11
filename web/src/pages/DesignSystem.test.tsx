@@ -35,6 +35,21 @@ describe('DesignSystem', () => {
     ]);
   });
 
+  it('labels every button variant and size in Spanish with its token', () => {
+    renderPage();
+
+    for (const [label, size, token] of [
+      ['Principal', 'mediano', 'primary'],
+      ['Secundario', 'mediano', 'secondary'],
+      ['Fantasma', 'grande', 'ghost'],
+      ['Peligro', 'grande', 'danger'],
+    ] as const) {
+      const button = screen.getByRole('button', { name: `${label} ${size} ${token}` });
+      expect(button.querySelector('code')?.textContent).toBe(token);
+    }
+    expect(screen.queryByText(/primary md/)).toBeNull();
+  });
+
   it('renders the colour swatches from tokens', () => {
     renderPage();
 

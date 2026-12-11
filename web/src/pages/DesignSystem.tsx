@@ -48,8 +48,16 @@ const TYPE_SCALE: ReadonlyArray<{ token: string; label: string; display?: boolea
   { token: '--step--1', label: 'Paso -1, texto auxiliar' },
 ];
 
-const VARIANTS: ReadonlyArray<ButtonVariant> = ['primary', 'secondary', 'ghost', 'danger'];
-const SIZES: ReadonlyArray<ButtonSize> = ['md', 'lg'];
+const VARIANTS: ReadonlyArray<{ variant: ButtonVariant; label: string }> = [
+  { variant: 'primary', label: 'Principal' },
+  { variant: 'secondary', label: 'Secundario' },
+  { variant: 'ghost', label: 'Fantasma' },
+  { variant: 'danger', label: 'Peligro' },
+];
+const SIZES: ReadonlyArray<{ size: ButtonSize; label: string }> = [
+  { size: 'md', label: 'Mediano' },
+  { size: 'lg', label: 'Grande' },
+];
 const TONES: ReadonlyArray<{ tone: AlertTone; title: string }> = [
   { tone: 'info', title: 'Información' },
   { tone: 'success', title: 'Éxito' },
@@ -180,11 +188,11 @@ export function DesignSystem() {
       </Section>
 
       <Section id="ds-buttons" title="Botones">
-        {SIZES.map((size) => (
+        {SIZES.map(({ size, label: sizeLabel }) => (
           <div key={size} className="ds-row">
-            {VARIANTS.map((variant) => (
+            {VARIANTS.map(({ variant, label }) => (
               <Button key={variant} variant={variant} size={size}>
-                {variant} {size}
+                {label} {sizeLabel.toLowerCase()} <code>{variant}</code>
               </Button>
             ))}
           </div>
