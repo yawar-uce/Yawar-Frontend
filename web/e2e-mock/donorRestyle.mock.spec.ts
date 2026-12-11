@@ -1,4 +1,5 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
+import { test } from './fixtures';
 import { expectNoSeriousA11yViolations } from './a11y';
 import { mockBackend } from './mockBackend';
 

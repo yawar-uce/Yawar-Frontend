@@ -1,6 +1,7 @@
 import { POINT_FIXED, POINT_NO_SLOTS, POINT_SECOND_PAGE, POINT_TEMPORARY } from '@yawar/shared/testing';
 import type { PointResponse } from '@yawar/shared';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
+import { test } from './fixtures';
 import { expectNoSeriousA11yViolations } from './a11y';
 import { mockBackend } from './mockBackend';
 

@@ -1,4 +1,5 @@
-import { expect, test, type Page, type Route } from '@playwright/test';
+import { expect, type Page, type Route } from '@playwright/test';
+import { test } from './fixtures';
 import { expectNoSeriousA11yViolations } from './a11y';
 
 // A slow or unreachable Keycloak must not keep the app waiting for ever (YAW-247, ADR-031): the public pages render at once,

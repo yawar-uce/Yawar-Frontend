@@ -1,7 +1,8 @@
 import { pointLabel } from '@yawar/shared/preferredPoint';
 import { POINT_FIXED, POINT_NO_SLOTS, POINT_SECOND_PAGE, POINT_TEMPORARY } from '@yawar/shared/testing';
 import { POINT_GONE_ID } from '@yawar/shared/testing/donors';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
+import { test } from './fixtures';
 import { expectNoSeriousA11yViolations } from './a11y';
 import { mockBackend, type Backend } from './mockBackend';
 
