@@ -124,3 +124,88 @@
   }
 }
 
+/* ---------- Field, TextInput, Select ---------- */
+
+.ui-field {
+  margin-bottom: var(--space-4);
+}
+
+.ui-field__label {
+  display: block;
+  margin-bottom: var(--space-1);
+  font-weight: 700;
+}
+
+.ui-field__required {
+  font-weight: 400;
+  color: var(--text-muted);
+}
+
+.ui-field__hint {
+  margin: 0 0 var(--space-2);
+  font-size: var(--step--1);
+  color: var(--text-muted);
+}
+
+.ui-field__error {
+  margin: var(--space-2) 0 0;
+  font-size: var(--step--1);
+  font-weight: 700;
+  color: var(--danger-fg);
+}
+
+input.ui-input,
+select.ui-input {
+  display: block;
+  width: 100%;
+  min-height: 2.75rem;
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  font: inherit;
+  color: var(--text);
+  background: var(--surface);
+  border: 2px solid var(--border-strong);
+  border-radius: var(--radius-md);
+}
+
+input.ui-input:hover,
+select.ui-input:hover {
+  border-color: var(--text);
+}
+
+input.ui-input[aria-invalid='true'],
+select.ui-input[aria-invalid='true'] {
+  border-color: var(--danger-fg);
+}
+
+input.ui-input:disabled,
+select.ui-input:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.ui-select {
+  position: relative;
+  display: block;
+}
+
+.ui-select select.ui-input {
+  padding-right: var(--space-6);
+  appearance: none;
+}
+
+/* Chevron drawn with borders so it follows the theme through currentColor. */
+.ui-select::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  right: var(--space-4);
+  width: 0.5rem;
+  height: 0.5rem;
+  color: var(--text);
+  pointer-events: none;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: translateY(-70%) rotate(45deg);
+}
+
