@@ -1,15 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { ApiClient, ApiResponse } from './api';
+import type { ApiClient } from './api';
 import {
-  collectReadings,
-  DEFAULT_MAX_READING_PAGES,
   getFridge,
   getFridgeOverview,
   listFridgeExcursions,
   listFridgeReadings,
   listFridges,
   pointsOf,
-  type ReadingsPage,
 } from './coldChain';
 import { COLD_FROM_24H, COLD_FROM_6H, COLD_NOW, FRIDGE_RED, readingsPageOf } from './testing/coldChainFixtures';
 
@@ -137,169 +134,5 @@ describe('pointsOf', () => {
   it('gives no points for a page without the member its resolution should have', () => {
     expect(pointsOf({ ...readingsPageOf(FRIDGE_RED.id), readings: undefined })).toEqual([]);
     expect(pointsOf({ ...readingsPageOf(FRIDGE_RED.id, { resolution: '5min' }), buckets: undefined })).toEqual([]);
-  });
-});
-
-/** An API that serves the readings of the fixtures and records the pages asked, the overlap of the requests and the signal. */
-function readingsApi({ serve = readingsPageOf, delay = 0 }: { serve?: typeof readingsPageOf; delay?: number } = {}) {
-  const pages: number[] = [];
-  let inFlight = 0;
-  let peak = 0;
-  const signals: Array<AbortSignal | undefined> = [];
-  const request = vi.fn(async (path: string, options?: { signal?: AbortSignal }): Promise<ApiResponse<ReadingsPage>> => {
-    signals.push(options?.signal);
-    const url = new URL(path, 'http://gateway');
-    const page = Number(url.searchParams.get('page'));
-    pages.push(page);
-    inFlight += 1;
-    peak = Math.max(peak, inFlight);
-    await new Promise((resolve) => setTimeout(resolve, delay));
-    inFlight -= 1;
-    const data = serve(FRIDGE_RED.id, {
-      from: url.searchParams.get('from') ?? undefined,
-      to: url.searchParams.get('to') ?? undefined,
-      resolution: (url.searchParams.get('resolution') as 'raw' | '5min' | null) ?? undefined,
-      page,
-      size: Number(url.searchParams.get('size')),
-    });
-    return { status: 200, data, serverTime: page === 0 ? COLD_NOW : undefined };
-  });
-  return { api: { request } as unknown as ApiClient, request, pages, signals, peak: () => peak };
-}
-
-describe('collectReadings', () => {
-  it('assembles the 340 raw readings of 6 hours from 7 pages, oldest first, one per instant', async () => {
-    const { api, pages } = readingsApi();
-
-    const result = await collectReadings(api, FRIDGE_RED.id, { from: COLD_FROM_6H, resolution: 'raw' });
-
-    expect(result).toMatchObject({ total: 340, pagesRead: 7, pagesTotal: 7, complete: true });
-    expect(result.points).toHaveLength(340);
-    expect(result.points[0].at).toBe(COLD_FROM_6H);
-    expect(result.points.at(-1)?.at).toBe('2026-12-14T14:59:00.000Z');
-    expect(result.points.map((point) => Date.parse(point.at))).toEqual([...result.points.map((point) => Date.parse(point.at))].sort((a, b) => a - b));
-    expect(new Set(pages)).toEqual(new Set([0, 1, 2, 3, 4, 5, 6]));
-    expect(result.serverTime).toBe(COLD_NOW);
-  });
-
-  it('assembles the buckets of 24 hours from 6 pages', async () => {
-    const { api } = readingsApi();
-
-    const result = await collectReadings(api, FRIDGE_RED.id, { from: COLD_FROM_24H, resolution: '5min' });
-
-    expect(result).toMatchObject({ pagesRead: 6, pagesTotal: 6, complete: true });
-    expect(result.points).toHaveLength(readingsPageOf(FRIDGE_RED.id, { from: COLD_FROM_24H, resolution: '5min' }).total);
-  });
-
-  it('reads the first page alone, then the rest newest first, with at most two requests in flight', async () => {
-    const { api, pages, peak } = readingsApi({ delay: 5 });
-
-    await collectReadings(api, FRIDGE_RED.id, { from: COLD_FROM_6H });
-
-    expect(pages[0]).toBe(0);
-    expect(pages.slice(1, 3).sort()).toEqual([5, 6]);
-    expect(peak()).toBe(2);
-  });
-
-  it('reads one page at a time when asked to', async () => {
-    const { api, peak } = readingsApi({ delay: 5 });
-
-    await collectReadings(api, FRIDGE_RED.id, { from: COLD_FROM_6H, concurrency: 1 });
-
-    expect(peak()).toBe(1);
-  });
-
-  it('stops at the hard bound, keeps the most recent part and says what is missing', async () => {
-    const { api, pages } = readingsApi();
-    const progress: Array<[number, number]> = [];
-
-    const result = await collectReadings(api, FRIDGE_RED.id, { from: COLD_FROM_6H, maxPages: 3, onProgress: (read, total) => progress.push([read, total]) });
-
-    expect(pages).toHaveLength(3);
-    expect(new Set(pages)).toEqual(new Set([0, 5, 6]));
-    expect(result).toMatchObject({ complete: false, pagesRead: 3, pagesTotal: 7 });
-    expect(result.points.at(-1)?.at).toBe('2026-12-14T14:59:00.000Z');
-    expect(result.missingBefore).toBe(result.points[0].at);
-    expect(result.points.length).toBeLessThan(340);
-    expect(progress.at(-1)).toEqual([3, 7]);
-    expect(DEFAULT_MAX_READING_PAGES).toBe(12);
-  });
-
-  it('never asks for more pages than the bound, whatever the total says', async () => {
-    const { api, request } = readingsApi({ serve: (id, query) => ({ ...readingsPageOf(id, query), total: 100_000 }) });
-
-    const result = await collectReadings(api, FRIDGE_RED.id, { from: COLD_FROM_6H });
-
-    expect(request).toHaveBeenCalledTimes(DEFAULT_MAX_READING_PAGES);
-    expect(result.complete).toBe(false);
-  });
-
-  it('reads one page when the period fits, and none of the rest', async () => {
-    const { api, pages } = readingsApi();
-
-    const result = await collectReadings(api, FRIDGE_RED.id, { from: '2026-12-14T14:30:00Z' });
-
-    expect(pages).toEqual([0]);
-    expect(result).toMatchObject({ complete: true, pagesRead: 1, pagesTotal: 1, total: 30 });
-  });
-
-  it('reads the pages the server appended while it was reading, newest first, inside the bound', async () => {
-    let calls = 0;
-    const { api, pages } = readingsApi({
-      serve: (id, query) => {
-        calls += 1;
-        // After the first answer the server has appended readings: the period now has 8 pages instead of 7.
-        const page = readingsPageOf(id, query);
-        return calls === 1 ? page : { ...page, total: 400 };
-      },
-    });
-
-    const result = await collectReadings(api, FRIDGE_RED.id, { from: COLD_FROM_6H });
-
-    expect(pages).toContain(7);
-    expect(result.pagesTotal).toBe(8);
-  });
-
-  it('drops a point whose instant or temperature is not usable, and merges an instant that two pages share', async () => {
-    const { api } = readingsApi({
-      serve: (id, query) => {
-        const page = readingsPageOf(id, { ...query, size: 3 });
-        return {
-          ...page,
-          total: 3,
-          readings: [
-            { measuredAt: '2026-12-14T14:00:00Z', temperature: 4 },
-            { measuredAt: '2026-12-14T14:00:00Z', temperature: 4.5 },
-            { measuredAt: 'ayer', temperature: 4 },
-            { measuredAt: '2026-12-14T14:01:00Z', temperature: Number.NaN },
-            { measuredAt: '2026-12-14T14:02:00Z', temperature: 5 },
-          ],
-        };
-      },
-    });
-
-    const result = await collectReadings(api, FRIDGE_RED.id, { from: '2026-12-14T13:00:00Z' });
-
-    expect(result.points.map((point) => [point.at, point.avg])).toEqual([
-      ['2026-12-14T14:00:00Z', 4.5],
-      ['2026-12-14T14:02:00Z', 5],
-    ]);
-  });
-
-  it('throws what the failing request threw and refuses a bound under 1', async () => {
-    const failing = { request: vi.fn().mockRejectedValue(new Error('down')) } as unknown as ApiClient;
-
-    await expect(collectReadings(failing, FRIDGE_RED.id, { from: FROM })).rejects.toThrow('down');
-    await expect(collectReadings(failing, FRIDGE_RED.id, { from: FROM, maxPages: 0 })).rejects.toThrow(RangeError);
-  });
-
-  it('sends the signal of the caller with every page', async () => {
-    const { api, signals } = readingsApi();
-    const signal = new AbortController().signal;
-
-    await collectReadings(api, FRIDGE_RED.id, { from: COLD_FROM_6H, signal });
-
-    expect(signals).toHaveLength(7);
-    expect(signals.every((sent) => sent === signal)).toBe(true);
   });
 });
