@@ -1,4 +1,6 @@
 import type { BrowserContext, Page, Route } from '@playwright/test';
+import type { PointPageResponse } from '../../shared/src/points';
+import { POINTS_PAGE_FIRST, POINTS_PAGE_LAST } from '../../shared/src/testing/appointmentsFixtures';
 
 /**
  * The backend of the web app without a backend (YAW-223): Keycloak and the API Gateway are answered by `page.route`, so
@@ -46,6 +48,12 @@ export interface Backend {
   /** Another session saved the profile: the ETag the app holds is now stale. */
   changedElsewhere(): void;
   profile(): Profile;
+  /** The pages GET /api/v1/donation-points serves, by page number (default: the two canonical pages). */
+  servePoints(pages: PointPageResponse[]): void;
+  /** The next `count` reads of the points answer `status` (problem+json, or an empty body for 401). */
+  failPoints(status: number, count?: number): void;
+  /** Adds X-Data-Age (seconds) to the points answers, like the gateway serving cached data. */
+  pointsDataAge(seconds: number | undefined): void;
   deleted(): boolean;
   signedIn(): boolean;
 }
@@ -94,7 +102,7 @@ export async function mockBackend(
     'Access-Control-Allow-Origin': origin,
     'Access-Control-Allow-Headers': 'authorization,content-type,if-match,accept,idempotency-key',
     'Access-Control-Allow-Methods': 'GET,PUT,POST,DELETE,OPTIONS',
-    'Access-Control-Expose-Headers': 'ETag,Content-Disposition,X-Data-Age',
+    'Access-Control-Expose-Headers': 'ETag,Content-Disposition,X-Data-Age,Retry-After',
   };
   let signedIn = startSignedIn;
   let deleted = false;
@@ -116,6 +124,10 @@ export async function mockBackend(
     consents: [{ purpose: 'DATA_PROCESSING', policyVersion: '1.0', grantedAt: '2026-12-01T10:00:00Z' }],
   };
   const etag = () => `"${version}"`;
+  // ms-appointments: the canonical payloads of @yawar/shared/testing, checked against the OpenAPI snapshot by its contract test.
+  let pointPages: PointPageResponse[] = [POINTS_PAGE_FIRST, POINTS_PAGE_LAST];
+  let pointFailures: { status: number; left: number } = { status: 0, left: 0 };
+  let pointsAge: number | undefined;
 
   // keycloak-js first asks an iframe of Keycloak whether the browser allows third-party cookies.
   await page.route(`${KEYCLOAK}/3p-cookies/step1.html`, (route) =>
@@ -175,6 +187,26 @@ export async function mockBackend(
       route.fulfill({ status, headers: { ...CORS, 'Content-Type': 'application/json', ...extra }, body: JSON.stringify(payload) });
 
     if (!headers.authorization?.startsWith('Bearer ')) return problem(route, 401, 'Unauthorized');
+    // ms-appointments: any signed-in user reads the points (HU-06), whatever the role.
+    if (path === '/api/v1/donation-points' && request.method() === 'GET') {
+      if (pointFailures.left > 0) {
+        pointFailures.left -= 1;
+        if (pointFailures.status === 401) return route.fulfill({ status: 401, headers: CORS });
+        return route.fulfill({
+          status: pointFailures.status,
+          headers: { ...CORS, 'Content-Type': 'application/problem+json', 'Retry-After': '1' },
+          body: JSON.stringify({
+            type: 'https://yawar.ec/problems/busy-try-again',
+            title: 'Servicio ocupado',
+            status: pointFailures.status,
+            detail: 'Inténtalo de nuevo en unos segundos.',
+          }),
+        });
+      }
+      const requested = Number(new URL(request.url()).searchParams.get('page') ?? 0);
+      const page = pointPages[requested] ?? { page: requested, size: 20, hasNext: false, items: [] };
+      return json(200, page, pointsAge === undefined ? {} : { 'X-Data-Age': String(pointsAge) });
+    }
     // Donor endpoints reject any token with a staff role, like ms-donors.
     if (roles.some((role) => role !== 'donor')) return problem(route, 403, 'Forbidden');
     if (deleted) return problem(route, 410, 'Gone');
@@ -221,6 +253,15 @@ export async function mockBackend(
       version += 1;
     },
     profile: () => profile,
+    servePoints: (pages) => {
+      pointPages = pages;
+    },
+    failPoints: (status, count = 1) => {
+      pointFailures = { status, left: count };
+    },
+    pointsDataAge: (seconds) => {
+      pointsAge = seconds;
+    },
     deleted: () => deleted,
     signedIn: () => signedIn,
   };
