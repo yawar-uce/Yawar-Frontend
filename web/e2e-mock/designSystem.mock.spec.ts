@@ -168,6 +168,21 @@ test('touch targets: every button, select, input and link button is at least 44 
   expect(small).toEqual([]);
 });
 
+for (const theme of ['Claro', 'Oscuro']) {
+  test(`buttons: a Lucide icon inside a button stays a 20 x 20 stroke glyph (${theme})`, async ({ page }) => {
+    await openPage(page);
+    await page.getByLabel('Tema').selectOption({ label: theme });
+    const svg = page.getByRole('button', { name: 'Con ícono' }).locator('svg');
+
+    await expect(svg).toHaveCount(1);
+    // jsdom cannot compute CSS: this guards the .ui-button__icon rule against filling the outline.
+    await expect(svg).toHaveCSS('fill', 'none');
+    const box = await svg.boundingBox();
+    expect(box?.width).toBe(20);
+    expect(box?.height).toBe(20);
+  });
+}
+
 test('brand: the favicon is served as an SVG image and the page links it', async ({ page, request }) => {
   await openPage(page);
 
