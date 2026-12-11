@@ -10,15 +10,15 @@ the step fails if either failed.
 are tested in `scripts/check-bundle-size.test.mjs` (exit 2 with no build, 1 over a budget, 0 inside it). JS and CSS are
 measured gzip level 9; fonts are woff2 (already compressed), so raw size. kB is 1000 bytes.
 
-| Budget | Limit | Measured 2026-12-10 | Headroom |
+| Budget | Limit | Measured 2026-12-11 | Headroom |
 |---|---|---|---|
-| Entry JS (`index-*.js`) | 130 kB | 109.7 kB | 18 % |
+| Entry JS (`index-*.js`) | 130 kB | 109.8 kB | 18 % |
 | Any lazy chunk (page or shared) | 10 kB | 4.5 kB (`DonorExport`) | a page may double; a chunk that swallows a library is caught |
 | Chunks named `vendor-chart-*` | 40 kB | none yet | for the chart library of the dashboards |
-| All lazy JS together (17 chunks) | 50 kB | 32.7 kB | 50 % (pages are added every sprint) |
-| All CSS | 9.5 kB | 7.9 kB | 17 % |
-| Initial load (entry + CSS of `index.html`) | 135 kB | 115.3 kB | 15 % |
-| Fonts of the first paint of `/` | 182 kB | 165.5 kB | 9 % |
+| All lazy JS together (17 chunks) | 50 kB | 32.7 kB | 53 % (pages are added every sprint) |
+| All CSS | 9.5 kB | 8.3 kB | 14 % |
+| Initial load (entry + CSS of `index.html`) | 135 kB | 115.7 kB | 17 % |
+| Fonts of the first paint of `/` | 182 kB | 165.5 kB | 10 % |
 
 Fonts of the first paint: the build has five woff2 (latin, latin-ext, vietnamese). The check reads the `@font-face` rules
 of the CSS that `index.html` loads and keeps those whose `unicode-range` covers Spanish text (A and the n with tilde: the
@@ -28,7 +28,7 @@ network list confirms it. A face without `unicode-range` would count as always l
 
 The `<link rel="preload" as="font">` of those two files (section 3) changes nothing here: the size check counts
 `modulepreload` links as part of the initial load and the fonts only through their own budget, so the preload is not
-counted twice (`scripts/check-bundle-size.test.mjs` pins it). The CSS grew 0.2 kB gzip since the first measure (the fallback `@font-face` rules and the hero boxes).
+counted twice (`scripts/check-bundle-size.test.mjs` pins it). The CSS grew 0.6 kB gzip since the first measure of 2026-12-10 (7.7 kB), with the rules added since: the fallback `@font-face` faces, the hero boxes and the header.
 
 When a limit is hit, find what grew before raising it; raise it in the same pull request, with the reason, and update this
 table. The biggest single item is the Bricolage latin font (131.5 kB, with the `wdth` and `opsz` axes); a `wght`-only file

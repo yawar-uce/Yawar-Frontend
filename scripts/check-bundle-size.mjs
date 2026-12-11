@@ -13,8 +13,8 @@ const KB = 1000;
 
 /**
  * Limits in bytes. JS and CSS are gzip (level 9); fonts are woff2, already compressed, so their raw size. Measured on
- * 2026-12-10 (see docs/performance.md): entry 109.3 kB, largest lazy chunk 4.5 kB, all lazy JS 32.7 kB, all CSS 7.7 kB,
- * initial load (entry + the CSS of index.html) 114.7 kB, fonts of the first paint of "/" 165.5 kB.
+ * 2026-12-11 (see docs/performance.md): entry 109.8 kB, largest lazy chunk 4.5 kB, all lazy JS 32.7 kB, all CSS 8.3 kB,
+ * initial load (entry + the CSS of index.html) 115.7 kB, fonts of the first paint of "/" 165.5 kB.
  *
  * By class:
  * - entryJs: the entry script, with 18 % of headroom.
@@ -22,7 +22,7 @@ const KB = 1000;
  *   page can double, a chunk that swallows a library is caught.
  * - chartChunk: chunks named `vendor-chart-*` (the chart library of the dashboards, not in the build yet) may weigh more.
  * - lazyTotal: all the lazy JS together, measured + 50 % of headroom, because pages are added every sprint.
- * - totalCss and initial: 15 to 20 % of headroom.
+ * - totalCss and initial: about 15 % of headroom (14 % and 17 %).
  * - fonts: the woff2 of the latin subsets that "/" loads on its first paint, measured + 10 %.
  */
 export const BUDGET = {

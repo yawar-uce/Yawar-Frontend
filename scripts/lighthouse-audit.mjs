@@ -2,13 +2,14 @@
 // Lighthouse audit of the web build (YAW-247): runs Lighthouse CI on a copy of web/dist whose Keycloak is a local stub, and
 // checks that what was audited is the real landing page.
 //
-// The guard is three audits, because one cannot see the failure this guard exists for. Public pages must paint whatever the
+// The guard is four audits, because one cannot see the failure this guard exists for. Public pages must paint whatever the
 // state of Keycloak, and an audit against a stub that answers instantly proves nothing about that (the page that waited for
 // Keycloak was green there):
-//   1. stub:  a Keycloak with no session that answers at once. Mobile, then desktop.
-//   2. down:  a closed port, so every request to Keycloak is refused. Mobile.
-//   3. hang:  the third-party-cookie check answers "supported" and the silent check-sso request (/auth) never gets an answer,
-//             the one case keycloak-js does not bound by itself. Mobile.
+//   1. stub, mobile:   a Keycloak with no session that answers at once.
+//   2. stub, desktop:  the same stub, on a desktop screen.
+//   3. down, mobile:   a closed port, so every request to Keycloak is refused.
+//   4. hang, mobile:   the third-party-cookie check answers "supported" and the silent check-sso request (/auth) never gets an
+//                      answer, the one case keycloak-js does not bound by itself.
 // The thresholds (median of 3, every category >= 0.9) and the landing check apply to all of them.
 //
 // Why a stub and a copy of the build: the app asks Keycloak (silent check-sso) on every load. Pointing the audit at a
@@ -22,7 +23,7 @@
 //
 // Usage (from web/, after the build and with CHROME_PATH set):
 //   node ../scripts/lighthouse-audit.mjs [--keycloak=all|stub|down|hang|dist]
-//   all (default): the three audits above. stub, down, hang: one of them, mobile and desktop. dist: the config.js of the
+//   all (default): the four audits above. stub, down, hang: one of them, mobile and desktop. dist: the config.js of the
 //   build as it is (whatever runs on localhost:8080).
 import { spawn as spawnChild } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
