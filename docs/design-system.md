@@ -661,8 +661,15 @@ Rules the dialog follows:
   appointment), a double click, keyboard only, Escape twice during a delayed POST, cancel, reschedule (412, `slot-full`,
   `not-eligible`), devices in Tokyo (ahead of Ecuador) and Los Angeles (behind it), axe in both themes on every screen and
   dialog, and 320 and 360 px with 44 px targets.
-- Not covered by the backend yet: against the real stack every donor gets 409 `donor-not-ready` (no gateway route and the
-  eligibility projection is not fed), so these scenarios only run on the simulated API.
+- `web/e2e/appointments.spec.ts` (with `support.ts`) is the real-stack twin: `npx playwright test e2e/appointments.spec.ts`
+  against the local stack, like `donor.spec.ts`. A new donor registers through the real screens; the journey reads Mis
+  citas and the points through the gateway (status 200, `ETag` in `Access-Control-Expose-Headers`), books, reschedules
+  with `If-Match` and cancels. A recruitment user, made with `E2E_KEYCLOAK_ADMIN_PASSWORD` (the variable `donor.spec.ts`
+  uses to clean up), creates two points of the run (capacity 4 and 1) and closes them afterwards; with the second one two
+  donors race for the last place (`slot-full`). Without that password the staff and race scenarios are skipped with that
+  reason, the journey uses a slot of an existing point, and when the stack has none it is marked fixme with the reason.
+  When ms-appointments still answers 409 `donor-not-ready` the journey checks the «Estamos preparando tu cuenta…» path and
+  is marked fixme with the annotation `blocked-by-backend`. All the accounts are `e2e.*@example.test`.
 
 ### Staff points management (`/staff/points`, HU-10, YAW-238)
 
