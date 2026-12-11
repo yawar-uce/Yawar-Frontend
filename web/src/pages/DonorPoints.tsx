@@ -1,17 +1,15 @@
-import { useInfiniteQuery } from '@tanstack/react-query';
-import {
-  effectiveRoles,
-  formatEcuadorHour,
-  groupSlotsByDay,
-  listDonationPoints,
-  summarizeSchedule,
-  type PointResponse,
-} from '@yawar/shared';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
+import { effectiveRoles, ecuadorDayKey, listDonationPoints, summarizeSchedule, type FreeSlot, type PointResponse } from '@yawar/shared';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { useApi } from '../api/context';
 import { useAuth } from '../auth/context';
 import { Alert, Button, buttonClassName, Card, EmptyState, ErrorState, LoadingState } from '../ui';
+import type { BookingOutcome } from './booking/BookingDialog';
+import { createBookingIntents, DONATION_POINTS_QUERY_KEY } from './booking/bookingFlow';
+import { bookedText, refreshNotice } from './booking/bookingMessages';
+import { EligibilityNotice } from './booking/EligibilityNotice';
+import { SlotPicker } from './booking/SlotPicker';
 import { isTransient, needsNewSignIn, statusOf } from './donorMessages';
 import {
   capitalizeFirst,
@@ -25,18 +23,32 @@ import {
   pointsErrorMessage,
   pointsOf,
   retryDelayMs,
-  seatsLabel,
   validityLabel,
 } from './pointsView';
 import './donor.css';
 import './points.css';
 
+// The confirmation dialog is only needed once a donor picks a slot, so it is a chunk of its own.
+const BookingDialog = lazy(() => import('./booking/BookingDialog').then((module) => ({ default: module.BookingDialog })));
+
 const headingId = (pointId: string) => `point-${pointId}`;
 
-/** One point: where it is, when it opens and the places left in the next days. Nothing here books yet (YAW-239). */
-function PointCard({ point }: { point: PointResponse }) {
+/** The slot the donor picked (step 1 of booking) and the point it belongs to. */
+interface Chosen {
+  point: PointResponse;
+  slot: FreeSlot;
+}
+
+/** What the page says after a booking dialog closed. `link` offers "Mis citas". */
+interface Notice {
+  tone: 'success' | 'warning';
+  text: string;
+  link: boolean;
+}
+
+/** One point: where it is, when it opens and the places left in the next days; a donor can book one of them. */
+function PointCard({ point, canBook, onPick }: { point: PointResponse; canBook: boolean; onPick: (point: PointResponse, slot: FreeSlot) => void }) {
   const schedule = summarizeSchedule(point.schedules);
-  const days = groupSlotsByDay(point.freeSlots.filter((slot) => slot.free > 0));
   const validity = validityLabel(point);
   const directions = directionsUrl(point.lat, point.lon);
 
@@ -69,26 +81,7 @@ function PointCard({ point }: { point: PointResponse }) {
       )}
 
       <h3 className="point__subtitle">Cupos de los próximos días</h3>
-      {days.length === 0 ? (
-        <p>{seatsLabel(0)} en los próximos días.</p>
-      ) : (
-        <ul className="point__days">
-          {days.map((day) => (
-            <li key={day.key}>
-              <span className="point__day">{capitalizeFirst(day.label)}</span>
-              <ul className="point__slots">
-                {day.slots.map((slot) => (
-                  <li key={slot.id}>
-                    <span className="point__time">{formatEcuadorHour(slot.startsAt)}</span>
-                    <span className="visually-hidden">: </span>
-                    <span className="point__seats">{seatsLabel(slot.free)}</span>
-                  </li>
-                ))}
-              </ul>
-            </li>
-          ))}
-        </ul>
-      )}
+      <SlotPicker point={point} action={canBook ? 'Reservar' : undefined} onPick={(slot) => onPick(point, slot)} />
 
       {directions && (
         <p className="point__directions">
@@ -102,20 +95,31 @@ function PointCard({ point }: { point: PointResponse }) {
   );
 }
 
-/** The open donation points with their schedule and free slots (HU-06). Any signed-in role may read them. */
+/** Where the focus goes once the page has changed: a point (by id), the message of "Cargar más", or the slots of a day. */
+type FocusTarget = { pointId: string } | 'status' | { slotsOf: { pointId: string; day: string } } | null;
+
+/**
+ * The open donation points with their schedule and free slots (HU-06). Any signed-in role may read them; a donor may also
+ * book one of the free slots (HU-07): choose the slot here, confirm in the dialog, read the result.
+ */
 export function DonorPoints() {
   const api = useApi();
   const { state, login } = useAuth();
+  const queryClient = useQueryClient();
   const heading = useRef<HTMLHeadingElement>(null);
   // The message that follows "Cargar más" when there is no new point to go to (the load failed, or held only repeats).
   const status = useRef<HTMLParagraphElement>(null);
-  // Where the focus goes once the result of "Cargar más" is on the page: a point (by id) or the status message. Read once.
-  const focusTarget = useRef<{ pointId: string } | 'status' | null>(null);
+  // Read once, by the effect that follows a change of the page.
+  const focusTarget = useRef<FocusTarget>(null);
   const [focusTick, setFocusTick] = useState(0);
   const [onlyRepeats, setOnlyRepeats] = useState(false);
+  // The Idempotency-Key of the booking in progress lives here, in memory, for as long as the page does.
+  const [intents] = useState(() => createBookingIntents());
+  const [picked, setPicked] = useState<Chosen | null>(null);
+  const [notice, setNotice] = useState<Notice | null>(null);
 
   const { data, error, refetch, fetchNextPage, hasNextPage, isFetchingNextPage, isFetchNextPageError } = useInfiniteQuery({
-    queryKey: ['donation-points'],
+    queryKey: DONATION_POINTS_QUERY_KEY,
     initialPageParam: 0,
     queryFn: ({ pageParam }) => listDonationPoints(api, { page: pageParam, size: POINTS_PAGE_SIZE }),
     getNextPageParam: (last) => (last.data.hasNext ? last.data.page + 1 : undefined),
@@ -132,16 +136,33 @@ export function DonorPoints() {
     heading.current?.focus();
   }, []);
 
-  // The button that was pressed may disappear (last page) and would leave the focus on the page: it goes to the first point
-  // the page added, or to the message that says why there is none. The target is used once, so a later change of the list
-  // never takes the focus.
+  // The button that was pressed may disappear (last page, or a slot that is gone) and would leave the focus on the page: it
+  // goes to a point, to the message that says why there is none, or to the slots of the same day. The target is used once,
+  // so a later change of the list never takes the focus.
   useEffect(() => {
     const target = focusTarget.current;
     focusTarget.current = null;
     if (target === null) return;
-    const element = target === 'status' ? status.current : document.getElementById(headingId(target.pointId))?.parentElement;
+    let element: HTMLElement | null | undefined;
+    if (target === 'status') {
+      element = status.current;
+    } else if ('slotsOf' in target) {
+      const { pointId, day } = target.slotsOf;
+      const ofPoint = `[data-slot-point="${pointId}"]`;
+      element =
+        document.querySelector<HTMLElement>(`${ofPoint}[data-slot-day="${day}"]`) ??
+        document.querySelector<HTMLElement>(ofPoint) ??
+        document.getElementById(headingId(pointId))?.parentElement;
+    } else {
+      element = document.getElementById(headingId(target.pointId))?.parentElement;
+    }
     (element ?? heading.current)?.focus();
   }, [focusTick]);
+
+  function moveFocusTo(target: Exclude<FocusTarget, null>) {
+    focusTarget.current = target;
+    setFocusTick((tick) => tick + 1);
+  }
 
   async function loadMore() {
     const before = points.length;
@@ -149,12 +170,35 @@ export function DonorPoints() {
     const result = await fetchNextPage();
     const after = result.data ? pointsOf(result.data.pages.map((page) => page.data)) : [];
     if (!result.isError && after.length > before) {
-      focusTarget.current = { pointId: after[before].id };
+      moveFocusTo({ pointId: after[before].id });
     } else {
-      focusTarget.current = 'status';
       setOnlyRepeats(!result.isError);
+      moveFocusTo('status');
     }
-    setFocusTick((tick) => tick + 1);
+  }
+
+  // Step 1 of booking: the donor chose a slot. Another slot than the one of the last confirmation is another intent.
+  function choose(point: PointResponse, slot: FreeSlot) {
+    intents.switchTo(slot.id);
+    setNotice(null);
+    setPicked({ point, slot });
+  }
+
+  async function closeBooking(outcome: BookingOutcome) {
+    const closed = picked;
+    setPicked(null);
+    if (closed === null) return;
+    const { point, slot } = closed;
+
+    if (outcome.kind === 'booked') {
+      setNotice({ tone: 'success', text: bookedText(point.name, outcome.appointment.startsAt), link: true });
+      moveFocusTo({ pointId: point.id });
+    } else if (outcome.kind === 'refresh') {
+      setNotice({ tone: 'warning', text: refreshNotice(outcome.failure, point.name), link: false });
+      // The slots on screen are out of date: read them again, then put the focus on what is left of the same point and day.
+      await queryClient.invalidateQueries({ queryKey: DONATION_POINTS_QUERY_KEY });
+      moveFocusTo({ slotsOf: { pointId: point.id, day: ecuadorDayKey(slot.startsAt) } });
+    }
   }
 
   return (
@@ -166,8 +210,19 @@ export function DonorPoints() {
         <Link to={isDonor ? '/donor' : '/staff'}>{isDonor ? 'Volver al portal del donante' : 'Volver al portal del personal'}</Link>
       </p>
       <p className="donor-note">
-        Los horarios son hora de Ecuador.{isDonor ? ' Pronto podrás reservar desde aquí.' : ''}
+        Los horarios son hora de Ecuador.{isDonor ? ' Elige un horario para reservar tu cita.' : ''}
       </p>
+
+      {isDonor && <EligibilityNotice />}
+      {/* Mounted with the page, empty, and filled after a booking: what it says is announced politely. */}
+      <div role="status" className="booking-notice">
+        {notice && (
+          <Alert tone={notice.tone} live={false}>
+            <p>{notice.text}</p>
+            {notice.link && <Link to="/donor/appointments">Ver mis citas</Link>}
+          </Alert>
+        )}
+      </div>
 
       {!data && !error && <LoadingState label="Cargando los puntos…" />}
 
@@ -196,7 +251,7 @@ export function DonorPoints() {
             <ul className="points-list">
               {points.map((point) => (
                 <li key={point.id}>
-                  <PointCard point={point} />
+                  <PointCard point={point} canBook={isDonor} onPick={choose} />
                 </li>
               ))}
             </ul>
@@ -222,6 +277,12 @@ export function DonorPoints() {
             </div>
           )}
         </>
+      )}
+
+      {isDonor && picked && (
+        <Suspense fallback={null}>
+          <BookingDialog point={picked.point} slot={picked.slot} intents={intents} onClose={(outcome) => void closeBooking(outcome)} />
+        </Suspense>
       )}
     </div>
   );
