@@ -119,7 +119,7 @@ describe('Mis citas: cancel', () => {
     expect(calls.filter((call) => call.method === 'DELETE').map((call) => call.path)).toEqual([`/api/v1/appointments/${APPOINTMENT_BOOKED.id}`]);
     await waitFor(() => expect(listReads()).toHaveLength(2));
     await waitFor(() => expect(screen.getByText('No tienes citas próximas.')).toBeDefined());
-    expect(document.activeElement).toBe(heading());
+    await waitFor(() => expect(document.activeElement).toBe(heading()));
     expect(screen.queryByRole('button', { name: CANCEL })).toBeNull();
   });
 
@@ -132,7 +132,7 @@ describe('Mis citas: cancel', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'No, mantener cita' }));
 
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    expect(document.activeElement).toBe(opener);
+    await waitFor(() => expect(document.activeElement).toBe(opener));
     expect(calls.some((call) => call.method === 'DELETE')).toBe(false);
     expect(within(screen.getByRole('status')).queryByRole('paragraph')).toBeNull();
   });
@@ -150,7 +150,7 @@ describe('Mis citas: cancel', () => {
 
     expect(notice.closest('[role="status"]')).not.toBeNull();
     await waitFor(() => expect(listReads()).toHaveLength(2));
-    expect(document.activeElement).toBe(heading());
+    await waitFor(() => expect(document.activeElement).toBe(heading()));
   });
 });
 
@@ -160,17 +160,18 @@ describe('Mis citas: reschedule', () => {
     fireEvent.click(await screen.findByRole('button', { name: RESCHEDULE }));
 
     fireEvent.click(await screen.findByRole('button', { name: 'Reprogramar para el lunes 14 de diciembre a las 08:30, 1 cupo' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Confirmar cambio' }));
-    await screen.findByRole('dialog', { name: 'Tu cita se cambió' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Confirmar reprogramación' }));
+    await screen.findByRole('dialog', { name: 'Tu cita se reprogramó' });
     fireEvent.click(screen.getByRole('button', { name: 'Cerrar' }));
 
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    const notice = await screen.findByText('Tu cita se cambió a Cruz Roja Quito el lunes 14 de diciembre a las 08:30 (hora de Ecuador).');
-    expect(notice.closest('[role="status"]')).not.toBeNull();
+    const notice = await screen.findByText('Tu cita se reprogramó para Cruz Roja Quito el lunes 14 de diciembre a las 08:30 (hora de Ecuador).');
+    // The dialog already announced this sentence: the page shows it in no live region of its own.
+    expect(notice.closest('[role="status"], [role="alert"], [aria-live]')).toBeNull();
     expect(calls.filter((call) => call.method === 'PUT').map((call) => call.ifMatch)).toEqual(['"0"']);
     await waitFor(() => expect(listReads()).toHaveLength(2));
     await waitFor(() => expect(screen.getByText('Lunes 14 de diciembre de 2026 a las 08:30')).toBeDefined());
-    expect(document.activeElement).toBe(heading());
+    await waitFor(() => expect(document.activeElement).toBe(heading()));
   });
 
   it('returns the focus to the button that opened the dialog when the donor closes it with no change', async () => {
@@ -183,6 +184,6 @@ describe('Mis citas: reschedule', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Cerrar diálogo' }));
 
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    expect(document.activeElement).toBe(opener);
+    await waitFor(() => expect(document.activeElement).toBe(opener));
   });
 });
