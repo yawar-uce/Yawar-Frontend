@@ -69,6 +69,45 @@ describe('App', () => {
     expect(home.textContent).toBe('Yawar');
   });
 
+  it('has a footer landmark outside main, with the consent and LOPDP note, on every route', async () => {
+    renderApp('/nope', anonymous);
+    await heading('Página no encontrada');
+
+    const footer = screen.getByRole('contentinfo');
+
+    expect(footer.closest('main')).toBeNull();
+    expect(footer.textContent).toMatch(/consentimiento/);
+    expect(footer.textContent).toMatch(/LOPDP/);
+    expect(footer.textContent).toContain('Red de gestión de donación de sangre del Ecuador.');
+  });
+
+  it('gives a visitor the sign-up and sign-in links in the footer, with names different from the header', async () => {
+    const { client } = renderApp('/', anonymous);
+    await heading(/Dona sangre en Ecuador/);
+
+    const footer = within(screen.getByRole('contentinfo'));
+    fireEvent.click(footer.getByRole('button', { name: 'Ya tengo cuenta' }));
+
+    expect(footer.getByRole('link', { name: 'Registrarme como donante' }).getAttribute('href')).toBe('/signup');
+    expect(client.login).toHaveBeenCalledWith('/');
+  });
+
+  it('keeps the footer free of visitor links for a signed-in user', async () => {
+    renderApp('/donor', signedIn('donor'));
+    await heading('Portal del donante');
+
+    const footer = within(screen.getByRole('contentinfo'));
+
+    expect(footer.queryByRole('link')).toBeNull();
+    expect(footer.queryByRole('button')).toBeNull();
+  });
+
+  it('shows no footer while the session is checked', () => {
+    renderApp('/', () => new Promise(() => {}));
+
+    expect(screen.queryByRole('contentinfo')).toBeNull();
+  });
+
   it('explains that the identity service is unreachable', async () => {
     renderApp('/', () => Promise.reject(new Error('down')));
 

@@ -2,6 +2,7 @@ import { STAFF_ROLES } from '@yawar/shared';
 import { lazy, Suspense, type ComponentType } from 'react';
 import { Link, Navigate, Route, Routes } from 'react-router';
 import { Logo } from './brand/Logo';
+import { SiteFooter } from './brand/SiteFooter';
 import { useAuth } from './auth/context';
 import { RequireRole } from './auth/RequireRole';
 import { readReturnTo } from './auth/returnTo';
@@ -44,6 +45,13 @@ export function App() {
           <Link className="brand" to="/" aria-label="Yawar, inicio">
             <Logo />
           </Link>
+          {/* Same-size empty boxes while the session is checked, so the controls do not push the theme selector around. */}
+          {state.status === 'loading' && (
+            <>
+              <span className="push header-placeholder header-placeholder--link" aria-hidden="true" />
+              <span className="header-placeholder header-placeholder--button" aria-hidden="true" />
+            </>
+          )}
           {state.status === 'authenticated' && (
             <>
               <span className="who">{state.session.name}</span>
@@ -80,10 +88,7 @@ export function App() {
           <Routes>
             <Route path="/" element={<Home />} />
             <Route path="/callback" element={<Navigate to={readReturnTo()} replace />} />
-            <Route
-              path="/design-system"
-              element={<DesignSystem />}
-            />
+            <Route path="/design-system" element={<DesignSystem />} />
             <Route
               path="/signup"
               element={state.status === 'anonymous' ? <SignUp /> : <Navigate to="/" replace />}
@@ -148,6 +153,8 @@ export function App() {
           </Routes>
         )}
       </main>
+      {/* Not while the session is checked: nothing below the header moves when the page appears. */}
+      {state.status !== 'loading' && <SiteFooter />}
     </>
   );
 }

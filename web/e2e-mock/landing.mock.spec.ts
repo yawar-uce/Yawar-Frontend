@@ -45,9 +45,9 @@ for (const { name, width, height } of VIEWPORTS) {
     test('every button and button-link is at least 44 px', async ({ page }) => {
       await openLanding(page);
 
-      const controls = page.locator('main .ui-button, main .home-footer__links a');
+      const controls = page.locator('main .ui-button, .site-footer .ui-button');
       const count = await controls.count();
-      expect(count).toBeGreaterThanOrEqual(5);
+      expect(count).toBeGreaterThanOrEqual(6);
       for (let index = 0; index < count; index += 1) {
         const box = await controls.nth(index).boundingBox();
         expect(box, `control ${index}`).not.toBeNull();
@@ -114,11 +114,12 @@ test('a visitor never calls the API from the home page', async ({ page }) => {
   const backend = await openLanding(page);
 
   await page.getByRole('heading', { level: 2, name: 'Puntos de donación' }).scrollIntoViewIfNeeded();
+  await page.waitForLoadState('networkidle');
 
   expect(backend.calls).toEqual([]);
 });
 
-test('the illustration reserves its space before it loads (no layout shift)', async ({ page }) => {
+test('the illustration keeps its 6:5 aspect ratio', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 740 });
   await openLanding(page);
 
@@ -129,3 +130,83 @@ test('the illustration reserves its space before it loads (no layout shift)', as
   expect(box!.width / box!.height).toBeCloseTo(480 / 400, 1);
   await expect(art).toHaveAttribute('aria-hidden', 'true');
 });
+
+test('the page has a footer landmark (contentinfo) outside main', async ({ page }) => {
+  await openLanding(page);
+
+  const footer = page.getByRole('contentinfo');
+
+  await expect(footer).toBeVisible();
+  await expect(footer).toContainText('Red de gestión de donación de sangre del Ecuador.');
+  await expect(page.locator('main').getByRole('contentinfo')).toHaveCount(0);
+  await expectNoSeriousA11yViolations(page);
+});
+
+test('the three value icons start at the same height on a laptop', async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await openLanding(page);
+
+  const tops = await page.locator('.home-value__icon').evaluateAll((icons) =>
+    icons.map((icon) => icon.getBoundingClientRect().top),
+  );
+
+  expect(tops).toHaveLength(3);
+  expect(Math.max(...tops) - Math.min(...tops)).toBeLessThanOrEqual(1);
+});
+
+test('the hero buttons sit side by side on a laptop and a desktop', async ({ page }) => {
+  for (const width of [1024, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await openLanding(page);
+
+    const boxes = await page.locator('.home-hero .ui-button').evaluateAll((buttons) =>
+      buttons.map((button) => {
+        const { x, y } = button.getBoundingClientRect();
+        return { x, y };
+      }),
+    );
+
+    expect(boxes, `buttons at ${width}`).toHaveLength(2);
+    expect(Math.abs(boxes[0].y - boxes[1].y), `same row at ${width}`).toBeLessThanOrEqual(1);
+    expect(boxes[1].x).toBeGreaterThan(boxes[0].x);
+  }
+});
+
+test('the footer actions share the same left edge on a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await openLanding(page);
+
+  const lefts = await page.locator('.site-footer__links > *').evaluateAll((controls) =>
+    controls.map((control) => control.getBoundingClientRect().left),
+  );
+
+  expect(lefts).toHaveLength(2);
+  expect(Math.abs(lefts[0] - lefts[1])).toBeLessThanOrEqual(1);
+});
+
+for (const { width, height } of [
+  { width: 390, height: 844 },
+  { width: 1440, height: 900 },
+]) {
+  test(`loading the home page at ${width}x${height} causes no layout shift (CLS < 0.1)`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    // Buffered entries are summed from the first paint, so the observer can start late without losing any shift.
+    await page.addInitScript(() => {
+      const state = { cls: 0 };
+      (window as unknown as { __cls: typeof state }).__cls = state;
+      new PerformanceObserver((list) => {
+        for (const entry of list.getEntries() as unknown as Array<{ value: number; hadRecentInput: boolean }>) {
+          if (!entry.hadRecentInput) state.cls += entry.value;
+        }
+      }).observe({ type: 'layout-shift', buffered: true });
+    });
+    await mockBackend(page, ['donor'], undefined, { startSignedIn: false });
+    await page.goto('/');
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await page.waitForLoadState('networkidle');
+
+    const cls = await page.evaluate(() => (window as unknown as { __cls: { cls: number } }).__cls.cls);
+
+    expect(cls).toBeLessThan(0.1);
+  });
+}
