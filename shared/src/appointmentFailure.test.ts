@@ -85,9 +85,14 @@ describe('appointmentFailure: by the status when there is no usable code', () =>
     expect(appointmentFailure(error)).toEqual(expected);
   });
 
-  it('gives "unreachable" for anything that is not an ApiError (a timeout or a programming error)', () => {
-    expect(appointmentFailure(new TypeError('failed'))).toEqual({ kind: 'unreachable' });
-    expect(appointmentFailure(undefined)).toEqual({ kind: 'unreachable' });
+  it('gives "unknown" for anything that is not an ApiError: a programming error is not a lost answer', () => {
+    expect(appointmentFailure(new TypeError('failed'))).toEqual({ kind: 'unknown', status: 0 });
+    expect(appointmentFailure(new RangeError('The Idempotency-Key must be 8 to 64 characters'))).toEqual({ kind: 'unknown', status: 0 });
+    expect(appointmentFailure(undefined)).toEqual({ kind: 'unknown', status: 0 });
+  });
+
+  it('keeps "unreachable" for the ApiError with status 0 that the client makes of a timeout or a lost connection', () => {
+    expect(appointmentFailure(new ApiError(0))).toEqual({ kind: 'unreachable' });
   });
 
   it('puts 401 before the code: an expired session is never read as another problem', () => {

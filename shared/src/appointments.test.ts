@@ -89,6 +89,19 @@ describe('bookAppointment', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it('reads a refused key as a programming error, never as an answer that may have been lost', () => {
+    const { api } = clientWith();
+    let thrown: unknown;
+    try {
+      void bookAppointment(api, SLOT, 'short');
+    } catch (error) {
+      thrown = error;
+    }
+
+    expect(thrown).toBeInstanceOf(RangeError);
+    expect(appointmentFailure(thrown)).toEqual({ kind: 'unknown', status: 0 });
+  });
+
   it('turns a 409 slot-full into the typed failure', async () => {
     const { api } = clientWith(() => problem(409, PROBLEM_SLOT_FULL));
 

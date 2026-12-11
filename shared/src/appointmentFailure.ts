@@ -1,3 +1,4 @@
+import { ApiError } from './api';
 import { parseProblem } from './problem';
 
 /**
@@ -43,8 +44,13 @@ export type AppointmentFailure =
 
 export type AppointmentFailureKind = AppointmentFailure['kind'];
 
-/** Reads any error thrown by the appointments calls. */
+/**
+ * Reads any error thrown by the appointments calls. The API client turns every failure of the exchange (no answer, a timeout)
+ * into an ApiError with status 0, so an error of another kind is a programming error (an Idempotency-Key refused before sending,
+ * a bug): nothing left the device, so it must never be read as "unreachable", whose repeat advice is about a lost answer.
+ */
 export function appointmentFailure(error: unknown): AppointmentFailure {
+  if (!(error instanceof ApiError)) return { kind: 'unknown', status: 0 };
   const { status, code, nextEligibleDate, retryAfterSeconds } = parseProblem(error);
 
   if (status === 0) return { kind: 'unreachable' };
