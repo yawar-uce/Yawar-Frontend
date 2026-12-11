@@ -847,8 +847,9 @@ no story gives them the screen (the API answers 403 to them). It is built on the
 
 - `GET /fridges/summary`: the counts of the **whole fleet** taken by one statement (tiles and the sentence of the polite region);
 - `GET /fridges?status&page&size`: the units, **filtered and paged by the server**, by label; «Cargar más» asks for the next page;
-- `GET /fridges?status=EXCURSION`: the fridges in excursion, in pages of 50 and **at most four pages**; if the bound cuts it the
-  section says «Lista incompleta: se leyeron solo N de M…» and points at the status filter.
+- `GET /fridges?status=EXCURSION`: the fridges in excursion, in pages of 50 and **at most four pages**; **every** unit the server
+  returns is kept (once, by id, even if it moves between pages while they are read); if the bound cuts it the section says
+  «Lista incompleta: se leyeron solo N de M…» and points at the status filter.
 
 The **server decides** the status, the last reading, the open excursion (`exceededAllowedTime`) and the silence; the client
 derives none of them and sorts nothing by status (the order is the server's, by label). Opening the screen with a 50-fridge fleet
@@ -859,8 +860,15 @@ makes exactly three requests, none of them for readings.
 - **Tiles.** Four in a `<dl>`: Unidades, En rango, En excursión, Sin datos, each with an icon and its words; only «En excursión»
   above zero is tinted. They are the fleet's, whatever page of units is loaded.
 - **Open excursions.** One card per fridge: «En excursión desde hoy 09:02» (Ecuador time, relative to the server's now,
-  `generatedAt`), the duration the server computed, the last reading, the range and, when the server says so, «Tiempo permitido:
-  Superado: las unidades quedaron en cuarentena».
+  `generatedAt`), the duration the server computed, the last reading and the range. The server says `EXCURSION` also when the
+  last fresh reading is out of range before an excursion is registered: that unit has **no `openExcursion`** and gets a card
+  too, «Fuera de rango (excursión aún no registrada)», with its last reading and no duration. «No hay excursiones abiertas» is
+  said only when the server returns none **and** the summary counts none; when the summary counts units the list does not
+  show, a warning says so («El resumen cuenta N unidades en excursión, pero la lista aún no las muestra…»).
+- **Allowed time exceeded.** When the server says `exceededAllowedTime`, the status chip of the card and of the row gets a second
+  chip, icon (`CircleX`) plus «Tiempo permitido superado» (a heavier border, never colour alone), and the summary has a line with
+  `openExceededAllowedTime` («1 excursión abierta superó el tiempo permitido: sus unidades están en cuarentena.»).
+- **Totals and lists.** They are read apart: «Los totales y las listas pueden diferir unos segundos.»
 - **An open excursion wins over silence.** A silent unit in excursion says «En excursión» and, as a separate line,
   «sin lecturas desde hoy 09:20»; «Sin datos» is only for a silent unit with no open excursion.
 - **Units.** A table from 60 rem (the label is the row header, the component under it) and cards below it, one DOM. Columns: range,
@@ -872,6 +880,9 @@ makes exactly three requests, none of them for readings.
   the typed seam is kept and tested. That is the pending part (Socket.IO is not a dependency).
 - **Age.** «Actualizado hace N s» is `X-Data-Age` or, when the gateway exposes its `Date`, the difference between that and the
   `generatedAt` of the counts, plus the time since the answer arrived (a difference on the device clock, never its absolute time).
+  It is the **worst of the three reads** (counts, list, open excursions): the oldest answer and the largest server age count.
+  When a refresh of any of them fails while the old data stays on screen, a visible warning says «No pudimos actualizar la
+  cadena de frío», shows how old the data is and offers «Reintentar» (the old data is never hidden).
 - **No polling.** It reads on opening, on «Actualizar», when the window returns to the foreground (30 s stale time) and on an
   alert of the transport.
 - **Failures.** No counts: `ErrorState` with «Reintentar» (a 503 is tried once more by itself) or «Ingresar de nuevo» after a 401;
