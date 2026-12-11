@@ -101,7 +101,8 @@
   flex: none;
 }
 
-.ui-button__icon svg {
+/* Lucide icons (.ui-icon) are strokes with their own size; only a plain glyph svg gets the fill and em size. */
+.ui-button__icon svg:not(.ui-icon) {
   width: 1.25em;
   height: 1.25em;
   fill: currentColor;
