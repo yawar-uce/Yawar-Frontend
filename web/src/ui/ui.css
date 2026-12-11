@@ -529,3 +529,103 @@ body.ui-modal-open {
   height: 1.25rem;
   fill: currentColor;
 }
+
+/* ---------- Empty, loading and error states ---------- */
+
+.ui-state {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  align-items: center;
+  padding: var(--space-6) var(--space-4);
+  color: var(--text);
+  text-align: center;
+}
+
+.ui-state__title {
+  max-width: var(--measure);
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--step-1);
+  font-weight: 650;
+  line-height: 1.15;
+}
+
+.ui-state__detail {
+  max-width: var(--measure);
+  margin: 0;
+  color: var(--text-muted);
+}
+
+.ui-state__illustration {
+  color: var(--text-muted);
+}
+
+.ui-state__illustration svg {
+  max-width: 100%;
+  height: auto;
+}
+
+.ui-state__action {
+  margin-top: var(--space-2);
+}
+
+.ui-error {
+  background: var(--danger-bg);
+  border: 1px solid var(--danger);
+  border-radius: var(--radius-md);
+}
+
+.ui-error .ui-state__title {
+  color: var(--danger-fg);
+}
+
+.ui-error .ui-state__detail {
+  color: var(--danger-fg);
+}
+
+.ui-loading {
+  flex-direction: row;
+  justify-content: center;
+}
+
+.ui-loading__spinner {
+  flex: none;
+  width: 1.5rem;
+  height: 1.5rem;
+  border: 3px solid var(--border-strong);
+  border-top-color: var(--accent-text);
+  border-radius: var(--radius-full);
+  animation: ui-spin calc(var(--duration-slow) * 2) linear infinite;
+}
+
+.ui-loading__label {
+  color: var(--text-muted);
+}
+
+.ui-skeleton {
+  display: block;
+  width: 100%;
+  height: 1em;
+  background: var(--border);
+  border-radius: var(--radius-sm);
+  animation: ui-pulse calc(var(--duration-slow) * 4) var(--ease-standard) infinite alternate;
+}
+
+@keyframes ui-pulse {
+  from {
+    opacity: 1;
+  }
+
+  to {
+    opacity: 0.45;
+  }
+}
+
+/* Keep a static, still-visible indicator when motion is reduced. */
+@media (prefers-reduced-motion: reduce) {
+  .ui-loading__spinner,
+  .ui-skeleton {
+    animation: none;
+  }
+}

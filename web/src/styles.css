@@ -413,7 +413,7 @@ fieldset .check + .check {
   border-radius: var(--radius);
 }
 
-[role='alert']:not(.error, .ui-field__error, .ui-alert) {
+[role='alert']:not(.error, .ui-field__error, .ui-alert, .ui-error) {
   padding: 1rem 1.25rem;
   background: var(--sheet);
   border: 1px solid var(--rule);
@@ -421,11 +421,11 @@ fieldset .check + .check {
   border-radius: var(--radius);
 }
 
-[role='alert']:not(.error, .ui-field__error, .ui-alert) p:last-child {
+[role='alert']:not(.error, .ui-field__error, .ui-alert, .ui-error) p:last-child {
   margin-bottom: 0;
 }
 
-[role='alert']:not(.error, .ui-field__error, .ui-alert) button {
+[role='alert']:not(.error, .ui-field__error, .ui-alert, .ui-error) button {
   margin-top: 0.25rem;
 }
 
