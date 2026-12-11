@@ -1,13 +1,14 @@
 import { POINT_FIXED, POINT_SECOND_PAGE, POINTS_PAGE_EMPTY, POINTS_PAGE_ONLY, PROBLEM_INVALID_REQUEST } from '@yawar/shared/testing';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { expectNoSeriousA11yViolations } from './a11y';
 import { mockBackend } from './mockBackend';
 
 // The donation points screen (HU-06, YAW-238) with the API simulated by mockBackend. The payloads are the canonical fixtures
 // of @yawar/shared/testing, which shared/src/appointments.contract.test.ts validates against the OpenAPI snapshot of
-// ms-appointments (contracts/). Booking is the next task (YAW-239): nothing here reserves.
+// ms-appointments (contracts/). Reading only: what booking does is in appointments.mock.spec.ts (YAW-239).
 const h1 = (page: Page) => page.getByRole('heading', { level: 1, name: 'Puntos de donación' });
 const card = (page: Page, name: string) => page.getByRole('article', { name });
+const names = (buttons: Locator) => buttons.evaluateAll((elements) => elements.map((element) => element.getAttribute('aria-label')));
 const noHorizontalScroll = (page: Page) =>
   page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
 
@@ -38,28 +39,25 @@ test('the dashboard card opens the points: schedule, slots by Ecuador day and th
   await expect(fixed.getByText('Lunes a jueves', { exact: true })).toBeVisible();
   await expect(fixed.getByText('08:00 a 12:00, 14:00 a 20:00')).toBeVisible();
   await expect(fixed.getByText('Lunes 14 de diciembre', { exact: true })).toBeVisible();
-  await expect(fixed.getByText('08:00: 3 cupos', { exact: false })).toBeVisible();
+  await expect(fixed.getByRole('button', { name: 'Reservar el lunes 14 de diciembre a las 08:00, 3 cupos' })).toBeVisible();
 
   // The slots at 19:00 and 19:30 are already the 19th in UTC: they stay under Friday the 18th in Ecuador.
   const friday = fixed.getByText('Viernes 18 de diciembre', { exact: true }).locator('xpath=following-sibling::ul[1]');
-  await expect(friday.getByRole('listitem')).toHaveText(['18:30: 2 cupos', '19:00: 4 cupos', '19:30: 1 cupo']);
+  expect(await names(friday.getByRole('button'))).toEqual([
+    'Reservar el viernes 18 de diciembre a las 18:30, 2 cupos',
+    'Reservar el viernes 18 de diciembre a las 19:00, 4 cupos',
+    'Reservar el viernes 18 de diciembre a las 19:30, 1 cupo',
+  ]);
 
   const temporary = card(page, 'Jornada Universidad Central');
   await expect(temporary.getByText('Temporal')).toBeVisible();
   await expect(temporary.getByText('Del 14 de diciembre de 2026 al 18 de diciembre de 2026')).toBeVisible();
   await expect(card(page, 'Hospital Eugenio Espejo').getByText('Sin cupos en los próximos días.')).toBeVisible();
 
-  // Nothing books yet.
-  await expect(page.getByRole('button', { name: /reservar/i })).toHaveCount(0);
-  await expect(page.getByText('Pronto podrás reservar desde aquí.')).toBeVisible();
-
-  // The free slots are plain text rows: nothing to press, so no border or background that looks like a button.
-  const slot = fixed.getByText('08:00: 3 cupos', { exact: false }).first();
-  const look = await slot.evaluate((element) => {
-    const style = getComputedStyle(element);
-    return { border: style.borderTopWidth, background: style.backgroundColor, cursor: style.cursor };
-  });
-  expect(look).toEqual({ border: '0px', background: 'rgba(0, 0, 0, 0)', cursor: 'auto' });
+  // A donor gets a button for each free slot, and the screen no longer promises booking for later.
+  await expect(page.getByRole('button', { name: /^Reservar el / })).toHaveCount(6);
+  await expect(page.getByText('Pronto podrás reservar desde aquí.')).toHaveCount(0);
+  await expect(page.getByText('Elige un horario para reservar tu cita.')).toBeVisible();
 
   const read = backend.calls.filter((call) => call.path === '/api/v1/donation-points');
   expect(read).toHaveLength(1);
@@ -73,7 +71,11 @@ test.describe('a device in Tokyo', () => {
     await openDirect(page);
 
     const friday = card(page, 'Cruz Roja Quito').getByText('Viernes 18 de diciembre', { exact: true }).locator('xpath=following-sibling::ul[1]');
-    await expect(friday.getByRole('listitem')).toHaveText(['18:30: 2 cupos', '19:00: 4 cupos', '19:30: 1 cupo']);
+    expect(await names(friday.getByRole('button'))).toEqual([
+      'Reservar el viernes 18 de diciembre a las 18:30, 2 cupos',
+      'Reservar el viernes 18 de diciembre a las 19:00, 4 cupos',
+      'Reservar el viernes 18 de diciembre a las 19:30, 1 cupo',
+    ]);
     expect(await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone)).toBe('Asia/Tokyo');
   });
 });
