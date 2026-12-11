@@ -928,6 +928,21 @@ keeps the readings (or buckets) beyond the range, each with an icon and words (�
 rango»). The keyboard stops of the chart are said in the polite region of the page, never in the alert region; when the chart
 loses the focus the region is **emptied** (it does not say the summary again) and it says the summary only when the counts change.
 
+#### Tests of the cold chain (YAW-249)
+
+`StaffColdChain.test.tsx` and `StaffColdChainDetail.test.tsx` (states, the three reads, the 50-fridge fleet, paging, the filter,
+silence inside an excursion, freshness, no polling, alerts, every failure, the detail, the table, focus), `detailModel.test.ts`,
+and `App.test.tsx` (the guard per role). **End to end (mock):** `coldChain.mock.spec.ts` against `coldChainBackend.ts`, a
+simulated service written by hand from the published contract (summary, list with the status filter and paging, detail,
+excursions and readings with resolution and paging, 403 with an empty body for other roles, 404 `fridge-not-found`, 400 for a bad
+period) whose every body is validated against it (`contractGuard.ts`). It asserts the requests: **a fleet of 50 refrigerators
+opens with 3 requests and none for readings**, and a unit opened afterwards makes 7 pages of raw readings (from the server's now,
+no `to`). It also covers the flow «el panel con una excursión», a silent unit in excursion, the five roles that cannot enter,
+axe in both themes, widths 320 to 1440 without horizontal scroll, 44 px targets and a device in Asia/Tokyo that still reads
+Ecuador time. Four visual baselines (`cold-chain-{mobile,desktop}.png`, `cold-chain-unit-{mobile,desktop}.png`) with a fixed
+clock and fixed data. **Looked at:** the empty assertive region drew a red empty box (the global `[role=alert]` style), so while it
+is empty it is visually hidden but stays in the page for assistive technology.
+
 ### Chart tokens and the temperature chart (YAW-249)
 
 The temperature chart (`web/src/ui/chart/`, hand-written SVG, no chart library) follows the dataviz rules: one y axis in
