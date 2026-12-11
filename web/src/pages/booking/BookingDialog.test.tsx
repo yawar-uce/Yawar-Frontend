@@ -133,6 +133,18 @@ describe('BookingDialog: step 3, the booking', () => {
     expect(screen.getByRole('status').textContent).toBe('Tu cita quedó reservada en Cruz Roja Quito el lunes 14 de diciembre a las 08:00 (hora de Ecuador).');
   });
 
+  it('shows the code to show on arrival once the appointment is booked, and not before', async () => {
+    renderDialog(created);
+    expect(screen.queryByText(/^Cita …/)).toBeNull();
+
+    fireEvent.click(confirmButton());
+
+    expect(await screen.findByText('Cita …000001')).toBeDefined();
+    expect(screen.getByText('Muestra este código al llegar al punto.')).toBeDefined();
+    // Outside the live region, which keeps saying only what was booked.
+    expect(screen.getByRole('status').textContent).not.toContain('Cita …');
+  });
+
   it('offers "Ver mis citas" and puts the focus on it, then "Cerrar" hands the appointment to the page', async () => {
     const { onClose } = renderDialog(created);
 
