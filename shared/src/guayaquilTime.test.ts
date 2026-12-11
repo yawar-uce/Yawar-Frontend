@@ -12,8 +12,8 @@ import {
 import type { PointSchedule } from './points';
 import { POINT_FIXED } from './testing/appointmentsFixtures';
 
-// The helpers format with an explicit time zone, so they must give the same answer whatever the device uses. The suite is
-// also run as `TZ=UTC` and `TZ=Asia/Tokyo vitest run shared`; here the zone of the process is switched to prove it too.
+// The helpers format with an explicit time zone, so they must give the same answer whatever the device uses. The tests set
+// several process time zones themselves (vi.stubEnv('TZ')), so the suite does not depend on the zone of the machine.
 describe.each(['UTC', 'Asia/Tokyo', 'America/Los_Angeles', 'America/Guayaquil'])('with the device in %s', (zone) => {
   beforeAll(() => {
     vi.stubEnv('TZ', zone);

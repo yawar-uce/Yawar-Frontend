@@ -5,12 +5,14 @@ import { parseProblem, problemCode } from './problem';
 describe('problemCode', () => {
   it.each([
     ['https://yawar.ec/problems/slot-full', 'slot-full'],
-    ['https://yawar.ec/problems/slot-full/', 'slot-full'],
+    ['https://yawar.ec/problems/slot-full/', undefined],
     ['https://yawar.ec/problems/not-eligible?x=1#top', 'not-eligible'],
     ['/problems/busy-try-again', 'busy-try-again'],
     ['point-not-found', 'point-not-found'],
     ['about:blank', undefined],
-    ['https://yawar.ec/problems/', 'problems'],
+    ['https://yawar.ec/problems/', undefined],
+    ['https://yawar.ec/problems', 'problems'],
+    ['https://yawar.ec/', undefined],
     ['https://yawar.ec/problems/Not Valid!', undefined],
     ['', undefined],
     [undefined, undefined],

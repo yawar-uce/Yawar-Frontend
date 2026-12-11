@@ -8,7 +8,7 @@ import type { DayOfWeek, PointSchedule } from './points';
 export const POINT_TIME_ZONE = 'America/Guayaquil';
 const LOCALE = 'es-EC';
 
-const dayKeyFormat = new Intl.DateTimeFormat('en-CA', {
+const dayKeyFormat = new Intl.DateTimeFormat('en-US', {
   timeZone: POINT_TIME_ZONE,
   year: 'numeric',
   month: '2-digit',
@@ -30,7 +30,10 @@ const localDateFormat = new Intl.DateTimeFormat(LOCALE, { timeZone: 'UTC', day: 
 
 /** The Ecuador calendar day of an instant, as yyyy-mm-dd. */
 export function ecuadorDayKey(instant: string | Date): string {
-  return dayKeyFormat.format(new Date(instant));
+  // Built from the parts, not from the text of a locale, so it is yyyy-mm-dd whatever the ICU data says.
+  const parts = dayKeyFormat.formatToParts(new Date(instant));
+  const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((entry) => entry.type === type)?.value ?? '';
+  return `${part('year')}-${part('month')}-${part('day')}`;
 }
 
 /** "lunes 14 de diciembre", for the Ecuador day of an instant. */

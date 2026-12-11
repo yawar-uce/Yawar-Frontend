@@ -22,11 +22,12 @@ export interface ParsedProblem {
   retryAfterSeconds?: number;
 }
 
-/** The code of a problem `type` URI: its last non-empty path segment, without query or fragment. */
+/** The code of a problem `type` URI: its last path segment, without query or fragment. A URI that ends in "/" has no code. */
 export function problemCode(type: string | undefined): string | undefined {
   if (typeof type !== 'string') return undefined;
   const path = type.split(/[?#]/)[0];
-  const segment = path.split('/').filter(Boolean).pop();
+  if (path.endsWith('/')) return undefined;
+  const segment = path.split('/').pop();
   return segment !== undefined && /^[a-z0-9][a-z0-9-]*$/i.test(segment) ? segment : undefined;
 }
 
