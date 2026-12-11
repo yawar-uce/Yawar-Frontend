@@ -73,10 +73,19 @@ export function parseWeight(value: string): number {
  * and sex are needed only to record the first donation, and the form says so; here only the format of what was typed is
  * checked. The server stays the authority on what it accepts.
  */
-export function validate(values: ProfileFormValues, today: Date = new Date()): ProfileFormErrors {
+export function validate(
+  values: ProfileFormValues,
+  today: Date = new Date(),
+  /**
+   * `birthDateBadInput`: the date control holds a partial or impossible entry. A date input reports '' for it, which looks
+   * like "no date": saving would send null and wipe the stored date, so it is an error instead.
+   */
+  flags: { birthDateBadInput?: boolean } = {},
+): ProfileFormErrors {
   const errors: ProfileFormErrors = {};
 
-  if (values.birthDate) {
+  if (flags.birthDateBadInput) errors.birthDate = 'Escribe una fecha válida.';
+  else if (values.birthDate) {
     if (!isRealDate(values.birthDate)) errors.birthDate = 'Escribe una fecha válida.';
     else if (values.birthDate > isoDate(today)) {
       errors.birthDate = 'La fecha de nacimiento no puede estar en el futuro.';

@@ -33,11 +33,10 @@ import './donor.css';
 
 // The control id is the field name, so Field derives the error id `<name>-error` that the tests and the focus code use.
 const fieldId = (name: FieldName) => name;
-const errorId = (name: FieldName) => `${name}-error`;
 const hintId = (name: FieldName) => `${name}-hint`;
 
 /** What the two fields the first donation needs say about themselves: needed to donate, never to save. */
-const FIRST_DONATION_HINT = 'Necesario para registrar tu primera donación.';
+const FIRST_DONATION_HINT = 'Necesario para registrar una donación.';
 
 const SEX_OPTIONS = [
   ['FEMALE', 'Femenino'],
@@ -59,6 +58,8 @@ function EditForm({ profile, etag, stale, onStale }: EditFormProps) {
   const navigate = useNavigate();
   const [values, setValues] = useState<ProfileFormValues>(() => valuesFromProfile(profile));
   const [errors, setErrors] = useState<ProfileFormErrors>({});
+  // True while the date control holds a partial or impossible entry: it reports '' then, which must not be saved as "no date".
+  const [birthDateBadInput, setBirthDateBadInput] = useState(false);
   const [failedStatus, setFailedStatus] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -72,7 +73,7 @@ function EditForm({ profile, etag, stale, onStale }: EditFormProps) {
     if (saving) return;
     setFailedStatus(null);
 
-    const found = validate(values);
+    const found = validate(values, new Date(), { birthDateBadInput });
     setErrors(found);
     const first = FIELD_ORDER.find((name) => found[name]);
     if (first) {
@@ -142,19 +143,22 @@ function EditForm({ profile, etag, stale, onStale }: EditFormProps) {
               autoComplete="bday"
               max={isoDate(new Date())}
               value={values.birthDate}
-              onChange={(event) => change('birthDate', event.target.value)}
+              onChange={(event) => {
+                setBirthDateBadInput(event.target.validity.badInput);
+                change('birthDate', event.target.value);
+              }}
             />
           )}
         </Field>
 
         <div className="ui-field">
-          <fieldset aria-describedby={[hintId('sex'), errors.sex ? errorId('sex') : undefined].filter(Boolean).join(' ')}>
+          <fieldset aria-describedby={hintId('sex')}>
             <legend className="ui-field__label">Sexo</legend>
             <p id={hintId('sex')} className="ui-field__hint">
               {FIRST_DONATION_HINT}
             </p>
             {SEX_OPTIONS.map(([value, label], index) => {
-              // The first radio takes the field id: it is where the focus goes when the sex is missing.
+              // The first radio takes the field id, so the sex has a stable anchor like every other field.
               const id = index === 0 ? fieldId('sex') : `${fieldId('sex')}-${value}`;
               return (
                 <div className="choice" key={value}>
@@ -165,8 +169,6 @@ function EditForm({ profile, etag, stale, onStale }: EditFormProps) {
                     name="sex"
                     value={value}
                     checked={values.sex === value}
-                    aria-invalid={errors.sex ? true : undefined}
-                    aria-describedby={errors.sex ? errorId('sex') : undefined}
                     onChange={() => change('sex', value)}
                   />
                   <label className="choice__label" htmlFor={id}>
@@ -176,11 +178,6 @@ function EditForm({ profile, etag, stale, onStale }: EditFormProps) {
               );
             })}
           </fieldset>
-          {errors.sex && (
-            <p id={errorId('sex')} className="ui-field__error">
-              {errors.sex}
-            </p>
-          )}
         </div>
 
         <TextInput
