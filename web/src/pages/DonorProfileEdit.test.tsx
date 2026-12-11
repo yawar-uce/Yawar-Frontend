@@ -125,7 +125,15 @@ describe('DonorProfileEdit', () => {
 
     save();
 
-    expect((await screen.findByRole('alert')).textContent).toContain('Revisa los campos');
+    // The summary and the error of each invalid field are announced.
+    const alerts = await screen.findAllByRole('alert');
+    expect(alerts.map((alert) => alert.textContent)).toEqual(
+      expect.arrayContaining([
+        expect.stringContaining('Revisa los campos'),
+        'Indica tu fecha de nacimiento.',
+        'Elige una opción.',
+      ]),
+    );
     const birthDate = screen.getByLabelText('Fecha de nacimiento *');
     expect(birthDate.getAttribute('aria-invalid')).toBe('true');
     expect(birthDate.getAttribute('aria-describedby')).toBe('birthDate-error');
@@ -316,5 +324,71 @@ describe('DonorProfileEdit', () => {
 
     expect((await screen.findByRole('alert')).textContent).toContain('no tiene acceso');
     expect(screen.queryByRole('button', { name: 'Guardar cambios' })).toBeNull();
+  });
+
+  it('shows a loading state while the profile is read', () => {
+    renderEdit({ get: () => new Response(null, { status: 500 }) });
+
+    expect(screen.getByRole('status').textContent).toContain('Cargando tu perfil');
+  });
+
+  it('offers a retry when the service is down and a sign-in when the session ended', async () => {
+    const down = renderEdit({ get: () => new Response(null, { status: 503 }) });
+    expect((await screen.findByRole('alert')).textContent).toContain('no está disponible');
+    expect(screen.getByRole('button', { name: 'Reintentar' })).toBeDefined();
+    expect(down.fetchMock.mock.calls.length).toBe(2);
+    cleanup();
+
+    const expired = renderEdit({ get: () => new Response(null, { status: 401 }) });
+    fireEvent.click(await screen.findByRole('button', { name: 'Ingresar de nuevo' }));
+    expect(expired.auth.login).toHaveBeenCalledWith('/donor/profile/edit');
+  });
+
+  it('marks the mandatory fields natively and keeps each control tied to its label', async () => {
+    renderEdit({});
+
+    const birthDate = (await screen.findByLabelText('Fecha de nacimiento *')) as HTMLInputElement;
+    expect(birthDate.required).toBe(true);
+    expect(birthDate.classList.contains('ui-input')).toBe(true);
+    const group = screen.getByRole('group', { name: 'Sexo *' });
+    expect(group.querySelectorAll('input[type="radio"]')).toHaveLength(2);
+    expect((screen.getByLabelText('Peso en kg (opcional)') as HTMLInputElement).required).toBe(false);
+    expect(screen.getByLabelText('Canal preferido para que te contactemos').tagName).toBe('SELECT');
+    expect(screen.getByText('Los campos con * son obligatorios para registrar una donación.')).toBeDefined();
+  });
+
+  it('describes the radio group by its error and clears the error when the donor chooses', async () => {
+    renderEdit({});
+    await screen.findByLabelText('Fecha de nacimiento *');
+
+    save();
+
+    const group = await screen.findByRole('group', { name: 'Sexo *' });
+    expect(group.getAttribute('aria-describedby')).toBe('sex-error');
+    expect(screen.getByLabelText('Femenino').getAttribute('aria-invalid')).toBe('true');
+
+    fireEvent.click(screen.getByLabelText('Femenino'));
+
+    expect(document.getElementById('sex-error')).toBeNull();
+    expect(screen.getByLabelText('Femenino').getAttribute('aria-invalid')).toBeNull();
+  });
+
+  it('shows the saving state on the button and ignores a second click', async () => {
+    let finish: (response: Response) => void = () => {};
+    const pending = new Promise<Response>((resolve) => {
+      finish = resolve;
+    });
+    const { fetchMock } = renderEdit({ put: () => pending as unknown as Response });
+    await fillMandatory();
+
+    save();
+
+    const busy = await screen.findByRole('button', { name: 'Guardando…' });
+    expect(busy.getAttribute('aria-busy')).toBe('true');
+    fireEvent.click(busy);
+    expect(methodsOf(fetchMock).filter((method) => method === 'PUT')).toHaveLength(1);
+
+    finish(Response.json({ ...incomplete, birthDate: '1995-03-07', sex: 'FEMALE' }, { headers: { ETag: '"4"' } }));
+    expect(await screen.findByText(/Vista del perfil/)).toBeDefined();
   });
 });
