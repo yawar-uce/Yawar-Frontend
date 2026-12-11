@@ -1,4 +1,4 @@
-import { POINT_FIXED, POINT_SECOND_PAGE, POINTS_PAGE_EMPTY, POINTS_PAGE_ONLY } from '@yawar/shared/testing';
+import { POINT_FIXED, POINT_SECOND_PAGE, POINTS_PAGE_EMPTY, POINTS_PAGE_ONLY, PROBLEM_INVALID_REQUEST } from '@yawar/shared/testing';
 import { expect, test, type Page } from '@playwright/test';
 import { expectNoSeriousA11yViolations } from './a11y';
 import { mockBackend } from './mockBackend';
@@ -35,13 +35,13 @@ test('the dashboard card opens the points: schedule, slots by Ecuador day and th
   const fixed = card(page, 'Cruz Roja Quito');
   await expect(fixed.getByText('Fijo')).toBeVisible();
   await expect(fixed.getByText('Av. Colombia y Elia Liut, Quito')).toBeVisible();
-  await expect(fixed.getByText('lunes a jueves')).toBeVisible();
+  await expect(fixed.getByText('Lunes a jueves', { exact: true })).toBeVisible();
   await expect(fixed.getByText('08:00 a 12:00, 14:00 a 20:00')).toBeVisible();
-  await expect(fixed.getByText('lunes 14 de diciembre')).toBeVisible();
+  await expect(fixed.getByText('Lunes 14 de diciembre', { exact: true })).toBeVisible();
   await expect(fixed.getByText('08:00: 3 cupos', { exact: false })).toBeVisible();
 
   // The slots at 19:00 and 19:30 are already the 19th in UTC: they stay under Friday the 18th in Ecuador.
-  const friday = fixed.getByText('viernes 18 de diciembre').locator('xpath=following-sibling::ul[1]');
+  const friday = fixed.getByText('Viernes 18 de diciembre', { exact: true }).locator('xpath=following-sibling::ul[1]');
   await expect(friday.getByRole('listitem')).toHaveText(['18:30: 2 cupos', '19:00: 4 cupos', '19:30: 1 cupo']);
 
   const temporary = card(page, 'Jornada Universidad Central');
@@ -53,19 +53,29 @@ test('the dashboard card opens the points: schedule, slots by Ecuador day and th
   await expect(page.getByRole('button', { name: /reservar/i })).toHaveCount(0);
   await expect(page.getByText('Pronto podrás reservar desde aquí.')).toBeVisible();
 
+  // The free slots are plain text rows: nothing to press, so no border or background that looks like a button.
+  const slot = fixed.getByText('08:00: 3 cupos', { exact: false }).first();
+  const look = await slot.evaluate((element) => {
+    const style = getComputedStyle(element);
+    return { border: style.borderTopWidth, background: style.backgroundColor, cursor: style.cursor };
+  });
+  expect(look).toEqual({ border: '0px', background: 'rgba(0, 0, 0, 0)', cursor: 'auto' });
+
   const read = backend.calls.filter((call) => call.path === '/api/v1/donation-points');
   expect(read).toHaveLength(1);
   expect(read[0].authorization).toMatch(/^Bearer /);
 });
 
-test('the hours are Ecuador time even when the device is in Tokyo', async ({ browser }) => {
-  const context = await browser.newContext({ timezoneId: 'Asia/Tokyo', baseURL: 'http://localhost:5173' });
-  const page = await context.newPage();
-  await openDirect(page);
+test.describe('a device in Tokyo', () => {
+  test.use({ timezoneId: 'Asia/Tokyo' });
 
-  const friday = card(page, 'Cruz Roja Quito').getByText('viernes 18 de diciembre').locator('xpath=following-sibling::ul[1]');
-  await expect(friday.getByRole('listitem')).toHaveText(['18:30: 2 cupos', '19:00: 4 cupos', '19:30: 1 cupo']);
-  await context.close();
+  test('the hours are Ecuador time', async ({ page }) => {
+    await openDirect(page);
+
+    const friday = card(page, 'Cruz Roja Quito').getByText('Viernes 18 de diciembre', { exact: true }).locator('xpath=following-sibling::ul[1]');
+    await expect(friday.getByRole('listitem')).toHaveText(['18:30: 2 cupos', '19:00: 4 cupos', '19:30: 1 cupo']);
+    expect(await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone)).toBe('Asia/Tokyo');
+  });
 });
 
 test('load more: the next page is added, the focus moves to its first point and the button goes away', async ({ page }) => {
@@ -125,10 +135,12 @@ test('degraded data: shows how old it is', async ({ page }) => {
   await expect(page.getByText('Actualizado hace 42 s.')).toBeVisible();
 });
 
-test('staff may read the points too, and go back to their own portal', async ({ page }) => {
+test('staff may read the points too, with no promise of booking, and go back to their own portal', async ({ page }) => {
   await openDirect(page, ['recruitment']);
 
   await expect(card(page, 'Cruz Roja Quito')).toBeVisible();
+  await expect(page.getByText('Los horarios son hora de Ecuador.')).toBeVisible();
+  await expect(page.getByText('Pronto podrás reservar')).toHaveCount(0);
   await page.getByRole('link', { name: 'Volver al portal del personal' }).click();
   await expect(page).toHaveURL(/\/staff$/);
 });
@@ -157,9 +169,9 @@ test('keyboard only: Enter on the card opens the screen; Tab reaches the links a
     if (await more.evaluate((element) => element === document.activeElement)) break;
   }
   await expect(more).toBeFocused();
-  // The back link, then the "Cómo llegar" link of each point, in page order, and no dead stop in between.
+  // The back link, then the "Ver en el mapa" link of each point, in page order, and no dead stop in between.
   expect(stops[0]).toBe('Volver al portal del donante');
-  expect(stops.filter((stop) => stop.startsWith('Cómo llegar'))).toHaveLength(3);
+  expect(stops.filter((stop) => stop.startsWith('Ver en el mapa'))).toHaveLength(3);
 
   // The focus ring is visible on the button.
   const outline = await more.evaluate((element) => ({ style: getComputedStyle(element).outlineStyle, width: parseFloat(getComputedStyle(element).outlineWidth) }));
@@ -170,10 +182,10 @@ test('keyboard only: Enter on the card opens the screen; Tab reaches the links a
   await expect(page.getByRole('heading', { level: 2, name: POINT_SECOND_PAGE.name })).toBeFocused();
 });
 
-test('the "Cómo llegar" link is a plain https link to OpenStreetMap, safe and announced as a new tab', async ({ page }) => {
+test('the "Ver en el mapa" link is a plain https link to OpenStreetMap, safe and announced as a new tab', async ({ page }) => {
   await openDirect(page);
 
-  const link = card(page, POINT_FIXED.name).getByRole('link', { name: /^Cómo llegar a Cruz Roja Quito/ });
+  const link = card(page, POINT_FIXED.name).getByRole('link', { name: /^Ver en el mapa de Cruz Roja Quito/ });
 
   await expect(link).toHaveAttribute('href', 'https://www.openstreetmap.org/?mlat=-0.2102&mlon=-78.5043#map=17/-0.2102/-78.5043');
   await expect(link).toHaveAttribute('target', '_blank');
@@ -200,7 +212,7 @@ test('layout: no horizontal scroll at 360 px and 1440 px, and the buttons are at
   await expect(card(page, 'Cruz Roja Quito')).toBeVisible();
   expect(await noHorizontalScroll(page)).toBe(true);
 
-  for (const link of await card(page, 'Cruz Roja Quito').getByRole('link', { name: /^Cómo llegar/ }).all()) {
+  for (const link of await card(page, 'Cruz Roja Quito').getByRole('link', { name: /^Ver en el mapa/ }).all()) {
     expect((await link.boundingBox())?.height).toBeGreaterThanOrEqual(44);
   }
   expect((await page.getByRole('button', { name: 'Cargar más' }).boundingBox())?.height).toBeGreaterThanOrEqual(44);
@@ -223,4 +235,99 @@ test('the error button is at least 44 px tall', async ({ page }) => {
   await expect(retry).toBeVisible({ timeout: 10_000 });
   expect((await retry.boundingBox())?.height).toBeGreaterThanOrEqual(44);
   expect(await noHorizontalScroll(page)).toBe(true);
+});
+
+// WCAG 1.4.10 Reflow: at 320 CSS px (a 1280 px screen at 400 % zoom) the content needs no horizontal scroll.
+test('reflow: no horizontal scroll at 320 px, with the points and after loading more', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await openDirect(page);
+  await expect(card(page, 'Cruz Roja Quito')).toBeVisible();
+  expect(await noHorizontalScroll(page)).toBe(true);
+
+  await page.getByRole('button', { name: 'Cargar más' }).click();
+  await expect(page.getByRole('article')).toHaveCount(4);
+  expect(await noHorizontalScroll(page)).toBe(true);
+
+  // Every point and heading stays inside the viewport.
+  const outside = await page.evaluate(() =>
+    [...document.querySelectorAll<HTMLElement>('article, h1, h2, h3, dd, dt')].filter((element) => element.getBoundingClientRect().right > window.innerWidth + 1).length,
+  );
+  expect(outside).toBe(0);
+});
+
+// WCAG 1.4.12 Text spacing: with the spacing the criterion names (line height 1.5, paragraphs 2 times the font size, letters
+// 0.12 em, words 0.16 em) nothing of the points page is clipped or overlaps, and the headings are fully visible.
+test('text spacing: the points list stays readable with the spacing of WCAG 1.4.12', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await openDirect(page);
+  await expect(card(page, 'Cruz Roja Quito')).toBeVisible();
+  await page.addStyleTag({
+    content: '* { line-height: 1.5 !important; letter-spacing: 0.12em !important; word-spacing: 0.16em !important; } p { margin-bottom: 2em !important; }',
+  });
+
+  expect(await noHorizontalScroll(page)).toBe(true);
+  await expect(h1(page)).toBeVisible();
+  for (const heading of await page.getByRole('heading').all()) await expect(heading).toBeVisible();
+
+  const problems = await page.evaluate(() => {
+    const found: string[] = [];
+    const name = (element: Element) => `${element.tagName.toLowerCase()}.${element.className} "${(element.textContent ?? '').trim().slice(0, 30)}"`;
+    for (const element of document.querySelectorAll<HTMLElement>('.points-page, .points-page *')) {
+      if (element.closest('.visually-hidden')) continue;
+      const style = getComputedStyle(element);
+      if (style.display === 'none' || style.visibility === 'hidden') continue;
+      // Text that does not fit its box is clipped when the box hides its overflow.
+      const hides = ['overflowX', 'overflowY'].some((axis) => (style as unknown as Record<string, string>)[axis] !== 'visible');
+      if (hides && (element.scrollWidth > element.clientWidth + 1 || element.scrollHeight > element.clientHeight + 1)) found.push(`clipped: ${name(element)}`);
+      // Text never leaves the viewport to the right.
+      if (element.getBoundingClientRect().right > window.innerWidth + 1 && element.textContent?.trim()) found.push(`outside: ${name(element)}`);
+    }
+    // The blocks of each point follow each other without overlap.
+    for (const article of document.querySelectorAll('article')) {
+      const blocks = [...article.querySelectorAll<HTMLElement>(':scope > * > *')].filter((block) => block.getBoundingClientRect().height > 0);
+      blocks.slice(1).forEach((block, index) => {
+        if (block.getBoundingClientRect().top < blocks[index].getBoundingClientRect().bottom - 1) found.push(`overlap: ${name(block)}`);
+      });
+    }
+    // The points do not overlap each other.
+    const cards = [...document.querySelectorAll('.points-list > li')].map((item) => item.getBoundingClientRect());
+    cards.slice(1).forEach((rect, index) => {
+      if (rect.top < cards[index].bottom - 1) found.push(`overlap of points ${index} and ${index + 1}`);
+    });
+    return found;
+  });
+  expect(problems).toEqual([]);
+});
+
+test('the simulated API answers like the gateway: it reads page and size and rejects a size outside 1 to 50 with invalid-request', async ({ page }) => {
+  await openDirect(page);
+
+  const read = (query: string) =>
+    page.evaluate(async (search) => {
+      const response = await fetch(`http://localhost:8000/api/v1/donation-points?${search}`, { headers: { Authorization: 'Bearer e2e' } });
+      return { status: response.status, type: response.headers.get('Content-Type'), body: (await response.json()) as Record<string, unknown> };
+    }, query);
+
+  const cut = await read('page=1&size=2');
+  expect(cut).toMatchObject({ status: 200, body: { page: 1, size: 2, hasNext: false } });
+  expect((cut.body.items as unknown[]).length).toBe(2);
+
+  for (const [query, fields] of [['page=0&size=51', ['size']], ['page=0&size=0', ['size']], ['page=-1&size=20', ['page']], ['page=0&size=abc', ['size']]] as const) {
+    const rejected = await read(query);
+    expect(rejected.status, query).toBe(400);
+    expect(rejected.type).toContain('application/problem+json');
+    expect(rejected.body, query).toEqual({ ...PROBLEM_INVALID_REQUEST, fields });
+  }
+});
+
+test('error: an invalid-request answer shows the generic message, with no retry', async ({ page }) => {
+  const backend = await mockBackend(page);
+  backend.failPoints(400, 1);
+  await page.goto('/donor/points');
+
+  await expect(page.getByRole('alert')).toContainText('No pudimos cargar los puntos de donación');
+  await expect(page.getByRole('button', { name: 'Reintentar' })).toHaveCount(0);
+  await expect(page.getByText(PROBLEM_INVALID_REQUEST.detail!)).toHaveCount(0);
+  await expectNoSeriousA11yViolations(page);
+  expect(backend.calls.filter((call) => call.path === '/api/v1/donation-points')).toHaveLength(1);
 });
