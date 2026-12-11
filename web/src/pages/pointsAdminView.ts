@@ -48,12 +48,14 @@ export function staffPointsErrorMessage(error: unknown): string {
 export const CLOSE_DIALOG_TITLE = '¿Cerrar este punto?';
 
 /**
- * What closing does, as far as the API guarantees it: the point is closed for good, no longer offered to donors, and cannot
- * be edited or reopened. Nothing is promised about the appointments already booked, either way: whether closing cancels
- * them and notifies the donors (RN-04, HU-10 scenario 2, YAW-239) is an open question of the contract (contracts/README.md).
+ * What closing does: the point is closed for good, no longer offered to donors, and cannot be edited or reopened. The
+ * appointments already booked at it are cancelled (RN-04, HU-10 scenario 2: the product owner decided it applies) and each
+ * donor sees it in «Mis citas» as «Cancelada porque el punto cerró» (YAW-239). Nothing says the donor is notified: there is
+ * no notifications service yet, so the text promises no message. The OpenAPI description of the PUT still says existing
+ * appointments are honoured, which contradicts it (contracts/README.md, ms-appointments, question 9).
  */
 export function closeDescription(name: string): string {
-  return `Vas a cerrar «${name}». Es definitivo: un punto cerrado ya no se ofrece a los donantes, no se puede editar ni volver a abrir, y desaparece de esta lista.`;
+  return `Vas a cerrar «${name}». Es definitivo: un punto cerrado ya no se ofrece a los donantes, no se puede editar ni volver a abrir, y desaparece de esta lista. Las citas ya reservadas en este punto se cancelarán y cada donante lo verá en «Mis citas».`;
 }
 
 /** Spanish text for a failed close. Branches on the status and the code, never on the text of the service. */
