@@ -4,6 +4,8 @@ import { Alert, Button } from '../ui';
 import { useAuth } from './context';
 import { CALLBACK_PATH } from './initTimeout';
 
+const MESSAGE = 'No pudimos conectar con el servicio de acceso.';
+
 /**
  * While the notice is shown the page keeps room for it: `html.has-auth-notice` adds `--auth-notice-inset` (the height of
  * the notice and the gap under it) as padding at the bottom of the body and as `scroll-padding-bottom`. The notice is fixed
@@ -31,10 +33,11 @@ function useReservedRoom(notice: RefObject<HTMLElement | null>, shown: boolean) 
 }
 
 /**
- * Tells the visitor that the identity service did not answer, without blocking the page. It is a polite live region
- * (`role="status"`: the failure is not urgent, the page works without it), fixed to the viewport, and closes with the
- * button or with Escape while the focus is inside it. Not shown on /callback, whose page explains the failure itself.
- * It is not in the page until it is needed: an empty `status` would be a second one next to the loading state.
+ * Tells the visitor that the identity service did not answer, without blocking the page. The visible notice is fixed to
+ * the viewport, has no live role, and closes with the button or with Escape while the focus is inside it. It is announced
+ * by a visually hidden polite `status` region that is always mounted and receives the text when the notice appears: a live
+ * region that is inserted together with its content is often not announced. Not shown on /callback, whose page explains
+ * the failure itself.
  */
 export function AuthNotice() {
   const { state } = useAuth();
@@ -48,14 +51,20 @@ export function AuthNotice() {
     if (event.key === 'Escape') setDismissed(true);
   };
 
-  if (!shown) return null;
   return (
-    <div ref={container} className="auth-notice" role="status" onKeyDown={closeOnEscape}>
-      <Alert live={false} tone="warning" title="No pudimos conectar con el servicio de acceso." onDismiss={() => setDismissed(true)}>
-        <Button variant="secondary" onClick={() => window.location.reload()}>
-          Reintentar
-        </Button>
-      </Alert>
-    </div>
+    <>
+      <div className="visually-hidden" role="status" data-testid="auth-notice-live">
+        {shown ? MESSAGE : ''}
+      </div>
+      {shown && (
+        <div ref={container} className="auth-notice" onKeyDown={closeOnEscape}>
+          <Alert live={false} tone="warning" title={MESSAGE} onDismiss={() => setDismissed(true)}>
+            <Button variant="secondary" onClick={() => window.location.reload()}>
+              Reintentar
+            </Button>
+          </Alert>
+        </div>
+      )}
+    </>
   );
 }

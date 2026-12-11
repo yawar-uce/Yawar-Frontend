@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { AuthClient } from './AuthClient';
-import { AuthContext, type AuthState } from './context';
+import { AuthContext, type AuthState, type UnavailableReason } from './context';
 import { AUTH_INIT_TIMEOUT_MS } from './initTimeout';
 
 interface Props {
@@ -9,8 +9,6 @@ interface Props {
   timeoutMs?: number;
   children: ReactNode;
 }
-
-const UNAVAILABLE: AuthState = { status: 'anonymous', unavailable: true };
 
 /**
  * Holds the session state. `client.init()` is bounded: if it neither answers nor fails within `timeoutMs` the state
@@ -32,15 +30,17 @@ export function AuthProvider({ client, timeoutMs = AUTH_INIT_TIMEOUT_MS, childre
       setState({ status: 'anonymous' });
     });
     // Only a state that is still "loading" falls back: a late failure never overwrites a real answer.
-    const fallBack = (reason: string) => {
+    const fallBack = (reason: UnavailableReason) => {
       if (!warned) {
         warned = true;
-        console.warn(`Auth: ${reason}; continuing as anonymous.`);
+        console.warn(
+          `Auth: ${reason === 'timeout' ? 'the identity service did not answer in time' : 'the identity service is not reachable'}; continuing as anonymous.`,
+        );
       }
-      setState((current) => (current.status === 'loading' ? UNAVAILABLE : current));
+      setState((current) => (current.status === 'loading' ? { status: 'anonymous', unavailable: reason } : current));
     };
     const timer = setTimeout(() => {
-      if (active) fallBack('the identity service did not answer in time');
+      if (active) fallBack('timeout');
     }, timeoutMs);
 
     client.init().then(
@@ -51,7 +51,7 @@ export function AuthProvider({ client, timeoutMs = AUTH_INIT_TIMEOUT_MS, childre
       },
       () => {
         clearTimeout(timer);
-        if (active) fallBack('the identity service is not reachable');
+        if (active) fallBack('failed');
       },
     );
     return () => {

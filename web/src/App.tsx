@@ -168,7 +168,12 @@ function CallbackReturn() {
   if (state.status === 'anonymous' && state.unavailable) {
     return (
       <Alert tone="danger" title="No pudimos completar tu inicio de sesión.">
-        <p>El servicio de acceso tardó demasiado en responder. Puedes reintentar o ingresar de nuevo.</p>
+        <p>
+          {state.unavailable === 'timeout'
+            ? 'El servicio de acceso tardó demasiado en responder.'
+            : 'No pudimos completar el inicio de sesión.'}{' '}
+          Puedes reintentar o ingresar de nuevo.
+        </p>
         <div className="auth-callback-actions">
           <Button onClick={() => window.location.reload()}>Reintentar</Button>
           <Button variant="secondary" onClick={() => void login(readReturnTo())}>

@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createApiClient, ROLES, type Role } from '@yawar/shared';
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiContext } from './api/context';
@@ -57,7 +57,7 @@ describe('App', () => {
   it('shows a loading status while the session is checked', () => {
     renderApp('/', () => new Promise(() => {}));
 
-    expect(screen.getByRole('status').textContent).toBe('Cargando…');
+    expect(screen.getByText('Cargando…').closest('[role="status"]')).not.toBeNull();
   });
 
   it('keeps the home link named "Yawar, inicio" around the logo', async () => {
@@ -118,9 +118,9 @@ describe('App', () => {
       vi.restoreAllMocks();
       document.documentElement.classList.remove('has-auth-notice');
     });
-    // The loading state is also a "status": wait for the text of the notice, then take its box.
+    // The text is in the hidden live region and in the visible notice: wait for the notice box itself.
     const findNotice = async () => {
-      await screen.findByText('No pudimos conectar con el servicio de acceso.');
+      await waitFor(() => expect(document.querySelector('.auth-notice')).not.toBeNull());
       return document.querySelector('.auth-notice') as HTMLElement;
     };
 
@@ -129,7 +129,7 @@ describe('App', () => {
 
       const notice = await findNotice();
 
-      expect(notice.getAttribute('role')).toBe('status');
+      expect(notice.hasAttribute('role')).toBe(false);
       expect(notice.textContent).toContain('No pudimos conectar con el servicio de acceso.');
       expect(within(notice).getByRole('button', { name: 'Reintentar' })).toBeDefined();
       expect(screen.queryByRole('alert')).toBeNull();
@@ -137,6 +137,24 @@ describe('App', () => {
       expect(within(screen.getByRole('banner')).getByRole('button', { name: 'Iniciar sesión' })).toBeDefined();
       expect(console.warn).toHaveBeenCalledTimes(1);
       expect(String(vi.mocked(console.warn).mock.calls[0][0])).not.toMatch(/down/);
+    });
+
+    it('announces the notice through a hidden status region that was already mounted and empty', async () => {
+      renderApp('/', () => new Promise((_, reject) => setTimeout(() => reject(new Error('down')), 20)));
+      const region = await screen.findByTestId('auth-notice-live');
+      expect(region.getAttribute('role')).toBe('status');
+      expect(region.classList.contains('visually-hidden')).toBe(true);
+      expect(region.textContent).toBe('');
+      expect(document.querySelector('.auth-notice')).toBeNull();
+
+      await findNotice();
+      // The same element, now with the text (not a new node inserted with its content).
+      expect(screen.getByTestId('auth-notice-live')).toBe(region);
+      expect(region.textContent).toBe('No pudimos conectar con el servicio de acceso.');
+
+      fireEvent.click(within(document.querySelector('.auth-notice') as HTMLElement).getByRole('button', { name: 'Cerrar aviso' }));
+      expect(screen.getByTestId('auth-notice-live')).toBe(region);
+      expect(region.textContent).toBe('');
     });
 
     it('lets the visitor close the notice with its button', async () => {
@@ -199,7 +217,7 @@ describe('App', () => {
 
       await elapse(AUTH_INIT_TIMEOUT_MS + 1000);
 
-      expect(screen.getByRole('status').textContent).toBe('Cargando…');
+      expect(screen.getByText('Cargando…').closest('[role="status"]')).not.toBeNull();
       expect(screen.queryByRole('heading')).toBeNull();
       expect(document.querySelector('.auth-notice')).toBeNull();
     });
@@ -223,6 +241,7 @@ describe('App', () => {
 
       const error = screen.getByRole('alert');
       expect(error.textContent).toContain('No pudimos completar tu inicio de sesión.');
+      expect(error.textContent).toContain('El servicio de acceso tardó demasiado en responder.');
       expect(within(error).getByRole('button', { name: 'Reintentar' })).toBeDefined();
       expect(document.querySelector('.auth-notice')).toBeNull();
       fireEvent.click(within(error).getByRole('button', { name: 'Ingresar de nuevo' }));
@@ -233,6 +252,19 @@ describe('App', () => {
 
       expect(await heading('Portal del donante')).toBeDefined();
     });
+  });
+
+  it('does not blame a slow answer when the sign-in call failed', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    saveReturnTo('/donor');
+    renderApp('/callback', () => Promise.reject(new Error('down')));
+
+    const error = await screen.findByRole('alert');
+
+    expect(error.textContent).toContain('No pudimos completar el inicio de sesión.');
+    expect(error.textContent).not.toContain('tardó demasiado');
+    expect(within(error).getByRole('button', { name: 'Ingresar de nuevo' })).toBeDefined();
+    vi.restoreAllMocks();
   });
 
   it('asks an anonymous visitor to sign in and keeps the requested page', async () => {

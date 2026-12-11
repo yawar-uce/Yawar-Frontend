@@ -15,7 +15,12 @@ const SESSION: Session = { name: 'Ana Torres', roles: ['donor'] };
 
 function Probe() {
   const { state } = useAuth();
-  return <p data-testid="state">{state.status === 'anonymous' && state.unavailable ? 'anonymous-unavailable' : state.status}</p>;
+  return (
+    <>
+      <p data-testid="state">{state.status === 'anonymous' && state.unavailable ? 'anonymous-unavailable' : state.status}</p>
+      <p data-testid="reason">{state.status === 'anonymous' ? (state.unavailable ?? '') : ''}</p>
+    </>
+  );
 }
 
 /** An AuthClient whose init() the test settles by hand. */
@@ -40,6 +45,7 @@ function controllable() {
 }
 
 const shown = () => screen.getByTestId('state').textContent;
+const reason = () => screen.getByTestId('reason').textContent;
 const elapse = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 
 beforeEach(() => {
@@ -84,6 +90,7 @@ describe('AuthProvider bounded init', () => {
     mount(client);
 
     await elapse(AUTH_INIT_TIMEOUT_MS);
+    expect(reason()).toBe('timeout');
 
     expect(String(vi.mocked(console.warn).mock.calls[0][0])).toBe(
       'Auth: the identity service did not answer in time; continuing as anonymous.',
@@ -97,6 +104,7 @@ describe('AuthProvider bounded init', () => {
     await reject(new Error('Failed to initialize Keycloak'));
 
     expect(shown()).toBe('anonymous-unavailable');
+    expect(reason()).toBe('failed');
     await elapse(AUTH_INIT_TIMEOUT_MS * 2);
     expect(console.warn).toHaveBeenCalledTimes(1);
   });

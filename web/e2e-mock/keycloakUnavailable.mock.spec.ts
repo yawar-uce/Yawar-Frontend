@@ -4,10 +4,16 @@ import { expectNoSeriousA11yViolations } from './a11y';
 // A slow or unreachable Keycloak must not keep the app waiting for ever (YAW-247, ADR-031): after the bounded wait of the app
 // (5 s, auth/initTimeout.ts) the visitor is anonymous and a notice says the sign-in service did not answer. Nothing here uses
 // mockBackend: the identity service is the thing that is broken.
+//
+// The waits are driven by the Playwright clock, not by the wall clock: the timers of the page are frozen after the load and
+// move only with `clock.runFor`, so the 5 s bound is checked to the millisecond and the suite does not depend on how fast the
+// machine is. One smoke test at the end runs in real time with a generous bound.
 const KEYCLOAK = 'http://localhost:8080/**';
 const COOKIE_CHECK = '/protocol/openid-connect/3p-cookies/step1.html';
-/** The app gives up on Keycloak after 5 s; this leaves a margin for the notice to render. */
-const FALLBACK_MS = 7000;
+/** The bound of the app (auth/initTimeout.ts), and the two sides of it. */
+const BOUND_MS = 5000;
+const JUST_BEFORE_MS = BOUND_MS - 100;
+const JUST_AFTER_MS = 200;
 const never = () => new Promise<void>(() => {});
 
 const BROKEN: ReadonlyArray<{ name: string; answer: (route: Route) => Promise<void> }> = [
@@ -20,69 +26,97 @@ const BROKEN: ReadonlyArray<{ name: string; answer: (route: Route) => Promise<vo
 /**
  * The case keycloak-js does not bound by itself: the third-party-cookie check answers "supported" (so its own timeout, which
  * only covers that step, is satisfied) and then the silent check-sso request to `/auth` never gets an answer. The silent
- * frame has no timeout in keycloak-js: only the timer of AuthProvider ends the wait.
+ * frame has no timeout in keycloak-js: only the timer of AuthProvider ends the wait. `silentFrameRequested` settles when
+ * that request has reached the network, so the test moves the clock only after keycloak-js has set all of its timers.
  */
-const SILENT_FRAME_STUCK = async (route: Route) => {
-  if (route.request().url().includes(COOKIE_CHECK)) {
-    return route.fulfill({ contentType: 'text/html', body: '<script>parent.postMessage("supported", "*")</script>' });
-  }
-  return never();
-};
+function stuckSilentFrame() {
+  let requested!: () => void;
+  const silentFrameRequested = new Promise<void>((resolve) => (requested = resolve));
+  const answer = async (route: Route) => {
+    if (route.request().url().includes(COOKIE_CHECK)) {
+      return route.fulfill({ contentType: 'text/html', body: '<script>parent.postMessage("supported", "*")</script>' });
+    }
+    requested();
+    return never();
+  };
+  return { answer, silentFrameRequested };
+}
 
 const notice = (page: Page) => page.locator('.auth-notice');
 
+/** Opens the page with the timers frozen at the moment it loads: nothing waits for real time from here on. */
 async function open(page: Page, path: string, answer: (route: Route) => Promise<void>) {
+  await page.clock.install({ time: 0 });
+  await page.clock.pauseAt(1000);
   await page.route(KEYCLOAK, answer);
-  const started = Date.now();
   await page.goto(path, { waitUntil: 'commit' });
-  return started;
 }
 
 for (const { name, answer } of BROKEN) {
   test.describe(`Keycloak ${name}`, () => {
     test('after the bounded wait the visitor is anonymous, the header offers sign-in and a notice explains it', async ({ page }) => {
       await open(page, '/', answer);
+      await expect(page.getByRole('status').filter({ hasText: 'Cargando' })).toBeVisible();
 
-      await expect(notice(page)).toBeVisible({ timeout: FALLBACK_MS });
+      await page.clock.runFor(BOUND_MS + JUST_AFTER_MS);
+
+      await expect(notice(page)).toBeVisible();
       const header = page.getByRole('banner');
       await expect(header.getByRole('button', { name: 'Iniciar sesión' })).toBeVisible();
       await expect(header.getByRole('link', { name: 'Crear cuenta' })).toBeVisible();
-      await expect(notice(page)).toHaveAttribute('role', 'status');
+      // The visible notice has no live role: a hidden status region, mounted from the start, carries the announcement.
+      await expect(notice(page)).not.toHaveAttribute('role', /.+/);
+      await expect(page.getByTestId('auth-notice-live')).toHaveAttribute('role', 'status');
+      await expect(page.getByTestId('auth-notice-live')).toHaveText('No pudimos conectar con el servicio de acceso.');
       await expect(notice(page)).toContainText('No pudimos conectar con el servicio de acceso.');
       await expect(notice(page).getByRole('button', { name: 'Reintentar' })).toBeVisible();
+      // axe waits on timers of the page: let the clock run again for the audit (the bound has already been checked).
+      await page.clock.resume();
       await expectNoSeriousA11yViolations(page);
 
       // It does not block the page, and it closes with its button.
       await expect(page.getByRole('heading', { level: 1 })).toContainText('Dona sangre en Ecuador');
       await notice(page).getByRole('button', { name: 'Cerrar aviso' }).click();
       await expect(notice(page)).toHaveCount(0);
+      await expect(page.getByTestId('auth-notice-live')).toBeEmpty();
     });
 
     test('a page that needs the session says so once the wait is over, instead of loading for ever', async ({ page }) => {
       await open(page, '/donor', answer);
 
-      await expect(page.getByRole('status')).toContainText('Cargando');
-      await expect(page.getByRole('heading', { level: 1, name: 'Inicia sesión para continuar' })).toBeVisible({ timeout: FALLBACK_MS });
+      await expect(page.getByRole('status').filter({ hasText: 'Cargando' })).toBeVisible();
+      await page.clock.runFor(BOUND_MS + JUST_AFTER_MS);
+
+      await expect(page.getByRole('heading', { level: 1, name: 'Inicia sesión para continuar' })).toBeVisible();
     });
   });
 }
 
 test.describe('Keycloak answers the cookie check but never the silent frame', () => {
-  test('the app timer, and only it, ends the wait: the notice appears between 5 and 7 s', async ({ page }) => {
-    const started = await open(page, '/', SILENT_FRAME_STUCK);
+  test('the notice waits for the 5 s of the app, not the 4 s of keycloak-js', async ({ page }) => {
+    const stuck = stuckSilentFrame();
+    await open(page, '/', stuck.answer);
 
-    await expect(notice(page)).toBeVisible({ timeout: FALLBACK_MS + 1000 });
-    const elapsed = Date.now() - started;
-    test.info().annotations.push({ type: 'notice appeared after (ms)', description: String(elapsed) });
+    // Timers frozen: the session is still being checked and there is no notice yet.
+    await expect(page.getByRole('status').filter({ hasText: 'Cargando' })).toBeVisible();
+    await stuck.silentFrameRequested;
+    await expect(notice(page)).toHaveCount(0);
 
-    // Not at the 4 s of keycloak-js's own timeout (which does not cover this step), but at the 5 s of the app.
-    expect(elapsed).toBeGreaterThanOrEqual(5000);
-    expect(elapsed).toBeLessThan(FALLBACK_MS);
+    // Past the 4 s of keycloak-js's own timer (which does not cover this step) and still short of the app's 5 s.
+    await page.clock.runFor(JUST_BEFORE_MS);
+    await expect(notice(page)).toHaveCount(0);
+
+    await page.clock.runFor(JUST_AFTER_MS);
+    await expect(notice(page)).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('Dona sangre en Ecuador');
   });
 
   test('the notice can be closed with Escape from inside it', async ({ page }) => {
-    await open(page, '/', SILENT_FRAME_STUCK);
-    await expect(notice(page)).toBeVisible({ timeout: FALLBACK_MS + 1000 });
+    const stuck = stuckSilentFrame();
+    await open(page, '/', stuck.answer);
+    await stuck.silentFrameRequested;
+    await page.clock.runFor(BOUND_MS + JUST_AFTER_MS);
+    await expect(notice(page)).toBeVisible();
 
     await notice(page).getByRole('button', { name: 'Reintentar' }).focus();
     await page.keyboard.press('Escape');
@@ -94,7 +128,9 @@ test.describe('Keycloak answers the cookie check but never the silent frame', ()
 test('at 360 px the notice does not hide the end of the page: the body reserves its height', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 640 });
   await open(page, '/', never);
-  await expect(notice(page)).toBeVisible({ timeout: FALLBACK_MS });
+  await expect(page.getByRole('status').filter({ hasText: 'Cargando' })).toBeVisible();
+  await page.clock.runFor(BOUND_MS + JUST_AFTER_MS);
+  await expect(notice(page)).toBeVisible();
 
   const { inset, noticeHeight, padding } = await page.evaluate(() => {
     const element = document.querySelector('.auth-notice')!;
@@ -108,4 +144,16 @@ test('at 360 px the notice does not hide the end of the page: the body reserves 
   expect(noticeHeight).toBeGreaterThan(100);
   expect(padding).toBe(inset);
   expect(padding).toBeGreaterThanOrEqual(noticeHeight);
+});
+
+test.describe('real time', () => {
+  // The only test on the wall clock: a smoke check that the notice does arrive without any fake timers. The bound is generous
+  // on purpose (the exact 5 s is checked above with the clock), so a slow runner does not make it flaky.
+  test('smoke: with a silent frame that never answers the notice appears on its own', async ({ page }) => {
+    const stuck = stuckSilentFrame();
+    await page.route(KEYCLOAK, stuck.answer);
+    await page.goto('/', { waitUntil: 'commit' });
+
+    await expect(notice(page)).toBeVisible({ timeout: 20_000 });
+  });
 });
