@@ -32,6 +32,16 @@ import { validateAgainstSchema, type OpenApiDocument } from '../../shared/src/te
 const { load } = createRequire(import.meta.url)('js-yaml') as { load: (text: string) => unknown };
 const CONTRACT = load(readFileSync(new URL('../../contracts/ms-appointments.openapi.yaml', import.meta.url), 'utf8')) as OpenApiDocument;
 
+// The donor profile is checked against the snapshot of ms-donors the same way (YAW-248): the PUT body against
+// `UpdateDonorRequest`, what the service answers against `DonorResponse`, its problems against `ProblemDetail`.
+const DONORS_CONTRACT = load(readFileSync(new URL('../../contracts/ms-donors.openapi.yaml', import.meta.url), 'utf8')) as OpenApiDocument;
+/**
+ * The snapshot types sex, preferredChannel and bloodType as ["string", "null"] but leaves null out of their `enum`, so a strict
+ * reading refuses the null that "null until provided" promises (contracts/README.md, ms-donors question 4). That known gap is
+ * not reported as a violation of the mock; anything else is.
+ */
+const isEnumNullGap = (problem: string) => problem.includes('null is not one of');
+
 /** The names of the fields a validation of the contract complains about ("$.schedules[0].opens: ..." gives "schedules[0].opens"). */
 const fieldsOf = (problems: string[]) => [...new Set(problems.map((entry) => entry.slice(2, entry.indexOf(':'))))].sort();
 
@@ -132,6 +142,14 @@ export interface Backend {
    * is `MOCK_NOW` unless `now` says otherwise, never the real clock.
    */
   managePoints(initial?: PointResponse[], options?: { now?: string }): ManagedPoints;
+  /**
+   * The service refuses this point (400 invalid-request naming `preferredPointId`) whenever a PUT of the profile carries it, as
+   * a service that checks the point would. The contract documents no such check (contracts/README.md, ms-donors question 1);
+   * it only allows a 400 "a value is not valid", so this is a scenario, not a rule of the contract.
+   */
+  refusePreferredPoint(id: string): void;
+  /** Answers of the profile that did not match the ms-donors snapshot (a bug of the mock or of the contract): a test expects none. */
+  donorViolations(): string[];
   deleted(): boolean;
   signedIn(): boolean;
 }
@@ -216,6 +234,8 @@ export async function mockBackend(
   let nextSaveFailure: SaveFailureStatus | null = null;
   let answerLost = false;
   let nextSaveFields: string[] = ['name'];
+  const refusedPoints = new Set<string>();
+  const donorViolations: string[] = [];
   const isPointStaff = roles.some((role) => role === 'recruitment' || role === 'administrator');
 
   // keycloak-js first asks an iframe of Keycloak whether the browser allows third-party cookies.
@@ -492,13 +512,47 @@ export async function mockBackend(
     if (roles.some((role) => role !== 'donor')) return problem(route, 403, 'Forbidden');
     if (deleted) return problem(route, 410, 'Gone');
 
-    if (path === '/api/v1/donors/me' && request.method() === 'GET') return json(200, profile, { ETag: etag() });
+    /** What the service answers, checked against the snapshot of ms-donors before it is served. */
+    const checked = (schema: string, payload: unknown, where: string) => {
+      for (const found of validateAgainstSchema(DONORS_CONTRACT, schema, payload)) {
+        if (!isEnumNullGap(found)) donorViolations.push(`${where}: ${found}`);
+      }
+    };
+    /** 400 invalid-request as the schema of ms-donors describes it: the invalid fields under `properties` (no values). */
+    const refuseDonor = (status: number, code: string, title: string, detail: string, fields?: string[]) => {
+      const payload = {
+        type: `https://yawar.ec/problems/${code}`,
+        title,
+        status,
+        detail,
+        // format uri in the schema: an absolute one (the gateway's address in the mock).
+        instance: 'http://localhost:8000/api/v1/donors/me',
+        ...(fields ? { properties: { fields } } : {}),
+      };
+      checked('ProblemDetail', payload, `PUT /donors/me ${status}`);
+      return refuse(status, payload);
+    };
+
+    if (path === '/api/v1/donors/me' && request.method() === 'GET') {
+      checked('DonorResponse', profile, 'GET /donors/me');
+      return json(200, profile, { ETag: etag() });
+    }
 
     if (path === '/api/v1/donors/me' && request.method() === 'PUT') {
+      // The rules, from the descriptions of updateMyDonorProfile: 428 without If-Match, 412 when it is not the current version,
+      // 400 when a value is not valid (the fields named, never the values). The body replaces the editable profile: a member left
+      // out or null is cleared.
+      if (headers['if-match'] === undefined) return refuseDonor(428, 'if-match-required', 'Falta If-Match', 'Envía la versión del perfil.');
       if (headers['if-match'] !== etag()) return problem(route, 412, 'Precondition Failed');
-      Object.assign(profile, body);
+      const wrong = fieldsOf(validateAgainstSchema(DONORS_CONTRACT, 'UpdateDonorRequest', body).filter((found) => !isEnumNullGap(found)));
+      const refused = typeof body?.preferredPointId === 'string' && refusedPoints.has(body.preferredPointId) ? ['preferredPointId'] : [];
+      const invalid = [...new Set([...wrong, ...refused])].sort();
+      if (invalid.length > 0) return refuseDonor(400, 'invalid-request', 'Solicitud no válida', 'Un valor no es válido.', invalid);
+      const editable = ['birthDate', 'sex', 'weightKg', 'phone', 'telegramUsername', 'preferredChannel', 'preferredPointId', 'bloodType'] as const;
+      for (const key of editable) Object.assign(profile, { [key]: body?.[key] ?? null });
       completeness(profile);
       version += 1;
+      checked('DonorResponse', profile, 'PUT /donors/me 200');
       return json(200, profile, { ETag: etag() });
     }
 
@@ -568,6 +622,10 @@ export async function mockBackend(
         },
       };
     },
+    refusePreferredPoint: (id) => {
+      refusedPoints.add(id);
+    },
+    donorViolations: () => donorViolations,
     deleted: () => deleted,
     signedIn: () => signedIn,
   };
