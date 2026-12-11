@@ -94,6 +94,25 @@ describe('DonorDeleteAccount', () => {
     expect(download.getAttribute('href')).toBe('/donor/export');
   });
 
+  it('shows the irreversible warning as a static danger notice that describes the form', () => {
+    renderPage();
+
+    const notice = screen.getByText('Esta acción es inmediata e irreversible').closest('.ui-alert') as HTMLElement;
+    expect(notice.classList.contains('ui-alert--danger')).toBe(true);
+    expect(notice.hasAttribute('role')).toBe(false);
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByRole('heading', { level: 2, name: 'Esta acción es inmediata e irreversible' })).toBeDefined();
+    const form = button().closest('form') as HTMLFormElement;
+    expect(form.getAttribute('aria-describedby')).toBe('delete-warning');
+  });
+
+  it('uses a danger button, disabled until the confirmation is complete', () => {
+    renderPage();
+
+    expect(button().classList.contains('ui-button--danger')).toBe(true);
+    expect((button() as HTMLButtonElement).disabled).toBe(true);
+  });
+
   it('moves the focus to the heading', () => {
     renderPage();
 
