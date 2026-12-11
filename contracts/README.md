@@ -146,3 +146,29 @@ Appointments (HU-07, HU-08, YAW-239):
 20. **`already-booked` on a move.** The description of the PUT lists 409 `already-booked` without saying when it can
     happen (the donor has one active appointment, which is the one being moved). Does it mean another appointment on
     the day of the new slot?
+21. **Response schemas without `required`.** `AppointmentRequest` lists `required: [slotId]`, but `AppointmentResponse` and
+    `AppointmentPageResponse` declare no `required` list at all, so for the schema every member is optional. The contract
+    test pins exactly that (`required` is undefined for both) instead of pretending otherwise, and it checks the fixtures
+    against `CLIENT_READS`, the members the client always reads (`id`, `slotId`, `pointId`, `status`, `startsAt`, ...).
+    Which members are always present? When the backend adds the lists, the pin fails on purpose and is replaced by them.
+22. **Scope of the `Idempotency-Key`.** Is a key remembered per donor or globally? Two donors that send the same key (a
+    client bug) must not see each other's appointment.
+23. **Error precedence when several rules fail.** A booking on a started slot of a closed point by a donor who is not
+    eligible and already has an appointment: which of 422 `slot-in-the-past`, 422 `point-closed`, 422 `not-eligible` and
+    409 `already-booked` wins? The person sees only one message, so the order decides which one.
+24. **Does `freeSlots` include `free: 0` or slots that already started?** The client filters both again (it cannot rely on
+    the description alone), but a slot offered and refused at once is a bad experience.
+25. **Is the `etag` of a list item exactly the strong value `PUT` accepts?** The client sends it back untouched in
+    `If-Match`. If the list item and the `If-Match` comparison differ (quotes, a weak prefix, a version taken at another
+    moment) every reschedule from the list would answer 412.
+26. **`PUT` to the slot the appointment already holds.** The client does not list the current slot, but a second device
+    can send it. Is the answer 200 with no change, 409 `already-booked`, or 422?
+27. **`already-booked` on `PUT`.** See question 20: the client treats it like `slot-full` (back to the choice, with the
+    message of the answer) because it cannot tell the two apart.
+
+### The backend's current OpenAPI
+
+The file in `backend-ms` that `contracts:check` reads is an older HEAD. The current `ms-appointments` OpenAPI lives in
+`/home/adrian/yawar/wip/backend-ms-events/docs/openapi` (a local worktree). It adds only two operations to the ones in
+this snapshot: `GET /api/v1/appointments` (the intake list for staff) and `POST /api/v1/appointments/{id}/donation`.
+Neither is used by the donor screens. The snapshot is not updated here: the update comes with YAW-240, which needs them.
