@@ -7,6 +7,7 @@ export {
   type ButtonSize,
   type ButtonVariant,
 } from './Button';
+export { Card, type CardHeadingLevel, type CardProps } from './Card';
 export {
   Field,
   Select,
