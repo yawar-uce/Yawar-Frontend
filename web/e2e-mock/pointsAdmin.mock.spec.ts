@@ -734,13 +734,14 @@ test('close: a 412 keeps the dialog open with the reason, and trying again close
   await expect(page.getByRole('rowheader', { name: /Cruz Roja Quito/ })).toHaveCount(0);
 });
 
-test('close: 403, 409 and a busy service are told in the dialog', async ({ page }) => {
+test('close: 403, 409, 422 and a busy service are told in the dialog', async ({ page }) => {
   const { points } = await openList(page);
   await closeButton(page, 'Cruz Roja Quito').click();
   const confirmButton = closeDialog(page).getByRole('button', { name: 'Cerrar punto' });
 
   for (const [status, text] of [
     [409, 'No se cerró nada: vuelve a intentarlo.'],
+    [422, 'No se pudo cerrar: el punto tiene datos que el servidor no acepta. Edítalo y vuelve a intentarlo.'],
     [403, 'no tiene permiso para cerrar puntos'],
     [503, 'No pudimos cerrar el punto.'],
   ] as const) {
@@ -749,6 +750,18 @@ test('close: 403, 409 and a busy service are told in the dialog', async ({ page 
     await expect(closeDialog(page).getByRole('alert')).toContainText(text, { timeout: 10_000 });
   }
   await expect(page.getByRole('rowheader', { name: /Cruz Roja Quito/ })).toBeVisible();
+});
+
+test('close: the X of the dialog is named Cerrar diálogo and leaves the point as it is', async ({ page }) => {
+  const { backend } = await openList(page);
+  await closeButton(page, 'Cruz Roja Quito').click();
+
+  await expect(closeDialog(page).getByRole('button', { name: 'Cerrar', exact: true })).toHaveCount(0);
+  await closeDialog(page).getByRole('button', { name: 'Cerrar diálogo' }).click();
+
+  await expect(closeDialog(page)).toHaveCount(0);
+  await expect(page.getByRole('rowheader', { name: /Cruz Roja Quito/ })).toBeVisible();
+  expect(backend.calls.filter((call) => call.method === 'PUT')).toHaveLength(0);
 });
 
 test('close from the card on a phone', async ({ page }) => {
