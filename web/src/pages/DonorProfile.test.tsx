@@ -179,7 +179,7 @@ describe('DonorProfile states', () => {
     renderProfile(() => Response.json(complete));
 
     const card = await screen.findByRole('region', { name: 'Mis datos' });
-    expect(card.querySelectorAll('dl dt')).toHaveLength(7);
+    expect(card.querySelectorAll('dl dt')).toHaveLength(8);
     expect(screen.getByRole('link', { name: 'Mis consentimientos' }).getAttribute('href')).toBe('/donor/consents');
     expect(screen.getByRole('link', { name: 'Descargar mis datos' }).getAttribute('href')).toBe('/donor/export');
   });
