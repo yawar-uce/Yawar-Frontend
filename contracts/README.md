@@ -5,7 +5,7 @@ vendored here because GitHub CI cannot read the backend repository.
 
 | Snapshot | Backend file | Used by |
 |---|---|---|
-| `ms-appointments.openapi.yaml` | `docs/openapi/ms-appointments.yaml` | `shared/src/appointments.contract.test.ts` (points), `shared/src/appointmentOps.contract.test.ts` (appointments) |
+| `ms-appointments.openapi.yaml` | `docs/openapi/ms-appointments.yaml` of the backend checkout (see "Keep them in sync") | `shared/src/appointments.contract.test.ts` (points), `shared/src/appointmentOps.contract.test.ts` (appointments) |
 
 ## What they are for
 
@@ -56,8 +56,15 @@ Commit the snapshot together with the fixture and client changes it forces.
 
 ## Keep them in sync
 
-`npm run contracts:check` compares every snapshot byte for byte with the backend file. The backend checkout is
-`../backend-ms` next to this repository, or the folder in `YAWAR_BACKEND_DIR`.
+`npm run contracts:check` compares every snapshot byte for byte with the backend file. The backend checkout is the
+folder in `YAWAR_BACKEND_DIR` when set; otherwise `../backend-ms` next to this repository, and nothing else is tried: a
+different location is always chosen on purpose. The check prints which one it compared with (`comparing with <dir>`).
+Today the current `ms-appointments` file (the one this snapshot equals) lives in the `backend-ms-events` worktree, so
+until it reaches `backend-ms` the check is run as:
+
+```sh
+YAWAR_BACKEND_DIR=../backend-ms-events npm run contracts:check -- --strict
+```
 
 | Situation | Result |
 |---|---|
@@ -171,7 +178,19 @@ Appointments (HU-07, HU-08, YAW-239):
 
 ### The backend's current OpenAPI
 
-The file in `backend-ms` that `contracts:check` reads is an older HEAD. The current `ms-appointments` OpenAPI lives in
-`/home/adrian/yawar/wip/backend-ms-events/docs/openapi` (a local worktree). It adds only two operations to the ones in
-this snapshot: `GET /api/v1/appointments` (the intake list for staff) and `POST /api/v1/appointments/{id}/donation`.
-Neither is used by the donor screens. The snapshot is not updated here: the update comes with YAW-240, which needs them.
+The snapshot is the current `ms-appointments` OpenAPI, taken from the `backend-ms-events` worktree (YAW-240). The copy
+in `backend-ms` is an older head and no longer matches, which is why `contracts:check` needs `YAWAR_BACKEND_DIR` pointing
+at `backend-ms-events` for now (see "Keep them in sync"). Against the previous snapshot it only adds two operations, both for the role `recruitment` and neither used by
+the donor screens:
+
+- `GET /api/v1/appointments` (`listIntakeAppointments`): the intake list of a point (`pointId`) and local day (`date`,
+  America/Guayaquil; today by the database clock or one day either side, else 400 with the field `date`), without the
+  CANCELLED ones, by start time, at most 50 per page. Each item has `appointmentId`, `donorId`, `startsAt`, `status`
+  (BOOKED, COMPLETED, NO_SHOW), `profileComplete`, `eligibleToday` and `donationId` (null until recorded). It carries no
+  names and no contact data.
+- `POST /api/v1/appointments/{id}/donation` (`recordDonation`): `Idempotency-Key` required; 201 with `DonationResponse`
+  and an ETag; 400, 404 `appointment-not-found`, 409 (`appointment-not-bookable-state`, `donation-already-recorded`,
+  `donor-not-ready` with `Retry-After`), 422 (`appointment-not-today`, `profile-incomplete`, `not-eligible` with
+  `nextEligibleDate`, `idempotency-key-reused`) and 503 `busy-try-again` with `Retry-After`.
+
+The client for them is in `shared/src/intake.ts` (YAW-240); its contract test pins both operations.
