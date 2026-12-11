@@ -20,8 +20,11 @@ export const DONATION_POINTS_QUERY_KEY = ['donation-points'] as const;
 export interface BookingIntents {
   /** The key of the intent of `slotId`: the one already made for it, or a new one (and the old intent is forgotten). */
   keyFor(slotId: string): string;
-  /** Forgets the current intent, so the next confirmation makes a new key. */
-  discard(): void;
+  /**
+   * Forgets the current intent, so the next confirmation makes a new key. With `slotId` only an intent about that slot is
+   * forgotten: a late answer of a dialog that is gone must not drop the intent of the slot the donor picked since.
+   */
+  discard(slotId?: string): void;
   /** Forgets the intent when it is not about `slotId` (the donor picked another slot). */
   switchTo(slotId: string): void;
 }
@@ -33,8 +36,8 @@ export function createBookingIntents(generate: () => string = idempotencyKey): B
       if (current?.slotId !== slotId) current = { slotId, key: generate() };
       return current.key;
     },
-    discard() {
-      current = null;
+    discard(slotId) {
+      if (slotId === undefined || current?.slotId === slotId) current = null;
     },
     switchTo(slotId) {
       if (current !== null && current.slotId !== slotId) current = null;
@@ -46,12 +49,15 @@ export function createBookingIntents(generate: () => string = idempotencyKey): B
 export const MAX_NOT_READY_RETRIES = 3;
 /** How many times it repeats by itself after 503 busy-try-again: nothing changed, so the repeat is safe. */
 export const MAX_BUSY_RETRIES = 2;
-/** The wait when the answer has no Retry-After, and the bounds of the one it has (seconds). */
+/**
+ * The wait when the answer has no Retry-After, and the bounds of the one it has (seconds). A Retry-After above the maximum is
+ * never shortened to it: the flow stops repeating by itself (see bookWithRetries).
+ */
 export const DEFAULT_RETRY_SECONDS = 5;
 export const MIN_RETRY_SECONDS = 1;
 export const MAX_RETRY_SECONDS = 10;
 
-/** Seconds to wait before repeating: the Retry-After of the answer, kept between 1 and 10, or 5 when there is none. */
+/** Seconds to wait before repeating: the Retry-After of the answer, kept between 1 and 10, or 5 when there is none (or it is unusable). */
 export function retryDelaySeconds(retryAfterSeconds: number | undefined): number {
   if (retryAfterSeconds === undefined || !Number.isFinite(retryAfterSeconds)) return DEFAULT_RETRY_SECONDS;
   return Math.min(Math.max(retryAfterSeconds, MIN_RETRY_SECONDS), MAX_RETRY_SECONDS);
@@ -110,6 +116,11 @@ export async function bookWithRetries(api: ApiClient, slotId: string, key: strin
       return { kind: 'booked', appointment: data };
     } catch (error) {
       const failure = appointmentFailure(error);
+      // A service that asks for more than the cap is not coming back soon: repeating before it asked would only add load, so
+      // the automatic repeats stop and the donor repeats by hand (same key) when she wants.
+      if ((failure.kind === 'donor-not-ready' || failure.kind === 'busy') && (failure.retryAfterSeconds ?? 0) > MAX_RETRY_SECONDS) {
+        return { kind: 'failed', failure };
+      }
       if (failure.kind === 'donor-not-ready' && notReady < MAX_NOT_READY_RETRIES) notReady += 1;
       else if (failure.kind === 'busy' && busy < MAX_BUSY_RETRIES) busy += 1;
       else return { kind: 'failed', failure };
