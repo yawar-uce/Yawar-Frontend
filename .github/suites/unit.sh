@@ -3,7 +3,7 @@
 set -euo pipefail
 cov=()
 if [ "${COVERAGE:-false}" = true ]; then
-  cov=(--coverage '--coverage.include=desktop/src/**/*.js' "--coverage.include=shared/src/{roles,problem,guayaquilTime,points,pointDraft}.ts" --coverage.include=scripts/target.mjs
+  cov=(--coverage '--coverage.include=desktop/src/**/*.js' --coverage.include=desktop/shell/offlineState.js "--coverage.include=shared/src/{roles,problem,guayaquilTime,points,pointDraft}.ts" --coverage.include=scripts/target.mjs
     --coverage.include=scripts/check-bundle-size.mjs --coverage.include=scripts/check-contracts.mjs --coverage.include=scripts/lighthouse-audit.mjs
     '--coverage.include=web/src/{config,theme,contrastRatio,auth/keycloakAuth,auth/returnTo,pages/deleteConfirm,pages/profileForm,pages/saveFile,pages/dashboard/dashboardConfig,pages/pointsView,pages/pointsAdminView,pages/pointForm,ui/iconsInUse}.ts')
 fi

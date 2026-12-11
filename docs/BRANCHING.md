@@ -51,7 +51,7 @@ part is merged the next one is the next slice of the same order.
 
   | Suite (check) | Runs when the part brings | What it executes |
   |---|---|---|
-  | `unit` | `shared/`, `desktop/`, `web/`, or `scripts/`, `.github/` and root files | the Vitest projects of those packages |
+  | `unit` | `shared/`, `desktop/`, `mobile/`, `web/`, or `scripts/`, `.github/` and root files | the Vitest projects of those packages |
   | `functional` | `web/` and/or `shared/` | web screens with Testing Library; the `shared` client against a real HTTP server (ETag/If-Match, 412, 401, problem+json, downloads) |
   | `e2e web` | `web/` | Playwright in Chromium, Keycloak and the API simulated |
   | `e2e desktop` | `desktop/` | the Electron app on a virtual display (xvfb), Keycloak and the API simulated |

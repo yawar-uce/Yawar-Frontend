@@ -16,7 +16,7 @@ export default defineConfig({
     ],
     coverage: {
       provider: 'v8',
-      include: ['web/src/**/*.{ts,tsx}', 'shared/src/**/*.ts', 'desktop/src/**/*.js', 'mobile/shell/**/*.js', 'mobile/scripts/{shellAssets,androidVersion}.mjs', 'scripts/**/*.mjs'],
+      include: ['web/src/**/*.{ts,tsx}', 'shared/src/**/*.ts', 'desktop/src/**/*.js', 'desktop/shell/offlineState.js', 'mobile/shell/**/*.js', 'mobile/scripts/{shellAssets,androidVersion}.mjs', 'scripts/**/*.mjs'],
       // The entry points only wire things together; the end-to-end tests run them.
       exclude: ['**/*.test.{ts,tsx,js,mjs}', 'web/src/main.tsx', 'desktop/src/main.js', 'mobile/shell/shell.js', 'mobile/shell/errorPage.js'],
       thresholds: { lines: 70, functions: 70, branches: 70, statements: 70 },

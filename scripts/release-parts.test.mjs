@@ -242,10 +242,11 @@ describe('ci-plan.sh', () => {
     expect(JSON.parse(withImage.outputs.not_applicable)).toEqual({});
   });
 
-  it('a part with only mobile plans only the e2e of mobile', () => {
+  it('a part with only mobile plans the unit tests of the mobile project and the e2e of mobile', () => {
     const { outputs } = part(4, ['mobile/src/a.ts']);
-    expect(suitesOf(outputs)).toEqual(['e2e-mobile']);
-    expect(Object.keys(JSON.parse(outputs.not_applicable))).toEqual(['unit', 'functional', 'load']);
+    expect(suitesOf(outputs)).toEqual(['unit', 'e2e-mobile']);
+    expect(entries(outputs, 'test')[0]).toMatchObject({ suite: 'unit', flags: '--project mobile', coverage: false });
+    expect(Object.keys(JSON.parse(outputs.not_applicable))).toEqual(['functional', 'load']);
   });
 
   it('a part brings a build job only for the app it brings, on the system that builds it', () => {
@@ -308,6 +309,8 @@ describe('ci-plan.sh', () => {
     const { outputs } = plan({ EVENT: 'pull_request', BASE_REF: 'dev', HEAD_REF: 'feature', BASE: git('rev-parse', 'production') });
     expect(suitesOf(outputs)).toEqual(['unit', 'functional', 'e2e-web', 'e2e-desktop', 'e2e-mobile', 'load']);
     expect(entries(outputs, 'test').every((entry) => entry.coverage === true)).toBe(true);
+    // The unit job of the whole regression runs every Vitest project that holds unit tests, mobile among them.
+    expect(entries(outputs, 'test')[0].flags).toBe('--project shared --project desktop --project mobile --project scripts --project web-logic');
   });
 
   it('a normal pull request builds what changed and works on its own commit', () => {
@@ -481,6 +484,7 @@ describe('test-suites.sh', () => {
     const plan = suites(null);
     expect(names(plan)).toEqual(['unit', 'functional', 'e2e-web', 'e2e-desktop', 'e2e-mobile', 'load']);
     expect(plan.suites.every((entry) => entry.coverage)).toBe(true);
+    expect(plan.suites.find((entry) => entry.suite === 'unit').flags).toBe('--project shared --project desktop --project mobile --project scripts --project web-logic');
     expect(plan.not_applicable).toEqual({});
   });
 
@@ -492,7 +496,8 @@ describe('test-suites.sh', () => {
     [['.github/workflows/ci.yml'], ['unit'], '--project scripts', undefined],
     [['package.json'], ['unit'], '--project scripts', undefined],
     [['web/src/a.ts'], ['unit', 'functional', 'e2e-web'], '--project web-logic', '--project web-screens'],
-    [['mobile/src/a.ts'], ['e2e-mobile'], undefined, undefined],
+    [['mobile/src/a.ts'], ['unit', 'e2e-mobile'], '--project mobile', undefined],
+    [['mobile/shell/backButton.js', 'desktop/src/main.js'], ['unit', 'e2e-desktop', 'e2e-mobile'], '--project desktop --project mobile', undefined],
   ])('the code of %j asks only for %j', (files, expected, unitFlags, functionalFlags) => {
     const plan = suites(files);
     expect(names(plan)).toEqual(expected);
