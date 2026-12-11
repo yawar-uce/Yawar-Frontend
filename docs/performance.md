@@ -25,17 +25,17 @@ on the sum would punish adding a page.
 | CSS of `index.html` | 7 kB | 5.9 kB | 5.9 kB | 5.9 kB | 5.9 kB | 6.0 kB |
 | Initial load (entry + CSS of `index.html`) | 135 kB | 116.0 kB | 116.2 kB | 116.5 kB | 116.7 kB | 117.3 kB |
 | Fonts of the first paint of `/` | 182 kB | 165.5 kB | 165.5 kB | 165.5 kB | 165.5 kB | 165.5 kB |
-| Any lazy JS chunk (page or shared) | 10 kB | 4.6 kB (`DonorExport`) | 7.6 kB (`StaffPointForm`) | 7.6 kB (`StaffPointForm`) | 7.6 kB (`StaffPointForm`); `StaffIntake` 6.3 kB, `RecordDonationDialog` 2.8 kB | 7.6 kB (`StaffPointForm`); `StaffColdChain` 9.1 kB, `TemperatureChart` 4.9 kB (loaded only when a unit opens) |
+| Any lazy JS chunk (page or shared) | 10 kB | 4.6 kB (`DonorExport`) | 7.6 kB (`StaffPointForm`) | 7.6 kB (`StaffPointForm`) | 7.6 kB (`StaffPointForm`); `StaffIntake` 6.3 kB, `RecordDonationDialog` 2.8 kB | 7.6 kB (`StaffPointForm`); `StaffColdChain` 6.9 kB; `UnitDetailPanel` 4.5 kB and `TemperatureChart` 4.9 kB (loaded only when a unit opens) |
 | Any lazy stylesheet | 2 kB | 1.0 kB (`donor-*.css`) | 1.0 kB (`donor-*.css`) | 1.0 kB (`donor-*.css`) | 1.0 kB (`donor-*.css`); `StaffIntake` 0.8 kB | 1.1 kB (`donor-*.css`); `StaffColdChain` 1.1 kB, `TemperatureChart` 0.9 kB |
-| A lazy route as a whole (JS + CSS) | 20 kB | 10.2 kB (`DonorHome`, with the dashboard it embeds) | 17.3 kB (`StaffPointForm`) | 17.4 kB (`StaffPointForm`); `DonorPoints` 14.2 kB, `DonorAppointments` 13.1 kB | 17.4 kB (`StaffPointForm`); `StaffIntake` 15.8 kB; `DonorPoints` 14.4 kB, `DonorAppointments` 13.9 kB (with the code of an appointment) | 18.5 kB (`StaffColdChain`, without the chart chunk); `StaffPointForm` 17.5 kB |
+| A lazy route as a whole (JS + CSS) | 20 kB | 10.2 kB (`DonorHome`, with the dashboard it embeds) | 17.3 kB (`StaffPointForm`) | 17.4 kB (`StaffPointForm`); `DonorPoints` 14.2 kB, `DonorAppointments` 13.1 kB | 17.4 kB (`StaffPointForm`); `StaffIntake` 15.8 kB; `DonorPoints` 14.4 kB, `DonorAppointments` 13.9 kB (with the code of an appointment) | 16.4 kB (`StaffColdChain`, without the detail and the chart chunks); `StaffPointForm` 17.5 kB |
 | Chunks named `vendor-chart-*` | 40 kB | none yet | none yet (a route that imports one gets this on top of its 20 kB) | none yet | none yet | none yet (the chart is hand-written SVG, no library) |
 | All lazy JS together | 120 kB | 37.0 kB (20 chunks) | 49.0 kB (25 chunks) | 62.6 kB (34 chunks) | 72.6 kB (39 chunks) | 90.3 kB (45 chunks) |
 | All CSS | reported only | 8.9 kB | 9.8 kB | 10.7 kB | 11.9 kB | 14.0 kB |
 
 The cold chain (`/staff/cold-chain`, YAW-249) reads three things on opening (the counts, the first 20 units and the fridges in
-excursion), so the screen does not grow with the fleet. Its route is 18.5 kB of the 20 kB limit: the chart
-(`TemperatureChart`, 4.9 kB of JS and 0.9 kB of CSS, hand-written SVG) is a chunk of its own that only loads when a unit
-opens and is not counted in that route. The detail reads at most 12 pages of 50 readings (600) for a chart, two at a time.
+excursion), so the screen does not grow with the fleet. Its route is 16.4 kB of the 20 kB limit (it was 18.5 kB before the detail became a chunk of its own): the detail (`UnitDetailPanel`, 4.5 kB, with the three reads, the model of the window and the readings collector)
+and the chart (`TemperatureChart`, 4.9 kB of JS and 0.9 kB of CSS, hand-written SVG) are chunks that only load when a unit
+opens and are not counted in that route. The detail makes at most 12 requests of 50 readings for a chart, two at a time (the first one only learns the total; when the period does not fit, its page is dropped and the newest 11 pages are kept).
 A fleet of 50 refrigerators makes 3 requests to open the screen and none for readings (`coldChain.mock.spec.ts` asserts the
 count); opening one unit makes 7 pages of raw readings for 6 h (340 readings) or about 6 pages of 5-minute buckets for 24 h.
 
