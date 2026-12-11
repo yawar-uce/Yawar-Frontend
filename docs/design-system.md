@@ -707,10 +707,15 @@ the staff forms import it, so it is not in the entry chunk every visitor downloa
   Confirming reads the point (data and ETag) and sends the PUT with `status: CLOSED` and that ETag; a 412, 409, 403, 404 or
   5xx is told inside the dialog, which stays open, and a new press reads the point again. A 400 or a 422 `invalid-point` (a
   stored point the service no longer accepts) says to edit the point first. On success the row leaves the list, the focus
-  goes to the title and the notice "Punto cerrado." is announced. The dialog says what the API guarantees: the point is
-  closed for good, no longer offered to donors, and cannot be edited or reopened. It says nothing about the appointments
-  already booked, either way: whether closing cancels them and notifies the donors (RN-04, HU-10 scenario 2, YAW-239) is an
-  open question below.
+  goes to the title and the notice "Punto cerrado." is announced. The dialog says the point is closed for good, no longer
+  offered to donors, and cannot be edited or reopened, and that "Las citas ya reservadas en este punto se cancelarán y cada
+  donante lo verá en «Mis citas»" (RN-04, HU-10 scenario 2: the product owner decided it applies; the donor side shows
+  «Cancelada porque el punto cerró»). It promises no message to the donor: there is no notifications service yet. The OpenAPI
+  description of the PUT still says the appointments are honoured, an open question below.
+- The stateful ms-appointments of the e2e (`appointmentsBackend.ts`) applies the rule by hand: a PUT with `status: CLOSED`
+  that carries `If-Match` cancels the future BOOKED appointments of that point with `POINT_CLOSED` (version +1) and gives no
+  place back; appointments of another point, started ones and completed ones stay. `appointments.mock.spec.ts` closes a point
+  as staff and reads the donor's «Mis citas» (and checks that closing another point changes nothing).
 - Tests: `web/e2e-mock/pointsAdmin.mock.spec.ts` runs the flow against `mockBackend.managePoints()`, an in-memory store. Its
   rules are written by hand from the contract and the behaviour of the service, not from the client's own validation (the
   test would check the client against itself): the body is validated against `contracts/ms-appointments.openapi.yaml` and
@@ -726,9 +731,10 @@ the staff forms import it, so it is not in the entry chunk every visitor downloa
 
 Open questions for the backend and YAW-DOC (found while building this; nothing is invented in the client, and the list is in
 `contracts/README.md`):
-- HU-10 scenario 2 says closing a point with booked appointments cancels them and notifies the donors, while the OpenAPI
-  description of the PUT says the slots with bookings are kept. After YAW-239, does closing cancel the future BOOKED
-  appointments and notify the donors? The description should say. The dialog promises nothing until it is answered.
+- HU-10 scenario 2 says closing a point with booked appointments cancels them (and notifies the donors); the product owner
+  decided that it applies, but the OpenAPI description of the PUT still says "existing appointments are honoured". The
+  description must say that the future BOOKED appointments are cancelled with `POINT_CLOSED`. The dialog does not promise a
+  notification (no notifications service yet).
 - The snapshot says `schedules` may be empty and `slotMinutes` and `capacity` optional, but the service rejects a point
   with no schedules and requires both. The client requires them.
 - No `Idempotency-Key` is documented for `POST /donation-points`; the form never retries a create blindly.

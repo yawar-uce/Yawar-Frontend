@@ -105,9 +105,12 @@ a question to answer in `ms-appointments` (or the gateway) so the contract says 
    fields. `schedules` should have `minItems: 1` and `PointSchedule` should list `slotMinutes` and `capacity` as
    required. The client already requires a window (issue `no-windows`) and both fields; the snapshot is not edited until
    the backend file changes.
-9. **What does closing a point do to booked appointments?** After YAW-239, does `PUT` with `status` CLOSED cancel the
-   future BOOKED appointments and notify their donors (RN-04, HU-10 scenario 2)? The description of the operation should
-   say so. Until it does, the client promises nothing about them.
+9. **Closing a point cancels its future bookings, but the description of the `PUT` says the opposite.** The product owner
+   decided that HU-10 scenario 2 and RN-04 apply: `PUT` with `status` CLOSED cancels the future BOOKED appointments with
+   `cancelReason` `POINT_CLOSED`. The snapshot still says "slots with bookings are kept, so existing appointments are
+   honoured". Which one is right, and does the description get fixed? The client already tells staff in the dialog that the
+   booked appointments will be cancelled and that each donor sees it in «Mis citas»; it promises no notification (there is
+   no notifications service yet). The simulated service of the e2e applies the cancellation.
 10. **Idempotency-Key on `POST /donation-points`.** The operation does not declare it, so a create that fails on the
     network cannot be retried safely: a second POST may create a second point. The client tells the user to check the list
     before trying again. Should the operation accept the header like `POST /appointments`?
