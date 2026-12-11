@@ -839,6 +839,45 @@ Open questions of this screen are in `contracts/README.md` (identifying the dono
 administrator reading the list, the date window near midnight). The API has no operation to confirm the blood type or complete
 the donor's data at intake (HU-11 scenario 2, HU-03 scenario 3): the screen says the donor completes the profile in Yawar.
 
+### Cold chain (`/staff/cold-chain`, HU-14, HU-16, YAW-249)
+
+Role **logistics only**: the guard (`RequireRole`) lets in no other role, the administrator and the auditor included, because
+no story gives them the screen (the API answers 403 to them). It is built on the published contract
+`contracts/ms-cold-chain.openapi.yaml` and reads **three things and nothing per refrigerator**:
+
+- `GET /fridges/summary`: the counts of the **whole fleet** taken by one statement (tiles and the sentence of the polite region);
+- `GET /fridges?status&page&size`: the units, **filtered and paged by the server**, by label; «Cargar más» asks for the next page;
+- `GET /fridges?status=EXCURSION`: the fridges in excursion, in pages of 50 and **at most four pages**; if the bound cuts it the
+  section says «Lista incompleta: se leyeron solo N de M…» and points at the status filter.
+
+The **server decides** the status, the last reading, the open excursion (`exceededAllowedTime`) and the silence; the client
+derives none of them and sorts nothing by status (the order is the server's, by label). Opening the screen with a 50-fridge fleet
+makes exactly three requests, none of them for readings.
+
+- **Order.** Title (focused on open, in a layout effect), the note «Los horarios son hora de Ecuador…», the notice about alerts,
+  the two live regions, «Actualizado hace N s» and «Actualizar», the tiles, **the open excursions**, the units.
+- **Tiles.** Four in a `<dl>`: Unidades, En rango, En excursión, Sin datos, each with an icon and its words; only «En excursión»
+  above zero is tinted. They are the fleet's, whatever page of units is loaded.
+- **Open excursions.** One card per fridge: «En excursión desde hoy 09:02» (Ecuador time, relative to the server's now,
+  `generatedAt`), the duration the server computed, the last reading, the range and, when the server says so, «Tiempo permitido:
+  Superado: las unidades quedaron en cuarentena».
+- **An open excursion wins over silence.** A silent unit in excursion says «En excursión» and, as a separate line,
+  «sin lecturas desde hoy 09:20»; «Sin datos» is only for a silent unit with no open excursion.
+- **Units.** A table from 60 rem (the label is the row header, the component under it) and cards below it, one DOM. Columns: range,
+  last temperature with its hour, state. A filter «Estado» that the server applies. «Mostrando 20 de 50 unidades.»
+- **Two live regions.** `role="alert"` (assertive) carries **only** the alerts of the WebSocket; `role="status"` (polite) carries
+  «Cargando la cadena de frío…» and the sentence of the counts. Alerts take priority over anything else the screen says.
+- **Honesty about alerts.** The repository has no WebSocket client, so the screen shows «Las alertas automáticas aún no están
+  activas en esta pantalla: pulsa Actualizar para ver el estado actual.» while no transport is provided (`ColdChainLiveContext`);
+  the typed seam is kept and tested. That is the pending part (Socket.IO is not a dependency).
+- **Age.** «Actualizado hace N s» is `X-Data-Age` or, when the gateway exposes its `Date`, the difference between that and the
+  `generatedAt` of the counts, plus the time since the answer arrived (a difference on the device clock, never its absolute time).
+- **No polling.** It reads on opening, on «Actualizar», when the window returns to the foreground (30 s stale time) and on an
+  alert of the transport.
+- **Failures.** No counts: `ErrorState` with «Reintentar» (a 503 is tried once more by itself) or «Ingresar de nuevo» after a 401;
+  a 403 says the account has no access. A failed list of units or of excursions leaves the rest on screen with its own message,
+  and a failed next page keeps the units already shown.
+
 ### Chart tokens and the temperature chart (YAW-249)
 
 The temperature chart (`web/src/ui/chart/`, hand-written SVG, no chart library) follows the dataviz rules: one y axis in
