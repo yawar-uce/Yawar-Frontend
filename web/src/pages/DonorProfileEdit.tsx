@@ -14,6 +14,8 @@ import { Alert, Button, ButtonLink, Card, ErrorState, Field, LoadingState, Selec
 import {
   STALE_PROFILE_MESSAGE,
   correctionErrorMessage,
+  type DonorFailure,
+  donorFailureOf,
   isTransient,
   needsNewSignIn,
   profileErrorMessage,
@@ -76,7 +78,7 @@ function EditForm({ profile, etag, stale, kept, onStale }: EditFormProps) {
   // The date control: while it holds a partial or impossible entry it reports '' (which must not be saved as "no date") and
   // `validity.badInput`. Chrome fires no input event for a partial entry, so the flag is read here, at submit, not in onChange.
   const birthDateInput = useRef<HTMLInputElement>(null);
-  const [failedStatus, setFailedStatus] = useState<number | null>(null);
+  const [saveFailure, setSaveFailure] = useState<DonorFailure | null>(null);
   const [saving, setSaving] = useState(false);
   // The field that takes the focus once the screen shows why (see the layout effect). A new object per request, so asking for
   // the same field twice moves the focus twice.
@@ -103,7 +105,7 @@ function EditForm({ profile, etag, stale, kept, onStale }: EditFormProps) {
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (saving) return;
-    setFailedStatus(null);
+    setSaveFailure(null);
 
     const found = validate(values, new Date(), { birthDateBadInput: birthDateInput.current?.validity.badInput ?? false });
     setErrors(found);
@@ -113,7 +115,7 @@ function EditForm({ profile, etag, stale, kept, onStale }: EditFormProps) {
       return;
     }
     if (!etag) {
-      setFailedStatus(0);
+      setSaveFailure({ status: 0 });
       return;
     }
 
@@ -130,7 +132,7 @@ function EditForm({ profile, etag, stale, kept, onStale }: EditFormProps) {
         // The service names the point among the invalid fields: say it at the selector; the focus follows once it is rendered.
         setErrors({ preferredPointId: POINT_INVALID });
         setFocusRequest({ name: 'preferredPointId' });
-      } else setFailedStatus(status);
+      } else setSaveFailure(donorFailureOf(failure));
     }
   }
 
@@ -152,10 +154,10 @@ function EditForm({ profile, etag, stale, kept, onStale }: EditFormProps) {
             <p>Revisa los campos marcados antes de guardar.</p>
           </Alert>
         )}
-        {failedStatus !== null && (
+        {saveFailure !== null && (
           <Alert tone="danger">
-            <p>{saveErrorMessage(failedStatus)}</p>
-            {needsNewSignIn(failedStatus) && (
+            <p>{saveErrorMessage(saveFailure)}</p>
+            {needsNewSignIn(saveFailure.status) && (
               <Button variant="secondary" onClick={() => void login('/donor/profile/edit')}>
                 Ingresar de nuevo
               </Button>
@@ -311,7 +313,7 @@ function EditForm({ profile, etag, stale, kept, onStale }: EditFormProps) {
   );
 }
 
-type CorrectionState = 'idle' | 'sending' | 'sent' | { failed: number };
+type CorrectionState = 'idle' | 'sending' | 'sent' | { failed: DonorFailure };
 
 /** The blood type is shown, never edited here: once staff confirm it, only staff change it. */
 function BloodTypeSection({ profile }: { profile: DonorResponse }) {
@@ -324,7 +326,7 @@ function BloodTypeSection({ profile }: { profile: DonorResponse }) {
       await requestBloodTypeCorrection(api);
       setCorrection('sent');
     } catch (failure) {
-      setCorrection({ failed: failure instanceof Error ? statusOf(failure) : 0 });
+      setCorrection({ failed: donorFailureOf(failure) });
     }
   }
 
@@ -403,7 +405,7 @@ export function DonorProfileEdit() {
         <div className="donor-state">
           <ErrorState
             title="No pudimos cargar tu perfil"
-            detail={profileErrorMessage(statusOf(error))}
+            detail={profileErrorMessage(donorFailureOf(error))}
             onRetry={isTransient(statusOf(error)) ? () => void refetch() : undefined}
           />
           {needsNewSignIn(statusOf(error)) && (

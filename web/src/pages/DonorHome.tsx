@@ -6,7 +6,7 @@ import { useAuth } from '../auth/context';
 import { Alert, Button, ButtonLink, Card, EmptyState, ErrorState, LoadingState } from '../ui';
 import { DASHBOARD_CARDS, DASHBOARD_TITLES } from './dashboard/dashboardConfig';
 import { CardGrid, DashboardPage } from './dashboard/RoleDashboard';
-import { isTransient, needsNewSignIn, profileErrorMessage, statusOf } from './donorMessages';
+import { donorFailureOf, isTransient, needsNewSignIn, profileErrorMessage, statusOf } from './donorMessages';
 
 const PURPOSES: Record<Consent['purpose'], string> = {
   DATA_PROCESSING: 'Tratamiento de datos personales',
@@ -35,7 +35,7 @@ export function DonorHome() {
         <div className="dash__state">
           <ErrorState
             title="No pudimos cargar tu perfil"
-            detail={profileErrorMessage(statusOf(error))}
+            detail={profileErrorMessage(donorFailureOf(error))}
             onRetry={isTransient(statusOf(error)) ? () => void refetch() : undefined}
           />
           {needsNewSignIn(statusOf(error)) && <Button onClick={() => void login('/donor')}>Ingresar de nuevo</Button>}
