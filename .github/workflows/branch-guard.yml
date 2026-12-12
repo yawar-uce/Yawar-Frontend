@@ -7,7 +7,7 @@ on:
   pull_request:
     types: [opened, reopened, synchronize, edited]
 
-# The first production release goes up in parts of 40 to 50 files (YAW-223, docs/BRANCHING.md): besides qa, production accepts
+# The first production release goes up in 3 parts, one per app (YAW-223, docs/BRANCHING.md): besides qa, production accepts
 # release/production-<n>, but only when every file that differs from production is identical to origin/qa and the ci
 # workflow of qa is green (.github/scripts/check-release-part.sh). The check has no bypass.
 
