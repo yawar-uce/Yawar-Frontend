@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { getMyDonorProfile, type Consent } from '@yawar/shared';
+import { formatLocalDate, getMyDonorProfile, type Consent } from '@yawar/shared';
 import { useState } from 'react';
 import { useApi } from '../api/context';
 import { useAuth } from '../auth/context';
@@ -66,6 +66,11 @@ export function DonorHome() {
                 </Button>
               </div>
             </Alert>
+          )}
+
+          {data.data.nextEligibleDate && (
+            // The minimum interval between donations is running (RN-01): said here, so the donor does not learn it from a refused booking.
+            <p className="donor-note">Podrás donar de nuevo desde el {formatLocalDate(data.data.nextEligibleDate)}.</p>
           )}
 
           <CardGrid cards={DASHBOARD_CARDS.donor} />

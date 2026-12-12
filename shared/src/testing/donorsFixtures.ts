@@ -24,6 +24,7 @@ const BASE: DonorResponse = {
   bloodTypeConfirmed: false,
   profileComplete: true,
   missingFields: [],
+  nextEligibleDate: null,
   consents: [{ purpose: 'DATA_PROCESSING', policyVersion: '2026-1', grantedAt: '2026-11-20T15:00:00Z' }],
 };
 
@@ -47,6 +48,7 @@ export const DONOR_INCOMPLETE: DonorResponse = {
   bloodType: null,
   profileComplete: false,
   missingFields: ['birthDate', 'sex'],
+  nextEligibleDate: null,
 };
 
 /**

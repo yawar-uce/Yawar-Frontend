@@ -74,6 +74,7 @@ export interface Profile {
   bloodTypeConfirmed: boolean;
   profileComplete: boolean;
   missingFields: string[];
+  nextEligibleDate: string | null;
   consents: Consent[];
 }
 
@@ -216,6 +217,7 @@ export async function mockBackend(
     bloodTypeConfirmed: false,
     profileComplete: false,
     missingFields: ['birthDate', 'sex'],
+    nextEligibleDate: null,
     consents: [{ purpose: 'DATA_PROCESSING', policyVersion: '1.0', grantedAt: '2026-12-01T10:00:00Z' }],
   };
   const etag = () => `"${version}"`;

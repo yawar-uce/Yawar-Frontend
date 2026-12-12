@@ -35,6 +35,7 @@ const profile: DonorResponse = {
   bloodTypeConfirmed: true,
   profileComplete: false,
   missingFields: ['birthDate', 'sex'],
+  nextEligibleDate: null,
   consents: [],
 };
 

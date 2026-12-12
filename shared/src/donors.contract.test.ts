@@ -62,6 +62,7 @@ const MODELED = {
     bloodTypeConfirmed: true,
     profileComplete: true,
     missingFields: true,
+    nextEligibleDate: true,
     consents: true,
   } satisfies Record<keyof DonorResponse, true>,
   UpdateDonorRequest: {

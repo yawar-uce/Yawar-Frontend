@@ -132,6 +132,21 @@ describe('DonorHome', () => {
   });
 });
 
+describe('DonorHome next donation', () => {
+  it('says from which day the donor may donate again while the interval runs', async () => {
+    renderHome(() => Response.json({ ...profile, nextEligibleDate: '2027-03-04' }));
+
+    expect(await screen.findByText(/^Podrás donar de nuevo desde el .*4 de marzo de 2027\.$/)).toBeDefined();
+  });
+
+  it('says nothing about it when the donor may donate now', async () => {
+    renderHome(() => Response.json({ ...profile, nextEligibleDate: null }));
+
+    await screen.findByText('Consentimientos activos');
+    expect(screen.queryByText(/Podrás donar de nuevo/)).toBeNull();
+  });
+});
+
 describe('DonorHome notice actions', () => {
   it('offers to complete the profile now, on the edit form', async () => {
     renderHome(() => Response.json(profile));
