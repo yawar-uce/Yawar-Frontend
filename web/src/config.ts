@@ -6,6 +6,8 @@ export interface RuntimeConfig {
   keycloakUrl?: string;
   realm?: string;
   clientId?: string;
+  /** `off` hides the Google sign-in where the realm has no Google identity provider. */
+  googleSignIn?: string;
 }
 
 declare global {
@@ -19,6 +21,9 @@ const runtime: RuntimeConfig = window.__YAWAR_CONFIG__ ?? {};
 /** Each value: /config.js (web container), else the VITE_* variable of the build (.env.example), else local. */
 /** API Gateway origin: the only backend address the app calls. */
 export const apiUrl = runtime.apiUrl || env.VITE_API_URL || 'http://localhost:8000';
+
+/** False only when the environment says `off`: a realm without the Google identity provider would show the plain form. */
+export const googleSignIn = (runtime.googleSignIn || env.VITE_GOOGLE_SIGN_IN) !== 'off';
 
 /** `off` in the Android build, whose WebView cannot load the redirect into the silent-check frame. */
 export const silentSso = env.VITE_SILENT_SSO !== 'off';

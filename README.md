@@ -132,6 +132,7 @@ of Yawar-Backend sets them per environment.
 | `KEYCLOAK_URL` | `https://<host>/auth` |
 | `REALM` | `yawar-production` |
 | `CLIENT_ID` | `yawar-web` |
+| `GOOGLE_SIGN_IN` (optional) | `on` (default); `off` hides «Continuar con Google» where the realm has no Google identity provider |
 
 nginx serves the build with a `.gz` next to each text file (`gzip_static`), `Cache-Control: immutable` for `/assets/*`,
 `no-cache` for `index.html` and the SPA routes and `no-store` for `/config.js`, plus `nosniff`, `Referrer-Policy` and
