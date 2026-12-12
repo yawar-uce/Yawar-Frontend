@@ -1,4 +1,7 @@
+import { Info } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
+import { Isotype } from '../brand/Isotype';
+import { Logo, type LogoSize } from '../brand/Logo';
 import {
   Alert,
   Button,
@@ -6,6 +9,7 @@ import {
   Card,
   EmptyState,
   ErrorState,
+  Icon,
   LoadingState,
   Modal,
   Select,
@@ -17,7 +21,11 @@ import {
   type ButtonVariant,
   type TableColumn,
 } from '../ui';
+import { ICONS_IN_USE } from '../ui/iconsInUse';
 import './designSystem.css';
+
+const ISOTYPE_SIZES: ReadonlyArray<number> = [16, 48, 128];
+const LOGO_SIZES: ReadonlyArray<LogoSize> = ['sm', 'md', 'lg'];
 
 interface Swatch {
   /** CSS custom property, shown as the name. */
@@ -48,8 +56,16 @@ const TYPE_SCALE: ReadonlyArray<{ token: string; label: string; display?: boolea
   { token: '--step--1', label: 'Paso -1, texto auxiliar' },
 ];
 
-const VARIANTS: ReadonlyArray<ButtonVariant> = ['primary', 'secondary', 'ghost', 'danger'];
-const SIZES: ReadonlyArray<ButtonSize> = ['md', 'lg'];
+const VARIANTS: ReadonlyArray<{ variant: ButtonVariant; label: string }> = [
+  { variant: 'primary', label: 'Principal' },
+  { variant: 'secondary', label: 'Secundario' },
+  { variant: 'ghost', label: 'Fantasma' },
+  { variant: 'danger', label: 'Peligro' },
+];
+const SIZES: ReadonlyArray<{ size: ButtonSize; label: string }> = [
+  { size: 'md', label: 'Mediano' },
+  { size: 'lg', label: 'Grande' },
+];
 const TONES: ReadonlyArray<{ tone: AlertTone; title: string }> = [
   { tone: 'info', title: 'Información' },
   { tone: 'success', title: 'Éxito' },
@@ -149,6 +165,56 @@ export function DesignSystem() {
       <h1>Sistema de diseño</h1>
       <p>Página interna con los componentes base en cada estado. Todos los datos son de ejemplo.</p>
 
+      <Section id="ds-brand" title="Marca e íconos">
+        <h3>Isotipo</h3>
+        <p>
+          Una gota de sangre con un pulso recortado en su cuerpo: <em>yawar</em> es sangre en kichwa y el pulso es la red
+          que la lleva. Es de un solo color y toma el color del texto que la rodea.
+        </p>
+        <ul className="ds-brand-row">
+          {ISOTYPE_SIZES.map((size) => (
+            <li key={size} className="ds-brand-item">
+              <Isotype className="ds-brand-mark" size={size} />
+              <span>{size} px</span>
+            </li>
+          ))}
+          <li className="ds-brand-item ds-brand-item--accent">
+            <Isotype size={48} />
+            <span>Sobre acento</span>
+          </li>
+        </ul>
+
+        <h3>Logotipo</h3>
+        <ul className="ds-brand-row">
+          {LOGO_SIZES.map((size) => (
+            <li key={size} className="ds-brand-item">
+              <Logo size={size} />
+              <span>Tamaño {size}</span>
+            </li>
+          ))}
+        </ul>
+        <p className="ds-note">
+          Espacio libre: deja alrededor de la marca al menos la mitad del ancho de la gota. Tamaño mínimo: 16 px para el
+          isotipo solo y 80 px de ancho para el logotipo completo. No la gires, no la deformes ni cambies sus colores
+          fuera de los tokens.
+        </p>
+
+        <h3>Íconos</h3>
+        <p>Biblioteca Lucide, importada ícono por ícono a través de <code>Icon</code>. Son decorativos salvo que lleven etiqueta.</p>
+        <ul className="ds-icons">
+          {ICONS_IN_USE.map(({ name, icon, usage }) => (
+            <li key={name} className="ds-icon">
+              <Icon icon={icon} size={24} />
+              <span>
+                <code>{name}</code>
+                <br />
+                {usage}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </Section>
+
       <Section id="ds-colors" title="Colores">
         <ul className="ds-swatches">
           {SWATCHES.map(({ token, role }) => (
@@ -180,11 +246,11 @@ export function DesignSystem() {
       </Section>
 
       <Section id="ds-buttons" title="Botones">
-        {SIZES.map((size) => (
+        {SIZES.map(({ size, label: sizeLabel }) => (
           <div key={size} className="ds-row">
-            {VARIANTS.map((variant) => (
+            {VARIANTS.map(({ variant, label }) => (
               <Button key={variant} variant={variant} size={size}>
-                {variant} {size}
+                {label} {sizeLabel.toLowerCase()} <code>{variant}</code>
               </Button>
             ))}
           </div>
@@ -192,6 +258,9 @@ export function DesignSystem() {
         <div className="ds-row">
           <Button loading>Guardando</Button>
           <Button disabled>Deshabilitado</Button>
+          <Button variant="secondary" icon={<Icon icon={Info} />}>
+            Con ícono
+          </Button>
           <ButtonLink to="/" variant="secondary">
             Enlace como botón
           </ButtonLink>

@@ -1,5 +1,7 @@
+import { CircleAlert } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Button } from './Button';
+import { Icon } from './Icon';
 
 export interface ErrorStateProps {
   /** Defaults to "No pudimos cargar la información". */
@@ -22,6 +24,7 @@ export function ErrorState({
   const Title = headingLevel ? (`h${headingLevel}` as const) : 'p';
   return (
     <div className={['ui-state', 'ui-error', className].filter(Boolean).join(' ')} role="alert">
+      <Icon className="ui-state__icon" icon={CircleAlert} size={24} />
       <Title className="ui-state__title">{title}</Title>
       {detail && <p className="ui-state__detail">{detail}</p>}
       {onRetry && (

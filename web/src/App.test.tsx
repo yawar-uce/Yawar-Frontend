@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createApiClient, type Role } from '@yawar/shared';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiContext } from './api/context';
@@ -46,7 +46,7 @@ function renderApp(path: string, init: () => Promise<Session | null>) {
 
 const signedIn = (...roles: Role[]) => async () => ({ name: 'Ana Torres', roles });
 const anonymous = async () => null;
-const heading = (name: string) => screen.findByRole('heading', { level: 1, name });
+const heading = (name: string | RegExp) => screen.findByRole('heading', { level: 1, name });
 
 beforeEach(() => sessionStorage.clear());
 afterEach(cleanup);
@@ -56,6 +56,56 @@ describe('App', () => {
     renderApp('/', () => new Promise(() => {}));
 
     expect(screen.getByRole('status').textContent).toBe('Cargando…');
+  });
+
+  it('keeps the home link named "Yawar, inicio" around the logo', async () => {
+    renderApp('/', anonymous);
+    await heading(/Dona sangre en Ecuador/);
+
+    const home = screen.getByRole('link', { name: 'Yawar, inicio' });
+
+    expect(home.getAttribute('href')).toBe('/');
+    expect(home.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
+    expect(home.textContent).toBe('Yawar');
+  });
+
+  it('has a footer landmark outside main, with the consent and LOPDP note, on every route', async () => {
+    renderApp('/nope', anonymous);
+    await heading('Página no encontrada');
+
+    const footer = screen.getByRole('contentinfo');
+
+    expect(footer.closest('main')).toBeNull();
+    expect(footer.textContent).toMatch(/consentimiento/);
+    expect(footer.textContent).toMatch(/LOPDP/);
+    expect(footer.textContent).toContain('Red de gestión de donación de sangre del Ecuador.');
+  });
+
+  it('gives a visitor the sign-up and sign-in links in the footer, with names different from the header', async () => {
+    const { client } = renderApp('/', anonymous);
+    await heading(/Dona sangre en Ecuador/);
+
+    const footer = within(screen.getByRole('contentinfo'));
+    fireEvent.click(footer.getByRole('button', { name: 'Ya tengo cuenta' }));
+
+    expect(footer.getByRole('link', { name: 'Registrarme como donante' }).getAttribute('href')).toBe('/signup');
+    expect(client.login).toHaveBeenCalledWith('/');
+  });
+
+  it('keeps the footer free of visitor links for a signed-in user', async () => {
+    renderApp('/donor', signedIn('donor'));
+    await heading('Portal del donante');
+
+    const footer = within(screen.getByRole('contentinfo'));
+
+    expect(footer.queryByRole('link')).toBeNull();
+    expect(footer.queryByRole('button')).toBeNull();
+  });
+
+  it('shows no footer while the session is checked', () => {
+    renderApp('/', () => new Promise(() => {}));
+
+    expect(screen.queryByRole('contentinfo')).toBeNull();
   });
 
   it('explains that the identity service is unreachable', async () => {
@@ -82,7 +132,8 @@ describe('App', () => {
   it('signs in from the header', async () => {
     const { client } = renderApp('/', anonymous);
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Iniciar sesión' }));
+    const header = (await screen.findByRole('banner')) as HTMLElement;
+    fireEvent.click(within(header).getByRole('button', { name: 'Iniciar sesión' }));
 
     expect(client.login).toHaveBeenCalledWith('/');
   });

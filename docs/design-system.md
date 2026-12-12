@@ -116,12 +116,18 @@ alias block in one change.
 | `THEME_STORAGE_KEY` | `'yawar.theme'` |
 | `getThemePreference()` | Returns the stored choice; `'system'` if unset, invalid or storage blocked |
 | `applyStoredTheme()` | Called in `main.tsx` before the first render: sets `data-theme` from the stored choice; no-op for `'system'` |
-| `setThemePreference(pref)` | Sets `data-theme` on `<html>` (removed for `'system'`) and persists the choice |
+| `setThemePreference(pref)` | Sets `data-theme` on `<html>` (removed for `'system'`), updates the theme-color metas and persists the choice |
+| `THEME_COLORS` | The `--surface` value of each theme (`#ffffff`, `#1d1828`): the browser chrome colour |
 
 ```ts
 import { setThemePreference } from './theme';
 setThemePreference('dark'); // 'light' | 'dark' | 'system'
 ```
+
+`index.html` ships two `theme-color` metas (light and dark, selected by `prefers-color-scheme`) with the `--surface`
+colours, i.e. the header colour. An explicit light or dark choice sets both metas to that colour (so a dark OS with a
+forced light theme still gets a light browser bar); `'system'` restores the media-based defaults. The values come from
+`THEME_COLORS` and a test keeps them equal to the tokens.
 
 The saved theme is applied at startup by `applyStoredTheme()` (no inline script, to keep the CSP strict).
 
@@ -149,6 +155,52 @@ or personal data are stored. If storage is blocked, the choice applies for the s
 7. Verify both themes (light, dark forced, and system) before opening a PR.
 8. Spanish labels; accessible names for icon-only controls.
 
+## 8a. Brand and icons
+
+### Isotype and logo
+
+`Isotype` (`web/src/brand/Isotype.tsx`) is a blood drop with a pulse line cut out of its body ("yawar" is blood in
+Kichwa; the pulse is the living network that carries it). `Logo` (`web/src/brand/Logo.tsx`, sizes `sm`, `md`, `lg`) is the
+isotype plus the "Yawar" wordmark.
+
+- The mark is one shape in one colour (`currentColor`). On the page it uses `--accent-text` (so it is readable in dark
+  mode and matches the favicon); the wordmark uses `--text`. On an accent background use `--on-accent`.
+- Without `title` the isotype is decorative (`aria-hidden`); with `title` it is an image named by it. The `Logo` already
+  carries the word "Yawar", so its mark is decorative.
+- Clear space: at least half the width of the drop on every side. Minimum size: 16 px for the isotype alone and 80 px
+  wide for the full logo. Do not rotate, stretch or recolour it outside the tokens.
+- `web/public/favicon.svg` and `web/public/icon-maskable.svg` repeat the geometry with literal hexes (an SVG file
+  cannot read CSS tokens). `tokens.contrast.test.ts` fails if those hexes or the `theme-color` metas drift from `tokens.css`.
+  Keep the geometry in sync with `Isotype.tsx` by hand.
+
+### Icons
+
+- Only `lucide-react`, imported by name one by one (`import { CalendarDays } from 'lucide-react'`) and rendered through
+  `<Icon icon={CalendarDays} />`. Never import the whole library or a subpath, never load icons from a CDN.
+- Sizes: 16 (inline with small text), 20 (default, next to body text and in buttons), 24 (standalone glyph). Stroke width
+  and colour (`currentColor`) are fixed by `Icon`.
+- An icon is decorative (`aria-hidden`) unless it has a `label` (an empty label is decorative too). Meaning must also be
+  in text: an icon-only control gets its accessible name on the `<button>` (`aria-label`), not on the icon.
+- Inside a `Button`, pass `icon={<Icon icon={X} />}`: the `.ui-button__icon` rule leaves `.ui-icon` alone, so the
+  outline keeps `fill: none` and its size (an e2e test checks it in a browser).
+- Register each new icon in `ASSETS.md` (check its licence line) and in `ICONS_IN_USE` (`web/src/ui/iconsInUse.ts`); a
+  test fails when that list and the `lucide-react` imports differ. The design system page renders the list.
+- The build ships `third-party-licenses.txt` with the Lucide and font licences (see `ASSETS.md`).
+
+### Illustrations and motifs
+
+- `HeroArt` (`web/src/brand/HeroArt.tsx`) is the illustration of the visitor home page. It is decorative
+  (`aria-hidden`), coloured only with design tokens (so it follows the light and dark themes) and has an explicit
+  `viewBox` and size, so the browser reserves its space and the page does not shift while it loads.
+- The stepped section marker (`.home-section__title::before`, a `clip-path` of three terraces) is decorative and only
+  goes before `h2` section titles. Do not use it on other headings or as a bullet.
+- Register every new illustration in `ASSETS.md` (author, licence, date) in the same pull request.
+- The page footer (`web/src/brand/SiteFooter.tsx`) is the site's `contentinfo` landmark. `App` renders it as a sibling of
+  `<main>` on every route, once the session is known; the sign-up and sign-in links appear only for a visitor. Never put a
+  `<footer>` inside `<main>`: it would lose its landmark role.
+- Page calls to action must not repeat the names of the header controls ("Crear cuenta", "Iniciar sesión"): every link
+  and button on a screen keeps a unique accessible name. Do not promise in a call to action what the app cannot show yet.
+
 ## 9. Components
 
 Base components live in `web/src/ui/` (exported from `index.ts`); their styles are in `ui/ui.css`, which
@@ -165,6 +217,8 @@ Base components live in `web/src/ui/` (exported from `index.ts`); their styles a
 | EmptyState | implemented |
 | LoadingState, Skeleton | implemented |
 | ErrorState | implemented |
+| Icon | implemented (section 8a) |
+| RouteErrorBoundary | implemented (section 10) |
 
 Rule: every screen has loading, empty and error states built with these components (`LoadingState` or
 `Skeleton` while fetching, `EmptyState` or the `Table` `emptyMessage` when there is no data, `ErrorState`
@@ -306,7 +360,7 @@ const [open, setOpen] = useState(false);
 | `title` | node | Required; short statement |
 | `description` | node | Optional detail |
 | `action` | node | Call to action, usually a `Button` or `ButtonLink` |
-| `illustration` | node | Decorative; wrapped in `aria-hidden` |
+| `illustration` | node | Decorative; wrapped in `aria-hidden`. Without it a decorative `Inbox` icon is shown |
 | `headingLevel` | `2`, `3` or `4` | Renders the title as `<h2>`..`<h4>` so it joins the page outline; default is a `<p>` |
 | `className` | string | |
 
@@ -350,7 +404,7 @@ if (query.isPending) return <LoadingState label="Cargando tus citas…" />;
 | `headingLevel` | `2`, `3` or `4` | Renders the title as `<h2>`..`<h4>`; default is a `<p>` |
 | `className` | string | |
 
-Accessibility contract: `role="alert"` (assertive), so the failure is announced when it appears; the retry
+It shows a decorative `CircleAlert` icon above the title. Accessibility contract: `role="alert"` (assertive), so the failure is announced when it appears; the retry
 button is a regular `Button` (44 x 44 px, global focus ring).
 
 ```tsx
@@ -361,8 +415,18 @@ if (query.isError) return <ErrorState onRetry={() => query.refetch()} />;
 
 `/design-system` (`web/src/pages/DesignSystem.tsx`) shows every token and base component in each state, with
 sample data only. It is for the team: it is not linked from the navigation, it needs no sign-in, it asks
-search engines not to index it (`<meta name="robots" content="noindex">` while mounted) and it is loaded
-on demand (`React.lazy`), so it is not part of the main bundle.
+search engines not to index it (`<meta name="robots" content="noindex">` while mounted, plus
+`Disallow: /design-system` in `web/public/robots.txt`) and it is loaded on demand (`React.lazy`), so it is
+not part of the main bundle.
+
+Rule: every lazy route is wrapped in `RouteErrorBoundary` + `Suspense`. A failed chunk download then shows
+an error state with "Reintentar" (it reloads the page, because `React.lazy` caches the rejected import)
+instead of a blank app.
+
+Add lazy routes with `lazyRoute(() => import('./pages/X'), 'X')` in `App.tsx`: the first argument loads the module and
+the second is the name of the exported page component. Call it at module scope, never inside a component, so each page
+keeps a stable identity. It already wraps the page in `RouteErrorBoundary` + `Suspense`. Keep the landing page (`Home`)
+eager: it is the LCP.
 
 When you add or change a component, add its states to the page. The end-to-end suite
 (`web/e2e-mock/designSystem.mock.spec.ts`) opens it at 360, 768, 1024 and 1440 px and checks, in a real

@@ -1,4 +1,6 @@
+import { Inbox } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { Icon } from './Icon';
 
 export interface EmptyStateProps {
   title: ReactNode;
@@ -16,10 +18,12 @@ export function EmptyState({ title, description, action, illustration, headingLe
   const Title = headingLevel ? (`h${headingLevel}` as const) : 'p';
   return (
     <div className={['ui-state', 'ui-empty', className].filter(Boolean).join(' ')}>
-      {illustration && (
+      {illustration ? (
         <div className="ui-state__illustration" aria-hidden="true">
           {illustration}
         </div>
+      ) : (
+        <Icon className="ui-state__icon" icon={Inbox} size={24} />
       )}
       <Title className="ui-state__title">{title}</Title>
       {description && <p className="ui-state__detail">{description}</p>}

@@ -1,21 +1,39 @@
 import { STAFF_ROLES } from '@yawar/shared';
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, type ComponentType } from 'react';
 import { Link, Navigate, Route, Routes } from 'react-router';
+import { Logo } from './brand/Logo';
+import { SiteFooter } from './brand/SiteFooter';
 import { useAuth } from './auth/context';
 import { RequireRole } from './auth/RequireRole';
 import { readReturnTo } from './auth/returnTo';
-import { DonorConsents } from './pages/DonorConsents';
-import { DonorDeleteAccount } from './pages/DonorDeleteAccount';
-import { DonorExport } from './pages/DonorExport';
-import { DonorHome } from './pages/DonorHome';
-import { DonorProfile } from './pages/DonorProfile';
-import { DonorProfileEdit } from './pages/DonorProfileEdit';
 import { Home } from './pages/Home';
-import { SignUp } from './pages/SignUp';
-import { LoadingState, ThemeToggle } from './ui';
+import { LoadingState, RouteErrorBoundary, ThemeToggle } from './ui';
 
-// Internal page, loaded on demand so it never weighs on the main bundle.
-const DesignSystem = lazy(() => import('./pages/DesignSystem').then((module) => ({ default: module.DesignSystem })));
+/**
+ * A route page loaded on demand so it never weighs on the main bundle. Each wrapper carries its own error boundary (a
+ * failed chunk download must not blank the app) and loading state. Home stays eager: the landing page is the LCP.
+ */
+function lazyRoute<Name extends string>(load: () => Promise<Record<Name, ComponentType>>, name: Name) {
+  const Page = lazy<ComponentType>(() => load().then((module) => ({ default: module[name] })));
+  return function LazyRoute() {
+    return (
+      <RouteErrorBoundary>
+        <Suspense fallback={<LoadingState />}>
+          <Page />
+        </Suspense>
+      </RouteErrorBoundary>
+    );
+  };
+}
+
+const DesignSystem = lazyRoute(() => import('./pages/DesignSystem'), 'DesignSystem');
+const SignUp = lazyRoute(() => import('./pages/SignUp'), 'SignUp');
+const DonorHome = lazyRoute(() => import('./pages/DonorHome'), 'DonorHome');
+const DonorProfile = lazyRoute(() => import('./pages/DonorProfile'), 'DonorProfile');
+const DonorProfileEdit = lazyRoute(() => import('./pages/DonorProfileEdit'), 'DonorProfileEdit');
+const DonorConsents = lazyRoute(() => import('./pages/DonorConsents'), 'DonorConsents');
+const DonorExport = lazyRoute(() => import('./pages/DonorExport'), 'DonorExport');
+const DonorDeleteAccount = lazyRoute(() => import('./pages/DonorDeleteAccount'), 'DonorDeleteAccount');
 
 export function App() {
   const { state, login, logout } = useAuth();
@@ -25,11 +43,15 @@ export function App() {
       <header>
         <nav aria-label="Principal">
           <Link className="brand" to="/" aria-label="Yawar, inicio">
-            <svg viewBox="0 0 18 24" aria-hidden="true" focusable="false">
-              <path d="M9 0C9 0 0 10.5 0 15.5a9 9 0 0 0 18 0C18 10.5 9 0 9 0Z" />
-            </svg>
-            Yawar
+            <Logo />
           </Link>
+          {/* Same-size empty boxes while the session is checked, so the controls do not push the theme selector around. */}
+          {state.status === 'loading' && (
+            <>
+              <span className="push header-placeholder header-placeholder--link" aria-hidden="true" />
+              <span className="header-placeholder header-placeholder--button" aria-hidden="true" />
+            </>
+          )}
           {state.status === 'authenticated' && (
             <>
               <span className="who">{state.session.name}</span>
@@ -66,14 +88,7 @@ export function App() {
           <Routes>
             <Route path="/" element={<Home />} />
             <Route path="/callback" element={<Navigate to={readReturnTo()} replace />} />
-            <Route
-              path="/design-system"
-              element={
-                <Suspense fallback={<LoadingState />}>
-                  <DesignSystem />
-                </Suspense>
-              }
-            />
+            <Route path="/design-system" element={<DesignSystem />} />
             <Route
               path="/signup"
               element={state.status === 'anonymous' ? <SignUp /> : <Navigate to="/" replace />}
@@ -138,6 +153,8 @@ export function App() {
           </Routes>
         )}
       </main>
+      {/* Not while the session is checked: nothing below the header moves when the page appears. */}
+      {state.status !== 'loading' && <SiteFooter />}
     </>
   );
 }

@@ -80,31 +80,60 @@ test('modal: clicking the backdrop closes it', async ({ page }) => {
   await expect(page.getByRole('dialog')).toBeHidden();
 });
 
-test('modal: hovering the close button keeps the icon visible', async ({ page }) => {
+test('modal: hovering the close button keeps the icon readable', async ({ page }) => {
   await openPage(page);
   await openDialog(page);
   const close = page.getByRole('button', { name: 'Cerrar', exact: true });
 
   await close.hover();
 
-  const colors = await close.evaluate((element) => {
-    const style = getComputedStyle(element);
-    return { color: style.color, background: style.backgroundColor };
-  });
-  expect(colors.color).not.toBe(colors.background);
+  // Contrast between the icon colour and the first non-transparent background, measured in the page (WCAG 1.4.11).
+  const contrast = () =>
+    close.evaluate((element) => {
+      const toRgba = (css: string) => {
+        const context = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
+        context.clearRect(0, 0, 1, 1);
+        context.fillStyle = css;
+        context.fillRect(0, 0, 1, 1);
+        const [r, g, b, a] = context.getImageData(0, 0, 1, 1).data;
+        return { r, g, b, a };
+      };
+      const luminance = ({ r, g, b }: { r: number; g: number; b: number }) => {
+        const [lr, lg, lb] = [r, g, b].map((channel) => {
+          const value = channel / 255;
+          return value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+        });
+        return 0.2126 * lr! + 0.7152 * lg! + 0.0722 * lb!;
+      };
+      let background = toRgba('rgba(0, 0, 0, 0)');
+      for (let node: Element | null = element; node; node = node.parentElement) {
+        const candidate = toRgba(getComputedStyle(node).backgroundColor);
+        if (candidate.a > 0) {
+          background = candidate;
+          break;
+        }
+      }
+      const foreground = toRgba(getComputedStyle(element).color);
+      const [light, dark] = [luminance(foreground), luminance(background)].sort((x, y) => y - x);
+      return (light! + 0.05) / (dark! + 0.05);
+    });
+  await expect.poll(contrast).toBeGreaterThanOrEqual(3);
 });
 
 test('modal: the page does not scroll while it is open and scrolls again after', async ({ page }) => {
   await openPage(page, { width: 360, height: 400 });
   const overflow = () => page.evaluate(() => getComputedStyle(document.body).overflow);
   expect(await overflow()).toBe('visible');
+  await expect(page.locator('body')).not.toHaveClass(/ui-modal-open/);
 
   await openDialog(page);
   expect(await overflow()).toBe('hidden');
+  await expect(page.locator('body')).toHaveClass(/ui-modal-open/);
 
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toBeHidden();
   expect(await overflow()).toBe('visible');
+  await expect(page.locator('body')).not.toHaveClass(/ui-modal-open/);
 });
 
 test('keyboard: Tab reaches the wide table and the arrows scroll it; the narrow one is not a tab stop', async ({ page }) => {
@@ -138,3 +167,41 @@ test('touch targets: every button, select, input and link button is at least 44 
 
   expect(small).toEqual([]);
 });
+
+for (const theme of ['Claro', 'Oscuro']) {
+  test(`buttons: a Lucide icon inside a button stays a 20 x 20 stroke glyph (${theme})`, async ({ page }) => {
+    await openPage(page);
+    await page.getByLabel('Tema').selectOption({ label: theme });
+    const svg = page.getByRole('button', { name: 'Con ícono' }).locator('svg');
+
+    await expect(svg).toHaveCount(1);
+    // jsdom cannot compute CSS: this guards the .ui-button__icon rule against filling the outline.
+    await expect(svg).toHaveCSS('fill', 'none');
+    const box = await svg.boundingBox();
+    expect(box?.width).toBe(20);
+    expect(box?.height).toBe(20);
+  });
+}
+
+test('brand: the favicon is served as an SVG image and the page links it', async ({ page, request }) => {
+  await openPage(page);
+
+  const response = await request.get('/favicon.svg');
+
+  expect(response.status()).toBe(200);
+  expect(response.headers()['content-type']).toContain('image/svg+xml');
+  await expect(page.locator('link[rel="icon"]')).toHaveAttribute('href', '/favicon.svg');
+});
+
+for (const theme of ['Claro', 'Oscuro']) {
+  test(`brand: the section shows the isotype, the logo and the icons (${theme})`, async ({ page }) => {
+    await openPage(page);
+    await page.getByLabel('Tema').selectOption({ label: theme });
+    const brand = page.getByRole('region', { name: 'Marca e íconos' });
+
+    await expect(brand).toBeVisible();
+    await expect(brand.locator('.ui-logo')).toHaveCount(3);
+    await expect(brand.locator('.ds-icon svg')).toHaveCount(13);
+    await expectNoSeriousA11yViolations(page, { include: ['#ds-brand'] });
+  });
+}

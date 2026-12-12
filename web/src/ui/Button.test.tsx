@@ -1,8 +1,10 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { Plus } from 'lucide-react';
 import { createRef } from 'react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Button, ButtonLink, buttonClassName } from './Button';
+import { Icon } from './Icon';
 
 afterEach(cleanup);
 
@@ -125,6 +127,15 @@ describe('Button', () => {
     const wrapper = screen.getByTestId('glyph').parentElement as HTMLElement;
     expect(wrapper.getAttribute('aria-hidden')).toBe('true');
     expect(screen.getByRole('button', { name: 'Añadir' })).toBeDefined();
+  });
+
+  it('keeps a Lucide Icon as a stroke glyph: ui-icon class and fill none', () => {
+    render(<Button icon={<Icon icon={Plus} />}>Añadir</Button>);
+
+    const svg = screen.getByRole('button', { name: 'Añadir' }).querySelector('.ui-button__icon svg')!;
+    expect(svg.classList.contains('ui-icon')).toBe(true);
+    expect(svg.getAttribute('fill')).toBe('none');
+    expect(svg.getAttribute('width')).toBe('20');
   });
 
   it('replaces the icon with the spinner while loading', () => {

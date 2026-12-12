@@ -76,7 +76,7 @@ header {
   border-bottom: 1px solid var(--rule);
 }
 
-nav {
+header nav {
   display: flex;
   flex-wrap: wrap;
   gap: 0.75rem 1.25rem;
@@ -88,12 +88,7 @@ nav {
 
 .brand {
   display: inline-flex;
-  gap: 0.5rem;
   align-items: center;
-  font-family: var(--font-display);
-  font-size: var(--step-1);
-  font-weight: 750;
-  font-stretch: 80%;
   color: var(--ink);
   text-decoration: none;
 }
@@ -102,24 +97,32 @@ nav {
   color: var(--ink);
 }
 
-.brand svg {
-  width: 1.1rem;
-  height: 1.4rem;
-  fill: var(--crimson);
-}
-
-nav .push,
-nav .who {
+header nav .push,
+header nav .who {
   margin-left: auto;
 }
 
-nav .who {
+header nav .who {
   color: var(--vein);
   font-size: var(--step--1);
 }
 
-nav a:not(.brand, .ui-button) {
+header nav a:not(.brand, .ui-button) {
   font-weight: 600;
+}
+
+/* Reserve the room of "Crear cuenta" and "Iniciar sesión" until the session is known (no layout shift). */
+.header-placeholder {
+  display: block;
+  height: 2.75rem;
+}
+
+.header-placeholder--link {
+  width: 6.2rem;
+}
+
+.header-placeholder--button {
+  width: 9.6rem;
 }
 
 /* ---------- Layout ---------- */
@@ -132,6 +135,57 @@ main {
 
 main > :where(h1, p, form, ul, div, section) {
   max-width: var(--measure);
+}
+
+/* ---------- Site footer ---------- */
+
+.site-footer {
+  margin-top: var(--space-6);
+  border-top: 1px solid var(--rule);
+}
+
+.site-footer__inner {
+  display: grid;
+  gap: var(--space-5);
+  max-width: 64rem;
+  margin: 0 auto;
+  padding: var(--space-6) 1.25rem var(--space-7);
+}
+
+.site-footer p {
+  margin: 0;
+}
+
+.site-footer__brand {
+  display: grid;
+  gap: var(--space-3);
+  justify-items: start;
+}
+
+.site-footer__brand p,
+.site-footer__privacy {
+  max-width: var(--measure);
+  font-size: var(--step--1);
+  color: var(--text-muted);
+}
+
+/* Both actions are the same ghost control; stacked on a phone they share one left edge. */
+.site-footer__links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  align-items: center;
+}
+
+@media (min-width: 48rem) {
+  .site-footer__inner {
+    grid-template-columns: 1fr auto;
+    align-items: start;
+  }
+
+  .site-footer__privacy {
+    grid-column: 1 / -1;
+  }
 }
 
 /* ---------- Buttons ---------- */
@@ -193,82 +247,6 @@ button.text {
 button.text:hover {
   color: var(--accent-text-hover);
   background: none;
-}
-
-/* ---------- Home: the wordmark and the line ---------- */
-
-.hero {
-  position: relative;
-  padding: 1rem 0 0 2.25rem;
-}
-
-/* The line: a donation tube that runs from the drop down the page. */
-.hero::before {
-  content: '';
-  position: absolute;
-  top: 1.6rem;
-  bottom: 0.25rem;
-  left: 0.55rem;
-  width: 4px;
-  border-radius: 2px;
-  background: var(--crimson);
-  transform-origin: top;
-  animation: flow 900ms var(--ease-standard) both;
-}
-
-.hero::after {
-  content: '';
-  position: absolute;
-  top: 0.4rem;
-  left: 0;
-  width: 1.15rem;
-  height: 1.15rem;
-  background: var(--crimson);
-  border-radius: 50% 0 50% 50%;
-  transform: rotate(-45deg);
-}
-
-.hero h1 {
-  margin-bottom: 0.5rem;
-  font-size: clamp(5.5rem, 26vw, 10rem);
-  font-weight: 800;
-  font-stretch: 75%;
-  line-height: 0.85;
-  letter-spacing: -0.03em;
-  color: var(--accent-text);
-}
-
-.hero .gloss {
-  margin-bottom: 2rem;
-  color: var(--vein);
-  font-size: var(--step--1);
-}
-
-.hero .lede {
-  font-family: var(--font-display);
-  font-size: var(--step-2);
-  font-weight: 600;
-  font-stretch: 90%;
-  line-height: 1.2;
-  max-width: 26rem;
-}
-
-.hero .actions {
-  margin: 2rem 0 0;
-}
-
-.hero .hint {
-  max-width: 36rem;
-  margin: 1.25rem 0 0;
-}
-
-@keyframes flow {
-  from {
-    transform: scaleY(0);
-  }
-  to {
-    transform: scaleY(1);
-  }
 }
 
 /* ---------- Sheets (forms and profile) ---------- */
@@ -511,24 +489,32 @@ fieldset .check + .check {
 /* ---------- Small screens and motion ---------- */
 
 @media (max-width: 30rem) {
-  nav {
+  header nav {
     flex-wrap: wrap;
     gap: 0.75rem;
     padding: 0.625rem 1rem;
   }
 
-  nav button {
+  header nav button {
     min-height: 2.75rem;
     padding: 0.375rem 0.75rem;
     font-size: var(--step--1);
   }
 
-  nav a:not(.brand),
-  nav .who {
+  header nav a:not(.brand),
+  header nav .who {
     font-size: var(--step--1);
   }
 
-  nav .who {
+  .header-placeholder--link {
+    width: 5.2rem;
+  }
+
+  .header-placeholder--button {
+    width: 7.25rem;
+  }
+
+  header nav .who {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;

@@ -79,6 +79,18 @@ describe('Modal', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  it('draws the close icon hidden from assistive technology', () => {
+    render(
+      <Modal open onClose={() => {}} title="Confirmar">
+        cuerpo
+      </Modal>,
+    );
+
+    const icon = screen.getByRole('button', { name: 'Cerrar' }).querySelector('svg');
+    expect(icon?.getAttribute('aria-hidden')).toBe('true');
+    expect(icon?.getAttribute('width')).toBe('20');
+  });
+
   it('calls onClose on cancel (Esc) and prevents the native close', () => {
     const onClose = vi.fn();
     render(

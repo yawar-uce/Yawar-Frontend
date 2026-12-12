@@ -2,6 +2,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { contrastRatio } from './contrastRatio';
+import { THEME_COLORS } from './theme';
 
 // Read the real file at test time; vitest runs from the repo root (or from web/).
 const tokensPath = [`${process.cwd()}/web/src/tokens.css`, `${process.cwd()}/src/tokens.css`].find((p) =>
@@ -107,5 +108,41 @@ describe('dark theme blocks cannot drift', () => {
 
   it('@media and [data-theme=dark] have the same values', () => {
     expect(Object.fromEntries(darkMedia)).toEqual(Object.fromEntries(darkAttr));
+  });
+});
+
+describe('brand colours cannot drift from the tokens', () => {
+  const webRoot = tokensPath.replace(/[\\/]src[\\/]tokens\.css$/, '');
+  const read = (file: string) => readFileSync(`${webRoot}/${file}`, 'utf8');
+  const hexes = (text: string) => [...text.matchAll(/#[0-9a-fA-F]{6}\b/g)].map((m) => m[0].toLowerCase());
+
+  it('favicon.svg uses --accent-text of each theme', () => {
+    const svg = read('public/favicon.svg');
+    expect(svg).toMatch(new RegExp(`\\.drop \\{ fill: ${light.get('--accent-text')}; \\}`, 'i'));
+    expect(svg).toMatch(
+      new RegExp(`prefers-color-scheme: dark\\)[\\s\\S]*\\.drop \\{ fill: ${darkAttr.get('--accent-text')}; \\}`, 'i'),
+    );
+  });
+
+  it('icon-maskable.svg uses --accent as background and --on-accent for the drop', () => {
+    const svg = read('public/icon-maskable.svg');
+    expect(svg).toContain(`<rect width="512" height="512" fill="${light.get('--accent')}"/>`);
+    // The mask uses white/black keywords, so the only literal hexes are the background and the drop.
+    expect(hexes(svg).sort()).toEqual([light.get('--accent'), light.get('--on-accent')].sort());
+  });
+
+  it('theme-color metas of index.html are the --surface tokens', () => {
+    const html = read('index.html');
+    const metaFor = (scheme: string) =>
+      new RegExp(
+        `<meta name="theme-color" content="(#[0-9a-fA-F]{6})" media="\\(prefers-color-scheme: ${scheme}\\)"`,
+      ).exec(html)?.[1];
+    expect(metaFor('light')).toBe(light.get('--surface'));
+    expect(metaFor('dark')).toBe(darkAttr.get('--surface'));
+  });
+
+  it('THEME_COLORS are the --surface tokens', () => {
+    expect(THEME_COLORS.light).toBe(light.get('--surface'));
+    expect(THEME_COLORS.dark).toBe(darkAttr.get('--surface'));
   });
 });

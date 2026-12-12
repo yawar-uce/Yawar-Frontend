@@ -41,6 +41,35 @@ describe('Alert', () => {
     expect(container.querySelector('.ui-alert__icon')?.getAttribute('aria-hidden')).toBe('true');
   });
 
+  it('draws a stroke icon per tone and the four glyphs differ (WCAG 1.4.1)', () => {
+    const tones = ['info', 'success', 'warning', 'danger'] as const;
+    const { container } = render(
+      <>
+        {tones.map((tone) => (
+          <Alert key={tone} tone={tone}>
+            x
+          </Alert>
+        ))}
+      </>,
+    );
+
+    const icons = Array.from(container.querySelectorAll('.ui-alert__icon'));
+    expect(icons).toHaveLength(4);
+    for (const svg of icons) {
+      expect(svg.getAttribute('fill')).toBe('none');
+      expect(svg.getAttribute('width')).toBe('24');
+    }
+    expect(new Set(icons.map((svg) => svg.innerHTML)).size).toBe(4);
+  });
+
+  it('hides the dismiss icon from assistive technology and keeps the dismiss button class', () => {
+    const { container } = render(<Alert onDismiss={() => {}}>x</Alert>);
+
+    const button = screen.getByRole('button', { name: 'Cerrar aviso' });
+    expect(button.classList.contains('ui-alert__dismiss')).toBe(true);
+    expect(container.querySelector('.ui-alert__dismiss svg')?.getAttribute('aria-hidden')).toBe('true');
+  });
+
   it('has no dismiss button without onDismiss', () => {
     render(<Alert>x</Alert>);
 

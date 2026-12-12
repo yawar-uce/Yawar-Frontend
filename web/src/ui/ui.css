@@ -101,7 +101,8 @@
   flex: none;
 }
 
-.ui-button__icon svg {
+/* Lucide icons (.ui-icon) are strokes with their own size; only a plain glyph svg gets the fill and em size. */
+.ui-button__icon svg:not(.ui-icon) {
   width: 1.25em;
   height: 1.25em;
   fill: currentColor;
@@ -281,11 +282,16 @@ select.ui-input:disabled {
   --alert-accent: var(--danger);
 }
 
-.ui-alert__icon {
+.ui-icon {
   flex: none;
-  width: 1.5rem;
-  height: 1.5rem;
-  fill: currentColor;
+}
+
+.ui-state__icon {
+  color: var(--text-muted);
+}
+
+.ui-error .ui-state__icon {
+  color: var(--danger);
 }
 
 .ui-alert__content {
@@ -321,12 +327,6 @@ select.ui-input:disabled {
   color: inherit;
   background: transparent;
   opacity: 0.75;
-}
-
-.ui-alert__dismiss svg {
-  width: 1.25rem;
-  height: 1.25rem;
-  fill: currentColor;
 }
 
 /* ---------- ThemeToggle ---------- */
@@ -525,12 +525,6 @@ body.ui-modal-open {
   color: var(--text);
   background: var(--bg);
   border-color: var(--border-strong);
-}
-
-.ui-modal__close svg {
-  width: 1.25rem;
-  height: 1.25rem;
-  fill: currentColor;
 }
 
 /* ---------- Empty, loading and error states ---------- */
