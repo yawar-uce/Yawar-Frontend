@@ -162,7 +162,7 @@ export async function appointmentsBackend(page: Page | BrowserContext, { origin 
     startsAt: record.startsAt,
     status: record.status,
     // The snapshot lists the reasons without null: the field is left out unless the appointment was cancelled.
-    ...(record.cancelReason ? { cancelReason: record.cancelReason } : {}),
+    cancelReason: record.cancelReason ?? null,
     etag: etag(record),
   });
   const create = (slotId: string): StoredAppointment => {

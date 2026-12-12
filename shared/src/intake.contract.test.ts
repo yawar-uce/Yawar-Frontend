@@ -349,8 +349,9 @@ describe('what the client reads and models', () => {
     expect(Object.keys(propertiesOf('IntakePageResponse')).sort()).toEqual(['hasNext', 'items', 'page', 'size']);
   });
 
-  it('declares no required list for the intake responses, so the contract does not guarantee a member is present', () => {
-    for (const name of ['IntakeAppointmentResponse', 'IntakePageResponse', 'DonationResponse']) expect(schemas[name].required, name).toBeUndefined();
+  it('requires every member of the intake responses but donationId, which is left out until the donation exists', () => {
+    for (const name of ['IntakePageResponse', 'DonationResponse']) expect([...(schemas[name].required ?? [])].sort(), name).toEqual(Object.keys(propertiesOf(name)).sort());
+    expect([...(schemas.IntakeAppointmentResponse.required ?? [])].sort()).toEqual(Object.keys(propertiesOf('IntakeAppointmentResponse')).filter((name) => name !== 'donationId').sort());
   });
 
   it('keeps the enum values of the API and of the client equal, so an added or removed status fails here', () => {

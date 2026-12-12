@@ -113,18 +113,13 @@ describe('the preferred point in the profile the client reads', () => {
     expect(validateSchema(spec, responseSchemaOf(read, '200', 'application/json'), profile), label).toEqual([]);
   });
 
-  // The nullable enums (sex, preferredChannel, bloodType) are typed ["string", "null"] but their `enum` does not list null, so
-  // read strictly the snapshot refuses the null that the description promises ("null until provided"), which is exactly
-  // what a Google sign-up that has not completed its profile gets. Pinned as it is: when the backend adds null to the enums
-  // this fails, and the profile of DONOR_INCOMPLETE must then validate. The open question is in contracts/README.md.
-  it('refuses, only because the enums leave null out, the profile of a donor that has not completed it', () => {
-    const problems = validateSchema(spec, responseSchemaOf(read, '200', 'application/json'), DONOR_INCOMPLETE);
-
-    expect(problems.map((problem) => problem.split(':')[0])).toEqual(['$.sex', '$.preferredChannel', '$.bloodType']);
-    expect(problems.every((problem) => problem.includes('null is not one of'))).toBe(true);
+  // The nullable enums (sex, preferredChannel, bloodType) list null among their values, so the profile of a Google sign-up
+  // that has not completed it ("null until provided") is valid for the snapshot.
+  it('accepts the profile of a donor that has not completed it: the nullable enums list null', () => {
+    expect(validateSchema(spec, responseSchemaOf(read, '200', 'application/json'), DONOR_INCOMPLETE)).toEqual([]);
     for (const name of ['sex', 'preferredChannel', 'bloodType']) {
       expect(propertiesOf('DonorResponse')[name]?.type, name).toEqual(['string', 'null']);
-      expect(propertiesOf('DonorResponse')[name]?.enum, name).not.toContain(null);
+      expect(propertiesOf('DonorResponse')[name]?.enum, name).toContain(null);
     }
   });
 });
@@ -162,10 +157,8 @@ describe('the preferred point in the body the client sends', () => {
   it('builds the body from the loaded profile without losing the point, which the PUT would clear', () => {
     expect(toUpdateRequest(DONOR_WITH_POINT).preferredPointId).toBe(DONOR_WITH_POINT.preferredPointId);
     expect(validateAgainstSchema(spec, 'UpdateDonorRequest', toUpdateRequest(DONOR_WITH_POINT))).toEqual([]);
-    // Nothing chosen yet: the body is valid but for the null of the enums (see the note above).
-    const nothing = validateAgainstSchema(spec, 'UpdateDonorRequest', toUpdateRequest(DONOR_INCOMPLETE));
-    expect(nothing.every((problem) => problem.includes('null is not one of'))).toBe(true);
-    expect(nothing.some((problem) => problem.includes('preferredPointId'))).toBe(false);
+    // Nothing chosen yet: every member is null, and the body is still valid.
+    expect(validateAgainstSchema(spec, 'UpdateDonorRequest', toUpdateRequest(DONOR_INCOMPLETE))).toEqual([]);
   });
 });
 

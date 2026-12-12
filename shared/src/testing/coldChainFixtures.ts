@@ -18,8 +18,8 @@ import type { Problem } from '../points';
  * API serve these objects and coldChain.contract.test.ts validates them against the snapshot. Test data only: not part of the
  * app bundle (subpath "./testing/coldChain").
  *
- * Absent means absent: where the contract describes "null" (`lastReading`, `openExcursion`, `endedAt`, `exceededAt`) but types
- * the member without null, the fixtures leave it out, because that is what the snapshot as written accepts.
+ * Null means null: `openExcursion`, `endedAt` and `exceededAt` (and `lastReading` before the first reading) are required and
+ * nullable in the snapshot, so the fixtures carry an explicit null, as the service sends it.
  *
  * The SERVER clock is fixed: COLD_NOW is Monday 14 December 2026, 10:00 in Ecuador (15:00Z) and it is the instant of every
  * answer (`generatedAt`, the end of an open excursion, the default `to`). The sensors report every minute and the temperature of
@@ -57,6 +57,7 @@ export const FRIDGE_RED: FridgeDashboardItem = {
     startedAt: at(58),
     durationSeconds: 58 * 60,
     exceededAllowedTime: false,
+    exceededAt: null,
   },
 };
 export const FRIDGE_PLASMA: FridgeDashboardItem = {
@@ -70,6 +71,7 @@ export const FRIDGE_PLASMA: FridgeDashboardItem = {
   status: 'IN_RANGE',
   silent: false,
   lastReading: { measuredAt: at(1), temperature: -21 },
+  openExcursion: null,
 };
 export const FRIDGE_PLATELETS: FridgeDashboardItem = {
   id: 'f1000000-0000-4000-8000-0000009c01aa',
@@ -82,6 +84,7 @@ export const FRIDGE_PLATELETS: FridgeDashboardItem = {
   status: 'NO_DATA',
   silent: true,
   lastReading: { measuredAt: at(40), temperature: 22.6 },
+  openExcursion: null,
 };
 export const FRIDGE_WHOLE: FridgeDashboardItem = {
   id: 'f1000000-0000-4000-8000-00000051ac2e',
@@ -145,8 +148,10 @@ export const COLD_EXCURSIONS: Readonly<Record<string, readonly ExcursionItem[]>>
     {
       id: FRIDGE_RED.openExcursion!.id,
       startedAt: FRIDGE_RED.openExcursion!.startedAt,
+      endedAt: null,
       durationSeconds: 58 * 60,
       exceededAllowedTime: false,
+      exceededAt: null,
       status: 'OPEN',
     },
   ],
@@ -157,6 +162,7 @@ export const COLD_EXCURSIONS: Readonly<Record<string, readonly ExcursionItem[]>>
       endedAt: at(185),
       durationSeconds: 14 * 60,
       exceededAllowedTime: false,
+      exceededAt: null,
       status: 'CLOSED',
     },
   ],
@@ -165,6 +171,7 @@ export const COLD_EXCURSIONS: Readonly<Record<string, readonly ExcursionItem[]>>
     {
       id: FRIDGE_WHOLE.openExcursion!.id,
       startedAt: FRIDGE_WHOLE.openExcursion!.startedAt,
+      endedAt: null,
       durationSeconds: 99 * 60,
       exceededAllowedTime: true,
       exceededAt: FRIDGE_WHOLE.openExcursion!.exceededAt!,
