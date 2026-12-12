@@ -14,7 +14,7 @@ import {
   pointHour,
   READING_KIND_TEXT,
   readingKind,
-  resolutionOf,
+  DETAIL_RESOLUTION,
   type DetailHours,
   type ReadingKind,
 } from './detailModel';
@@ -63,7 +63,7 @@ export function UnitDetail({ fridge, detail, serverNow, hours, onHours, onClose,
 
   const range = useMemo(() => (fridge ? { tempMin: fridge.tempMin, tempMax: fridge.tempMax } : undefined), [fridge]);
   const { readings, windowStart } = detail;
-  const resolution = resolutionOf(hours);
+  const resolution = DETAIL_RESOLUTION;
   const points = readings?.points;
 
   // The end of the window: the server's now, never before the newest point (a bucket can start after the counts were taken).
@@ -209,7 +209,7 @@ export function UnitDetail({ fridge, detail, serverNow, hours, onHours, onClose,
                 bucketsPending ? (
                   <EmptyState
                     title="Los tramos de 5 minutos aún no están listos"
-                    description="La unidad sí envió temperaturas en este periodo, pero los tramos tardan hasta 10 min en calcularse. Mira las últimas 6 horas o pulsa Actualizar en unos minutos."
+                    description="La unidad sí envió temperaturas en este periodo, pero los tramos tardan hasta 10 min en calcularse. Pulsa Actualizar en unos minutos."
                   />
                 ) : (
                   <EmptyState title={`Sin lecturas en ${hoursText(hours)}`} description="La unidad no envió temperaturas en este periodo." />

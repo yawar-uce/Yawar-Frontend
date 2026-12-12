@@ -17,7 +17,7 @@ export const DETAIL_HOURS = [6, 24] as const;
 export type DetailHours = (typeof DETAIL_HOURS)[number];
 export const DEFAULT_DETAIL_HOURS: DetailHours = 6;
 
-/** The 5-minute buckets of the 24-hour view are served up to about 10 minutes late (the aggregate leaves the open bucket out). */
+/** The 5-minute buckets of the detail are served up to about 10 minutes late (the aggregate leaves the open bucket out). */
 export const NOTE_BUCKET_LAG = 'Los tramos de 5 minutos llegan con hasta 10 min de retraso.';
 
 /** The icon of each status the server gives; the status is always icon plus words, never colour alone. */
@@ -83,7 +83,13 @@ export function coldChainErrorMessage(error: unknown): string {
   if (code === 401) return 'Tu sesión expiró. Vuelve a ingresar.';
   if (code === 403) return 'Tu cuenta no tiene acceso a la cadena de frío.';
   if (code === 404) return 'No encontramos esa unidad.';
-  if (code === 429) return 'Hiciste demasiadas solicitudes. Espera un minuto e inténtalo de nuevo.';
+  if (code === 429) {
+    // The gateway says how long its limit lasts; without it the bucket refills in at most a minute.
+    const seconds = error instanceof ApiError ? error.retryAfterSeconds : undefined;
+    return seconds !== undefined && seconds > 0
+      ? `Hiciste demasiadas solicitudes en poco tiempo. Espera ${seconds} s y vuelve a intentarlo.`
+      : 'Hiciste demasiadas solicitudes. Espera un minuto e inténtalo de nuevo.';
+  }
   return 'No pudimos cargar la cadena de frío. El servicio no está disponible en este momento.';
 }
 

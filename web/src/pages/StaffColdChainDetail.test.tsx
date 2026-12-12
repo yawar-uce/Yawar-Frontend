@@ -177,19 +177,19 @@ describe('StaffColdChain detail', () => {
   });
 
   describe('readings', () => {
-    it('reads the last 6 hours as raw readings, page by page, from the server now and without a `to`', async () => {
+    it('reads the last 6 hours as 5-minute buckets, in 2 pages, from the server now and without a `to`', async () => {
       const { readingRequests, maxInFlight } = renderDetail(openRed());
       await detail();
 
-      await waitFor(() => expect(readingRequests().length).toBeGreaterThanOrEqual(7));
+      await waitFor(() => expect(readingRequests().length).toBeGreaterThanOrEqual(2));
       for (const url of readingRequests()) {
-        expect(url.searchParams.get('resolution')).toBe('raw');
+        expect(url.searchParams.get('resolution')).toBe('5min');
         expect(url.searchParams.get('from')).toBe('2026-12-14T09:00:00.000Z');
         expect(url.searchParams.has('to')).toBe(false);
         expect(url.searchParams.get('size')).toBe('50');
       }
       // Whatever else the screen asked, these are the pages of the window: the first one first, never more than two in flight.
-      expect(new Set(readingRequests().map((url) => url.searchParams.get('page')))).toEqual(new Set(['0', '1', '2', '3', '4', '5', '6']));
+      expect(new Set(readingRequests().map((url) => url.searchParams.get('page')))).toEqual(new Set(['0', '1']));
       expect(readingRequests()[0].searchParams.get('page')).toBe('0');
       expect(maxInFlight()).toBeLessThanOrEqual(2);
     });
@@ -201,9 +201,10 @@ describe('StaffColdChain detail', () => {
 
       fireEvent.click(screen.getByLabelText('24 h'));
 
-      await waitFor(() => expect(readingRequests().some((url) => url.searchParams.get('resolution') === '5min')).toBe(true));
-      const buckets = readingRequests().filter((url) => url.searchParams.get('resolution') === '5min');
-      expect(new Set(buckets.map((url) => url.searchParams.get('from')))).toEqual(new Set(['2026-12-13T15:00:00.000Z']));
+      const day = '2026-12-13T15:00:00.000Z';
+      await waitFor(() => expect(readingRequests().some((url) => url.searchParams.get('from') === day)).toBe(true));
+      const buckets = readingRequests().filter((url) => url.searchParams.get('from') === day);
+      expect(buckets.every((url) => url.searchParams.get('resolution') === '5min')).toBe(true);
       expect(buckets.every((url) => !url.searchParams.has('to'))).toBe(true);
       expect(await screen.findByRole('heading', { level: 3, name: 'Lecturas de las últimas 24 horas' })).toBeDefined();
       const table = await screen.findByRole('table', { name: /^Lecturas de temperatura/ });
@@ -240,7 +241,7 @@ describe('StaffColdChain detail', () => {
       expect(readingRequests()).toHaveLength(12);
     });
 
-    it('keeps the newest part of a sensor that reports every 10 seconds, starts the chart where the data starts and shows no gap that was not read', async () => {
+    it('keeps the newest part of a period that does not fit the bound, starts the chart where the data starts and shows no gap that was not read', async () => {
       // 2,160 readings in 6 hours: 44 pages of 50. Only the newest 11 pages fit the bound (510 readings, the last page has 10).
       const total = 2160;
       const start = Date.parse(COLD_NOW) - 6 * 3_600_000;
@@ -259,25 +260,28 @@ describe('StaffColdChain detail', () => {
       expect(readingRequests().map((url) => url.searchParams.get('page'))).toHaveLength(12);
       expect(new Set(readingRequests().map((url) => url.searchParams.get('page')))).toEqual(new Set(['0', ...Array.from({ length: 11 }, (_, index) => String(33 + index))]));
       // The figure holds exactly what was read, with no «interrupción sin datos»: the part that was not read is not drawn as a silence.
-      expect(chart.getAttribute('aria-label')).toContain('510 lecturas');
+      expect(chart.getAttribute('aria-label')).toContain('510 intervalos de 5 minutos');
       expect(chart.getAttribute('aria-label')).not.toContain('sin datos');
-      expect(screen.getByText(/^510 lecturas, de la más reciente a la más antigua\./)).toBeDefined();
+      expect(screen.getByText(/^510 tramos de 5 minutos, del? el más reciente al más antiguo\./)).toBeDefined();
     });
 
     it('says there are no readings in the period when the unit sent none', async () => {
-      renderDetail(openRed(), { readings: (id, q) => ({ ...readingsPageOf(id, { from: q.get('from') ?? undefined, page: 0, size: 50 }), total: 0, readings: [] }) });
+      renderDetail(openRed(), {
+        // A unit that never sent a reading: with one inside the period the screen would say that the buckets are not ready.
+        fridge: () => json({ ...FRIDGE_RED, lastReading: null }),
+        readings: (id, q) => ({ ...readingsPageOf(id, { from: q.get('from') ?? undefined, page: 0, size: 50 }), total: 0, readings: [] }),
+      });
 
       expect(await screen.findByText('Sin lecturas en las últimas 6 horas')).toBeDefined();
     });
 
     it('says the 5-minute buckets are not ready yet, not that the unit sent nothing, when it has a reading in the period', async () => {
       renderDetail(openRed(), { readings: (id, q) => ({ ...readingsPageOf(id, { from: q.get('from') ?? undefined, page: 0, size: 50 }), total: 0, readings: [] }) });
-      await screen.findByText('Sin lecturas en las últimas 6 horas');
-
-      fireEvent.click(screen.getByLabelText('24 h'));
 
       expect(await screen.findByText('Los tramos de 5 minutos aún no están listos')).toBeDefined();
-      expect(screen.queryByText('Sin lecturas en las últimas 24 horas')).toBeNull();
+      expect(screen.queryByText('Sin lecturas en las últimas 6 horas')).toBeNull();
+      // The text sends nobody to another period: both are buckets now.
+      expect(screen.getByText(/Pulsa Actualizar en unos minutos\.$/)).toBeDefined();
     });
 
     it('says the readings could not be read, and tries again on «Reintentar»', async () => {
@@ -291,13 +295,13 @@ describe('StaffColdChain detail', () => {
       expect(await screen.findByRole('group', { name: /Temperatura de/ })).toBeDefined();
     });
 
-    it('says in the 24-hour view that the buckets arrive up to 10 minutes late, and keeps the last value of the header from the server', async () => {
+    it('says in both views that the buckets arrive up to 10 minutes late, and keeps the last value of the header from the server', async () => {
       renderDetail(openRed());
       const region = await detail();
       const header = () => region.querySelector('.cold-detail__state')!.textContent!.replaceAll(String.fromCharCode(160), ' ');
       const lag = 'Los tramos de 5 minutos llegan con hasta 10 min de retraso.';
       await screen.findByRole('group', { name: /Temperatura de/ });
-      expect(within(region).queryByText(lag)).toBeNull();
+      expect(within(region).getByText(lag)).toBeDefined();
       // The last value of the unit: what the server says (`lastReading` of the fridge), whatever the view.
       expect(header()).toContain('7,6 °C');
       expect(header()).toContain('a las 09:59');
@@ -400,17 +404,17 @@ describe('StaffColdChain detail', () => {
   });
 
   describe('table of readings', () => {
-    it('is the full alternative to the chart: hour in Ecuador time, temperature with its unit and the state in words, newest first', async () => {
+    it('is the full alternative to the chart: start hour in Ecuador time, average, limits and the state in words, newest first', async () => {
       renderDetail(openRed());
       const region = await detail();
 
       const table = await within(region).findByRole('table');
       const rows = within(table).getAllByRole('row');
-      expect(within(table).getAllByRole('columnheader').map((header) => header.textContent)).toEqual(['Hora', 'Temperatura', 'Estado']);
-      // The newest reading is the one of 09:59 (one minute before now): 7.6 above the range.
-      expect(rows[1].textContent).toContain('09:59');
+      expect(within(table).getAllByRole('columnheader').map((header) => header.textContent)).toEqual(['Hora de inicio', 'Promedio', 'Mínima', 'Máxima', 'Estado']);
+      // The newest bucket is the one that started at 09:55: above the range.
+      expect(rows[1].textContent).toContain('09:55');
       expect(rows[1].textContent).toContain('Sobre el rango');
-      expect(rows[1].textContent).toContain('7,6');
+      expect(rows[1].textContent).toContain('7,7');
       expect(rows.length).toBe(31);
     });
 
@@ -442,11 +446,11 @@ describe('StaffColdChain detail', () => {
       renderDetail(openRed());
       const region = await detail();
       await within(region).findByRole('table');
-      // Two more steps of the table show 90 readings, the in-range ones among them.
+      // Two more steps of the table show every bucket of the 6 hours, the in-range ones among them.
       fireEvent.click(within(region).getByRole('button', { name: 'Mostrar más lecturas' }));
       fireEvent.click(within(region).getByRole('button', { name: 'Mostrar más lecturas' }));
       const all = within(region).getAllByRole('row').length;
-      expect(all).toBe(91);
+      expect(all).toBe(70);
 
       fireEvent.click(within(region).getByLabelText('Solo fuera de rango'));
 
@@ -490,7 +494,7 @@ describe('StaffColdChain detail', () => {
         vi.advanceTimersByTime(1);
       });
 
-      expect(polite()).toMatch(/^09:59, 7,6/);
+      expect(polite()).toMatch(/^09:55, promedio 7,7/);
       expect(document.querySelector('.cold-alerts')!.textContent).toBe('');
       // The summary was said when the screen opened: leaving the chart empties the region, it does not say the summary again.
       fireEvent.blur(chart);

@@ -898,8 +898,8 @@ focus back to the «Ver detalle» that opened it**, or to the title of the page 
 
 - `GET /fridges/{id}`: the unit as the server describes it (status, silence, last reading, open excursion);
 - `GET /fridges/{id}/readings`, from the server's now minus the period and **with no `to`** (the API ends the period at its own
-  now; the clock of the device is never sent). **6 h are `resolution=raw`** (about 360 readings), **24 h are `resolution=5min`**
-  (about 288 buckets) because a day of raw readings is 1,440 and a page holds at most 50. The pages are read by `collectReadings`
+  now; the clock of the device is never sent). **Both periods are `resolution=5min`**: 72 buckets for 6 h (2 pages) and 288 for 24 h
+  (6 pages). Raw readings are not asked for: a page holds at most 50, and 6 h of a sensor every 30 s were 15 pages. The pages are read by `collectReadings`
   (`@yawar/shared/coldChainReadings`): the first request (page 0, the oldest) says how many there are, the rest are read **newest
   first, two at a time, never more than 12 requests in all**. When the period needs more pages than the bound (a sensor every 10
   seconds is 2,160 readings, 44 pages), **page 0 is dropped** and what is kept is the newest contiguous run (11 pages, 510 to 550
@@ -917,7 +917,7 @@ The whole detail (the panel with its three reads, the model of its window, the c
 
 In order: the state of the unit (icon and words, the silence note, and «Tiempo permitido superado» when the server says so), its
 last reading **as the server says it (`lastReading` of the fridge), never taken from the last bucket**, and its range; «Periodo»
-with two native radios (6 h, 24 h), and in the 24 h view «Los tramos de 5 minutos llegan con hasta 10 min de retraso.»; the
+with two native radios (6 h, 24 h), and under them, in both views, «Los tramos de 5 minutos llegan con hasta 10 min de retraso.»; the
 **chart** (a lazy chunk, see below), whose excursions are shaded and bracketed (when the history fails, the open excursion of the
 fridge still shades it, and the history has its own «Reintentar»); «Excursiones de las
 últimas 6 horas», a list in words («Desde hoy 09:02 hasta ahora (abierta, 58 min)», «Desde antes de hoy 04:00 hasta hoy 05:10 (70
@@ -936,7 +936,7 @@ and `App.test.tsx` (the guard per role). **End to end (mock):** `coldChain.mock.
 simulated service written by hand from the published contract (summary, list with the status filter and paging, detail,
 excursions and readings with resolution and paging, 403 with an empty body for other roles, 404 `fridge-not-found`, 400 for a bad
 period) whose every body is validated against it (`contractGuard.ts`). It asserts the requests: **a fleet of 50 refrigerators
-opens with 3 requests and none for readings**, and a unit opened afterwards makes 7 pages of raw readings (from the server's now,
+opens with 3 requests and none for readings**, and a unit opened afterwards makes 2 pages of 5-minute buckets (from the server's now,
 no `to`). It also covers the flow «el panel con una excursión», a silent unit in excursion, the five roles that cannot enter,
 axe in both themes, widths 320 to 1440 without horizontal scroll, 44 px targets and a device in Asia/Tokyo that still reads
 Ecuador time. Four visual baselines (`cold-chain-{mobile,desktop}.png`, `cold-chain-unit-{mobile,desktop}.png`) with a fixed

@@ -8,16 +8,15 @@ import {
   excursionsOf,
   hoursText,
   readingKind,
-  resolutionOf,
+  DETAIL_RESOLUTION,
   windowStartOf,
 } from './detailModel';
 
 const at = (minutesBefore: number) => new Date(Date.parse(COLD_NOW) - minutesBefore * 60_000).toISOString();
 
 describe('detailModel', () => {
-  it('reads 6 hours as raw readings and 24 hours as 5-minute buckets', () => {
-    expect(resolutionOf(6)).toBe('raw');
-    expect(resolutionOf(24)).toBe('5min');
+  it('reads both periods as 5-minute buckets, so 6 hours are 2 pages and not one per 50 raw readings', () => {
+    expect(DETAIL_RESOLUTION).toBe('5min');
   });
 
   it('starts the window from the server now, cut to the minute, and never from the device', () => {

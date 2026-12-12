@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { ApiClient, ApiResponse } from './api';
+import { ApiError, type ApiClient, type ApiResponse } from './api';
 import type { ReadingsPage } from './coldChain';
-import { collectReadings, DEFAULT_MAX_READING_PAGES } from './coldChainReadings';
+import { collectReadings, DEFAULT_MAX_READING_PAGES, RATE_LIMIT_WAIT_MAX_SECONDS } from './coldChainReadings';
 import { COLD_FROM_24H, COLD_FROM_6H, COLD_NOW, FRIDGE_RED, readingsPageOf, type ReadingsQuery } from './testing/coldChainFixtures';
 
 const FROM = '2026-12-14T09:00:00Z';
@@ -230,6 +230,59 @@ describe('collectReadings', () => {
 
     await expect(collectReadings(failing, FRIDGE_RED.id, { from: FROM })).rejects.toThrow('down');
     await expect(collectReadings(failing, FRIDGE_RED.id, { from: FROM, maxPages: 1 })).rejects.toThrow(RangeError);
+  });
+
+  describe('a page that meets the request limit', () => {
+    const limited = (seconds?: number) => new ApiError(429, undefined, seconds);
+    const pageOf = (path: string) => Number(new URL(path, 'http://gateway').searchParams.get('page'));
+    const answer = (page: number) => ({ status: 200, data: readingsPageOf(FRIDGE_RED.id, { from: COLD_FROM_24H, resolution: '5min', page, size: 50 }) });
+
+    it('waits the Retry-After and asks for that page again, without reading the others again', async () => {
+      const pages: number[] = [];
+      let refused = false;
+      const request = vi.fn(async (path: string) => {
+        const page = pageOf(path);
+        pages.push(page);
+        if (page === 3 && !refused) {
+          refused = true;
+          throw limited(0);
+        }
+        return answer(page);
+      });
+
+      const result = await collectReadings({ request } as unknown as ApiClient, FRIDGE_RED.id, { from: COLD_FROM_24H, resolution: '5min', concurrency: 1 });
+
+      expect(result.complete).toBe(true);
+      expect(pages.filter((page) => page === 3)).toHaveLength(2);
+      // Every other page was asked for once: nothing started again from the first.
+      expect(pages.filter((page) => page !== 3).sort()).toEqual([...new Set(pages)].filter((page) => page !== 3).sort());
+    });
+
+    it('gives up when the page is refused twice, when the wait asked is too long and when there is none', async () => {
+      const always = (seconds?: number) => ({ request: vi.fn().mockRejectedValue(limited(seconds)) }) as unknown as ApiClient;
+
+      const twice = always(0);
+      await expect(collectReadings(twice, FRIDGE_RED.id, { from: FROM })).rejects.toMatchObject({ status: 429 });
+      expect(twice.request).toHaveBeenCalledTimes(2);
+      const long = always(RATE_LIMIT_WAIT_MAX_SECONDS + 1);
+      await expect(collectReadings(long, FRIDGE_RED.id, { from: FROM })).rejects.toMatchObject({ status: 429 });
+      expect(long.request).toHaveBeenCalledTimes(1);
+      const silent = always();
+      await expect(collectReadings(silent, FRIDGE_RED.id, { from: FROM })).rejects.toMatchObject({ status: 429 });
+      expect(silent.request).toHaveBeenCalledTimes(1);
+    });
+
+    it('stops waiting when the caller leaves', async () => {
+      const caller = new AbortController();
+      const request = vi.fn().mockRejectedValue(limited(5));
+      const reading = collectReadings({ request } as unknown as ApiClient, FRIDGE_RED.id, { from: FROM, signal: caller.signal });
+      await vi.waitFor(() => expect(request).toHaveBeenCalledTimes(1));
+
+      caller.abort(new Error('left'));
+
+      await expect(reading).rejects.toThrow('left');
+      expect(request).toHaveBeenCalledTimes(1);
+    });
   });
 
   it('aborts the other request and asks for no more pages when one page fails', async () => {
