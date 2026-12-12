@@ -215,6 +215,6 @@ describe('cancelAppointment', () => {
 describe('the enums', () => {
   it('lists the statuses and the cancel reasons of the API', () => {
     expect([...APPOINTMENT_STATUSES]).toEqual(['BOOKED', 'CANCELLED', 'COMPLETED', 'NO_SHOW']);
-    expect([...CANCEL_REASONS]).toEqual(['DONOR', 'POINT_CLOSED', 'RESCHEDULED']);
+    expect([...CANCEL_REASONS]).toEqual(['DONOR', 'POINT_CLOSED']);
   });
 });

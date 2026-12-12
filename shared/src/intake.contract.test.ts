@@ -324,7 +324,7 @@ describe('the fixtures satisfy the ms-appointments OpenAPI snapshot', () => {
     expect(new Set(lines.map((item) => item.status))).toEqual(new Set(INTAKE_STATUSES));
     expect(lines.some((item) => !item.profileComplete)).toBe(true);
     expect(lines.some((item) => !item.eligibleToday)).toBe(true);
-    for (const item of lines) expect(item.donationId !== null, item.appointmentId).toBe(item.status === 'COMPLETED');
+    for (const item of lines) expect(item.donationId !== undefined, item.appointmentId).toBe(item.status === 'COMPLETED');
   });
 
   it('records the donation of a line the fixtures list', () => {
@@ -365,7 +365,7 @@ describe('what the client reads and models', () => {
       startsAt: { type: 'string', format: 'date-time' },
       profileComplete: { type: 'boolean' },
       eligibleToday: { type: 'boolean' },
-      donationId: { type: ['string', 'null'], format: 'uuid' },
+      donationId: { type: 'string', format: 'uuid' },
     });
     expect(propertiesOf('DonationResponse').donatedAt).toMatchObject({ type: 'string', format: 'date-time' });
   });

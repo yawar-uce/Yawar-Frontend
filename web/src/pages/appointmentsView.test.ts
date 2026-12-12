@@ -4,7 +4,6 @@ import {
   APPOINTMENT_BOOKED_SOUTH,
   APPOINTMENT_CANCELLED_BY_DONOR,
   APPOINTMENT_CANCELLED_POINT_CLOSED,
-  APPOINTMENT_CANCELLED_RESCHEDULED,
   APPOINTMENT_COMPLETED,
   APPOINTMENT_NO_SHOW,
   APPOINTMENTS_PAGE_FIRST,
@@ -85,7 +84,6 @@ describe('statusLabel', () => {
     ['a BOOKED appointment whose hour has passed', APPOINTMENT_BOOKED, AFTER, 'Reservada, la hora ya pasó'],
     ['one cancelled by the donor', APPOINTMENT_CANCELLED_BY_DONOR, BEFORE, 'Cancelada por ti'],
     ['one cancelled because the point closed', APPOINTMENT_CANCELLED_POINT_CLOSED, BEFORE, 'Cancelada porque el punto cerró'],
-    ['one cancelled by a reschedule', APPOINTMENT_CANCELLED_RESCHEDULED, BEFORE, 'Cancelada por reprogramación'],
     ['a completed one', APPOINTMENT_COMPLETED, BEFORE, 'Completada'],
     ['a no-show, in neutral words', APPOINTMENT_NO_SHOW, BEFORE, 'No asististe'],
   ])('says %s in Spanish', (_label, item, now, expected) => {

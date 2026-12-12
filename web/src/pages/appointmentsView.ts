@@ -63,8 +63,6 @@ export function statusLabel(item: Pick<AppointmentResponse, 'status' | 'startsAt
           return 'Cancelada por ti';
         case 'POINT_CLOSED':
           return 'Cancelada porque el punto cerró';
-        case 'RESCHEDULED':
-          return 'Cancelada por reprogramación';
         default:
           return 'Cancelada';
       }

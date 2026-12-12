@@ -93,7 +93,7 @@ describe('DonorAppointments', () => {
     const upcoming = within(screen.getByRole('region', { name: 'Tu próxima cita' }));
     expect(upcoming.getAllByRole('article')).toHaveLength(1);
     expect(within(upcoming.getByRole('article')).getByRole('heading', { level: 3, name: 'Cruz Roja Quito' })).toBeDefined();
-    expect(within(screen.getByRole('region', { name: 'Historial' })).getAllByRole('article')).toHaveLength(5);
+    expect(within(screen.getByRole('region', { name: 'Historial' })).getAllByRole('article')).toHaveLength(4);
   });
 
   it('says the point, the address, the Ecuador day and hour and the status of each appointment', async () => {
@@ -148,7 +148,7 @@ describe('DonorAppointments', () => {
 
     const statuses = screen.getAllByRole('article').map((article) => within(article).getByText(/^(Reservada|Cancelada|Completada|No asististe)/).textContent);
 
-    expect(statuses).toEqual(['Reservada', 'Cancelada por ti', 'Cancelada porque el punto cerró', 'Cancelada por reprogramación', 'Completada', 'No asististe']);
+    expect(statuses).toEqual(['Reservada', 'Cancelada por ti', 'Cancelada porque el punto cerró', 'Completada', 'No asististe']);
     expect(screen.queryByText(/faltaste|no te presentaste|incumpl/i)).toBeNull();
   });
 
@@ -294,7 +294,7 @@ describe('DonorAppointments: more appointments', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Cargar más' }));
 
-    await waitFor(() => expect(screen.getAllByRole('article')).toHaveLength(6));
+    await waitFor(() => expect(screen.getAllByRole('article')).toHaveLength(5));
     expect(fetchMock.mock.calls[1][0]).toBe('http://gateway/api/v1/appointments/me?page=1&size=20');
     expect(screen.queryByRole('button', { name: 'Cargar más' })).toBeNull();
     await waitFor(() => expect(document.activeElement?.textContent).toBe('Cruz Roja Quito'));
@@ -319,7 +319,7 @@ describe('DonorAppointments: more appointments', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Cargar más' }));
 
-    await waitFor(() => expect(screen.getAllByRole('article')).toHaveLength(6));
+    await waitFor(() => expect(screen.getAllByRole('article')).toHaveLength(5));
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
