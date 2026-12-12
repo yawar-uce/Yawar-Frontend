@@ -375,43 +375,54 @@ describe('release-part.sh', () => {
       env: { ...process.env, ...identity, QA_REF: 'big', PRODUCTION_REF: 'production', NO_FETCH: '1', MERGED_PARTS: '0', ...env },
     });
 
-  it('cuts the 159 files into parts of 40 to 50, the last one with the end of mobile', () => {
+  it('cuts the 159 files into 3 parts, one per app, the last one with mobile', () => {
     qaWith('big', big);
     const result = script(['--list']);
     expect(result.status, result.stderr).toBe(0);
     expect(result.stdout.trim().split('\n')).toEqual([
-      'part 1 of 4: 40 files, CI and config, shared and desktop',
-      'part 2 of 4: 40 files, desktop and web',
-      'part 3 of 4: 40 files, web and mobile',
-      'part 4 of 4: 39 files, mobile (the qa -> production pull request)',
+      'part 1 of 3: 48 files, CI and config, shared and desktop',
+      'part 2 of 3: 48 files, web',
+      'part 3 of 3: 63 files, mobile (the qa -> production pull request)',
     ]);
   });
 
-  it('never makes a part of more than 50 files, whatever qa has', () => {
-    for (const total of [51, 91, 100, 101, 150, 151, 199, 200, 251]) {
-      qaWith('many', () => fill('web/src', total));
-      const sizes = script(['--list'], { QA_REF: 'many' })
-        .stdout.trim()
-        .split('\n')
-        .map((line) => Number(/: (\d+) files/.exec(line)[1]));
-      expect(sizes.reduce((a, b) => a + b), `${total} files`).toBe(total);
-      expect(Math.max(...sizes), `${total} files`).toBeLessThanOrEqual(50);
-      expect(Math.min(...sizes.slice(0, -1)), `${total} files`).toBeGreaterThanOrEqual(40);
-    }
+  it('keeps an app whole in its part, whatever its size, and other paths go with web', () => {
+    qaWith('many', () => {
+      fill('web/src', 120);
+      write('load-tests/web.js', 'load\n');
+      fill('mobile/src', 5);
+    });
+    expect(script(['--list'], { QA_REF: 'many' }).stdout.trim().split('\n')).toEqual([
+      'part 1 of 2: 121 files, web and other files',
+      'part 2 of 2: 5 files, mobile (the qa -> production pull request)',
+    ]);
   });
 
-  it('prepares part 1: a branch from production with 40 files identical to qa', () => {
+  it('after part 1 is merged the next part is web, and a late file of CI goes up with it', () => {
+    qaWith('late', () => {
+      write('late.json', 'late\n');
+      fill('web/src', 3);
+      fill('mobile/src', 2);
+    });
+    expect(script(['--list'], { QA_REF: 'late', MERGED_PARTS: '1' }).stdout.trim().split('\n')).toEqual([
+      'part 2 of 3: 4 files, CI and config and web',
+      'part 3 of 3: 2 files, mobile (the qa -> production pull request)',
+    ]);
+  });
+
+  it('prepares part 1: a branch from production with CI, shared and desktop, identical to qa', () => {
     qaWith('big', big);
     const result = script([]);
     expect(result.status, result.stderr).toBe(0);
     expect(git('branch', '--show-current')).toBe('release/production-1');
     const files = git('diff', '--name-only', 'production', 'HEAD').split('\n');
-    expect(files).toHaveLength(40);
-    expect(files.filter((file) => file.startsWith('desktop/'))).toHaveLength(4);
+    expect(files).toHaveLength(48);
+    expect(files.filter((file) => file.startsWith('desktop/'))).toHaveLength(12);
+    expect(files.filter((file) => file.startsWith('shared/'))).toHaveLength(9);
     expect(files.filter((file) => file.startsWith('web/') || file.startsWith('mobile/'))).toHaveLength(0);
     expect(() => git('diff', '--quiet', 'big', 'HEAD', '--', ...files)).not.toThrow();
     const subject = git('log', '-1', '--format=%s');
-    expect(subject).toBe('🚀 release(production): part 1 of 4 — CI and config, shared and desktop');
+    expect(subject).toBe('🚀 release(production): part 1 of 3 — CI and config, shared and desktop');
     expect([...subject].length).toBeLessThanOrEqual(72);
   });
 
@@ -423,7 +434,7 @@ describe('release-part.sh', () => {
     expect(script([]).stderr).toContain('already exists');
   });
 
-  it('with 50 files or less, everything is the qa -> production pull request', () => {
+  it('with only mobile left, everything is the qa -> production pull request', () => {
     qaWith('small', () => fill('mobile/src', 50));
     const result = script([], { QA_REF: 'small' });
     expect(result.status).toBe(1);

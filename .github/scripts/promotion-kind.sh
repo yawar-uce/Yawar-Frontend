@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Is a promotion to production a partial one (YAW-223)? The first production release goes up in N parts of 40 to 50 files:
-# N-1 release/production-<n> branches that carry only files identical to qa, then the normal qa -> production PR. Only
+# Is a promotion to production a partial one (YAW-223)? The first production release goes up in 3 parts, one per app:
+# release/production-<n> branches that carry only files identical to qa, then the normal qa -> production PR. Only
 # the last one is a release.
 #
 # Usage: promotion-kind.sh pr <head-branch>      the head branch of a pull request to production
