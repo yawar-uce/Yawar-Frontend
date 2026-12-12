@@ -11,28 +11,24 @@ feature/YAW-xx-name ──PR──▶ dev ──PR──▶ qa ──PR──▶
 |---|---|---|---|
 | `dev` | team | PR, `ci` + `branch-guard` green, Jira key and commit/PR format (see below) | In DEV |
 | `qa` | team | PR only from `dev`, `ci` + `branch-guard` green | QA |
-| `production` | approver | PR only from `qa` (or, for the first release, `release/production-<n>` parts of 40 to 50 files: see "Promoting production in parts"), one approving review on the latest commit (branch ruleset, not a CI check), QA report | Done |
+| `production` | approver | PR only from `qa` (or, for the first release, `release/production-<n>` parts, one per app: see "Promoting production in parts"), one approving review on the latest commit (branch ruleset, not a CI check), QA report | Done |
 
 Direct pushes, force pushes and deletion are blocked on the three branches.
 
 ## Promoting production in parts (first release, v1.0.0)
 
-`production` is far behind `qa`, so the first promotion goes up as **N pull requests of 40 to 50 files** (never more
-than 50), one at a time, with a single tag (`v1.0.0`) at the end. The files that differ between `origin/production` and
-`origin/qa` are put in this order and cut in slices:
+`production` is far behind `qa`, so the first promotion goes up as **3 pull requests, one per app**, one at a time,
+with a single tag (`v1.0.0`) at the end. Each part brings a whole app, so its pull request shows all the tests of that
+app; a part has no limit of files. The files that differ between `origin/production` and `origin/qa` go up like this:
 
-1. CI and root configuration: root files, `.github/`, `scripts/` and `docs/`, together with `shared/`;
-2. `desktop/`;
-3. `web/` (as many parts as it needs);
-4. any other path, and last `mobile/`.
+| Part | PR | What it brings | Tests it shows | CI on production |
+|---|---|---|---|---|
+| 1 | `release/production-1` → `production` | CI and root configuration (root files, `.github/`, `scripts/`, `docs/`), `shared/` and `desktop/` | unit, functional, e2e desktop, build desktop | verifies only |
+| 2 | `release/production-2` → `production` | `web/` and any other path (`load-tests/`) | unit, functional, e2e web, load (k6) | verifies only |
+| 3 (last) | `qa` → `production` (the normal PR) | `mobile/` and whatever is left | unit, e2e mobile, build android | normal flow: apps, tag, Release |
 
-| Part | PR | Size | CI on production |
-|---|---|---|---|
-| 1 to N-1 | `release/production-<n>` → `production` | 40 to 50 files, as even as possible (the first slices of the order above) | verifies only |
-| N (last) | `qa` → `production` (the normal PR) | what is left: at most 50 files, with the end of `mobile/` | normal flow: apps, tag, Release |
-
-With the files of today (159) that is 4 parts: 40, 40, 40 and 39. The cut is made again with what is left, so after a
-part is merged the next one is the next slice of the same order.
+With the files of today (184) that is 66, 52 and 66. The cut is made again with what is left: after a part is merged
+the next one is the next app, and a file of an app that already went up (a late fix) goes with the next part.
 
 - **Prepare a part** (local branch only; you push and open the PR): `scripts/release-part.sh` creates
   `release/production-<n>` from `origin/production` (`<n>` is the merged parts + 1), runs
