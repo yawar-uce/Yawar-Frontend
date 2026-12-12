@@ -41,7 +41,8 @@ test('the panel with an open excursion: cards on the phone, the unit with its ch
   await expect(figure).toContainText(`Rango permitido 2–6${NBSP}°C`);
   expect(await fits(page)).toBe(true);
   const first = page.getByRole('table', { name: /^Lecturas de temperatura de / }).getByRole('row').nth(1);
-  await expect(first).toContainText('09:59');
+  // The newest 5-minute bucket: the one that started at 09:55.
+  await expect(first).toContainText('09:55');
   await expect(first).toContainText('Sobre el rango');
   expect(api.violations()).toEqual([]);
 });
