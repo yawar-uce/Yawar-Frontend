@@ -270,6 +270,16 @@ describe('StaffColdChain detail', () => {
       expect(await screen.findByText('Sin lecturas en las últimas 6 horas')).toBeDefined();
     });
 
+    it('says the 5-minute buckets are not ready yet, not that the unit sent nothing, when it has a reading in the period', async () => {
+      renderDetail(openRed(), { readings: (id, q) => ({ ...readingsPageOf(id, { from: q.get('from') ?? undefined, page: 0, size: 50 }), total: 0, readings: [] }) });
+      await screen.findByText('Sin lecturas en las últimas 6 horas');
+
+      fireEvent.click(screen.getByLabelText('24 h'));
+
+      expect(await screen.findByText('Los tramos de 5 minutos aún no están listos')).toBeDefined();
+      expect(screen.queryByText('Sin lecturas en las últimas 24 horas')).toBeNull();
+    });
+
     it('says the readings could not be read, and tries again on «Reintentar»', async () => {
       let broken = true;
       renderDetail(openRed(), { readings: () => (broken ? problem({ type: 'https://yawar.ec/problems/forbidden', title: 'No', status: 403, detail: 'No.', instance: '/x' }, 403) : undefined) });

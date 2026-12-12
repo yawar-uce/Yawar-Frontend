@@ -92,6 +92,10 @@ export function UnitDetail({ fridge, detail, serverNow, hours, onHours, onClose,
 
   const name = fridge?.label ?? 'unidad';
   const bucket = resolution === '5min';
+  // The 5-minute buckets arrive up to 10 minutes late: a unit that is sending now may have none yet, and saying «no envió
+  // temperaturas» then would be false.
+  const lastAt = fridge?.lastReading?.measuredAt;
+  const bucketsPending = bucket && lastAt !== undefined && windowStart !== undefined && Date.parse(lastAt) >= Date.parse(windowStart);
 
   const columns: ReadonlyArray<TableColumn<Row>> = [
     { key: 'hour', header: bucket ? 'Hora de inicio' : 'Hora', render: (row) => <time dateTime={row.point.at}>{pointHour(row.point)}</time> },
@@ -202,7 +206,14 @@ export function UnitDetail({ fridge, detail, serverNow, hours, onHours, onClose,
                 </Alert>
               )}
               {readings.points.length === 0 ? (
-                <EmptyState title={`Sin lecturas en ${hoursText(hours)}`} description="La unidad no envió temperaturas en este periodo." />
+                bucketsPending ? (
+                  <EmptyState
+                    title="Los tramos de 5 minutos aún no están listos"
+                    description="La unidad sí envió temperaturas en este periodo, pero los tramos tardan hasta 10 min en calcularse. Mira las últimas 6 horas o pulsa Actualizar en unos minutos."
+                  />
+                ) : (
+                  <EmptyState title={`Sin lecturas en ${hoursText(hours)}`} description="La unidad no envió temperaturas en este periodo." />
+                )
               ) : (
                 <>
                   {/* The keyboard announcements are cleared when the focus leaves the chart. */}
