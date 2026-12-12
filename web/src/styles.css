@@ -1,34 +1,11 @@
+@import './tokens.css';
+
 /*
  * Yawar visual system.
  * Ink and crimson on páramo mist; plasma straw for notices.
  * Display: Bricolage Grotesque (condensed for the wordmark). Text: Atkinson Hyperlegible Next.
- * Every colour pair used for text meets WCAG 2.1 AA.
+ * Every colour pair used for text meets WCAG 2.2 AA.
  */
-:root {
-  --ink: #221b33;
-  --vein: #5b5470;
-  --crimson: #a3132b;
-  --crimson-deep: #7c0d20;
-  --mist: #f1f2ee;
-  --sheet: #ffffff;
-  --plasma: #f3d8a0;
-  --rule: #d9d6df;
-  --focus: #1f5fbf;
-
-  --font-display: 'Bricolage Grotesque Variable', 'Arial Narrow', sans-serif;
-  --font-text: 'Atkinson Hyperlegible Next Variable', system-ui, sans-serif;
-
-  --step--1: 0.875rem;
-  --step-0: 1.0625rem;
-  --step-1: 1.3125rem;
-  --step-2: 1.75rem;
-  --step-3: 2.5rem;
-
-  --measure: 38rem;
-  --radius: 0.5rem;
-
-  color-scheme: light;
-}
 
 *,
 *::before,
@@ -77,13 +54,13 @@ p {
 }
 
 a {
-  color: var(--crimson);
+  color: var(--accent-text);
   text-decoration-thickness: 0.08em;
   text-underline-offset: 0.2em;
 }
 
 a:hover {
-  color: var(--crimson-deep);
+  color: var(--accent-text-hover);
 }
 
 :focus-visible {
@@ -141,7 +118,7 @@ nav .who {
   font-size: var(--step--1);
 }
 
-nav a:not(.brand) {
+nav a:not(.brand, .ui-button) {
   font-weight: 600;
 }
 
@@ -170,22 +147,22 @@ button,
   font-weight: 700;
   line-height: 1.25;
   text-align: center;
-  color: #fff;
+  color: var(--on-accent);
   text-decoration: none;
   background: var(--crimson);
   border: 2px solid var(--crimson);
   border-radius: var(--radius);
   cursor: pointer;
   transition:
-    background-color 120ms ease,
-    border-color 120ms ease;
+    background-color var(--duration-fast) ease,
+    border-color var(--duration-fast) ease;
 }
 
 button:hover,
 .button:hover {
-  color: #fff;
-  background: var(--crimson-deep);
-  border-color: var(--crimson-deep);
+  color: var(--on-accent);
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
 }
 
 button.secondary,
@@ -205,7 +182,7 @@ button.secondary:hover,
 button.text {
   min-height: auto;
   padding: 0;
-  color: var(--crimson);
+  color: var(--accent-text);
   text-decoration: underline;
   text-decoration-thickness: 0.08em;
   text-underline-offset: 0.2em;
@@ -214,7 +191,7 @@ button.text {
 }
 
 button.text:hover {
-  color: var(--crimson-deep);
+  color: var(--accent-text-hover);
   background: none;
 }
 
@@ -236,7 +213,7 @@ button.text:hover {
   border-radius: 2px;
   background: var(--crimson);
   transform-origin: top;
-  animation: flow 900ms cubic-bezier(0.3, 0.7, 0.2, 1) both;
+  animation: flow 900ms var(--ease-standard) both;
 }
 
 .hero::after {
@@ -258,7 +235,7 @@ button.text:hover {
   font-stretch: 75%;
   line-height: 0.85;
   letter-spacing: -0.03em;
-  color: var(--crimson);
+  color: var(--accent-text);
 }
 
 .hero .gloss {
@@ -369,7 +346,7 @@ select {
   font: inherit;
   color: var(--ink);
   background: var(--sheet);
-  border: 2px solid var(--vein);
+  border: 2px solid var(--border-strong);
   border-radius: var(--radius);
 }
 
@@ -382,7 +359,7 @@ select:hover {
 }
 
 input[aria-invalid='true'] {
-  border-color: var(--crimson);
+  border-color: var(--accent-text);
 }
 
 .check {
@@ -399,7 +376,7 @@ input[aria-invalid='true'] {
   width: 1.25rem;
   height: 1.25rem;
   margin: 0.15rem 0 0;
-  accent-color: var(--crimson);
+  accent-color: var(--accent-text);
 }
 
 .check label {
@@ -425,7 +402,7 @@ fieldset .check + .check {
 
 .error {
   margin-top: -0.5rem;
-  color: var(--crimson);
+  color: var(--accent-text);
   font-size: var(--step--1);
   font-weight: 700;
 }
@@ -436,7 +413,7 @@ fieldset .check + .check {
   border-radius: var(--radius);
 }
 
-[role='alert']:not(.error) {
+[role='alert']:not(.error, .ui-field__error, .ui-alert, .ui-error) {
   padding: 1rem 1.25rem;
   background: var(--sheet);
   border: 1px solid var(--rule);
@@ -444,11 +421,11 @@ fieldset .check + .check {
   border-radius: var(--radius);
 }
 
-[role='alert']:not(.error) p:last-child {
+[role='alert']:not(.error, .ui-field__error, .ui-alert, .ui-error) p:last-child {
   margin-bottom: 0;
 }
 
-[role='alert'] button {
+[role='alert']:not(.error, .ui-field__error, .ui-alert, .ui-error) button {
   margin-top: 0.25rem;
 }
 
@@ -535,7 +512,7 @@ fieldset .check + .check {
 
 @media (max-width: 30rem) {
   nav {
-    flex-wrap: nowrap;
+    flex-wrap: wrap;
     gap: 0.75rem;
     padding: 0.625rem 1rem;
   }
@@ -597,7 +574,7 @@ fieldset .check + .check {
 
 .danger h2 {
   margin-top: 0;
-  color: var(--crimson);
+  color: var(--accent-text);
 }
 
 .danger-zone {
@@ -608,7 +585,7 @@ fieldset .check + .check {
 
 button.danger-button {
   background: var(--crimson);
-  color: #fff;
+  color: var(--on-accent);
 }
 
 button.danger-button:disabled {

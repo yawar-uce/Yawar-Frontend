@@ -1,0 +1,373 @@
+# Yawar design system
+
+Internal reference for the web client. Source of truth: `web/src/tokens.css` (values) and
+`web/src/theme.ts` (theme switching). If this page and those files disagree, the files win; fix the page.
+
+## 1. Principles
+
+| Principle | Rule |
+|---|---|
+| Blood-red accent | `--accent` family is the single brand colour; status colours are separate (section 5). |
+| WCAG 2.2 AA | Text pairs >= 4.5:1; form-control borders (`--border-strong`) and focus ring (`--focus`) >= 3:1. |
+| Mobile-first | Design at 360 px, then 768, 1024 and 1440 px. |
+| Touch targets | Interactive elements are at least 44 x 44 px. |
+| Reduced motion | Honour `prefers-reduced-motion`: implemented in `styles.css` (`@media (prefers-reduced-motion: reduce)`). |
+| Self-hosted fonts | Fonts ship with the app (no third-party CDN); see section 3. |
+| Spanish UI | Copy in Spanish, e.g. "Reservar cita"; code and docs in English. |
+
+## 2. Colour tokens
+
+Light is the default (`:root`). Dark applies when the user prefers dark and has not forced light, or when
+`data-theme="dark"` is set. "Must meet" is the pair the design requires (>= 4.5:1 text, >= 3:1 non-text).
+Measured ratios are not recorded here (pending).
+
+| Token | Light | Dark | Purpose | Must meet |
+|---|---|---|---|---|
+| `--bg` | `#f1f2ee` | `#14101c` | Page background | `--text`, `--text-muted` |
+| `--surface` | `#ffffff` | `#1d1828` | Cards, panels | `--text`, `--text-muted` |
+| `--surface-raised` | `#ffffff` | `#272133` | Modals, menus | `--text` |
+| `--text` | `#221b33` | `#f3eff8` | Body text | `--bg`, `--surface` (4.5:1) |
+| `--text-muted` | `#5b5470` | `#b9b1c9` | Secondary text | `--bg`, `--surface` (4.5:1) |
+| `--accent` | `#a3132b` | `#c8203d` | Filled accent (buttons) | `--on-accent` text (4.5:1) |
+| `--accent-hover` | `#7c0d20` | `#a3132b` | Hover of filled accent | `--on-accent` (4.5:1) |
+| `--accent-text` | `#a3132b` | `#ff8d9b` | Accent-coloured text and links | `--bg`, `--surface` (4.5:1) |
+| `--accent-text-hover` | `#7c0d20` | `#ffb3bc` | Hover of accent text | `--bg`, `--surface` (4.5:1) |
+| `--on-accent` | `#ffffff` | `#ffffff` | Text on `--accent` | `--accent`, `--accent-hover` |
+| `--border` | `#d9d6df` | `#3b3450` | Decorative dividers | none (decorative only) |
+| `--border-strong` | `#7a7390` | `#8b82a3` | Form-control borders | `--bg`, `--surface` (3:1) |
+| `--focus` | `#1f5fbf` | `#7fb2ff` | Focus ring | `--bg`, `--surface` (3:1) |
+
+## 3. Typography
+
+| Token | Value | Use |
+|---|---|---|
+| `--font-display` | `'Bricolage Grotesque Variable', 'Arial Narrow', sans-serif` | Headings |
+| `--font-text` | `'Atkinson Hyperlegible Next Variable', system-ui, sans-serif` | Body and UI |
+| `--step--1` | `0.875rem` | Captions, helper text |
+| `--step-0` | `1.0625rem` | Body |
+| `--step-1` | `1.3125rem` | Subheadings |
+| `--step-2` | `1.75rem` | Section headings |
+| `--step-3` | `2.5rem` | Page titles |
+| `--measure` | `38rem` | Maximum line length |
+
+## 4. Spacing, radii, shadows, motion
+
+| Group | Tokens |
+|---|---|
+| Spacing | `--space-1` 0.25rem · `-2` 0.5rem · `-3` 0.75rem · `-4` 1rem · `-5` 1.5rem · `-6` 2rem · `-7` 3rem · `-8` 4rem |
+| Radii | `--radius-sm` 0.25rem · `--radius-md` 0.5rem · `--radius-lg` 1rem · `--radius-full` 9999px |
+| Motion | `--duration-fast` 120ms · `--duration-base` 200ms · `--duration-slow` 400ms · `--ease-standard` `cubic-bezier(0.3, 0.7, 0.2, 1)` |
+
+| Shadow | Light | Dark |
+|---|---|---|
+| `--shadow-1` | `0 1px 2px rgb(34 27 51 / 0.08)` | `0 1px 2px rgb(0 0 0 / 0.4)` |
+| `--shadow-2` | `0 4px 12px rgb(34 27 51 / 0.1)` | `0 4px 12px rgb(0 0 0 / 0.45)` |
+| `--shadow-3` | `0 12px 32px rgb(34 27 51 / 0.16)` | `0 12px 32px rgb(0 0 0 / 0.55)` |
+
+| Overlay | Light | Dark |
+|---|---|---|
+| `--scrim` | `rgb(0 0 0 / 0.6)` | `rgb(0 0 0 / 0.7)` |
+
+`--scrim` is the backdrop behind modal dialogs (`Modal`).
+
+Breakpoints (360/768/1024/1440) are a design rule; no breakpoint tokens exist in `tokens.css` yet.
+
+## 5. Status colours
+
+Each status has a solid colour (icons, borders) and a background/foreground pair (banners, badges).
+Never convey status by colour alone: add an icon and text.
+
+| Status | Token | Light | Dark |
+|---|---|---|---|
+| Success | `--success` / `-bg` / `-fg` | `#1c7c3e` / `#dcf2e3` / `#14532d` | `#5fc47f` / `#12301f` / `#8fe0a8` |
+| Warning | `--warning` / `-bg` / `-fg` | `#b86e00` / `#f3d8a0` / `#6b3f00` | `#e0a63a` / `#3a2a08` / `#f3d8a0` |
+| Danger | `--danger` / `-bg` / `-fg` | `#a3132b` / `#fbe3e6` / `#8a0f23` | `#ff8d9b` / `#3d1119` / `#ffb3bc` |
+| Info | `--info` / `-bg` / `-fg` | `#1f5fbf` / `#dce9fb` / `#0f3f8a` | `#7fb2ff` / `#10284d` / `#a9ccff` |
+
+Contrast pair to meet: `-fg` on `-bg` (4.5:1).
+
+## 6. Legacy aliases
+
+Defined at the end of `:root` so existing screens keep working.
+
+| Legacy | Maps to | Replace with |
+|---|---|---|
+| `--ink` | `--text` | `--text` |
+| `--vein` | `--text-muted` | `--text-muted` |
+| `--crimson` | `--accent` | `--accent` (or `--accent-text` for text) |
+| `--crimson-deep` | `--accent-hover` | `--accent-hover` |
+| `--mist` | `--bg` | `--bg` |
+| `--sheet` | `--surface` | `--surface` |
+| `--plasma` | `--warning-bg` | `--warning-bg` |
+| `--rule` | `--border` | `--border` |
+| `--radius` | `--radius-md` | `--radius-md` |
+
+Retirement plan (proposed): new code never uses aliases; each screen is migrated when it is touched or
+when the base components replace it; once a search for the legacy names returns no results, delete the
+alias block in one change.
+
+## 7. Switching theme
+
+`web/src/theme.ts` exposes:
+
+| Export | Behaviour |
+|---|---|
+| `ThemePreference` | `'light' \| 'dark' \| 'system'` |
+| `THEME_STORAGE_KEY` | `'yawar.theme'` |
+| `getThemePreference()` | Returns the stored choice; `'system'` if unset, invalid or storage blocked |
+| `applyStoredTheme()` | Called in `main.tsx` before the first render: sets `data-theme` from the stored choice; no-op for `'system'` |
+| `setThemePreference(pref)` | Sets `data-theme` on `<html>` (removed for `'system'`) and persists the choice |
+
+```ts
+import { setThemePreference } from './theme';
+setThemePreference('dark'); // 'light' | 'dark' | 'system'
+```
+
+The saved theme is applied at startup by `applyStoredTheme()` (no inline script, to keep the CSP strict).
+
+### Theme selector
+
+`ThemeToggle` (`web/src/ui/ThemeToggle.tsx`) is rendered at the end of the header `nav` in `App.tsx`, for
+anonymous and signed-in users. It is a native `<select>` with the options Claro, Oscuro and Sistema, labelled
+"Tema" (the label is linked with a `useId()` id). Changing it calls `setThemePreference()`, so the choice
+applies at once and persists.
+
+- Keyboard and screen readers get the native select behaviour; the control is at least 44 x 44 px and keeps the global focus ring.
+- At 30 rem (480 px) and narrower the visible "Tema" label is visually hidden but remains the accessible name, and the header wraps so the controls are never squashed (checked at 360 px, anonymous and signed in).
+
+Only the theme choice is stored in `localStorage` (key `yawar.theme`); `'system'` removes the key. No tokens
+or personal data are stored. If storage is blocked, the choice applies for the session only.
+
+## 8. Rules for new components
+
+1. Use semantic tokens only; never hard-code a colour, shadow, radius or duration.
+2. Text on a coloured surface uses its paired token (`--on-accent`, `--*-fg` on `--*-bg`).
+3. Use `--accent-text`, not `--accent`, for accent-coloured text (it is adjusted for dark mode).
+4. Visible focus ring with `--focus` on every interactive element; never remove outlines without a replacement.
+5. Minimum 44 px touch target; layouts work from 360 px.
+6. Motion uses the duration/easing tokens and is disabled under `prefers-reduced-motion`.
+7. Verify both themes (light, dark forced, and system) before opening a PR.
+8. Spanish labels; accessible names for icon-only controls.
+
+## 9. Components
+
+Base components live in `web/src/ui/` (exported from `index.ts`); their styles are in `ui/ui.css`, which
+`main.tsx` imports after `styles.css` so they win over the legacy element rules.
+
+| Component | Status |
+|---|---|
+| Button, ButtonLink | implemented |
+| Field, TextInput, Select | implemented |
+| Card | implemented |
+| Alert | implemented |
+| Table | implemented |
+| Modal | implemented |
+| EmptyState | implemented |
+| LoadingState, Skeleton | implemented |
+| ErrorState | implemented |
+
+Rule: every screen has loading, empty and error states built with these components (`LoadingState` or
+`Skeleton` while fetching, `EmptyState` or the `Table` `emptyMessage` when there is no data, `ErrorState`
+when the request fails). Do not hand-roll spinners or "no data" messages.
+
+### Button and ButtonLink
+
+`<Button variant size icon loading>` and `<ButtonLink to ...>` (a react-router `Link` styled as a button).
+
+| Prop | Values | Notes |
+|---|---|---|
+| `variant` | `primary` (default), `secondary`, `ghost`, `danger` | |
+| `size` | `md` (default), `lg` | Both at least 44 x 44 px |
+| `icon` | node | Decorative; wrapped in `aria-hidden` |
+| `loading` | boolean | Button only. Shows a spinner, sets `aria-busy` and `aria-disabled="true"` and ignores clicks |
+| `type` | `button` (default), `submit`, `reset` | Never submits by accident |
+
+Accessibility contract: a loading button is not natively disabled, so it keeps keyboard focus and screen
+readers keep announcing it; the `disabled` prop does disable it natively. Hover styles apply only to enabled
+buttons. The focus ring comes from the global `:focus-visible` rule.
+
+### Field, TextInput and Select
+
+`<TextInput label hint error required ...input props>` and `<Select label hint error required>` wrap the
+generic `<Field>`, which takes a render function that receives the control props.
+
+- `label` is always visible and bound with `htmlFor`; `required` adds a visible "(obligatorio)" and the `required` attribute.
+- `hint` and `error` get ids and are linked through `aria-describedby`. A consumer `aria-describedby` is
+  kept and appended after them.
+- `error` sets `aria-invalid="true"` and is rendered with `role="alert"` so it is announced.
+- `id` is generated with `useId()` when omitted; refs and native props are forwarded.
+
+### Card
+
+`<Card as heading headingLevel footer>`: `as` is `div` (default), `section` or `article`; the latter two are
+labelled by the heading (`aria-labelledby`). `headingLevel` (2 to 6, default 2) must fit the page outline.
+The heading uses the display font.
+
+### Alert
+
+`<Alert tone title onDismiss>` with `tone` `info` (default), `success`, `warning` or `danger`.
+
+- `danger` and `warning` use `role="alert"` (assertive); `info` and `success` use `role="status"` (polite).
+- Each tone has its own icon shape, so meaning never depends on colour alone (WCAG 1.4.1).
+- `onDismiss` adds a "Cerrar aviso" button (44 x 44 px, with an accessible name).
+
+### Table
+
+`<Table caption columns rows getRowKey ...>`: generic over the row type. Wraps a native `<table>` in a scroll region.
+
+| Prop | Values | Notes |
+|---|---|---|
+| `caption` | string (required) | Accessible description of the table and accessible name of the scroll region |
+| `captionHidden` | boolean | Hides the caption visually; it stays available to assistive technology |
+| `columns` | `TableColumn<Row>[]` | `key`, `header`, optional `render(row)`, `align` (`start`, `center`, `end`), `numeric` |
+| `rows` | `Row[]` | |
+| `getRowKey` | `(row) => string` | Stable React key per row |
+| `rowHeaderKey` | column `key` | That column is rendered as `<th scope="row">` |
+| `emptyMessage` | node | Shown in a single full-width cell when `rows` is empty; default "No hay datos para mostrar." |
+| `className` | string | Added to the scroll region |
+
+Accessibility contract:
+- `caption` is required, so every table has a name; headers use `scope="col"`.
+- The table sits in a wrapper with `overflow-x: auto`, `min-width: 0` and `max-width: 100%`: wide tables
+  scroll inside it and the page never scrolls horizontally (360 px).
+- Only when the table overflows (`scrollWidth > clientWidth`, tracked with a `ResizeObserver`) does the wrapper
+  become a tab stop (`tabIndex={0}`) and a `role="region"` named by the caption, so keyboard users can scroll
+  it (WCAG 2.1.1). A table that fits adds no tab stop and no region landmark.
+- Ancestors that are flex or grid items need `min-width: 0`, otherwise they grow with the table and it never overflows.
+- Without `ResizeObserver` (jsdom) the size is measured once on mount.
+- `key` of a column without `render` must be a property of the row; with `render` it can be any unique string.
+  `rowHeaderKey` is limited to the keys of `columns`.
+- `numeric` columns are right-aligned with tabular figures unless `align` overrides it.
+- Without `render`, a cell shows `String(row[key])` (empty for `null`/`undefined`).
+
+```tsx
+<Table
+  caption="Mis citas"
+  rowHeaderKey="date"
+  getRowKey={(a) => a.id}
+  rows={appointments}
+  columns={[
+    { key: 'date', header: 'Fecha' },
+    { key: 'center', header: 'Centro' },
+    { key: 'units', header: 'Unidades', numeric: true },
+  ]}
+/>
+```
+
+### Modal
+
+`<Modal open onClose title description footer>` built on the native `<dialog>` opened with `showModal()`.
+
+| Prop | Values | Notes |
+|---|---|---|
+| `open` | boolean | Owned by the parent |
+| `onClose` | `() => void` | Called on Esc, backdrop click and the "Cerrar" button |
+| `title` | node | Rendered as `<h2>`; labels the dialog (`aria-labelledby`) |
+| `description` | node | Optional; linked with `aria-describedby` |
+| `footer` | node | Action buttons at the end of the dialog |
+| `children` | node | Body content |
+| `className` | string | |
+
+Accessibility contract:
+- The parent owns `open`: Esc (the `cancel` event is prevented) and backdrop clicks only call `onClose`; the
+  dialog closes when the parent sets `open` to false. If the browser closes the dialog by itself (for example a
+  second Esc while the parent ignored the first), the Modal releases the scroll lock, restores focus and calls
+  `onClose`; the parent must then set `open` to false to keep its state consistent.
+- Native modal behaviour keeps Tab within the dialog content (browser UI stays reachable) and makes the rest of
+  the page inert. Initial focus is on the "Cerrar" button (the first focusable element); it has the accessible name "Cerrar".
+- A backdrop click closes only when the press and the release both happened on the backdrop, so dragging a text
+  selection out of the panel does not close it.
+- Nested modals: Esc, backdrop and close events of the inner modal never close the outer one.
+- Focus returns to the element that opened the dialog when it closes (or the Modal unmounts), if it is still in the DOM.
+  This also holds when the Modal is mounted already open under React StrictMode.
+- While at least one modal is open, `body` has the `ui-modal-open` class, which sets `overflow: hidden` (scroll
+  lock). Sibling modals share a counter: the class is removed only when the last one closes.
+- The backdrop colour is the `--scrim` token.
+- Falls back to the plain `open` attribute where `showModal` is missing (jsdom).
+
+```tsx
+const [open, setOpen] = useState(false);
+<Button onClick={() => setOpen(true)}>Cancelar cita</Button>
+<Modal
+  open={open}
+  onClose={() => setOpen(false)}
+  title="Cancelar cita"
+  description="Esta acción no se puede deshacer."
+  footer={<Button variant="danger" onClick={confirm}>Confirmar</Button>}
+/>
+```
+
+### EmptyState
+
+`<EmptyState title description action illustration>`: shown when a request succeeded but there is nothing to list.
+
+| Prop | Values | Notes |
+|---|---|---|
+| `title` | node | Required; short statement |
+| `description` | node | Optional detail |
+| `action` | node | Call to action, usually a `Button` or `ButtonLink` |
+| `illustration` | node | Decorative; wrapped in `aria-hidden` |
+| `headingLevel` | `2`, `3` or `4` | Renders the title as `<h2>`..`<h4>` so it joins the page outline; default is a `<p>` |
+| `className` | string | |
+
+Accessibility contract: static content with no live-region role (it is the result of a completed load, not
+an event); meaning comes from the text, never from the illustration.
+
+```tsx
+<EmptyState
+  title="Aún no tienes citas"
+  description="Reserva tu primera donación."
+  action={<ButtonLink to="/citas/nueva">Reservar cita</ButtonLink>}
+/>
+```
+
+### LoadingState and Skeleton
+
+`<LoadingState label>` shows a spinner and a visible label (default "Cargando…"). `<Skeleton width height>`
+is a placeholder block (width defaults to full, height to one line of text).
+
+- `LoadingState` has `role="status"` (polite) and its spinner is `aria-hidden`. A status region that is mounted
+  together with its text is not reliably announced by screen readers: a page that needs an announcement keeps a
+  persistent `role="status"` region in the DOM and swaps its text instead.
+- `Skeleton` is `aria-hidden`: pair it with a `LoadingState` or a status message so screen readers still hear that content is loading.
+- Both accept `className`; `Skeleton` takes CSS lengths such as `"60%"` or `"8rem"`.
+
+```tsx
+if (query.isPending) return <LoadingState label="Cargando tus citas…" />;
+// or, for a layout-preserving placeholder:
+<Skeleton width="60%" height="1.5rem" />
+```
+
+### ErrorState
+
+`<ErrorState title detail onRetry>`: shown when a request fails.
+
+| Prop | Values | Notes |
+|---|---|---|
+| `title` | node | Default "No pudimos cargar la información" |
+| `detail` | node | Optional explanation |
+| `onRetry` | `() => void` | When set, renders a secondary "Reintentar" `Button` that calls it |
+| `headingLevel` | `2`, `3` or `4` | Renders the title as `<h2>`..`<h4>`; default is a `<p>` |
+| `className` | string | |
+
+Accessibility contract: `role="alert"` (assertive), so the failure is announced when it appears; the retry
+button is a regular `Button` (44 x 44 px, global focus ring).
+
+```tsx
+if (query.isError) return <ErrorState onRetry={() => query.refetch()} />;
+```
+
+## 10. Internal page
+
+`/design-system` (`web/src/pages/DesignSystem.tsx`) shows every token and base component in each state, with
+sample data only. It is for the team: it is not linked from the navigation, it needs no sign-in, it asks
+search engines not to index it (`<meta name="robots" content="noindex">` while mounted) and it is loaded
+on demand (`React.lazy`), so it is not part of the main bundle.
+
+When you add or change a component, add its states to the page. The end-to-end suite
+(`web/e2e-mock/designSystem.mock.spec.ts`) opens it at 360, 768, 1024 and 1440 px and checks, in a real
+browser, that there is no horizontal page scroll, that axe finds no serious or critical WCAG 2.2 A/AA
+violation in the light and the dark theme (also with the Modal open), that the Modal handles focus, Esc,
+backdrop and scroll lock, that the scrolling Table is keyboard reachable and that every control is at least
+44 x 44 px. The helper `expectNoSeriousA11yViolations(page)` in `web/e2e-mock/a11y.ts` is reusable: call it
+on every screen of every new e2e scenario.

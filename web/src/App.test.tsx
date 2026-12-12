@@ -73,6 +73,12 @@ describe('App', () => {
     expect(client.login).toHaveBeenCalledWith('/donor');
   });
 
+  it('shows the internal design system page without signing in', async () => {
+    renderApp('/design-system', anonymous);
+
+    expect(await heading('Sistema de diseño')).toBeDefined();
+  });
+
   it('signs in from the header', async () => {
     const { client } = renderApp('/', anonymous);
 
@@ -154,6 +160,15 @@ describe('App', () => {
     fireEvent.click(await screen.findByRole('link', { name: 'Crear cuenta' }));
 
     expect(await heading('Crea tu cuenta de donante')).toBeDefined();
+  });
+
+  it('shows the theme selector in the header to an anonymous visitor', async () => {
+    renderApp('/', anonymous);
+
+    const selector = (await screen.findByLabelText('Tema')) as HTMLSelectElement;
+
+    expect(selector.tagName).toBe('SELECT');
+    expect(selector.closest('header')).not.toBeNull();
   });
 
   it('sends a signed-in user away from sign-up', async () => {

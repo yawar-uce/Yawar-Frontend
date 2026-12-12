@@ -1,0 +1,188 @@
+/*
+ * Yawar design tokens.
+ * Semantic custom properties for the light and dark themes. Components must use these
+ * (or the legacy aliases at the end of this file) and never hard-code a colour.
+ *
+ * Theme selection:
+ *  - light is the default (:root);
+ *  - dark follows prefers-color-scheme unless data-theme="light" is set;
+ *  - data-theme="dark" forces dark. See theme.ts.
+ *
+ * Contrast (WCAG 2.2 AA): every text/background pair is >= 4.5:1, borders of form controls
+ * (--border-strong) and the focus ring are >= 3:1 against their surroundings.
+ */
+:root {
+  color-scheme: light;
+
+  /* Surfaces */
+  --bg: #f1f2ee;
+  --surface: #ffffff;
+  --surface-raised: #ffffff;
+
+  /* Text */
+  --text: #221b33;
+  --text-muted: #5b5470;
+
+  /* Accent: blood red */
+  --accent: #a3132b;
+  --accent-hover: #7c0d20;
+  --accent-text: #a3132b;
+  --accent-text-hover: #7c0d20;
+  --on-accent: #ffffff;
+
+  /* Borders */
+  --border: #d9d6df;
+  --border-strong: #7a7390;
+
+  /* Status pairs (bg + fg) */
+  --success: #1c7c3e;
+  --success-bg: #dcf2e3;
+  --success-fg: #14532d;
+  --warning: #b86e00;
+  --warning-bg: #f3d8a0;
+  --warning-fg: #6b3f00;
+  --danger: #a3132b;
+  --danger-bg: #fbe3e6;
+  --danger-fg: #8a0f23;
+  --info: #1f5fbf;
+  --info-bg: #dce9fb;
+  --info-fg: #0f3f8a;
+
+  --focus: #1f5fbf;
+
+  /* Shadows */
+  --shadow-1: 0 1px 2px rgb(34 27 51 / 0.08);
+  --shadow-2: 0 4px 12px rgb(34 27 51 / 0.1);
+  --shadow-3: 0 12px 32px rgb(34 27 51 / 0.16);
+
+  /* Backdrop behind modal dialogs */
+  --scrim: rgb(0 0 0 / 0.6);
+
+  /* Spacing scale */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+  --space-7: 3rem;
+  --space-8: 4rem;
+
+  /* Radii */
+  --radius-sm: 0.25rem;
+  --radius-md: 0.5rem;
+  --radius-lg: 1rem;
+  --radius-full: 9999px;
+
+  /* Typography */
+  --font-display: 'Bricolage Grotesque Variable', 'Arial Narrow', sans-serif;
+  --font-text: 'Atkinson Hyperlegible Next Variable', system-ui, sans-serif;
+  --step--1: 0.875rem;
+  --step-0: 1.0625rem;
+  --step-1: 1.3125rem;
+  --step-2: 1.75rem;
+  --step-3: 2.5rem;
+  --measure: 38rem;
+
+  /* Motion */
+  --duration-fast: 120ms;
+  --duration-base: 200ms;
+  --duration-slow: 400ms;
+  --ease-standard: cubic-bezier(0.3, 0.7, 0.2, 1);
+
+  /* Legacy aliases (keep existing screens working) */
+  --ink: var(--text);
+  --vein: var(--text-muted);
+  --crimson: var(--accent);
+  --crimson-deep: var(--accent-hover);
+  --mist: var(--bg);
+  --sheet: var(--surface);
+  --plasma: var(--warning-bg);
+  --rule: var(--border);
+  --radius: var(--radius-md);
+}
+
+/* Keep identical to the [data-theme='dark'] block below; tokens.contrast.test.ts fails on drift. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    color-scheme: dark;
+
+    --bg: #14101c;
+    --surface: #1d1828;
+    --surface-raised: #272133;
+
+    --text: #f3eff8;
+    --text-muted: #b9b1c9;
+
+    --accent: #c8203d;
+    --accent-hover: #a3132b;
+    --accent-text: #ff8d9b;
+    --accent-text-hover: #ffb3bc;
+    --on-accent: #ffffff;
+
+    --border: #3b3450;
+    --border-strong: #8b82a3;
+
+    --success: #5fc47f;
+    --success-bg: #12301f;
+    --success-fg: #8fe0a8;
+    --warning: #e0a63a;
+    --warning-bg: #3a2a08;
+    --warning-fg: #f3d8a0;
+    --danger: #ff8d9b;
+    --danger-bg: #3d1119;
+    --danger-fg: #ffb3bc;
+    --info: #7fb2ff;
+    --info-bg: #10284d;
+    --info-fg: #a9ccff;
+
+    --focus: #7fb2ff;
+
+    --shadow-1: 0 1px 2px rgb(0 0 0 / 0.4);
+    --shadow-2: 0 4px 12px rgb(0 0 0 / 0.45);
+    --shadow-3: 0 12px 32px rgb(0 0 0 / 0.55);
+
+    --scrim: rgb(0 0 0 / 0.7);
+  }
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+
+  --bg: #14101c;
+  --surface: #1d1828;
+  --surface-raised: #272133;
+
+  --text: #f3eff8;
+  --text-muted: #b9b1c9;
+
+  --accent: #c8203d;
+  --accent-hover: #a3132b;
+  --accent-text: #ff8d9b;
+  --accent-text-hover: #ffb3bc;
+  --on-accent: #ffffff;
+
+  --border: #3b3450;
+  --border-strong: #8b82a3;
+
+  --success: #5fc47f;
+  --success-bg: #12301f;
+  --success-fg: #8fe0a8;
+  --warning: #e0a63a;
+  --warning-bg: #3a2a08;
+  --warning-fg: #f3d8a0;
+  --danger: #ff8d9b;
+  --danger-bg: #3d1119;
+  --danger-fg: #ffb3bc;
+  --info: #7fb2ff;
+  --info-bg: #10284d;
+  --info-fg: #a9ccff;
+
+  --focus: #7fb2ff;
+
+  --shadow-1: 0 1px 2px rgb(0 0 0 / 0.4);
+  --shadow-2: 0 4px 12px rgb(0 0 0 / 0.45);
+  --shadow-3: 0 12px 32px rgb(0 0 0 / 0.55);
+
+  --scrim: rgb(0 0 0 / 0.7);
+}

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { expectNoSeriousA11yViolations } from './a11y';
 import { mockBackend } from './mockBackend';
 
 // The scenarios of the donor portal with the API and Keycloak simulated by page.route (see mockBackend.ts): they run in
@@ -9,6 +10,7 @@ async function openDonorHome(page: Page) {
   await page.goto('/donor');
   await expect(page.getByRole('heading', { level: 1, name: 'Portal del donante' })).toBeVisible();
   await expect(page.getByRole('listitem')).toContainText('Tratamiento de datos personales');
+  await expectNoSeriousA11yViolations(page);
 }
 
 test('profile: a new donor sees the notice and their profile with empty values', async ({ page }) => {
@@ -22,6 +24,7 @@ test('profile: a new donor sees the notice and their profile with empty values',
   await page.getByRole('link', { name: 'Mi perfil' }).click();
   await expect(page).toHaveURL(/\/donor\/profile$/);
   await expect(page.getByRole('heading', { level: 1, name: 'Mi perfil' })).toBeFocused();
+  await expectNoSeriousA11yViolations(page);
   await expect(page.getByText('falta fecha de nacimiento y sexo')).toBeVisible();
   await expect(page.getByText('Sin registrar').first()).toBeVisible();
 
@@ -36,6 +39,7 @@ test('edit: the mandatory fields are checked, then the whole profile is saved wi
 
   await page.getByRole('link', { name: 'Completar ahora' }).click();
   await expect(page).toHaveURL(/\/donor\/profile\/edit$/);
+  await expectNoSeriousA11yViolations(page);
 
   await page.getByRole('button', { name: 'Guardar cambios' }).click();
   await expect(page.getByLabel('Fecha de nacimiento *')).toBeFocused();
@@ -92,6 +96,7 @@ test('consents: grants and revokes the communications consent and keeps it after
 
   await page.getByRole('link', { name: 'Mis consentimientos' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Mis consentimientos' })).toBeFocused();
+  await expectNoSeriousA11yViolations(page);
 
   const box = page.getByRole('checkbox', { name: 'Quiero recibir mensajes de campañas' });
   await expect(box).not.toBeChecked();
@@ -116,6 +121,7 @@ test('export: downloads the data under the name the API gives and keeps nothing 
 
   await page.getByRole('link', { name: 'Descargar mis datos' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Descargar mis datos' })).toBeFocused();
+  await expectNoSeriousA11yViolations(page);
 
   const downloading = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Descargar mis datos' }).click();
@@ -138,6 +144,7 @@ test('delete account: needs the right email and the box, then deletes and ends t
   await page.getByRole('link', { name: 'Mi perfil' }).first().click();
   await page.getByRole('link', { name: 'Eliminar mi cuenta' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Eliminar mi cuenta' })).toBeFocused();
+  await expectNoSeriousA11yViolations(page);
   await expect(page.getByText('Esta acción es inmediata e irreversible')).toBeVisible();
 
   // A wrong email, even with the box ticked, never enables the button: nothing is deleted.

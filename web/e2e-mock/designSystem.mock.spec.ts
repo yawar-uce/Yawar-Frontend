@@ -1,0 +1,140 @@
+import { expect, test, type Page } from '@playwright/test';
+import { expectNoSeriousA11yViolations } from './a11y';
+import { mockBackend } from './mockBackend';
+
+// The internal design system page (YAW-247) in a real browser: layout at four widths, axe in both themes, the Modal and
+// the keyboard behaviour that jsdom cannot judge. Keycloak and the API are simulated (see mockBackend.ts).
+async function openPage(page: Page, viewport = { width: 1024, height: 768 }) {
+  await page.setViewportSize(viewport);
+  await mockBackend(page);
+  await page.goto('/design-system');
+  await expect(page.getByRole('heading', { level: 1, name: 'Sistema de diseño' })).toBeVisible();
+}
+
+const openDialog = async (page: Page) => {
+  await page.getByRole('button', { name: 'Abrir diálogo' }).click();
+  await expect(page.getByRole('dialog', { name: 'Diálogo de ejemplo' })).toBeVisible();
+};
+
+for (const viewport of [
+  { width: 360, height: 740 },
+  { width: 768, height: 1024 },
+  { width: 1024, height: 768 },
+  { width: 1440, height: 900 },
+]) {
+  test(`layout: at ${viewport.width} px the page does not scroll sideways`, async ({ page }) => {
+    await openPage(page, viewport);
+
+    const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
+
+    expect(scrollWidth).toBeLessThanOrEqual(viewport.width);
+  });
+}
+
+test('axe: no serious violations in the light theme', async ({ page }) => {
+  await openPage(page);
+
+  await expectNoSeriousA11yViolations(page);
+});
+
+test('axe: no serious violations in the dark theme', async ({ page }) => {
+  await openPage(page);
+  await page.getByLabel('Tema').selectOption({ label: 'Oscuro' });
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+
+  await expectNoSeriousA11yViolations(page);
+});
+
+for (const theme of ['Claro', 'Oscuro']) {
+  test(`axe: no serious violations with the dialog open (${theme})`, async ({ page }) => {
+    await openPage(page);
+    await page.getByLabel('Tema').selectOption({ label: theme });
+    await openDialog(page);
+
+    await expectNoSeriousA11yViolations(page);
+  });
+}
+
+test('modal: focus goes inside, Esc closes and focus returns to the opener', async ({ page }) => {
+  await openPage(page);
+  const opener = page.getByRole('button', { name: 'Abrir diálogo' });
+  await opener.focus();
+  await opener.press('Enter');
+  const dialog = page.getByRole('dialog', { name: 'Diálogo de ejemplo' });
+  await expect(dialog).toBeVisible();
+
+  expect(await dialog.evaluate((element) => element.contains(document.activeElement))).toBe(true);
+
+  await page.keyboard.press('Escape');
+
+  await expect(dialog).toBeHidden();
+  await expect(opener).toBeFocused();
+});
+
+test('modal: clicking the backdrop closes it', async ({ page }) => {
+  await openPage(page);
+  await openDialog(page);
+
+  await page.mouse.click(4, 4);
+
+  await expect(page.getByRole('dialog')).toBeHidden();
+});
+
+test('modal: hovering the close button keeps the icon visible', async ({ page }) => {
+  await openPage(page);
+  await openDialog(page);
+  const close = page.getByRole('button', { name: 'Cerrar', exact: true });
+
+  await close.hover();
+
+  const colors = await close.evaluate((element) => {
+    const style = getComputedStyle(element);
+    return { color: style.color, background: style.backgroundColor };
+  });
+  expect(colors.color).not.toBe(colors.background);
+});
+
+test('modal: the page does not scroll while it is open and scrolls again after', async ({ page }) => {
+  await openPage(page, { width: 360, height: 400 });
+  const overflow = () => page.evaluate(() => getComputedStyle(document.body).overflow);
+  expect(await overflow()).toBe('visible');
+
+  await openDialog(page);
+  expect(await overflow()).toBe('hidden');
+
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toBeHidden();
+  expect(await overflow()).toBe('visible');
+});
+
+test('keyboard: Tab reaches the wide table and the arrows scroll it; the narrow one is not a tab stop', async ({ page }) => {
+  await openPage(page, { width: 360, height: 740 });
+  const wide = page.getByRole('region', { name: 'Tabla ancha con desplazamiento' });
+  await expect(wide).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Tabla angosta' })).toHaveCount(0);
+  await expect(page.locator('.ui-table-wrap').first()).not.toHaveAttribute('tabindex', /.*/);
+
+  for (let presses = 0; presses < 80; presses += 1) {
+    if (await wide.evaluate((element) => element === document.activeElement)) break;
+    await page.keyboard.press('Tab');
+  }
+  await expect(wide).toBeFocused();
+
+  expect(await wide.evaluate((element) => element.scrollLeft)).toBe(0);
+  await page.keyboard.press('ArrowRight');
+  await expect.poll(() => wide.evaluate((element) => element.scrollLeft)).toBeGreaterThan(0);
+});
+
+test('touch targets: every button, select, input and link button is at least 44 x 44 px at 360 px', async ({ page }) => {
+  await openPage(page, { width: 360, height: 740 });
+
+  const small = await page.locator('button, select, input, a.ui-button').evaluateAll((elements) =>
+    elements
+      .map((element) => ({ element, box: element.getBoundingClientRect() }))
+      .filter(({ box }) => box.width > 0 && box.height > 0)
+      .filter(({ box }) => box.width < 44 || box.height < 44)
+      .map(({ element, box }) => `${element.outerHTML.slice(0, 80)} is ${box.width}x${box.height}`),
+  );
+
+  expect(small).toEqual([]);
+});

@@ -1,0 +1,84 @@
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router';
+import { afterEach, describe, expect, it } from 'vitest';
+import { DesignSystem } from './DesignSystem';
+
+afterEach(() => {
+  cleanup();
+  document.body.className = '';
+});
+
+function renderPage() {
+  return render(
+    <MemoryRouter>
+      <DesignSystem />
+    </MemoryRouter>,
+  );
+}
+
+describe('DesignSystem', () => {
+  it('shows the title and every section in heading order', () => {
+    renderPage();
+
+    expect(screen.getByRole('heading', { level: 1, name: 'Sistema de diseño' })).toBeDefined();
+    const sections = screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent);
+    expect(sections).toEqual([
+      'Colores',
+      'Tipografía',
+      'Botones',
+      'Campos de formulario',
+      'Tarjetas',
+      'Avisos',
+      'Tablas',
+      'Diálogo',
+      'Estados',
+    ]);
+  });
+
+  it('renders the colour swatches from tokens', () => {
+    renderPage();
+
+    expect(screen.getByText('--accent')).toBeDefined();
+    expect(screen.getByText('Acción principal')).toBeDefined();
+  });
+
+  it('opens and closes the dialog', () => {
+    renderPage();
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Abrir diálogo' }));
+    const dialog = screen.getByRole('dialog', { name: 'Diálogo de ejemplo' });
+    expect(dialog).toBeDefined();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancelar' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('removes the dismissible alert when it is closed', () => {
+    renderPage();
+    expect(screen.getByText('Aviso descartable')).toBeDefined();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cerrar aviso' }));
+
+    expect(screen.queryByText('Aviso descartable')).toBeNull();
+  });
+
+  it('counts the retries of the error state', () => {
+    renderPage();
+    expect(screen.getByText('Intenta de nuevo en unos segundos.')).toBeDefined();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
+
+    expect(screen.getByText('Reintentos: 2')).toBeDefined();
+  });
+
+  it('asks search engines not to index it while mounted', () => {
+    const { unmount } = renderPage();
+    expect(document.head.querySelector('meta[name="robots"][content="noindex"]')).not.toBeNull();
+
+    unmount();
+
+    expect(document.head.querySelector('meta[name="robots"]')).toBeNull();
+  });
+});
