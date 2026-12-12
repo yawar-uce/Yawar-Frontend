@@ -24,7 +24,8 @@ import type { CancelOutcome } from './appointments/CancelDialog';
 import type { RescheduleOutcome } from './appointments/RescheduleDialog';
 import { slotWhen } from './booking/bookingMessages';
 import { isTransient, needsNewSignIn, statusOf } from './donorMessages';
-import { oldestDataAge, retryDelayMs } from './pointsView';
+import { oldestDataAge } from './pointsView';
+import { READ_RETRY } from './readRetry';
 import './appointments.css';
 import './donor.css';
 
@@ -144,8 +145,7 @@ export function DonorAppointments() {
     queryFn: ({ pageParam }) => listMyAppointments(api, { page: pageParam, size: APPOINTMENTS_PAGE_SIZE }),
     getNextPageParam: (last) => (last.data.hasNext ? last.data.page + 1 : undefined),
     staleTime: APPOINTMENTS_STALE_TIME_MS,
-    retry: (failures, failure) => failures < 1 && isTransient(statusOf(failure)),
-    retryDelay: (failures, failure) => retryDelayMs(failures, failure),
+    ...READ_RETRY,
   });
 
   const items = useMemo(() => (data ? appointmentsOf(data.pages.map((page) => page.data)) : []), [data]);

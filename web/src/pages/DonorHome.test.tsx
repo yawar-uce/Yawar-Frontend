@@ -97,7 +97,7 @@ describe('DonorHome', () => {
   });
 
   it('retries once and offers a manual retry when the service is down', async () => {
-    const { fetchMock } = renderHome(() => new Response(null, { status: 503 }));
+    const { fetchMock } = renderHome(() => new Response(null, { status: 503, headers: { 'Retry-After': '0' } }));
 
     expect(await alertText()).toContain('no está disponible');
     expect(fetchMock).toHaveBeenCalledTimes(2);
@@ -126,7 +126,7 @@ describe('DonorHome', () => {
   });
 
   it('explains the rate limit', async () => {
-    renderHome(() => new Response(null, { status: 429 }));
+    renderHome(() => new Response(null, { status: 429, headers: { 'Retry-After': '0' } }));
 
     expect(await alertText()).toContain('demasiadas solicitudes');
   });

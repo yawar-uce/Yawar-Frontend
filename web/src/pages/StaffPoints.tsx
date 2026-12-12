@@ -38,9 +38,9 @@ import {
   POINTS_PAGE_SIZE,
   POINTS_STALE_TIME_MS,
   pointsOf,
-  retryDelayMs,
 } from './pointsView';
 import { useWideScreen } from './useWideScreen';
+import { READ_RETRY } from './readRetry';
 import './donor.css';
 import './points.css';
 import './pointsAdmin.css';
@@ -175,8 +175,7 @@ export function StaffPoints() {
     queryFn: ({ pageParam }) => listDonationPoints(api, { page: pageParam, size: POINTS_PAGE_SIZE }),
     getNextPageParam: (last) => (last.data.hasNext ? last.data.page + 1 : undefined),
     staleTime: POINTS_STALE_TIME_MS,
-    retry: (failures, failure) => failures < 1 && isTransient(statusOf(failure)),
-    retryDelay: (failures, failure) => retryDelayMs(failures, failure),
+    ...READ_RETRY,
   });
 
   const points = useMemo(() => (data ? pointsOf(data.pages.map((page) => page.data)) : []), [data]);

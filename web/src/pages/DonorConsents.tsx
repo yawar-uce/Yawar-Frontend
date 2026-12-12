@@ -14,6 +14,7 @@ import {
   profileErrorMessage,
   statusOf,
 } from './donorMessages';
+import { READ_RETRY } from './readRetry';
 import './donor.css';
 
 const dateFormat = new Intl.DateTimeFormat('es-EC', { dateStyle: 'long' });
@@ -37,7 +38,7 @@ export function DonorConsents() {
   const { data, error, refetch } = useQuery({
     queryKey: ['donors', 'me'],
     queryFn: () => getMyDonorProfile(api),
-    retry: (failures, failure) => failures < 1 && isTransient(statusOf(failure)),
+    ...READ_RETRY,
   });
 
   useEffect(() => {

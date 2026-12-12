@@ -4,12 +4,10 @@ import { describe, expect, it } from 'vitest';
 import {
   capitalizeFirst,
   directionsUrl,
-  MAX_RETRY_DELAY_SECONDS,
   oldestDataAge,
   pointsErrorMessage,
   pointsOf,
   POINTS_STALE_TIME_MS,
-  retryDelayMs,
   seatsLabel,
   validityLabel,
 } from './pointsView';
@@ -105,26 +103,6 @@ describe('pointsErrorMessage', () => {
     expect(pointsErrorMessage(new ApiError(0))).toContain('no está disponible');
     expect(pointsErrorMessage(problem(500, 'something-new'))).toContain('no está disponible');
     expect(pointsErrorMessage(new Error('boom'))).toContain('no está disponible');
-  });
-});
-
-describe('retryDelayMs', () => {
-  it('waits what Retry-After says', () => {
-    expect(retryDelayMs(0, new ApiError(503, { type: 'https://yawar.ec/problems/busy-try-again' }, 3))).toBe(3000);
-    expect(retryDelayMs(1, new ApiError(503, undefined, 0))).toBe(0);
-  });
-
-  it('never waits more than the cap, however long the gateway asks', () => {
-    expect(MAX_RETRY_DELAY_SECONDS).toBe(10);
-    expect(retryDelayMs(0, new ApiError(503, undefined, 10))).toBe(10_000);
-    expect(retryDelayMs(0, new ApiError(503, undefined, 120))).toBe(10_000);
-  });
-
-  it('doubles from one second, up to 30 s, when there is no Retry-After', () => {
-    expect(retryDelayMs(0, new ApiError(503))).toBe(1000);
-    expect(retryDelayMs(1, new ApiError(0))).toBe(2000);
-    expect(retryDelayMs(2, new TypeError('offline'))).toBe(4000);
-    expect(retryDelayMs(9, new ApiError(503))).toBe(30_000);
   });
 });
 

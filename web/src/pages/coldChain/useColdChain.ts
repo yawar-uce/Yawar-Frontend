@@ -11,16 +11,14 @@ import {
 import { subscribeColdChain, type ColdChainEvent } from '@yawar/shared/coldChainLive';
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { useApi } from '../../api/context';
-import { isTransient, statusOf } from '../donorMessages';
-import { oldestDataAge, retryDelayMs } from '../pointsView';
+import { oldestDataAge } from '../pointsView';
 import { COLD_CHAIN_QUERY_KEY, COLD_STALE_TIME_MS, type StatusFilter } from './coldChainText';
 import { useColdChainTransport } from './liveContext';
+import { READ_RETRY } from '../readRetry';
 
 /** The open excursions are read in pages of 50, at most this many: 200 refrigerators, far above any real fleet. */
 export const MAX_OPEN_PAGES = 4;
 
-const retry = (failures: number, failure: Error) => failures < 1 && isTransient(statusOf(failure));
-const retryDelay = (failures: number, failure: Error) => retryDelayMs(failures, failure);
 
 /**
  * How old an answer is, in seconds, WITHOUT trusting the clock of the device: what the gateway says (`X-Data-Age`) or, when it
@@ -97,8 +95,7 @@ export function useColdChain(filter: StatusFilter, onEvent?: (event: ColdChainEv
     queryKey: [...COLD_CHAIN_QUERY_KEY, 'overview'],
     queryFn: ({ signal }) => getFridgeOverview(api, signal),
     staleTime: COLD_STALE_TIME_MS,
-    retry,
-    retryDelay,
+    ...READ_RETRY,
   });
 
   const list = useInfiniteQuery({
@@ -111,8 +108,7 @@ export function useColdChain(filter: StatusFilter, onEvent?: (event: ColdChainEv
       return last.data.items.length > 0 && loaded < last.data.total ? last.data.page + 1 : undefined;
     },
     staleTime: COLD_STALE_TIME_MS,
-    retry,
-    retryDelay,
+    ...READ_RETRY,
   });
 
   const open = useQuery({
@@ -134,8 +130,7 @@ export function useColdChain(filter: StatusFilter, onEvent?: (event: ColdChainEv
       return { items: [...byId.values()], total, complete: byId.size >= total, age };
     },
     staleTime: COLD_STALE_TIME_MS,
-    retry,
-    retryDelay,
+    ...READ_RETRY,
   });
 
   const units = useMemo(() => list.data?.pages.flatMap((page) => page.data.items) ?? [], [list.data]);

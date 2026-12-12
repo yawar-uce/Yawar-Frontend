@@ -41,6 +41,7 @@ import {
 } from './pointForm';
 import { STAFF_POINTS_PATH } from './pointsAdminView';
 import { directionsUrl, POINT_TYPE_LABEL } from './pointsView';
+import { READ_RETRY } from './readRetry';
 import './donor.css';
 import './points.css';
 import './pointsAdmin.css';
@@ -543,7 +544,7 @@ function EditPoint({ id }: { id: string }) {
     gcTime: 0,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
-    retry: (failures, failure) => failures < 1 && isTransient(statusOf(failure)),
+    ...READ_RETRY,
   });
 
   const loaded: Loaded | null = replaced ?? (data?.etag ? { point: data.data, etag: data.etag } : null);

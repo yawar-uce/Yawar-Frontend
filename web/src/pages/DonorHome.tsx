@@ -7,6 +7,7 @@ import { Alert, Button, ButtonLink, Card, EmptyState, ErrorState, LoadingState }
 import { DASHBOARD_CARDS, DASHBOARD_TITLES } from './dashboard/dashboardConfig';
 import { CardGrid, DashboardPage } from './dashboard/RoleDashboard';
 import { donorFailureOf, isTransient, needsNewSignIn, profileErrorMessage, statusOf } from './donorMessages';
+import { READ_RETRY } from './readRetry';
 
 const PURPOSES: Record<Consent['purpose'], string> = {
   DATA_PROCESSING: 'Tratamiento de datos personales',
@@ -22,7 +23,7 @@ export function DonorHome() {
   const { data, error, refetch } = useQuery({
     queryKey: ['donors', 'me'],
     queryFn: () => getMyDonorProfile(api),
-    retry: (failures, failure) => failures < 1 && isTransient(statusOf(failure)),
+    ...READ_RETRY,
   });
   // "Más tarde" lasts until the page is left; nothing is written to the browser.
   const [noticeDismissed, setNoticeDismissed] = useState(false);

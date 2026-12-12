@@ -8,6 +8,7 @@ import { Alert, Button, ButtonLink, Card, ErrorState, LoadingState } from '../ui
 import { donorFailureOf, isTransient, needsNewSignIn, profileErrorMessage, statusOf } from './donorMessages';
 import { preferredPointText, PREFERRED_POINT_LABEL } from './preferredPointView';
 import { useSavedPoint } from './usePointCatalog';
+import { READ_RETRY } from './readRetry';
 import './donor.css';
 
 const EMPTY = 'Sin registrar';
@@ -51,7 +52,7 @@ export function DonorProfile() {
   const { data, error, refetch } = useQuery({
     queryKey: ['donors', 'me'],
     queryFn: () => getMyDonorProfile(api),
-    retry: (failures, failure) => failures < 1 && isTransient(statusOf(failure)),
+    ...READ_RETRY,
   });
 
   const [announced, setAnnounced] = useState(false);

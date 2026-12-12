@@ -132,7 +132,7 @@ describe('DonorProfile', () => {
   });
 
   it('retries once and offers a manual retry when the service is down', async () => {
-    const { fetchMock } = renderProfile(() => new Response(null, { status: 503 }));
+    const { fetchMock } = renderProfile(() => new Response(null, { status: 503, headers: { 'Retry-After': '0' } }));
 
     expect(await alertText()).toContain('no está disponible');
     expect(fetchMock).toHaveBeenCalledTimes(2);

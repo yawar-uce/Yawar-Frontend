@@ -216,7 +216,7 @@ describe('DonorConsents', () => {
   });
 
   it('shows the error state with a retry when the service is down', async () => {
-    const { fetchMock } = renderConsents({ get: () => new Response(null, { status: 503 }) });
+    const { fetchMock } = renderConsents({ get: () => new Response(null, { status: 503, headers: { 'Retry-After': '0' } }) });
 
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toContain('no está disponible');

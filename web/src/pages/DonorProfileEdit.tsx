@@ -41,6 +41,7 @@ import {
   selectorView,
 } from './preferredPointView';
 import { usePointCatalog } from './usePointCatalog';
+import { READ_RETRY } from './readRetry';
 import './donor.css';
 
 // The control id is the field name, so Field derives the error id `<name>-error` that the tests and the focus code use.
@@ -383,7 +384,7 @@ export function DonorProfileEdit() {
   const { data, error, refetch } = useQuery({
     queryKey: ['donors', 'me'],
     queryFn: () => getMyDonorProfile(api),
-    retry: (failures, failure) => failures < 1 && isTransient(statusOf(failure)),
+    ...READ_RETRY,
   });
 
   useEffect(() => {

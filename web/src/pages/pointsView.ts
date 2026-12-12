@@ -9,19 +9,6 @@ export const POINTS_PAGE_SIZE = 20;
 /** The list is fresh for 30 s: going back to the screen does not hit the gateway again for every visit. */
 export const POINTS_STALE_TIME_MS = 30_000;
 
-/** The longest a failed read waits before its retry, whatever Retry-After says. */
-export const MAX_RETRY_DELAY_SECONDS = 10;
-
-/**
- * How long to wait before retrying a read: the Retry-After the gateway sent (503 busy-try-again), at most
- * MAX_RETRY_DELAY_SECONDS, otherwise the usual doubling from one second.
- */
-export function retryDelayMs(failureCount: number, error: unknown): number {
-  const seconds = parseProblem(error).retryAfterSeconds;
-  if (seconds !== undefined) return Math.min(seconds, MAX_RETRY_DELAY_SECONDS) * 1000;
-  return Math.min(1000 * 2 ** failureCount, 30_000);
-}
-
 /** "lunes 14 de diciembre" as "Lunes 14 de diciembre": every weekday and day label starts with a capital. */
 export function capitalizeFirst(text: string): string {
   return text.charAt(0).toLocaleUpperCase('es-EC') + text.slice(1);

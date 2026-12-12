@@ -3,10 +3,9 @@ import { COLD_CHAIN_PAGE_SIZE_MAX, getFridge, listFridgeExcursions, type Excursi
 import { collectReadings, type CollectedReadings } from '@yawar/shared/coldChainReadings';
 import { useMemo, useState } from 'react';
 import { useApi } from '../../api/context';
-import { isTransient, statusOf } from '../donorMessages';
-import { retryDelayMs } from '../pointsView';
 import { COLD_CHAIN_QUERY_KEY, COLD_STALE_TIME_MS } from './coldChainText';
 import { resolutionOf, windowStartOf, type DetailHours } from './detailModel';
+import { READ_RETRY } from '../readRetry';
 
 /**
  * No more than this many requests of readings are made for a chart: the first one learns the total and, when the period does not
@@ -16,8 +15,6 @@ export const MAX_READING_PAGES = 12;
 /** The history of excursions starts this long before the window, so one that began before it and ended inside it is found. */
 const HISTORY_LEAD_MS = 24 * 3_600_000;
 
-const retry = (failures: number, failure: Error) => failures < 1 && isTransient(statusOf(failure));
-const retryDelay = (failures: number, failure: Error) => retryDelayMs(failures, failure);
 
 export interface FridgeDetail {
   fridge: FridgeDashboardItem | undefined;
@@ -57,8 +54,7 @@ export function useFridgeDetail(id: string | null, hours: DetailHours, serverNow
     queryFn: ({ signal }) => getFridge(api, id!, signal),
     enabled: id !== null,
     staleTime: COLD_STALE_TIME_MS,
-    retry,
-    retryDelay,
+    ...READ_RETRY,
   });
 
   const readings = useQuery({
@@ -76,8 +72,7 @@ export function useFridgeDetail(id: string | null, hours: DetailHours, serverNow
     },
     enabled: id !== null && windowStart !== undefined,
     staleTime: COLD_STALE_TIME_MS,
-    retry,
-    retryDelay,
+    ...READ_RETRY,
   });
 
   const history = useQuery({
@@ -86,8 +81,7 @@ export function useFridgeDetail(id: string | null, hours: DetailHours, serverNow
       listFridgeExcursions(api, id!, { from: new Date(Date.parse(windowStart!) - HISTORY_LEAD_MS), size: COLD_CHAIN_PAGE_SIZE_MAX, signal }),
     enabled: id !== null && windowStart !== undefined,
     staleTime: COLD_STALE_TIME_MS,
-    retry,
-    retryDelay,
+    ...READ_RETRY,
   });
 
   return {

@@ -2,8 +2,8 @@ import { useQuery } from '@tanstack/react-query';
 import { getDonationPoint } from '@yawar/shared';
 import { listAllDonationPoints } from '@yawar/shared/preferredPoint';
 import { useApi } from '../api/context';
-import { isTransient, statusOf } from './donorMessages';
-import { POINTS_STALE_TIME_MS, retryDelayMs } from './pointsView';
+import { POINTS_STALE_TIME_MS } from './pointsView';
+import { READ_RETRY } from './readRetry';
 
 /** Every open donation point, for the selector of the profile (one read of every page). */
 export const POINT_CATALOG_KEY = ['donation-points', 'catalog'] as const;
@@ -15,8 +15,7 @@ export function usePointCatalog(enabled = true) {
     queryFn: ({ signal }) => listAllDonationPoints(api, signal),
     enabled,
     staleTime: POINTS_STALE_TIME_MS,
-    retry: (failures, failure) => failures < 1 && isTransient(statusOf(failure)),
-    retryDelay: (failures, failure) => retryDelayMs(failures, failure),
+    ...READ_RETRY,
   });
 }
 
@@ -31,7 +30,6 @@ export function useSavedPoint(id: string | null) {
     queryFn: ({ signal }) => getDonationPoint(api, id as string, signal),
     enabled: id !== null,
     staleTime: POINTS_STALE_TIME_MS,
-    retry: (failures, failure) => failures < 1 && isTransient(statusOf(failure)),
-    retryDelay: (failures, failure) => retryDelayMs(failures, failure),
+    ...READ_RETRY,
   });
 }
