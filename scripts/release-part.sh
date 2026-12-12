@@ -2,10 +2,11 @@
 # Prepare one part of the first promotion to production (YAW-223). The repo has no Makefile, so this is the
 # equivalent of `make release-part`.
 #
-# The files that differ between origin/production and origin/qa are put in a fixed order and cut into N parts of 40 to
-# 50 files (never more than 50). The last part is the normal qa -> production pull request and carries what is left, the
-# end of mobile included, so it is never prepared here. Order: CI and root config (root files, .github, scripts, docs),
-# shared, desktop, web, any other path, mobile.
+# The files that differ between origin/production and origin/qa go up in 3 parts, one per app, so each pull request
+# brings an app with all its tests (a part is a whole app: there is no limit of files):
+#   1. CI and root config (root files, .github, scripts, docs), shared and desktop;
+#   2. web, and any other path (load-tests);
+#   3. mobile: the last part, which is the normal qa -> production pull request, so it is never prepared here.
 #
 #   scripts/release-part.sh            prepare the next part (the number is the merged parts + 1)
 #   scripts/release-part.sh <n>        prepare part <n> (use it only when the merged parts cannot be counted)
@@ -13,13 +14,13 @@
 #
 # Preparing a part creates the local branch release/production-<n> from origin/production, brings the files from
 # origin/qa (git checkout origin/qa -- <paths>) and commits them. Nothing is pushed: push and open the PR yourself.
-# The cut is made again with what is left, so after a part is merged the next one is the next slice of the same order.
+# The cut is made again with what is left: after a part is merged the next one is the next app, and a file of an app
+# that already went up (a late fix) goes with the next part.
 #
 # Env (tests): QA_REF, PRODUCTION_REF (default origin/qa, origin/production), NO_FETCH=1, MERGED_PARTS=<n>.
 set -euo pipefail
 
-MIN_FILES=40
-MAX_FILES=50
+PARTS=3
 QA=${QA_REF:-origin/qa}
 PRODUCTION=${PRODUCTION_REF:-origin/production}
 
@@ -54,20 +55,6 @@ ordered_changes() {
     LC_ALL=C sort -t$'\t' -k1,1n -k3,3
 }
 
-# Sizes of the parts for <n> files, one per line, the last one is the qa -> production pull request. Each part but the
-# last has MIN to MAX files: as even as possible, never above MAX.
-part_sizes() {
-  local left=$1 k size
-  while [ "$left" -gt "$MAX_FILES" ]; do
-    k=$(((left + MAX_FILES - 1) / MAX_FILES))
-    size=$(((left + k - 1) / k))
-    [ "$size" -ge "$MIN_FILES" ] || size=$MIN_FILES
-    echo "$size"
-    left=$((left - size))
-  done
-  [ "$left" -le 0 ] || echo "$left"
-}
-
 # "CI and config, shared and desktop" for the ranks that appear in the lines given on stdin.
 theme() {
   local ranks r names=()
@@ -91,8 +78,7 @@ merged_parts() {
 
 changes=$(ordered_changes)
 total=$(grep -c . <<<"$changes" || true)
-mapfile -t sizes < <(part_sizes "$total")
-[ "${#sizes[@]}" -gt 0 ] || die "nothing differs between $PRODUCTION and $QA."
+[ "$total" -gt 0 ] || die "nothing differs between $PRODUCTION and $QA."
 
 arg=${1:-next}
 case $arg in
@@ -100,16 +86,21 @@ case $arg in
   *) die "usage: $0 [--list | <n>]" ;;
 esac
 merged=$(merged_parts)
-all=$((merged + ${#sizes[@]}))
+
+# "<group><TAB><rank><TAB><status><TAB><path>": the group is the app the file goes up with (1 CI, config, shared and
+# desktop; 2 web and other files; 3 mobile). A file of a group that already went up goes with the next part.
+planned=$(awk -F'\t' -v first=$((merged + 1)) -v last="$PARTS" '
+  { g = ($1 <= 2) ? 1 : ($1 <= 4) ? 2 : 3; if (g < first) g = first; if (g > last) g = last; print g "\t" $0 }' <<<"$changes")
+mapfile -t groups < <(cut -f1 <<<"$planned" | sort -un)
+all=$((merged + ${#groups[@]}))
+slice_of() { awk -F'\t' -v g="$1" '$1 == g { print $2 "\t" $3 "\t" $4 }' <<<"$planned"; }
 
 if [ "$arg" = --list ]; then
-  start=1
-  for i in "${!sizes[@]}"; do
-    slice=$(sed -n "${start},$((start + sizes[i] - 1))p" <<<"$changes")
+  for i in "${!groups[@]}"; do
+    slice=$(slice_of "${groups[i]}")
     kind=""
-    [ "$i" -lt $((${#sizes[@]} - 1)) ] || kind=" (the qa -> production pull request)"
-    printf 'part %s of %s: %s files, %s%s\n' "$((merged + i + 1))" "$all" "${sizes[i]}" "$(theme <<<"$slice")" "$kind"
-    start=$((start + sizes[i]))
+    [ "$i" -lt $((${#groups[@]} - 1)) ] || kind=" (the qa -> production pull request)"
+    printf 'part %s of %s: %s files, %s%s\n' "$((merged + i + 1))" "$all" "$(grep -c . <<<"$slice")" "$(theme <<<"$slice")" "$kind"
   done
   exit 0
 fi
@@ -117,10 +108,10 @@ fi
 n=$((merged + 1))
 [ "$arg" = next ] || n=$arg
 [ "$n" -eq $((merged + 1)) ] || die "part $n is not next: $merged parts are merged."
-[ "${#sizes[@]}" -gt 1 ] || die "part $n of $all is the last one: it is the normal qa -> production pull request ($total files); nothing to prepare."
+[ "${#groups[@]}" -gt 1 ] || die "part $n of $all is the last one: it is the normal qa -> production pull request ($total files); nothing to prepare."
 
-count=${sizes[0]}
-slice=$(head -n "$count" <<<"$changes")
+slice=$(slice_of "${groups[0]}")
+count=$(grep -c . <<<"$slice")
 label=$(theme <<<"$slice")
 branch=release/production-$n
 
