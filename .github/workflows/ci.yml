@@ -18,7 +18,7 @@ env:
   TURBO_TELEMETRY_DISABLED: '1'
 
 jobs:
-  # What the other jobs work on. The first production release goes up in parts (release/production-<n>, 40 to 50 files
+  # What the other jobs work on. The first production release goes up in parts (release/production-<n>, one app each,
   # identical to qa): the jobs then work on the commit of qa whose ci and qa workflows are green, because the files of a
   # part alone are not a whole repository, and run the full suites there (the same as for any change). Nothing is
   # published from a part.

@@ -5,7 +5,7 @@ name: release
 # (YAW-226) and with their SHA256SUMS. Release assets are the permanent home of the apps; the cleanup workflow keeps
 # only the assets of the last releases.
 #
-# The first release goes up to production in N parts of 40 to 50 files (docs/BRANCHING.md, "Promoting production in
+# The first release goes up to production in 3 parts, one per app (docs/BRANCHING.md, "Promoting production in
 # parts"): every part but the last (release/production-<n>) is only verified by ci, so it gets no tag and no Release; the
 # tag v1.0.0, its Release, the apps and SHA256SUMS come with the last part (qa -> production), whose notes cover all parts.
 #
