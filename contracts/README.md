@@ -93,13 +93,15 @@ npm run contracts:check -- --strict     # or: CONTRACTS_REQUIRED=1 npm run contr
 What the snapshot does not settle, and what the client does meanwhile. None of them is a bug of the client; each one is
 a question to answer in `ms-appointments` (or the gateway) so the contract says it.
 
-1. **`validFrom` / `validTo`: null or omitted?** The snapshot types them `string` (`format: date`) but describes "null for a
-   FIXED point". Which is it: `null`, or omitted? The type should say `["string", "null"]` if it is null. The client
-   accepts null, absent and a date alike, and the fixtures omit them for a FIXED point (a fixture with `null` would be
-   rejected by the snapshot as it is written).
-2. **No `required` lists** in `PointResponse`, `FreeSlot` and `PointPageResponse` (`PointSchedule` and `Problem` have
-   them). Every member is optional for the schema, so a missing `freeSlots` or `items` is "valid". Which members are
-   always present? The client assumes all but `validFrom` and `validTo`; `CLIENT_READS` checks the fixtures meanwhile.
+There are 52: 38 about `ms-appointments` (the number 28 appears twice), 5 about `ms-donors` and 9 about `ms-cold-chain`,
+further down. The ones marked "Answered" are settled by the backend as built in December 2026 and stay here for the
+record; the others are still open. Every service also answers, as a problem with a code, 404 `not-found`, 405
+`method-not-allowed`, 415 `unsupported-media-type` and 500 `internal-error`.
+
+1. **`validFrom` / `validTo`: null or omitted?** Answered: an explicit `null` for a FIXED point. The snapshot types them
+   `["string", "null"]` and requires them, and the fixtures carry the null.
+2. **`required` lists of the points.** Answered: `PointResponse`, `FreeSlot` and `PointPageResponse` list every member as
+   required; the service always writes them all (the nullable ones as null).
 3. **Does `freeSlots` contain only slots with `free > 0`?** The description says "slots with free places", but the client
    filters `free > 0` again because the schema does not guarantee it.
 4. **CORS `Access-Control-Expose-Headers`.** A browser hides every response header that is not exposed, so the gateway
@@ -114,17 +116,12 @@ a question to answer in `ms-appointments` (or the gateway) so the contract says 
 7. **Stable order across pages.** The description says "ordered by name". Two points with the same name could swap between
    page requests (a point repeated or lost while the donor loads more). Is the order name, then id? The client drops a
    repeated id when it appends a page, but cannot find a missing one.
-8. **Schedules and the optional fields of a window.** The snapshot says `schedules` has `minItems: 0` and leaves
-   `slotMinutes` and `capacity` optional, but the real service rejects a point with no schedules and requires both
-   fields. `schedules` should have `minItems: 1` and `PointSchedule` should list `slotMinutes` and `capacity` as
-   required. The client already requires a window (issue `no-windows`) and both fields; the snapshot is not edited until
-   the backend file changes.
-9. **Closing a point cancels its future bookings, but the description of the `PUT` says the opposite.** The product owner
-   decided that HU-10 scenario 2 and RN-04 apply: `PUT` with `status` CLOSED cancels the future BOOKED appointments with
-   `cancelReason` `POINT_CLOSED`. The snapshot still says "slots with bookings are kept, so existing appointments are
-   honoured". Which one is right, and does the description get fixed? The client already tells staff in the dialog that the
-   booked appointments will be cancelled and that each donor sees it in «Mis citas»; it promises no notification (there is
-   no notifications service yet). The simulated service of the e2e applies the cancellation.
+8. **Schedules and the optional fields of a window.** Answered: `schedules` has `minItems: 1` (1 to 28 windows) and
+   `PointSchedule` requires `slotMinutes` (5 to 240) and `capacity` (1 to 500).
+9. **Closing a point cancels its future bookings.** Answered: `PUT` with `status` CLOSED cancels the future BOOKED
+   appointments with `cancelReason` `POINT_CLOSED`, and the description of the operation says so now. The client tells
+   staff in the dialog that the booked appointments will be cancelled and that each donor sees it in «Mis citas»; it
+   promises no notification (there is no notifications service yet).
 10. **Idempotency-Key on `POST /donation-points`.** The operation does not declare it, so a create that fails on the
     network cannot be retried safely: a second POST may create a second point. The client tells the user to check the list
     before trying again. Should the operation accept the header like `POST /appointments`?
@@ -140,9 +137,9 @@ a question to answer in `ms-appointments` (or the gateway) so the contract says 
 
 Appointments (HU-07, HU-08, YAW-239):
 
-14. **`cancelReason`: null or omitted?** The schema types it `["string", "null"]` but its `enum` lists `DONOR`,
-    `POINT_CLOSED` and `RESCHEDULED` without null, so a literal `null` fails the enum. The fixtures omit it unless the
-    appointment is cancelled, and the client accepts both. Which one does the service send?
+14. **`cancelReason`: null or omitted?** Answered: an explicit `null` unless the appointment is cancelled. The member is
+    required, its `enum` is `DONOR`, `POINT_CLOSED` and null (`RESCHEDULED` is never stored), and the fixtures carry the
+    null.
 15. **FALTA EN API: the next eligible date.** The API gives `nextEligibleDate` only in the 422 `not-eligible` answer of a
     booking attempt. There is no operation to read it (HU-12 asks for it), so «Puedes donar desde <fecha>» appears only after
     an attempt and the client never works it out from the interval rules (RN-01). Is a read operation planned (for example
@@ -157,17 +154,15 @@ Appointments (HU-07, HU-08, YAW-239):
     the client drops the key and makes a new one for the next attempt. Does the service store the key with those answers
     (so the same key repeated returns the same 409), or only with a 201? The client does not depend on it.
 19. **`donor-not-ready` and the gateway.** The first answer of every donor is 409 `donor-not-ready` until the donor profile
-    reaches `ms-appointments` (the eligibility projection is fed), and the gateway has no route for the appointments yet.
-    The client repeats the same request three times after the `Retry-After` (clamped to 1 to 10 s) and then offers a
-    manual retry. Is `Retry-After: 5` fixed, and is three repeats enough for the projection to arrive?
+    reaches `ms-appointments` (the eligibility projection is fed). Answered in part: `Retry-After: 5` is fixed, and the
+    gateway does route the appointments now. The client repeats the same request three times after the `Retry-After`
+    (clamped to 1 to 10 s) and then offers a manual retry; whether three repeats are always enough is not measured.
 20. **`already-booked` on a move.** The description of the PUT lists 409 `already-booked` without saying when it can
     happen (the donor has one active appointment, which is the one being moved). Does it mean another appointment on
     the day of the new slot?
-21. **Response schemas without `required`.** `AppointmentRequest` lists `required: [slotId]`, but `AppointmentResponse` and
-    `AppointmentPageResponse` declare no `required` list at all, so for the schema every member is optional. The contract
-    test pins exactly that (`required` is undefined for both) instead of pretending otherwise, and it checks the fixtures
-    against `CLIENT_READS`, the members the client always reads (`id`, `slotId`, `pointId`, `status`, `startsAt`, ...).
-    Which members are always present? When the backend adds the lists, the pin fails on purpose and is replaced by them.
+21. **`required` lists of the appointments.** Answered: `AppointmentResponse` and `AppointmentPageResponse` list every
+    member as required, and so do the intake responses but `donationId`, which is left out until the donation exists.
+    The contract tests pin the lists.
 22. **Scope of the `Idempotency-Key`.** Is a key remembered per donor or globally? Two donors that send the same key (a
     client bug) must not see each other's appointment.
 23. **Error precedence when several rules fail.** A booking on a started slot of a closed point by a donor who is not
@@ -276,16 +271,15 @@ back, and sending null clears it) with `If-Match` required, and answers 200 with
    one answers 404 on `GET /donation-points/{id}`), so the name of a closed preferred point is unknowable for the client.
    It says «Punto guardado (ya no disponible)» and never invents a name. Could the profile carry `preferredPointName` and
    its status, or could the point read return closed points to the donor who prefers them?
-3. **Where are the invalid fields of a 400?** `ProblemDetail` declares `type`, `title`, `status`, `detail`, `instance` and a
-   `properties` map, while the other services (and the code of the client) put `fields` at the top level. The client
-   reads `fields` from both places. Which one does `ms-donors` send? `instance` is `format: uri`; the appointments service
-   sends a path.
-4. **The nullable enums do not list null.** `sex`, `preferredChannel` and `bloodType` are typed `["string", "null"]` but
-   their `enum` has no null, so a strict reading refuses the profile of a donor who has not completed it (a Google sign-up)
-   and the PUT of one. The descriptions say "null until provided". The contract test pins the gap; the enums should
-   include null.
-5. **412 and 404 have no code.** The descriptions of the 412, 428 and 404 name no problem `type`, only the 409 does
-   (`concurrent-change`). The client branches on the status for them.
+3. **Where are the invalid fields of a 400?** Answered by the code of the service, not by the snapshot: `ms-donors` sends
+   `fields` at the top level, with the code `invalid-profile`. Its schema (`ProblemDetail`) still declares a `properties`
+   map instead, so the client keeps reading `fields` from both places. `instance` is `format: uri`; the service sends a
+   path.
+4. **The nullable enums.** Answered: `sex`, `preferredChannel` and `bloodType` list null in their `enum`, so the profile
+   of a donor who has not completed it (a Google sign-up) is valid, and so is its PUT.
+5. **Codes of the 412, 428 and 404.** Answered: they are `stale-profile`, `if-match-required` and `profile-not-found`. The
+   descriptions of the snapshot do not name all of them; the texts of the donor screens go by code where the status is
+   not enough (`web/src/pages/donorMessages.ts`).
 
 ### The ms-cold-chain snapshot (YAW-249)
 
@@ -334,12 +328,11 @@ Questions for the backend:
    no timestamp of their own. The client uses the `Date` header of the response when the browser exposes it (CORS), else
    `generatedAt` of the summary. Should every dashboard answer carry its `generatedAt`, and should the gateway expose
    `Date` and `X-Data-Age`?
-7. **Nullable members.** `lastReading` and `openExcursion` are `oneOf` a reference and `null`; `endedAt` and `exceededAt` are
-   `["string", "null"]` (the snapshot says so since the backend's re-publication, no longer a question). The client accepts
-   null and absent alike; the contract test checks the fixtures against those schemas.
-8. **No `required` lists.** None of the response schemas lists the members that are always present, so for the schema every
-   member is optional. The client reads `id`, `label`, `component`, `status`, `silent`, `tempMin`, `tempMax` and the counts
-   as always present.
+7. **Nullable members.** Answered: `lastReading` and `openExcursion` are `oneOf` a reference and `null`; `endedAt` and
+   `exceededAt` are `["string", "null"]`. All four are required: the service sends an explicit null, and so do the
+   fixtures. Only `readings` or `buckets` of a readings page is left out.
+8. **`required` lists.** Answered: every response schema lists all its members as required, but `readings` and `buckets`
+   of `ReadingsPage`, of which one is sent.
 9. **`5min` buckets and the open bucket.** The aggregate lags by up to about 10 minutes and leaves the open bucket out, so
    the last readings of a 24-hour chart are missing and the last point can be older than the status of the fridge. The
    screen says «Los tramos de 5 minutos llegan con hasta 10 min de retraso.» next to the 24-hour chart and takes the last

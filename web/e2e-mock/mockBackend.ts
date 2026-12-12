@@ -315,7 +315,7 @@ export async function mockBackend(
    * descriptions and from what the service answers, NOT by calling the validation of the client (the end-to-end test
    * would then check the client against itself):
    * - 400 invalid-request, with the fields: no schedules at all, or a window without slotMinutes or capacity (the
-   *   snapshot says `minItems: 0` and optional, but the service rejects both: contracts/README.md, question 8).
+   *   snapshot says `minItems: 1` and requires both: contracts/README.md, question 8).
    * - 422 invalid-point: a FIXED point with validity dates; a TEMPORARY one without them, with validTo before validFrom or
    *   before today (Ecuador, on the clock of the mock); a window that closes at or before it opens, that is not a multiple
    *   of slotMinutes, or that overlaps another of the same day.
