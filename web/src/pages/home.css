@@ -277,45 +277,16 @@
   color: var(--text-muted);
 }
 
-/* ---------- Signed-in entry ---------- */
+/* ---------- Calls to action while the session is checked, and next to the one button of a signed-in user ---------- */
 
-.home-member {
-  display: grid;
-  gap: var(--space-3);
-  justify-items: start;
-  padding-top: var(--space-4);
-}
-
-.home-member h1 {
-  margin: 0;
-  font-size: clamp(3rem, 14vw, 5.5rem);
-  font-weight: 800;
-  font-stretch: 75%;
-  line-height: 0.9;
-  letter-spacing: -0.03em;
-  color: var(--accent-text);
-}
-
-.home-member p {
-  margin: 0;
-}
-
-.home-member__gloss {
-  font-size: var(--step--1);
-  color: var(--text-muted);
-}
-
-.home-member__lede {
-  max-width: 26rem;
-  font-family: var(--font-display);
-  font-size: var(--step-2);
-  font-weight: 600;
-  font-stretch: 90%;
-  line-height: 1.2;
-}
-
-.home-member .home-member__actions {
-  margin-top: var(--space-5);
+/*
+ * An invisible box with the size of a large button (the same flex basis, the same minimum height), so the block of calls
+ * to action has the same height as the visitor's two buttons before, after and instead of the session answer.
+ */
+.home-actions__ghost {
+  display: block;
+  min-height: 3.25rem;
+  visibility: hidden;
 }
 
 /* ---------- From 48 rem (tablet) ---------- */

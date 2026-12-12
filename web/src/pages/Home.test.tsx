@@ -145,10 +145,23 @@ describe('Home for a visitor', () => {
 });
 
 describe('Home for a signed-in user', () => {
-  it('keeps the short entry with h1 "Yawar"', () => {
+  it('uses the same hero as the visitor: same eyebrow, h1 and lede, so nothing is swapped', () => {
+    const visitorPage = renderHome(visitor());
+    const hero = (root: HTMLElement) => root.querySelector('.home-hero__copy')!;
+    const visitorCopy = [...hero(visitorPage.container).children].slice(0, 3).map((node) => node.outerHTML);
+    cleanup();
+
+    const memberPage = renderHome(member('donor'));
+    const memberCopy = [...hero(memberPage.container).children].slice(0, 3).map((node) => node.outerHTML);
+
+    expect(memberCopy).toEqual(visitorCopy);
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toMatch(/Dona sangre en Ecuador/);
+  });
+
+  it('shows only the hero: no sections below it', () => {
     renderHome(member('donor'));
 
-    expect(screen.getByRole('heading', { level: 1, name: 'Yawar' })).toBeDefined();
     expect(screen.queryByRole('heading', { level: 2 })).toBeNull();
   });
 
@@ -170,5 +183,49 @@ describe('Home for a signed-in user', () => {
     expect(screen.queryByRole('button')).toBeNull();
     expect(screen.queryByText(/Olvidaste tu contraseña/)).toBeNull();
     expect(screen.queryByRole('link', { name: /cuenta/ })).toBeNull();
+  });
+
+  it('keeps the block of calls to action as many boxes as the visitor has buttons, one of them hidden', () => {
+    const { container } = renderHome(member('donor'));
+
+    const actions = container.querySelector('.home-hero .home-actions')!;
+
+    expect(actions.children).toHaveLength(2);
+    expect(actions.querySelector('.home-actions__ghost')?.getAttribute('aria-hidden')).toBe('true');
+  });
+});
+
+describe('Home while the session is being checked', () => {
+  const loading = (): AuthState => ({ status: 'loading' });
+
+  it('is already the landing: the same hero and the sections of a visitor', () => {
+    renderHome(loading());
+
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toMatch(/Dona sangre en Ecuador/);
+    expect(screen.getByRole('heading', { level: 2, name: 'Qué es Yawar' })).toBeDefined();
+  });
+
+  it('holds the place of the calls to action with two hidden boxes and no control', () => {
+    const { container } = renderHome(loading());
+
+    const actions = container.querySelector('.home-hero .home-actions')!;
+
+    expect(actions.getAttribute('aria-hidden')).toBe('true');
+    expect(actions.querySelectorAll('.home-actions__ghost')).toHaveLength(2);
+    expect(actions.querySelector('a, button')).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Crear mi cuenta de donante' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Ya tengo cuenta: entrar' })).toBeNull();
+  });
+
+  it('has a block of the same shape as the visitor, so the buttons replace the boxes in place', () => {
+    const shape = (state: AuthState) => {
+      const { container } = renderHome(state);
+      const actions = container.querySelector('.home-hero .home-actions')!;
+      const result = { children: actions.children.length, next: actions.nextElementSibling?.className };
+      cleanup();
+      return result;
+    };
+
+    expect(shape(loading())).toEqual(shape(visitor()));
   });
 });

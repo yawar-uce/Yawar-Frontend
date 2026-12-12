@@ -182,5 +182,5 @@ test('staff never see donor screens and never call the donor API', async ({ page
   expect(backend.calls).toHaveLength(0);
 
   await page.goto('/staff');
-  await expect(page.getByRole('heading', { level: 1, name: 'Portal del personal' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Panel de reclutamiento' })).toBeVisible();
 });

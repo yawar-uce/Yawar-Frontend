@@ -45,6 +45,17 @@ describe('TextInput', () => {
     expect(input.getAttribute('aria-invalid')).toBe('true');
   });
 
+  it('keeps the error linked and aria-invalid but without role="alert" when announceError is false', () => {
+    render(<TextInput label="Teléfono" error="Número no válido" announceError={false} />);
+
+    const input = screen.getByLabelText('Teléfono');
+    const error = screen.getByText('Número no válido');
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(error.hasAttribute('role')).toBe(false);
+    expect(input.getAttribute('aria-describedby')).toBe(error.id);
+    expect(input.getAttribute('aria-invalid')).toBe('true');
+  });
+
   it('has no aria-invalid, no aria-describedby and no alert without error or hint', () => {
     render(<TextInput label="Nombre" />);
 

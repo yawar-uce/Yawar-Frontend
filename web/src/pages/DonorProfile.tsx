@@ -1,10 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
 import { getMyDonorProfile, type DonorResponse } from '@yawar/shared';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router';
 import { useApi } from '../api/context';
 import { useAuth } from '../auth/context';
+import { Alert, Button, ButtonLink, Card, ErrorState, LoadingState } from '../ui';
 import { isTransient, needsNewSignIn, profileErrorMessage, statusOf } from './donorMessages';
+import './donor.css';
 
 const EMPTY = 'Sin registrar';
 
@@ -50,15 +52,24 @@ export function DonorProfile() {
     retry: (failures, failure) => failures < 1 && isTransient(statusOf(failure)),
   });
 
+  const [announced, setAnnounced] = useState(false);
+
   useEffect(() => {
     heading.current?.focus();
   }, []);
+
+  // Fill the (already mounted) status region a moment later: a region that appears with its text is not announced.
+  useEffect(() => {
+    if (!saved) return undefined;
+    const timer = setTimeout(() => setAnnounced(true), 100);
+    return () => clearTimeout(timer);
+  }, [saved]);
 
   const profile = data?.data;
   const missing = profile ? missingLabels(profile.missingFields) : [];
 
   return (
-    <>
+    <div className="donor-page">
       <h1 ref={heading} tabIndex={-1}>
         Mi perfil
       </h1>
@@ -66,22 +77,26 @@ export function DonorProfile() {
         <Link to="/donor">Volver al portal del donante</Link>
       </p>
 
-      {saved && <p role="status">Cambios guardados.</p>}
+      {/* The region is mounted empty and filled after the first render, so screen readers announce the message. */}
+      <div role="status">
+        {announced && (
+          <Alert tone="success" live={false}>
+            Cambios guardados.
+          </Alert>
+        )}
+      </div>
 
-      {!data && !error && <p role="status">Cargando tu perfil…</p>}
+      {!data && !error && <LoadingState label="Cargando tu perfil…" />}
 
       {!data && error && (
-        <div role="alert">
-          <p>{profileErrorMessage(statusOf(error))}</p>
+        <div className="donor-state">
+          <ErrorState
+            title="No pudimos cargar tu perfil"
+            detail={profileErrorMessage(statusOf(error))}
+            onRetry={isTransient(statusOf(error)) ? () => void refetch() : undefined}
+          />
           {needsNewSignIn(statusOf(error)) && (
-            <button type="button" onClick={() => void login('/donor/profile')}>
-              Ingresar de nuevo
-            </button>
-          )}
-          {isTransient(statusOf(error)) && (
-            <button type="button" onClick={() => void refetch()}>
-              Reintentar
-            </button>
+            <Button onClick={() => void login('/donor/profile')}>Ingresar de nuevo</Button>
           )}
         </div>
       )}
@@ -89,70 +104,77 @@ export function DonorProfile() {
       {data && profile && (
         <>
           {data.dataAgeSeconds !== undefined && (
-            <p className="freshness" role="status">
+            <p className="donor-freshness" role="status">
               Actualizado hace {data.dataAgeSeconds} s.
             </p>
           )}
           {!profile.profileComplete && (
-            <p className="notice">
-              Tu perfil está incompleto
-              {missing.length > 0 && <>: falta {missing.join(' y ')}</>}. Solo se necesita para
-              registrar una donación; puedes seguir usando Yawar sin completarlo.
-            </p>
+            // Already on the page when it loads and not blocking: a static notice, not a live region.
+            <Alert live={false}>
+              <p>
+                Tu perfil está incompleto
+                {missing.length > 0 && <>: falta {missing.join(' y ')}</>}. Solo se necesita para
+                registrar una donación; puedes seguir usando Yawar sin completarlo.
+              </p>
+            </Alert>
           )}
-          <h2>Mis datos</h2>
+          <Card
+            as="section"
+            heading="Mis datos"
+            footer={
+              <div className="donor-actions">
+                <ButtonLink to="/donor/profile/edit">Editar mis datos</ButtonLink>
+                <ButtonLink variant="secondary" to="/donor/consents">
+                  Mis consentimientos
+                </ButtonLink>
+                <ButtonLink variant="secondary" to="/donor/export">
+                  Descargar mis datos
+                </ButtonLink>
+              </div>
+            }
+          >
+            <dl className="donor-dl">
+              <div>
+                <dt>Fecha de nacimiento</dt>
+                <dd>{formatDate(profile.birthDate)}</dd>
+              </div>
+              <div>
+                <dt>Sexo</dt>
+                <dd>{profile.sex ? SEX[profile.sex] : EMPTY}</dd>
+              </div>
+              <div>
+                <dt>Peso</dt>
+                <dd>{profile.weightKg === null ? EMPTY : `${profile.weightKg} kg`}</dd>
+              </div>
+              <div>
+                <dt>Teléfono</dt>
+                <dd>{profile.phone ?? EMPTY}</dd>
+              </div>
+              <div>
+                <dt>Usuario de Telegram</dt>
+                <dd>{profile.telegramUsername ? `@${profile.telegramUsername}` : EMPTY}</dd>
+              </div>
+              <div>
+                <dt>Canal preferido</dt>
+                <dd>{profile.preferredChannel ? CHANNEL[profile.preferredChannel] : EMPTY}</dd>
+              </div>
+              <div>
+                <dt>Tipo de sangre</dt>
+                <dd>
+                  {profile.bloodType
+                    ? `${profile.bloodType} (${profile.bloodTypeConfirmed ? 'confirmado por el personal' : 'declarado, sin confirmar'})`
+                    : EMPTY}
+                </dd>
+              </div>
+            </dl>
+          </Card>
           <p>
-            <Link className="button" to="/donor/profile/edit">
-              Editar mis datos
-            </Link>
-            {' '}
-            <Link className="button secondary" to="/donor/consents">
-              Mis consentimientos
-            </Link>
-            {' '}
-            <Link className="button secondary" to="/donor/export">
-              Descargar mis datos
-            </Link>
+            <ButtonLink variant="danger" to="/donor/delete-account">
+              Eliminar mi cuenta
+            </ButtonLink>
           </p>
-          <p className="danger-zone">
-            <Link to="/donor/delete-account">Eliminar mi cuenta</Link>
-          </p>
-          <dl className="profile">
-            <div>
-              <dt>Fecha de nacimiento</dt>
-              <dd>{formatDate(profile.birthDate)}</dd>
-            </div>
-            <div>
-              <dt>Sexo</dt>
-              <dd>{profile.sex ? SEX[profile.sex] : EMPTY}</dd>
-            </div>
-            <div>
-              <dt>Peso</dt>
-              <dd>{profile.weightKg === null ? EMPTY : `${profile.weightKg} kg`}</dd>
-            </div>
-            <div>
-              <dt>Teléfono</dt>
-              <dd>{profile.phone ?? EMPTY}</dd>
-            </div>
-            <div>
-              <dt>Usuario de Telegram</dt>
-              <dd>{profile.telegramUsername ? `@${profile.telegramUsername}` : EMPTY}</dd>
-            </div>
-            <div>
-              <dt>Canal preferido</dt>
-              <dd>{profile.preferredChannel ? CHANNEL[profile.preferredChannel] : EMPTY}</dd>
-            </div>
-            <div>
-              <dt>Tipo de sangre</dt>
-              <dd>
-                {profile.bloodType
-                  ? `${profile.bloodType} (${profile.bloodTypeConfirmed ? 'confirmado por el personal' : 'declarado, sin confirmar'})`
-                  : EMPTY}
-              </dd>
-            </div>
-          </dl>
         </>
       )}
-    </>
+    </div>
   );
 }

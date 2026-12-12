@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { createRef } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Alert } from './Alert';
 
@@ -25,6 +26,54 @@ describe('Alert', () => {
     render(<Alert>Hola</Alert>);
 
     expect(screen.getByRole('status').classList.contains('ui-alert--info')).toBe(true);
+  });
+
+  it.each(['info', 'success', 'warning', 'danger'] as const)(
+    'with live={false} a %s alert is a static notice: no role, still visible and styled',
+    (tone) => {
+      const { container } = render(
+        <Alert tone={tone} live={false} title="Aviso">
+          Mensaje
+        </Alert>,
+      );
+
+      expect(screen.queryByRole('alert')).toBeNull();
+      expect(screen.queryByRole('status')).toBeNull();
+      const root = container.firstElementChild as HTMLElement;
+      expect(root.hasAttribute('role')).toBe(false);
+      expect(root.classList.contains(`ui-alert--${tone}`)).toBe(true);
+      expect(root.textContent).toContain('Mensaje');
+    },
+  );
+
+  it('can take the focus when the screen asks for it (ref and tabIndex)', () => {
+    const ref = createRef<HTMLDivElement>();
+    render(
+      <Alert tone="danger" ref={ref} tabIndex={-1}>
+        Falló
+      </Alert>,
+    );
+
+    ref.current?.focus();
+
+    expect(document.activeElement).toBe(screen.getByRole('alert'));
+    expect(screen.getByRole('alert').getAttribute('tabindex')).toBe('-1');
+  });
+
+  it('is not focusable by default', () => {
+    render(<Alert>x</Alert>);
+
+    expect(screen.getByRole('status').hasAttribute('tabindex')).toBe(false);
+  });
+
+  it('keeps the dismiss button of a static alert', () => {
+    render(
+      <Alert live={false} onDismiss={() => {}}>
+        x
+      </Alert>,
+    );
+
+    expect(screen.getByRole('button', { name: 'Cerrar aviso' })).toBeDefined();
   });
 
   it('shows the title before the message', () => {

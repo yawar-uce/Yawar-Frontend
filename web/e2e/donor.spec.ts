@@ -160,6 +160,21 @@ async function signIn(page: Page) {
   await expectDonorHome(page);
 }
 
+test('after signing in, a reload restores the portal and the sign-in service notice never appears', async ({
+  page,
+}) => {
+  await signIn(page);
+
+  // The session comes back from the Keycloak cookie by the silent check, with nothing stored in the browser.
+  await page.reload();
+  await expectDonorHome(page);
+
+  // The bound of the app on the identity service is 5 s: past it, a working Keycloak must have left no notice.
+  await page.waitForTimeout(6000);
+  await expect(page.locator('.auth-notice')).toHaveCount(0);
+  await expect(page.getByRole('heading', { level: 1, name: 'Portal del donante' })).toBeVisible();
+});
+
 test('hu03_complete the donor fills birth date and sex and the notice disappears', async ({
   page,
 }) => {

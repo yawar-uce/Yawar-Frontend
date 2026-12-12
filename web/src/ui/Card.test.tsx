@@ -41,6 +41,23 @@ describe('Card', () => {
     expect(screen.getByRole('article', { name: 'Campaña' })).toBeDefined();
   });
 
+  it('sets extra attributes on the heading and keeps its id and class', () => {
+    render(
+      <>
+        <p id="d1">uno</p>
+        <Card as="article" heading="Tarea" headingProps={{ 'aria-describedby': 'd1', lang: 'es' }}>
+          x
+        </Card>
+      </>,
+    );
+
+    const heading = screen.getByRole('heading', { level: 2, name: 'Tarea' });
+    expect(heading.getAttribute('aria-describedby')).toBe('d1');
+    expect(heading.getAttribute('lang')).toBe('es');
+    expect(heading.classList.contains('ui-card__heading')).toBe(true);
+    expect(screen.getByRole('article', { name: 'Tarea' }).getAttribute('aria-labelledby')).toBe(heading.id);
+  });
+
   it('does not label a plain div', () => {
     const { container } = render(<Card heading="Sin etiqueta">x</Card>);
 

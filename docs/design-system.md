@@ -41,14 +41,56 @@ Measured ratios are not recorded here (pending).
 
 | Token | Value | Use |
 |---|---|---|
-| `--font-display` | `'Bricolage Grotesque Variable', 'Arial Narrow', sans-serif` | Headings |
-| `--font-text` | `'Atkinson Hyperlegible Next Variable', system-ui, sans-serif` | Body and UI |
+| `--font-display` | `'Bricolage Grotesque Variable'`, `'Bricolage Fallback Arial'`, `'... Roboto'`, `'... DejaVu'`, `'Arial Narrow'`, `sans-serif` | Headings |
+| `--font-text` | `'Atkinson Hyperlegible Next Variable'`, `'Atkinson Fallback Arial'`, `'... Roboto'`, `'... DejaVu'`, `system-ui`, `sans-serif` | Body and UI |
 | `--step--1` | `0.875rem` | Captions, helper text |
 | `--step-0` | `1.0625rem` | Body |
 | `--step-1` | `1.3125rem` | Subheadings |
 | `--step-2` | `1.75rem` | Section headings |
 | `--step-3` | `2.5rem` | Page titles |
 | `--measure` | `38rem` | Maximum line length |
+
+### Fallback faces
+
+The web fonts swap in (`font-display: swap`). So that the swap does not move the layout, `tokens.css` declares, for each web
+font, one `@font-face` family per common system sans, each with its own `size-adjust`, `ascent-override`, `descent-override`
+and `line-gap-override`. A face whose `local()` fonts are missing is skipped by the browser, so the first installed one applies:
+
+| System font | Where | `local()` names | Bricolage `size-adjust` (wdth 75-84 / 85-94 / 95-100) | Atkinson `size-adjust` (regular / bold) |
+|---|---|---|---|---|
+| Arial, Liberation Sans, Arimo | Windows, macOS, iOS, Linux, ChromeOS | Arial, ArialMT, Liberation Sans, Arimo, Arimo Regular (and Bold) | 80% / 89% / 100% | 98.9% / 98.7% |
+| Roboto | Android, ChromeOS | Roboto, Roboto Regular, Roboto Bold (the bold faces also try Roboto and Roboto-Regular) | 84.7% / 94.3% / 105.9% | 97.8% / 104.6% |
+| DejaVu Sans | minimal Linux | DejaVu Sans, DejaVu Sans Bold | 67.7% / 75.3% / 84.6% | 87.3% / 83.5% |
+
+Helvetica Neue and San Francisco have no face: macOS and iOS also have Arial, and numbers for fonts that cannot be measured
+here would be guesses; they use the generic fallback.
+
+Derivation:
+
+- **Average advance.** The width of each Spanish letter (a-z and n with tilde) in the font, weighted by its frequency in
+  Spanish text, in em. It was measured in Chromium with a throwaway script (not in the repository) that loads the font
+  files and reads the width of each letter at 1000 px. Regular / bold: Arial (Arimo) 0.4875 / 0.5282, Roboto 0.4929 / 0.4986,
+  DejaVu Sans 0.5525 / 0.6242. Atkinson (regular / 700): 0.4843 / 0.5160. Bricolage at its instances: 0.4405 and 0.4180
+  (wght 800, wdth 80, opsz 39 and 68), 0.4788 (wght 700, wdth 88, opsz 28), 0.5397 (wght 700, wdth 100, opsz 28).
+- **`size-adjust`.** The first version measured the web fonts against Arial (Bricolage 0.80, 0.89 and 1.00; Atkinson 0.989
+  regular and 0.987 bold) and was checked with CLS 0. The other rows are those values times (Arial advance / font advance),
+  with the font's regular advance for Atkinson regular and the bold one for Bricolage (display text is bold) and Atkinson bold.
+  Bricolage has three faces because its width depends on `font-stretch` (the hero h1 is `wdth` 80).
+- **`ascent-override`, `descent-override`.** The web font's hhea ascent and descent (Bricolage 0.930 / 0.270 em, Atkinson
+  0.984 / 0.316 em) divided by `size-adjust`; they replace the system font's own, so the line height does not depend on
+  which system font is used. `line-gap-override` is 0, as in the web fonts.
+- **Sources of the measured fonts.** Arimo (the Arial-metric font of Linux and ChromeOS; same advances as Arial) and Roboto
+  from the `@expo-google-fonts/arimo` and `@expo-google-fonts/roboto` 0.4.3 packages (Google Fonts distribution, SIL Open Font
+  License 1.1; Roboto is Apache-2.0 in its Android distribution), downloaded to a temporary directory outside the repository
+  only to measure, not committed. DejaVu Sans from the Ubuntu package `fonts-dejavu-core` (Bitstream Vera / DejaVu licence).
+  The web fonts from `@fontsource-variable` (SIL OFL 1.1). Android's Roboto is a newer cut; its advances are the same to
+  within a fraction of a percent, but it has not been measured on a device.
+- **Variable Roboto.** Android 12 and later ship Roboto as one variable file that is not named "Roboto Bold". The bold faces
+  therefore list `local('Roboto')` and `local('Roboto-Regular')` after the bold names: the variable file matches and the
+  browser applies the weight of the face to it, with the same `size-adjust` (its advances are those of the static cut to
+  within a fraction of a percent). Likewise Arimo is also found by its regular names (`Arimo Regular`, `Arimo-Regular`).
+  This was not checked on a device.
+- **Not covered.** A machine with none of these fonts uses the generic sans and the swap may shift the layout.
 
 ## 4. Spacing, radii, shadows, motion
 
@@ -95,10 +137,8 @@ Defined at the end of `:root` so existing screens keep working.
 | `--ink` | `--text` | `--text` |
 | `--vein` | `--text-muted` | `--text-muted` |
 | `--crimson` | `--accent` | `--accent` (or `--accent-text` for text) |
-| `--crimson-deep` | `--accent-hover` | `--accent-hover` |
 | `--mist` | `--bg` | `--bg` |
 | `--sheet` | `--surface` | `--surface` |
-| `--plasma` | `--warning-bg` | `--warning-bg` |
 | `--rule` | `--border` | `--border` |
 | `--radius` | `--radius-md` | `--radius-md` |
 
@@ -255,15 +295,22 @@ generic `<Field>`, which takes a render function that receives the control props
 
 `<Card as heading headingLevel footer>`: `as` is `div` (default), `section` or `article`; the latter two are
 labelled by the heading (`aria-labelledby`). `headingLevel` (2 to 6, default 2) must fit the page outline.
-The heading uses the display font.
+The heading uses the display font. `headingProps` sets extra attributes on the heading element, e.g.
+`aria-describedby` so heading navigation also announces a description or a badge; `id` and `className` stay with
+the Card.
 
 ### Alert
 
-`<Alert tone title onDismiss>` with `tone` `info` (default), `success`, `warning` or `danger`.
+`<Alert tone title live onDismiss>` with `tone` `info` (default), `success`, `warning` or `danger`.
 
-- `danger` and `warning` use `role="alert"` (assertive); `info` and `success` use `role="status"` (polite).
+- By default (`live` true) `danger` and `warning` use `role="alert"` (assertive); `info` and `success` use
+  `role="status"` (polite). Use that for a message that appears after an action.
+- `live={false}` renders no role: a static notice that is already on the page when it loads (for example the
+  incomplete-profile notice, which carries links and buttons). Screen readers read it in page order instead of
+  announcing it on load.
 - Each tone has its own icon shape, so meaning never depends on colour alone (WCAG 1.4.1).
 - `onDismiss` adds a "Cerrar aviso" button (44 x 44 px, with an accessible name).
+- `ref` and `tabIndex` are forwarded to the root so a screen can focus an alert after a failed action.
 
 ### Table
 
@@ -435,3 +482,135 @@ violation in the light and the dark theme (also with the Modal open), that the M
 backdrop and scroll lock, that the scrolling Table is keyboard reachable and that every control is at least
 44 x 44 px. The helper `expectNoSeriousA11yViolations(page)` in `web/e2e-mock/a11y.ts` is reusable: call it
 on every screen of every new e2e scenario.
+
+## 11. Dashboards
+
+Every role has a dashboard built from base components: `Card`, `Icon`, `EmptyState`, `LoadingState`, `ErrorState`
+and `Alert`. The code is in `web/src/pages/dashboard/`.
+
+| Piece | Role |
+|---|---|
+| `dashboardConfig.ts` | The one typed list, role -> cards (`title`, `description`, `icon`, optional `to`), and the h1 of each role |
+| `RoleDashboard.tsx` | `DashboardPage` (h1 and "Hola, {name}."), `CardGrid`, `RoleDashboard` and `StaffDashboard` (`/staff`) |
+| `dashboard.css` | Tokens only; cards flow from one column at 360 px |
+
+Rules:
+- A card with `to` is a link: the title (the h2) is the link, so its name is the plain task name, and a stretched
+  `::after` makes the whole card the target (at least 44 px). A card without `to` is a task whose screen is not built
+  yet: plain title, dashed flat card and a text badge "Próximamente", never a link or a button. Never link to a route
+  that does not exist (a test in `App.test.tsx` opens every `to`) and never show invented counts or statistics.
+- The h1 is "Portal del donante" for the donor and "Panel de ..." for each staff role. A user with several staff roles
+  gets "Portal del personal" with one `h2` group per role (fixed order) and the card titles as `h3`.
+- Cards are not list items, so a page keeps a single list of its own (the donor's consents).
+- To add a task, add a card to the config; when its screen ships, add `to` and the route in `App.tsx`.
+- Trade-off of the stretched link: the `::after` covers the card, so the text of a linked card cannot be selected with
+  the mouse. We accept it: the cards are short task names, and the whole card as one 44 px target matters more.
+- A "Próximamente" card describes its heading with `aria-describedby` (description and badge), so heading navigation
+  announces the state; `TaskCard` passes it to `Card` with `headingProps`.
+- The incomplete-profile notice of the donor is a persistent notice with three controls, not a status change, so it is
+  an `<Alert live={false}>` (static, no role).
+- Role -> cards follow the story text: the unit history (HU-38) and recording units (HU-18) are logistics stories, the
+  auditor has the audit log (HU-34) and the personal-data access check (HU-39), and campaigns (HU-23) are launched
+  automatically, so recruitment only follows them.
+
+Open questions for YAW-DOC (the documents disagree or are silent; the cards follow the story text):
+- `GET /audit/access` is listed for the administrator in services.md, but HU-39 is an auditor story.
+- HU-34 (audit log) has no operation in the 27-operation REST surface, so the auditor's card has no endpoint to call.
+- Jira YAW-238 says recruitment and the administrator manage donation points; services.md lists recruitment only, and
+  the administrator panel has no points card.
+
+## 12. Donor screens
+
+Profile, edit profile, consents, export, delete account and sign-up are built with `Button`/`ButtonLink`, `Field`,
+`TextInput`, `Select`, `Card`, `Alert`, `LoadingState` and `ErrorState`. Their layout is in
+`web/src/pages/donor.css` (tokens only). Rules that came out of the restyle:
+
+- Page frame: `<div className="donor-page">` (one column, the grid gap sets the rhythm). The h1 keeps focus on arrival.
+- Copy that was added (everything else is unchanged): the `ErrorState` titles "No pudimos cargar tu perfil" (profile
+  and edit-profile screens) and the `ErrorState` default "No pudimos cargar la información" (consents screen).
+- Labels and error ids did not change: a required control keeps the "*" in its label (explained by a note above the
+  form) and the native `required`, instead of the "(obligatorio)" marker of `Field`, so accessible names stay the
+  same. Both sex radios are `required`, and the birth date has `autoComplete="bday"`. Control ids are now the field
+  names, so the error id is `<name>-error`.
+- Layout change: on the profile screen the actions (edit, consents, export) sit below the profile data, and
+  "Eliminar mi cuenta" is a `danger` `ButtonLink`.
+- Radio buttons and checkboxes use `.choice` (`.choice--check` for a checkbox). The native input stays visible
+  (about 1.25 rem, `accent-color: var(--accent-text)`) and the label stretches over the rest of the row, so the whole
+  row is the target (at least 44 px). Keyboard focus is drawn on the row
+  (`.choice:has(.choice__input:focus-visible)`, with the native outline as the fallback where `:has` is not supported)
+  and the checked state is the browser's own, so it also works in `forced-colors: active`. Never hide a native
+  control with `opacity: 0`: it removes the focus indicator (WCAG 2.4.7) and the state in forced-colors mode.
+- One live region per form: a form with a summary (`<Alert tone="danger">Revisa los campos…</Alert>`) passes
+  `announceError={false}` to its `Field`, `TextInput` and `Select` so the field errors have no `role="alert"`; they stay
+  linked with `aria-describedby` and `aria-invalid`. A form without a summary (sign-up) keeps the per-field alerts.
+- A message that appears after an action goes in a live region that is already on the page
+  (`<div className="donor-live" role="status">` with `<Alert live={false}>` inside); a failure is an `<Alert tone="danger">`.
+  `Alert` accepts `ref` and `tabIndex` so a screen can move the focus to a failure (delete account); that alert uses
+  `live={false}` because the focus move is what announces it, once.
+- The irreversible-deletion warning is a static `danger` Alert with its own heading outline; it does not announce on load.
+- The legacy rules in `styles.css` that only these screens used are gone. What remains is for the header, the role
+  guard and the home page (`button`, `.button`, `button.secondary`, the hand-written `[role='alert']` box).
+
+## 13. Visual regression
+
+Playwright compares the main screens with baseline images (`toHaveScreenshot`) in `web/e2e-mock/visual.mock.spec.ts`,
+with Keycloak and the API simulated: landing (signed out), donor portal, profile, edit profile and the logistics
+dashboard, each at 390 x 844 (mobile) and 1440 x 900 (desktop), full page, light theme. The render is made
+reproducible: theme stored as light, time zone UTC, locale `es-EC`, animations and caret off, fonts loaded
+(`document.fonts.ready`), the sign-in controls of the header shown (a public page may paint before the session is
+known, and the header keeps same-size placeholders until then), fixed profile data.
+
+**Tolerance** (`expect.toHaveScreenshot` in `playwright.mock.config.ts`): `maxDiffPixels: 100`, `threshold: 0.1`
+(colour distance per pixel, YIQ), animations disabled, caret hidden. That is at most 100 pixels that differ by more
+than 10 % in colour, about 0.01 % of a full-page desktop image; it only absorbs text anti-aliasing. There is no
+ratio-based tolerance: a ratio grows with the page and would let a whole component change pass.
+
+- The baselines are **Linux + Chromium** images in `web/e2e-mock/__screenshots__/` (no platform suffix in the
+  names, `snapshotPathTemplate` in `playwright.mock.config.ts`). A Windows or macOS render differs and fails.
+- **How they were made.** In the official image of the installed Playwright (1.65.1), as the host user, with the repo
+  mounted (the host `node_modules` is Linux x64, so no `npm ci` inside):
+  `docker run --rm --user "$(id -u):$(id -g)" --ipc=host -e HOME=/tmp -v "$PWD":/work -w /work/web
+  mcr.microsoft.com/playwright:v1.65.1-noble bash -c 'VISUAL=1 npx playwright test --config playwright.mock.config.ts
+  --update-snapshots=missing'` (after deleting the PNGs to regenerate; `--update-snapshots` alone keeps a file that
+  still matches). The render in the container and the render in WSL Ubuntu (Playwright's own Chromium) were compared
+  byte by byte: the 10 images are identical (0 different pixels at threshold 0 and 0.1), and the 10 tests pass in
+  both places.
+- **Not yet confirmed on GitHub.** Nothing is pushed, so the baselines have not been run on the `ubuntu-latest` runner
+  (Ubuntu with another font set and GPU-less Chromium). The first CI run of `e2e web` must confirm them; if it fails
+  only by anti-aliasing, regenerate them with the command above (same image as the runner's Playwright version) instead
+  of raising the tolerance.
+- It is separate from the functional scenarios: `npm run e2e:mock` ignores it; `VISUAL=1` runs only it, with no retries.
+  CI runs it as the last step of the job "e2e web" (`.github/suites/visual-web.sh`, called by `e2e-web.sh`); the
+  report with expected, actual and diff is in the artifact `web/playwright-report/visual`.
+- Run: `cd web && VISUAL=1 npx playwright test --config playwright.mock.config.ts`.
+- Update the baselines only when the change of the screen is intended:
+  `VISUAL=1 npx playwright test --config playwright.mock.config.ts --update-snapshots`, look at each changed PNG
+  (`git diff --stat`, open it) and commit the images in the same pull request that changes the screen.
+- **Does the suite catch a change?** Mutation check (token changed, suite run, token reverted). `--accent` from
+  `#a3132b` to `#1d4ed8` fails 6 of the 10 screenshots: landing, profile and edit profile, at both sizes (10 000 to
+  37 000 different pixels each). Donor portal and logistics dashboard do not fail: they show no accent-coloured pixel.
+  Those two are a known gap of whole-screen shots, closed by the component shots below.
+
+### Component shots
+
+`web/e2e-mock/visualComponents.mock.spec.ts` (same `VISUAL=1` run) takes 10 small pictures on `/design-system` in the
+light theme: primary button, primary button with the keyboard focus ring, secondary button, danger button, text link
+(the "Crear cuenta" link of the header), the four alerts plus the dismissible one, a field with an error, a card, and
+the site header at 390 and 1440 px. They use `maxDiffPixels: 20` (threshold 0.1 as everywhere): every one of the ten
+pictures carries text, and glyph anti-aliasing is the only thing that moves a few pixels between two Chromium or
+FreeType builds; a real change moves hundreds or thousands. A shot of a shape with no text would use 0. The baselines
+were identical in 3 consecutive runs in WSL and 3 in the Playwright container, and the PNGs rendered in both places
+are byte-identical, so today the margin is not used.
+
+- Each component (not the header, which is at the top of the page) is copied alone to the top left of the page before
+  the shot. In place, its picture depended on the height of everything above it: the page has text in the system
+  monospace font, whose metrics differ between machines, so the component landed on another sub-pixel position and the
+  danger button differed between WSL and the container. The `<code>` that names the variant inside the variant buttons
+  is removed from the copy for the same reason (system font).
+- Mutation results (token changed, suite run, token reverted; the 20 tests of both files):
+
+| Mutation | Failing shots |
+|---|---|
+| `--accent` `#a3132b` to `#1d4ed8` | 9: landing, profile and edit profile at both sizes; primary button, primary button with focus, card |
+| `--radius-md` `0.5rem` to `0.75rem` | 19 of 20 (everything except the text link) |
+| `--space-4` `1rem` to `1.25rem` | 16 of 20 |

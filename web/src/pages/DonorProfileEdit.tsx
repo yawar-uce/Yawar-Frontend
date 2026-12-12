@@ -9,6 +9,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useApi } from '../api/context';
 import { useAuth } from '../auth/context';
+import { Alert, Button, ButtonLink, Card, ErrorState, Field, LoadingState, Select, TextInput } from '../ui';
 import {
   STALE_PROFILE_MESSAGE,
   correctionErrorMessage,
@@ -28,9 +29,16 @@ import {
   type ProfileFormErrors,
   type ProfileFormValues,
 } from './profileForm';
+import './donor.css';
 
-const fieldId = (name: FieldName) => `field-${name}`;
+// The control id is the field name, so Field derives the error id `<name>-error` that the tests and the focus code use.
+const fieldId = (name: FieldName) => name;
 const errorId = (name: FieldName) => `${name}-error`;
+
+const SEX_OPTIONS = [
+  ['FEMALE', 'Femenino'],
+  ['MALE', 'Masculino'],
+] as const;
 
 interface EditFormProps {
   profile: DonorResponse;
@@ -54,13 +62,6 @@ function EditForm({ profile, etag, stale, onStale }: EditFormProps) {
     setValues((current) => ({ ...current, [name]: value }));
     setErrors((current) => ({ ...current, [name]: undefined }));
   }
-
-  /** Props that tie an input to its error message. */
-  const describe = (name: FieldName) => ({
-    id: fieldId(name),
-    'aria-invalid': errors[name] ? true : undefined,
-    'aria-describedby': errors[name] ? errorId(name) : undefined,
-  });
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -95,143 +96,143 @@ function EditForm({ profile, etag, stale, onStale }: EditFormProps) {
   const problems = FIELD_ORDER.filter((name) => errors[name]);
 
   return (
-    <form className="sheet" onSubmit={(event) => void submit(event)} noValidate>
-      {stale && (
-        <div role="alert">
-          <p>{STALE_PROFILE_MESSAGE}</p>
-        </div>
-      )}
-      {problems.length > 0 && (
-        <div role="alert">
-          <p>Revisa los campos marcados antes de guardar.</p>
-        </div>
-      )}
-      {failedStatus !== null && (
-        <div role="alert">
-          <p>{saveErrorMessage(failedStatus)}</p>
-          {needsNewSignIn(failedStatus) && (
-            <button type="button" onClick={() => void login('/donor/profile/edit')}>
-              Ingresar de nuevo
-            </button>
+    <Card>
+      <form className="donor-form" onSubmit={(event) => void submit(event)} noValidate>
+        {stale && (
+          <Alert tone="warning">
+            <p>{STALE_PROFILE_MESSAGE}</p>
+          </Alert>
+        )}
+        {problems.length > 0 && (
+          <Alert tone="danger">
+            <p>Revisa los campos marcados antes de guardar.</p>
+          </Alert>
+        )}
+        {failedStatus !== null && (
+          <Alert tone="danger">
+            <p>{saveErrorMessage(failedStatus)}</p>
+            {needsNewSignIn(failedStatus) && (
+              <Button variant="secondary" onClick={() => void login('/donor/profile/edit')}>
+                Ingresar de nuevo
+              </Button>
+            )}
+          </Alert>
+        )}
+
+        <p className="donor-note">Los campos con * son obligatorios para registrar una donación.</p>
+
+        {/* The label keeps its "*" (the note above explains it); the control is natively required. */}
+        <Field label="Fecha de nacimiento *" id={fieldId('birthDate')} error={errors.birthDate} announceError={false}>
+          {(control) => (
+            <input
+              {...control}
+              className="ui-input"
+              type="date"
+              autoComplete="bday"
+              max={isoDate(new Date())}
+              required
+              value={values.birthDate}
+              onChange={(event) => change('birthDate', event.target.value)}
+            />
+          )}
+        </Field>
+
+        <div className="ui-field">
+          <fieldset aria-describedby={errors.sex ? errorId('sex') : undefined}>
+            <legend className="ui-field__label">Sexo *</legend>
+            {SEX_OPTIONS.map(([value, label], index) => {
+              // The first radio takes the field id: it is where the focus goes when the sex is missing.
+              const id = index === 0 ? fieldId('sex') : `${fieldId('sex')}-${value}`;
+              return (
+                <div className="choice" key={value}>
+                  <input
+                    className="choice__input"
+                    id={id}
+                    type="radio"
+                    name="sex"
+                    value={value}
+                    checked={values.sex === value}
+                    required
+                    aria-invalid={errors.sex ? true : undefined}
+                    aria-describedby={errors.sex ? errorId('sex') : undefined}
+                    onChange={() => change('sex', value)}
+                  />
+                  <label className="choice__label" htmlFor={id}>
+                    {label}
+                  </label>
+                </div>
+              );
+            })}
+          </fieldset>
+          {errors.sex && (
+            <p id={errorId('sex')} className="ui-field__error">
+              {errors.sex}
+            </p>
           )}
         </div>
-      )}
 
-      <p className="hint">Los campos con * son obligatorios para registrar una donación.</p>
+        <TextInput
+          label="Peso en kg (opcional)"
+          id={fieldId('weightKg')}
+          error={errors.weightKg}
+          announceError={false}
+          type="text"
+          inputMode="decimal"
+          autoComplete="off"
+          value={values.weightKg}
+          onChange={(event) => change('weightKg', event.target.value)}
+        />
 
-      <label htmlFor={fieldId('birthDate')}>Fecha de nacimiento *</label>
-      <input
-        {...describe('birthDate')}
-        type="date"
-        max={isoDate(new Date())}
-        required
-        value={values.birthDate}
-        onChange={(event) => change('birthDate', event.target.value)}
-      />
-      {errors.birthDate && (
-        <p id={errorId('birthDate')} className="error">
-          {errors.birthDate}
-        </p>
-      )}
+        <TextInput
+          label="Teléfono (opcional)"
+          id={fieldId('phone')}
+          error={errors.phone}
+          announceError={false}
+          type="tel"
+          autoComplete="tel"
+          placeholder="+593990000000"
+          value={values.phone}
+          onChange={(event) => change('phone', event.target.value)}
+        />
 
-      <fieldset aria-describedby={errors.sex ? errorId('sex') : undefined}>
-        <legend>Sexo *</legend>
-        {(
-          [
-            ['FEMALE', 'Femenino'],
-            ['MALE', 'Masculino'],
-          ] as const
-        ).map(([value, label], index) => (
-          <div className="check" key={value}>
-            <input
-              id={index === 0 ? fieldId('sex') : `${fieldId('sex')}-${value}`}
-              type="radio"
-              name="sex"
-              value={value}
-              checked={values.sex === value}
-              aria-invalid={errors.sex ? true : undefined}
-              onChange={() => change('sex', value)}
-            />
-            <label htmlFor={index === 0 ? fieldId('sex') : `${fieldId('sex')}-${value}`}>
-              {label}
-            </label>
-          </div>
-        ))}
-      </fieldset>
-      {errors.sex && (
-        <p id={errorId('sex')} className="error">
-          {errors.sex}
-        </p>
-      )}
+        <TextInput
+          label="Usuario de Telegram (opcional)"
+          id={fieldId('telegramUsername')}
+          error={errors.telegramUsername}
+          announceError={false}
+          type="text"
+          autoComplete="off"
+          autoCapitalize="none"
+          value={values.telegramUsername}
+          onChange={(event) => change('telegramUsername', event.target.value)}
+        />
 
-      <label htmlFor={fieldId('weightKg')}>Peso en kg (opcional)</label>
-      <input
-        {...describe('weightKg')}
-        type="text"
-        inputMode="decimal"
-        autoComplete="off"
-        value={values.weightKg}
-        onChange={(event) => change('weightKg', event.target.value)}
-      />
-      {errors.weightKg && (
-        <p id={errorId('weightKg')} className="error">
-          {errors.weightKg}
-        </p>
-      )}
+        <Select
+          label="Canal preferido para que te contactemos"
+          id={fieldId('preferredChannel')}
+          error={errors.preferredChannel}
+          announceError={false}
+          value={values.preferredChannel}
+          onChange={(event) =>
+            change('preferredChannel', event.target.value as ProfileFormValues['preferredChannel'])
+          }
+        >
+          <option value="">Sin preferencia</option>
+          <option value="TELEGRAM">Telegram</option>
+          <option value="EMAIL">Correo electrónico</option>
+          <option value="PUSH">Notificaciones en la app</option>
+        </Select>
 
-      <label htmlFor={fieldId('phone')}>Teléfono (opcional)</label>
-      <input
-        {...describe('phone')}
-        type="tel"
-        autoComplete="tel"
-        placeholder="+593990000000"
-        value={values.phone}
-        onChange={(event) => change('phone', event.target.value)}
-      />
-      {errors.phone && (
-        <p id={errorId('phone')} className="error">
-          {errors.phone}
-        </p>
-      )}
-
-      <label htmlFor={fieldId('telegramUsername')}>Usuario de Telegram (opcional)</label>
-      <input
-        {...describe('telegramUsername')}
-        type="text"
-        autoComplete="off"
-        autoCapitalize="none"
-        value={values.telegramUsername}
-        onChange={(event) => change('telegramUsername', event.target.value)}
-      />
-      {errors.telegramUsername && (
-        <p id={errorId('telegramUsername')} className="error">
-          {errors.telegramUsername}
-        </p>
-      )}
-
-      <label htmlFor={fieldId('preferredChannel')}>Canal preferido para que te contactemos</label>
-      <select
-        {...describe('preferredChannel')}
-        value={values.preferredChannel}
-        onChange={(event) =>
-          change('preferredChannel', event.target.value as ProfileFormValues['preferredChannel'])
-        }
-      >
-        <option value="">Sin preferencia</option>
-        <option value="TELEGRAM">Telegram</option>
-        <option value="EMAIL">Correo electrónico</option>
-        <option value="PUSH">Notificaciones en la app</option>
-      </select>
-
-      <p className="actions">
-        <button type="submit" disabled={saving}>
-          {saving ? 'Guardando…' : 'Guardar cambios'}
-        </button>{' '}
-        <Link className="button secondary" to="/donor/profile">
-          Cancelar
-        </Link>
-      </p>
-    </form>
+        <div className="donor-actions">
+          <Button type="submit" loading={saving}>
+            {saving ? 'Guardando…' : 'Guardar cambios'}
+          </Button>
+          <ButtonLink variant="secondary" to="/donor/profile">
+            Cancelar
+          </ButtonLink>
+        </div>
+      </form>
+    </Card>
   );
 }
 
@@ -253,38 +254,45 @@ function BloodTypeSection({ profile }: { profile: DonorResponse }) {
   }
 
   return (
-    <section aria-labelledby="blood-type-heading">
-      <h2 id="blood-type-heading">Tipo de sangre</h2>
-      <p>
-        {profile.bloodType
-          ? `${profile.bloodType} (${profile.bloodTypeConfirmed ? 'confirmado por el personal' : 'declarado, sin confirmar'})`
-          : 'Sin registrar'}
-      </p>
-      {profile.bloodTypeConfirmed && (
-        <>
-          <p>
-            El personal ya confirmó tu tipo de sangre, por eso no puedes cambiarlo aquí. Si crees
-            que hay un error, pide una corrección.
-          </p>
-          <button
-            type="button"
-            className="secondary"
-            disabled={correction === 'sending' || correction === 'sent'}
-            onClick={() => void ask()}
-          >
-            Pedir corrección al personal
-          </button>
-          {correction === 'sent' && (
-            <p role="status">Enviamos tu solicitud. El personal revisará tu tipo de sangre.</p>
-          )}
-          {typeof correction === 'object' && (
-            <div role="alert">
-              <p>{correctionErrorMessage(correction.failed)}</p>
+    <Card as="section" heading="Tipo de sangre">
+      <div className="donor-stack">
+        <p>
+          {profile.bloodType
+            ? `${profile.bloodType} (${profile.bloodTypeConfirmed ? 'confirmado por el personal' : 'declarado, sin confirmar'})`
+            : 'Sin registrar'}
+        </p>
+        {profile.bloodTypeConfirmed && (
+          <>
+            <p>
+              El personal ya confirmó tu tipo de sangre, por eso no puedes cambiarlo aquí. Si crees
+              que hay un error, pide una corrección.
+            </p>
+            <div>
+              <Button
+                variant="secondary"
+                disabled={correction === 'sending' || correction === 'sent'}
+                onClick={() => void ask()}
+              >
+                Pedir corrección al personal
+              </Button>
             </div>
-          )}
-        </>
-      )}
-    </section>
+            {/* Always mounted, text swapped: this is what makes screen readers announce the result. */}
+            <div role="status">
+              {correction === 'sent' && (
+                <Alert tone="success" live={false}>
+                  <p>Enviamos tu solicitud. El personal revisará tu tipo de sangre.</p>
+                </Alert>
+              )}
+            </div>
+            {typeof correction === 'object' && (
+              <Alert tone="danger">
+                <p>{correctionErrorMessage(correction.failed)}</p>
+              </Alert>
+            )}
+          </>
+        )}
+      </div>
+    </Card>
   );
 }
 
@@ -304,7 +312,7 @@ export function DonorProfileEdit() {
   }, []);
 
   return (
-    <>
+    <div className="donor-page">
       <h1 ref={heading} tabIndex={-1}>
         Editar mi perfil
       </h1>
@@ -312,20 +320,17 @@ export function DonorProfileEdit() {
         <Link to="/donor/profile">Volver a mi perfil</Link>
       </p>
 
-      {!data && !error && <p role="status">Cargando tu perfil…</p>}
+      {!data && !error && <LoadingState label="Cargando tu perfil…" />}
 
       {!data && error && (
-        <div role="alert">
-          <p>{profileErrorMessage(statusOf(error))}</p>
+        <div className="donor-state">
+          <ErrorState
+            title="No pudimos cargar tu perfil"
+            detail={profileErrorMessage(statusOf(error))}
+            onRetry={isTransient(statusOf(error)) ? () => void refetch() : undefined}
+          />
           {needsNewSignIn(statusOf(error)) && (
-            <button type="button" onClick={() => void login('/donor/profile/edit')}>
-              Ingresar de nuevo
-            </button>
-          )}
-          {isTransient(statusOf(error)) && (
-            <button type="button" onClick={() => void refetch()}>
-              Reintentar
-            </button>
+            <Button onClick={() => void login('/donor/profile/edit')}>Ingresar de nuevo</Button>
           )}
         </div>
       )}
@@ -345,6 +350,6 @@ export function DonorProfileEdit() {
           <BloodTypeSection profile={data.data} />
         </>
       )}
-    </>
+    </div>
   );
 }

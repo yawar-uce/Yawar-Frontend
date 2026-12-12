@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { useApi } from '../api/context';
 import { useAuth } from '../auth/context';
+import { Alert, Button, Card, ErrorState, LoadingState } from '../ui';
 import {
   consentErrorMessage,
   isTransient,
@@ -11,6 +12,7 @@ import {
   profileErrorMessage,
   statusOf,
 } from './donorMessages';
+import './donor.css';
 
 const dateFormat = new Intl.DateTimeFormat('es-EC', { dateStyle: 'long' });
 
@@ -64,7 +66,7 @@ export function DonorConsents() {
   }
 
   return (
-    <>
+    <div className="donor-page">
       <h1 ref={heading} tabIndex={-1}>
         Mis consentimientos
       </h1>
@@ -72,68 +74,76 @@ export function DonorConsents() {
         <Link to="/donor/profile">Volver a mi perfil</Link>
       </p>
 
-      {!data && !error && <p role="status">Cargando tus consentimientos…</p>}
+      {!data && !error && <LoadingState label="Cargando tus consentimientos…" />}
 
       {!data && error && (
-        <div role="alert">
-          <p>{profileErrorMessage(statusOf(error))}</p>
+        <div className="donor-state">
+          <ErrorState
+            detail={profileErrorMessage(statusOf(error))}
+            onRetry={isTransient(statusOf(error)) ? () => void refetch() : undefined}
+          />
           {needsNewSignIn(statusOf(error)) && (
-            <button type="button" onClick={() => void login('/donor/consents')}>
-              Ingresar de nuevo
-            </button>
-          )}
-          {isTransient(statusOf(error)) && (
-            <button type="button" onClick={() => void refetch()}>
-              Reintentar
-            </button>
+            <Button onClick={() => void login('/donor/consents')}>Ingresar de nuevo</Button>
           )}
         </div>
       )}
 
       {data && (
         <>
-          <div role="status">{message && <p>{message}</p>}</div>
+          {/* The live region stays on the page; the message is put inside it, so it is announced. */}
+          <div className="donor-live" role="status">
+            {message && (
+              <Alert tone="success" live={false}>
+                <p>{message}</p>
+              </Alert>
+            )}
+          </div>
           {failedStatus !== null && (
-            <div role="alert">
+            <Alert tone="danger">
               <p>{consentErrorMessage(failedStatus)}</p>
               {needsNewSignIn(failedStatus) && (
-                <button type="button" onClick={() => void login('/donor/consents')}>
+                <Button variant="secondary" onClick={() => void login('/donor/consents')}>
                   Ingresar de nuevo
-                </button>
+                </Button>
               )}
-            </div>
+            </Alert>
           )}
 
-          <section aria-labelledby="data-processing-heading">
-            <h2 id="data-processing-heading">Tratamiento de datos personales</h2>
-            <p>
-              Activo. Lo necesitamos para guardar tu perfil y gestionar tus donaciones. No se puede
-              retirar desde aquí: retirarlo significa eliminar tu cuenta.{' '}
-              <Link to="/donor/delete-account">Eliminar mi cuenta</Link>
-            </p>
-            {consentDetail(dataProcessing) && <p className="meta">{consentDetail(dataProcessing)}</p>}
-          </section>
-
-          <section aria-labelledby="communications-heading">
-            <h2 id="communications-heading">Comunicaciones y campañas</h2>
-            <p>
-              Mensajes de campañas de donación por tu canal preferido. Es opcional y empieza
-              desactivado; puedes cambiarlo cuando quieras.
-            </p>
-            <div className="check">
-              <input
-                id="consent-communications"
-                type="checkbox"
-                checked={communications !== undefined}
-                disabled={saving}
-                onChange={() => void toggle()}
-              />
-              <label htmlFor="consent-communications">Quiero recibir mensajes de campañas</label>
+          <Card as="section" heading="Tratamiento de datos personales">
+            <div className="donor-stack">
+              <p>
+                Activo. Lo necesitamos para guardar tu perfil y gestionar tus donaciones. No se puede
+                retirar desde aquí: retirarlo significa eliminar tu cuenta.{' '}
+                <Link to="/donor/delete-account">Eliminar mi cuenta</Link>
+              </p>
+              {consentDetail(dataProcessing) && <p className="donor-detail">{consentDetail(dataProcessing)}</p>}
             </div>
-            {consentDetail(communications) && <p className="meta">{consentDetail(communications)}</p>}
-          </section>
+          </Card>
+
+          <Card as="section" heading="Comunicaciones y campañas">
+            <div className="donor-stack">
+              <p>
+                Mensajes de campañas de donación por tu canal preferido. Es opcional y empieza
+                desactivado; puedes cambiarlo cuando quieras.
+              </p>
+              <div className="choice choice--check">
+                <input
+                  className="choice__input"
+                  id="consent-communications"
+                  type="checkbox"
+                  checked={communications !== undefined}
+                  disabled={saving}
+                  onChange={() => void toggle()}
+                />
+                <label className="choice__label" htmlFor="consent-communications">
+                  Quiero recibir mensajes de campañas
+                </label>
+              </div>
+              {consentDetail(communications) && <p className="donor-detail">{consentDetail(communications)}</p>}
+            </div>
+          </Card>
         </>
       )}
-    </>
+    </div>
   );
 }

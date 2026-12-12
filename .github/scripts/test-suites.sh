@@ -39,11 +39,13 @@ if has '^desktop/'; then add e2e-desktop "e2e desktop" "e2e desktop" ''; e2e=$((
 if has '^mobile/'; then add e2e-mobile "e2e mobile" "e2e mobile" ''; e2e=$((e2e + 1)); fi
 if [ "$e2e" -eq 0 ]; then reason e2e "the part brings no web, desktop or mobile app"; fi
 
-# Load: against the web image, so only where the files that make the image are.
-if [ "$all" = true ] || { grep -qxF 'web/Dockerfile' <<<"$files" && grep -qxF 'web/nginx.conf' <<<"$files"; }; then
+# Load: against the web image, so only where the files that make the image or test it are: the Dockerfile together with
+# nginx.conf, or any file of web/docker/, the precompression, the header check or the k6 scripts.
+if [ "$all" = true ] || { grep -qxF 'web/Dockerfile' <<<"$files" && grep -qxF 'web/nginx.conf' <<<"$files"; } ||
+  has '^(web/docker/|load-tests/|scripts/precompress\.mjs$|scripts/check-web-image\.sh$)'; then
   add load "load (k6)" "load (k6)" ''
 else
-  reason load "the part does not bring web/Dockerfile and web/nginx.conf, the files of the web image"
+  reason load "the part does not bring web/Dockerfile with web/nginx.conf, nor web/docker/, scripts/precompress.mjs, scripts/check-web-image.sh or load-tests/, the files of the web image and its tests"
 fi
 
 jq -cn --argjson suites "$(printf '%s\n' "${suites[@]:-}" | grep -v '^$' | jq -cs '.')" --argjson na "$na" \
