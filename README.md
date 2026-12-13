@@ -93,12 +93,12 @@ environment asks for an approval.
 In qa, creating an account sends the verification email to the Mailpit of the cluster, not to a real inbox.
 
 ## Screens and the services they use
-| Screens | Backend it uses | Jira | Works in qa and production |
+| Screens | Backend it uses | Jira | Works in |
 |---|---|---|---|
-| Sign-in and sign-up | Identity / API Gateway | EP-07 | yes |
-| Donor profile, consents and data export | `ms-donors` | EP-01 | yes |
-| Donation points, appointments and intake | `ms-appointments` | EP-02 | not yet: the backend does not deploy that service |
-| Cold-chain dashboard | `ms-cold-chain` | EP-03 | not yet: the backend does not deploy that service |
+| Sign-in and sign-up | Identity / API Gateway | EP-07 | qa and production |
+| Donor profile, consents and data export | `ms-donors` | EP-01 | qa and production |
+| Donation points, appointments and intake | `ms-appointments` | EP-02 | qa; not yet in production |
+| Cold-chain dashboard | `ms-cold-chain` | EP-03 | qa; not yet in production |
 
 ## qa and production
 
