@@ -92,11 +92,28 @@ environment asks for an approval.
 
 In qa, creating an account sends the verification email to the Mailpit of the cluster, not to a real inbox.
 
-## Sprint 2
-| Front | Backend it uses | Jira |
+## Screens and the services they use
+| Screens | Backend it uses | Jira | Works in qa and production |
+|---|---|---|---|
+| Sign-in and sign-up | Identity / API Gateway | EP-07 | yes |
+| Donor profile, consents and data export | `ms-donors` | EP-01 | yes |
+| Donation points, appointments and intake | `ms-appointments` | EP-02 | not yet: the backend does not deploy that service |
+| Cold-chain dashboard | `ms-cold-chain` | EP-03 | not yet: the backend does not deploy that service |
+
+## qa and production
+
+The same code runs in both; only the configuration changes.
+
+| | qa | production |
 |---|---|---|
-| Login (Keycloak OIDC) | Identity / API Gateway | EP-07 |
-| Donor registration and profile | `ms-donors` | EP-01 |
+| Web image | published to ECR on every push to `qa` | the image verified in qa, never rebuilt |
+| Address and realm | `/config.js` of the Helm chart, realm `yawar-qa` | `/config.js` of the Helm chart, realm `yawar-production` |
+| Windows `.exe` and Android APK | built by `qa.yml` against the variable `PUBLIC_URL` of the environment `qa` | built by `release.yml` against the repository variable `PRODUCTION_PUBLIC_URL` |
+| Where to download the apps | artifacts of the run | the GitHub Release |
+
+No production build talks to qa. Each lab session needs `make aws-secrets ENV=qa` (or `ENV=production`) in
+Yawar-Backend. The first promotion to `production` goes in three pull requests (CI, `shared` and desktop; `web`;
+and mobile as `qa → production`), described in [docs/BRANCHING.md](docs/BRANCHING.md).
 
 ## Workflow
 See [docs/BRANCHING.md](docs/BRANCHING.md): `feature/YAW-xx` → `dev` → `qa` → `production`.
