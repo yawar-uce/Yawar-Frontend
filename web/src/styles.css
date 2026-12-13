@@ -101,6 +101,17 @@ header nav {
   color: var(--ink);
 }
 
+/*
+ * On a phone the logo is the isotype alone (the link keeps its name, "Yawar, inicio"): with the wordmark the sign-in
+ * controls and the theme button do not fit in one row below 27 rem, and a header that wraps in one session state and not
+ * in another shifts the page when the session answers.
+ */
+@media (max-width: 26.99rem) {
+  .brand .ui-logo__word {
+    display: none;
+  }
+}
+
 header nav .push,
 header nav .who {
   margin-left: auto;

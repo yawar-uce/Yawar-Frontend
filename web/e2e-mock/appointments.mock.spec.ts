@@ -1,6 +1,7 @@
 import { POINT_FIXED, POINT_TEMPORARY } from '@yawar/shared/testing';
 import { expect, type BrowserContext, type Locator, type Page } from '@playwright/test';
 import { test } from './fixtures';
+import { chooseTheme } from './themeToggle';
 import { expectNoSeriousA11yViolations } from './a11y';
 import { APPOINTMENTS_NOW, appointmentsBackend, type AppointmentsBackend } from './appointmentsBackend';
 import { mockBackend } from './mockBackend';
@@ -558,7 +559,7 @@ test.describe('a point that closes with bookings', () => {
 });
 
 async function theme(page: Page, label: string) {
-  await page.getByLabel('Tema').selectOption({ label });
+  await chooseTheme(page, label);
 }
 
 for (const name of ['Claro', 'Oscuro']) {
