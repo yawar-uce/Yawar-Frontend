@@ -1,6 +1,8 @@
 # False positives of gitleaks (rule generic-api-key): not secrets, the fixed Idempotency-Key (a random UUID) that the
 # fixtures and one test of the appointments client send. One fingerprint per line: <commit>:<file>:<rule>:<line>.
 # A fingerprint names its commit, so it does not cover the commit of a production part (release/production-<n>): the
-# two lines also carry a gitleaks:allow comment.
+# two lines also carry a gitleaks:allow comment. The last two fingerprints are the web part cut before that comment.
 fc299cc96d4630e80b4ea85f859ec734d59916c5:shared/src/intake.test.ts:generic-api-key:7
 0318f83dfb82f6a88df3bcc2f2318da7803be7e4:shared/src/testing/bookingFixtures.ts:generic-api-key:149
+1f45dad919013049317cbbee32de0b0a77bca6c8:shared/src/testing/bookingFixtures.ts:generic-api-key:139
+1f45dad919013049317cbbee32de0b0a77bca6c8:shared/src/intake.test.ts:generic-api-key:7
