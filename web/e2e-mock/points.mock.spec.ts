@@ -1,6 +1,7 @@
 import { POINT_FIXED, POINT_SECOND_PAGE, POINTS_PAGE_EMPTY, POINTS_PAGE_ONLY, PROBLEM_INVALID_REQUEST } from '@yawar/shared/testing';
 import { expect, type Locator, type Page } from '@playwright/test';
 import { test } from './fixtures';
+import { chooseTheme } from './themeToggle';
 import { expectNoSeriousA11yViolations } from './a11y';
 import { mockBackend } from './mockBackend';
 
@@ -199,7 +200,7 @@ test('the "Ver en el mapa" link is a plain https link to OpenStreetMap, safe and
 for (const theme of ['Claro', 'Oscuro']) {
   test(`a11y: no serious violations in the ${theme} theme, with the points and after loading more`, async ({ page }) => {
     await openDirect(page);
-    await page.getByLabel('Tema').selectOption({ label: theme });
+    await chooseTheme(page, theme);
     await expect(card(page, 'Cruz Roja Quito')).toBeVisible();
     await expectNoSeriousA11yViolations(page);
 

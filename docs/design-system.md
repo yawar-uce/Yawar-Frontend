@@ -174,12 +174,20 @@ The saved theme is applied at startup by `applyStoredTheme()` (no inline script,
 ### Theme selector
 
 `ThemeToggle` (`web/src/ui/ThemeToggle.tsx`) is rendered at the end of the header `nav` in `App.tsx`, for
-anonymous and signed-in users. It is a native `<select>` with the options Claro, Oscuro and Sistema, labelled
-"Tema" (the label is linked with a `useId()` id). Changing it calls `setThemePreference()`, so the choice
-applies at once and persists.
+anonymous and signed-in users. It is a round icon button (YAW-260): an inline SVG sun that turns into a moon,
+after web.dev's "Building a theme switch component". A click switches between light and dark and calls
+`setThemePreference()`, so the choice applies at once and persists.
 
-- Keyboard and screen readers get the native select behaviour; the control is at least 44 x 44 px and keeps the global focus ring.
-- At 30 rem (480 px) and narrower the visible "Tema" label is visually hidden but remains the accessible name, and the header wraps so the controls are never squashed (checked at 360 px, anonymous and signed in).
+- Until the first click nothing is stored: the theme follows the operating system, and so does the icon (the
+  button listens to `prefers-color-scheme`). After a click the choice is explicit; the button does not offer
+  "system" again (`setThemePreference('system')` still exists for code).
+- It is a toggle button named "Tema oscuro" with `aria-pressed`; the `title` says what a click does ("Cambiar a
+  tema claro" / "Cambiar a tema oscuro"). The SVG is decorative (`aria-hidden`).
+- The icon state comes from `data-mode` on the button, not from `<html data-theme>`, so it is also right when the
+  theme is the system's.
+- 44 x 44 px target, global focus ring, colours from `--text` / `--accent-text`. The morph is animated only under
+  `prefers-reduced-motion: no-preference`; otherwise the icon changes at once.
+- e2e tests choose a theme with `chooseTheme(page, 'Claro' | 'Oscuro')` from `web/e2e-mock/themeToggle.ts`.
 
 Only the theme choice is stored in `localStorage` (key `yawar.theme`); `'system'` removes the key. No tokens
 or personal data are stored. If storage is blocked, the choice applies for the session only.

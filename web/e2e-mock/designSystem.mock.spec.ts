@@ -1,5 +1,6 @@
 import { expect, type Page } from '@playwright/test';
 import { test } from './fixtures';
+import { chooseTheme } from './themeToggle';
 import { expectNoSeriousA11yViolations } from './a11y';
 import { mockBackend } from './mockBackend';
 
@@ -40,7 +41,7 @@ test('axe: no serious violations in the light theme', async ({ page }) => {
 
 test('axe: no serious violations in the dark theme', async ({ page }) => {
   await openPage(page);
-  await page.getByLabel('Tema').selectOption({ label: 'Oscuro' });
+  await chooseTheme(page, 'Oscuro');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
 
   await expectNoSeriousA11yViolations(page);
@@ -49,7 +50,7 @@ test('axe: no serious violations in the dark theme', async ({ page }) => {
 for (const theme of ['Claro', 'Oscuro']) {
   test(`axe: no serious violations with the dialog open (${theme})`, async ({ page }) => {
     await openPage(page);
-    await page.getByLabel('Tema').selectOption({ label: theme });
+    await chooseTheme(page, theme);
     await openDialog(page);
 
     await expectNoSeriousA11yViolations(page);
@@ -172,7 +173,7 @@ test('touch targets: every button, select, input and link button is at least 44 
 for (const theme of ['Claro', 'Oscuro']) {
   test(`buttons: a Lucide icon inside a button stays a 20 x 20 stroke glyph (${theme})`, async ({ page }) => {
     await openPage(page);
-    await page.getByLabel('Tema').selectOption({ label: theme });
+    await chooseTheme(page, theme);
     const svg = page.getByRole('button', { name: 'Con ícono' }).locator('svg');
 
     await expect(svg).toHaveCount(1);
@@ -197,7 +198,7 @@ test('brand: the favicon is served as an SVG image and the page links it', async
 for (const theme of ['Claro', 'Oscuro']) {
   test(`brand: the section shows the isotype, the logo and the icons (${theme})`, async ({ page }) => {
     await openPage(page);
-    await page.getByLabel('Tema').selectOption({ label: theme });
+    await chooseTheme(page, theme);
     const brand = page.getByRole('region', { name: 'Marca e íconos' });
 
     await expect(brand).toBeVisible();

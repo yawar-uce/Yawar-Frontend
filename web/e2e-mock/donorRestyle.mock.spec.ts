@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import { test } from './fixtures';
+import { chooseTheme } from './themeToggle';
 import { expectNoSeriousA11yViolations } from './a11y';
 import { mockBackend } from './mockBackend';
 
@@ -91,7 +92,7 @@ async function expectFocusedChoice(input: Locator) {
 for (const screen of SCREENS) {
   test(`dark theme: ${screen.name} has no serious accessibility violations`, async ({ page }) => {
     await open(page, screen);
-    await page.getByLabel('Tema').selectOption({ label: 'Oscuro' });
+    await chooseTheme(page, 'Oscuro');
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
 
     await expectNoSeriousA11yViolations(page);

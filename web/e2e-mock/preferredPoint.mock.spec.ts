@@ -3,6 +3,7 @@ import { POINT_FIXED, POINT_NO_SLOTS, POINT_SECOND_PAGE, POINT_TEMPORARY } from 
 import { POINT_GONE_ID } from '@yawar/shared/testing/donors';
 import { expect, type Page } from '@playwright/test';
 import { test } from './fixtures';
+import { chooseTheme } from './themeToggle';
 import { expectNoSeriousA11yViolations } from './a11y';
 import { mockBackend, type Backend } from './mockBackend';
 
@@ -392,7 +393,7 @@ test.describe('keyboard and accessibility', () => {
     test(`axe: the form with the selector, the «ya no disponible» state and the read view have no serious violations in the ${theme} theme`, async ({ page }) => {
       await arrange(page, { preferred: POINT_GONE_ID });
       await page.goto('/donor/profile/edit');
-      await page.getByLabel('Tema').selectOption({ label: theme });
+      await chooseTheme(page, theme);
       await expect(selector(page).locator('option:checked')).toHaveText(GONE);
       await expectNoSeriousA11yViolations(page);
 
