@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Yawar · El servicio no responde</title>
+    <link rel="stylesheet" href="/_shell/shell.css" />
+  </head>
+  <body>
+    <main class="shell" aria-labelledby="title" aria-describedby="detail">
+      <svg class="shell__mark" viewBox="0 0 32 32" width="72" height="72" focusable="false" aria-hidden="true">
+        <mask id="shell-pulse" maskUnits="userSpaceOnUse" x="0" y="0" width="32" height="32">
+          <path fill="white" d="M16 2.5C16 2.5 5.5 13.6 5.5 20a10.5 10.5 0 0 0 21 0C26.5 13.6 16 2.5 16 2.5Z" />
+          <polyline points="9.5,20.5 13,20.5 15,15.5 18,25 20,20.5 22.5,20.5" fill="none" stroke="black" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+        </mask>
+        <path fill="currentColor" mask="url(#shell-pulse)" d="M16 2.5C16 2.5 5.5 13.6 5.5 20a10.5 10.5 0 0 0 21 0C26.5 13.6 16 2.5 16 2.5Z" />
+      </svg>
+      <h1 id="title" tabindex="-1">El servicio no responde</h1>
+      <p id="detail">Tu equipo parece tener conexión, pero Yawar no pudo comunicarse con el servidor. Inténtalo de nuevo en unos minutos.</p>
+      <p id="status" class="shell__status" role="status" aria-live="polite"></p>
+      <button id="retry" class="shell__button" type="button">Reintentar</button>
+    </main>
+    <script type="module" src="/_shell/offline.js"></script>
+  </body>
+</html>

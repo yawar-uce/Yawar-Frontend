@@ -3,6 +3,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { build, loadEnv } from 'vite';
 import { targetVariables } from '../../scripts/target.mjs';
+import { splashPlugin } from '../src/splash.js';
 
 const desktop = path.join(import.meta.dirname, '..');
 const web = path.join(desktop, '..', 'web');
@@ -13,7 +14,8 @@ process.env.VITE_KEYCLOAK_CLIENT_ID = 'yawar-desktop';
 Object.assign(process.env, targetVariables(process.env)); // PUBLIC_URL, YAWAR_ENV
 const env = loadEnv('production', web, 'VITE_');
 
-await build({ root: web, build: { outDir: path.join(dist, 'web'), emptyOutDir: true } });
+// The loading screen is added to this build only (src/splash.js); web and mobile keep their index.html as it is.
+await build({ root: web, plugins: [splashPlugin()], build: { outDir: path.join(dist, 'web'), emptyOutDir: true } });
 await mkdir(dist, { recursive: true });
 await writeFile(
   path.join(dist, 'config.json'),
