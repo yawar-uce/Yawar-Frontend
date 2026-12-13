@@ -79,6 +79,35 @@ describe('Modal', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  it('names the X button as asked, so a dialog with a "Cerrar" action of its own can tell them apart', () => {
+    const onClose = vi.fn();
+    render(
+      <Modal open onClose={onClose} title="Título" closeLabel="Cerrar diálogo" footer={<button type="button">Cerrar punto</button>}>
+        x
+      </Modal>,
+    );
+
+    expect(screen.queryByRole('button', { name: 'Cerrar' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Cerrar diálogo' }));
+
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('can disable the X button, and then it does not call onClose', () => {
+    const onClose = vi.fn();
+    render(
+      <Modal open onClose={onClose} title="Título" closeDisabled>
+        x
+      </Modal>,
+    );
+
+    const close = screen.getByRole('button', { name: 'Cerrar' }) as HTMLButtonElement;
+    fireEvent.click(close);
+
+    expect(close.disabled).toBe(true);
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
   it('draws the close icon hidden from assistive technology', () => {
     render(
       <Modal open onClose={() => {}} title="Confirmar">

@@ -5,7 +5,7 @@ import { Icon } from './Icon';
 export interface ModalProps {
   open: boolean;
   /**
-   * Called on Esc, backdrop click, the "Cerrar" button and when the browser closes the dialog by itself.
+   * Called on Esc, backdrop click, the X button and when the browser closes the dialog by itself.
    * The parent owns `open` and must set it to false; if it does not, the dialog stays closed in the
    * browser while `open` is still true.
    */
@@ -15,6 +15,10 @@ export interface ModalProps {
   /** Action buttons, rendered at the end of the dialog. */
   footer?: ReactNode;
   className?: string;
+  /** Accessible name of the X button (default "Cerrar"): a dialog with a "Cerrar" action of its own needs another one. */
+  closeLabel?: string;
+  /** Disables the X button, for a dialog that must not be dismissed while a request is out. */
+  closeDisabled?: boolean;
   children?: ReactNode;
 }
 
@@ -31,7 +35,17 @@ function unlockScroll() {
   if (scrollLocks === 0) document.body.classList.remove('ui-modal-open');
 }
 
-export function Modal({ open, onClose, title, description, footer, className, children }: ModalProps) {
+export function Modal({
+  open,
+  onClose,
+  title,
+  description,
+  footer,
+  className,
+  closeLabel = 'Cerrar',
+  closeDisabled = false,
+  children,
+}: ModalProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const descriptionId = useId();
@@ -129,7 +143,7 @@ export function Modal({ open, onClose, title, description, footer, className, ch
           <h2 id={titleId} className="ui-modal__title">
             {title}
           </h2>
-          <button type="button" className="ui-modal__close" aria-label="Cerrar" onClick={onClose}>
+          <button type="button" className="ui-modal__close" aria-label={closeLabel} disabled={closeDisabled} onClick={onClose}>
             <Icon icon={X} />
           </button>
         </div>

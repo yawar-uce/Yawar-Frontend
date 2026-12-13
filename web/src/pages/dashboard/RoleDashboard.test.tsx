@@ -28,7 +28,9 @@ function renderWith(ui: ReactNode, roles: Role[] | null) {
 afterEach(cleanup);
 
 describe('CardGrid', () => {
-  const cards = [DASHBOARD_CARDS.donor[0], DASHBOARD_CARDS.donor[4]];
+  // "Mi perfil" has a route; "Mis citas" is still pending.
+  const pending = DASHBOARD_CARDS.donor.find((card) => card.id === 'appointments')!;
+  const cards = [DASHBOARD_CARDS.donor[0], pending];
 
   it('makes the title of a card with a route the link, and keeps the description as its description', () => {
     renderWith(<CardGrid cards={cards} />, ['donor']);
@@ -44,7 +46,7 @@ describe('CardGrid', () => {
   it('shows a card without a route as plain text with a "Próximamente" badge', () => {
     renderWith(<CardGrid cards={cards} />, ['donor']);
 
-    const card = screen.getByRole('article', { name: 'Puntos de donación' });
+    const card = screen.getByRole('article', { name: 'Mis citas' });
 
     expect(within(card).getByText('Próximamente')).toBeDefined();
     expect(within(card).queryByRole('link')).toBeNull();
@@ -55,12 +57,12 @@ describe('CardGrid', () => {
   it('describes the heading of a pending card with its text and badge, so heading navigation announces the state', () => {
     renderWith(<CardGrid cards={cards} />, ['donor']);
 
-    const heading = screen.getByRole('heading', { level: 2, name: 'Puntos de donación' });
+    const heading = screen.getByRole('heading', { level: 2, name: 'Mis citas' });
     const ids = (heading.getAttribute('aria-describedby') ?? '').split(' ');
 
     expect(ids).toHaveLength(2);
     expect(ids.map((id) => document.getElementById(id)?.textContent)).toEqual([
-      DASHBOARD_CARDS.donor[4].description,
+      pending.description,
       'Próximamente',
     ]);
   });

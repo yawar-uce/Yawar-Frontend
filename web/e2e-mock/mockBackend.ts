@@ -1,4 +1,39 @@
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import type { BrowserContext, Page, Route } from '@playwright/test';
+import {
+  ecuadorDayKey,
+  type CreatePointRequest,
+  type PointPageResponse,
+  type PointResponse,
+  type UpdatePointRequest,
+} from '@yawar/shared';
+import {
+  POINT_FIXED,
+  POINT_NO_SLOTS,
+  POINT_SECOND_PAGE,
+  POINT_TEMPORARY,
+  POINTS_PAGE_FIRST,
+  POINTS_PAGE_LAST,
+  PROBLEM_BUSY,
+  PROBLEM_CONCURRENT_CHANGE,
+  PROBLEM_IF_MATCH_REQUIRED,
+  PROBLEM_INVALID_POINT,
+  PROBLEM_INVALID_POINT_REQUEST,
+  PROBLEM_INVALID_REQUEST,
+  PROBLEM_POINT_CLOSED,
+  PROBLEM_POINT_NOT_FOUND,
+  PROBLEM_STALE_POINT,
+} from '@yawar/shared/testing';
+import { validateAgainstSchema, type OpenApiDocument } from '../../shared/src/testing/openapiSchema';
+
+// The simulated API checks every body it receives against the OpenAPI snapshot of ms-appointments, like the real one: a
+// field the contract does not know, or a value out of its limits, answers 400 invalid-request with the fields named.
+const { load } = createRequire(import.meta.url)('js-yaml') as { load: (text: string) => unknown };
+const CONTRACT = load(readFileSync(new URL('../../contracts/ms-appointments.openapi.yaml', import.meta.url), 'utf8')) as OpenApiDocument;
+
+/** The names of the fields a validation of the contract complains about ("$.schedules[0].opens: ..." gives "schedules[0].opens"). */
+const fieldsOf = (problems: string[]) => [...new Set(problems.map((entry) => entry.slice(2, entry.indexOf(':'))))].sort();
 
 /**
  * The backend of the web app without a backend (YAW-223): Keycloak and the API Gateway are answered by `page.route`, so
@@ -7,6 +42,11 @@ import type { BrowserContext, Page, Route } from '@playwright/test';
  * If-Match like ms-donors.
  */
 const KEYCLOAK = 'http://localhost:8080/realms/yawar-dev/protocol/openid-connect';
+/**
+ * The instant the mock takes as "now" to expire a drive: a fixed one, so the scenarios do not start to fail the day after
+ * the canonical drive (14 to 18 December 2026) ends. It is 10:00 in Ecuador on the first day of that drive.
+ */
+export const MOCK_NOW = '2026-12-14T15:00:00Z';
 /** The Vite server of web; the desktop app (localhost:5180) and the mobile bundle pass their own origin. */
 const ORIGIN = 'http://localhost:5173';
 
@@ -40,12 +80,58 @@ export interface ApiCall {
   body: unknown;
 }
 
+/**
+ * The donation points of a test, kept in memory like ms-appointments keeps them: each with a version (its strong ETag
+ * `"<version>"`). Switched on by `managePoints`; the list and the single point read from it.
+ */
+export type SaveFailureStatus = 400 | 409 | 412 | 422 | 403 | 503 | 502 | 504 | 'network';
+
+export interface ManagedPoints {
+  /** Every point of the store, closed ones included, in the order they were added. */
+  all(): PointResponse[];
+  /** The ETag the API holds for the point now, or undefined when there is no such point. */
+  etagOf(id: string): string | undefined;
+  /** Moves the clock the mock expires drives with (an instant, like '2026-12-19T06:00:00Z'). */
+  setNow(instant: string): void;
+  /** Another session edited the point: its version moves on, so the ETag the app holds is stale. */
+  editElsewhere(id: string, changes?: Partial<Pick<PointResponse, 'name' | 'address'>>): void;
+  /**
+   * The next save (POST or PUT) of a staff user answers with this problem instead of saving: 400 invalid-request (naming
+   * `fields`, "name" by default), 409 concurrent-change, 412 stale-point, 422 invalid-point (with a Spanish detail and an
+   * English reason), 403, 502 or 504 (empty body, like the gateway), 503
+   * busy-try-again, or `network` (the connection drops: nothing is answered).
+   */
+  failNextSave(status: SaveFailureStatus, fields?: string[]): void;
+  /**
+   * The next save (POST or PUT) is applied, but its answer never reaches the app (the connection drops after the service
+   * committed): what a create without Idempotency-Key must be careful about.
+   */
+  loseNextAnswer(): void;
+}
+
 export interface Backend {
   /** Every request the app made to the API (preflights excluded), in order. */
   calls: ApiCall[];
   /** Another session saved the profile: the ETag the app holds is now stale. */
   changedElsewhere(): void;
   profile(): Profile;
+  /**
+   * The pages GET /api/v1/donation-points serves for the canonical size (default: the two canonical pages). Like the API,
+   * the mock reads `page` and `size`: another size cuts the same points into pages of that size, and a size outside 1..50
+   * or a page outside 0..10000 answers 400 invalid-request.
+   */
+  servePoints(pages: PointPageResponse[]): void;
+  /** The next `count` reads of the points answer `status` (problem+json of the shared fixtures, or an empty body for 401). */
+  failPoints(status: number, count?: number): void;
+  /** Adds X-Data-Age (seconds) to the points answers, like the gateway serving cached data. */
+  pointsDataAge(seconds: number | undefined): void;
+  /**
+   * Keeps the points in memory for this test (default: the four canonical points, three of them open). The list serves
+   * the open ones ordered by name, a closed one is never listed, and the staff read any point by its id; a donor gets 404
+   * for a closed one. Like the API, the list leaves out a drive whose `validTo` is before today in America/Guayaquil; "now"
+   * is `MOCK_NOW` unless `now` says otherwise, never the real clock.
+   */
+  managePoints(initial?: PointResponse[], options?: { now?: string }): ManagedPoints;
   deleted(): boolean;
   signedIn(): boolean;
 }
@@ -94,7 +180,7 @@ export async function mockBackend(
     'Access-Control-Allow-Origin': origin,
     'Access-Control-Allow-Headers': 'authorization,content-type,if-match,accept,idempotency-key',
     'Access-Control-Allow-Methods': 'GET,PUT,POST,DELETE,OPTIONS',
-    'Access-Control-Expose-Headers': 'ETag,Content-Disposition,X-Data-Age',
+    'Access-Control-Expose-Headers': 'ETag,Content-Disposition,X-Data-Age,Retry-After',
   };
   let signedIn = startSignedIn;
   let deleted = false;
@@ -116,6 +202,17 @@ export async function mockBackend(
     consents: [{ purpose: 'DATA_PROCESSING', policyVersion: '1.0', grantedAt: '2026-12-01T10:00:00Z' }],
   };
   const etag = () => `"${version}"`;
+  // ms-appointments: the canonical payloads of @yawar/shared/testing, checked against the OpenAPI snapshot by its contract test.
+  let pointPages: PointPageResponse[] = [POINTS_PAGE_FIRST, POINTS_PAGE_LAST];
+  let pointFailures: { status: number; left: number } = { status: 0, left: 0 };
+  let pointsAge: number | undefined;
+  // Set by managePoints: the stateful store the staff screens change.
+  let store: Map<string, { point: PointResponse; version: number }> | null = null;
+  let mockNow = MOCK_NOW;
+  let nextSaveFailure: SaveFailureStatus | null = null;
+  let answerLost = false;
+  let nextSaveFields: string[] = ['name'];
+  const isPointStaff = roles.some((role) => role === 'recruitment' || role === 'administrator');
 
   // keycloak-js first asks an iframe of Keycloak whether the browser allows third-party cookies.
   await page.route(`${KEYCLOAK}/3p-cookies/step1.html`, (route) =>
@@ -163,6 +260,88 @@ export async function mockBackend(
       body: JSON.stringify({ title, status }),
     });
 
+  /** A staff save in the mock fails, by what the test asked for. */
+  const takeSaveFailureWith = (route: Route) => {
+    const status = nextSaveFailure;
+    nextSaveFailure = null;
+    if (status === null) return undefined;
+    if (status === 'network') return route.abort('failed');
+    if (status === 403 || status === 502 || status === 504) return route.fulfill({ status, headers: CORS });
+    const body =
+      status === 400
+        ? { ...PROBLEM_INVALID_POINT_REQUEST, fields: nextSaveFields }
+        : status === 409
+          ? PROBLEM_CONCURRENT_CHANGE
+          : status === 412
+            ? PROBLEM_STALE_POINT
+            : status === 422
+              ? PROBLEM_INVALID_POINT
+              : { ...PROBLEM_BUSY, status };
+    return route.fulfill({
+      status,
+      headers: { ...CORS, 'Content-Type': 'application/problem+json', ...(status === 503 ? { 'Retry-After': '1' } : {}) },
+      body: JSON.stringify(body),
+    });
+  };
+
+  const withSeconds = (time: string) => (/^\d{2}:\d{2}$/.test(time) ? `${time}:00` : time);
+  const normalizeSchedule = (window: PointResponse['schedules'][number]) => ({
+    ...window,
+    opens: withSeconds(window.opens),
+    closes: withSeconds(window.closes),
+  });
+
+  /**
+   * The rules of ms-appointments that the OpenAPI snapshot does not express as a schema, written by hand from its
+   * descriptions and from what the service answers, NOT by calling the validation of the client (the end-to-end test
+   * would then check the client against itself):
+   * - 400 invalid-request, with the fields: no schedules at all, or a window without slotMinutes or capacity (the
+   *   snapshot says `minItems: 0` and optional, but the service rejects both: contracts/README.md, question 8).
+   * - 422 invalid-point: a FIXED point with validity dates; a TEMPORARY one without them, with validTo before validFrom or
+   *   before today (Ecuador, on the clock of the mock); a window that closes at or before it opens, that is not a multiple
+   *   of slotMinutes, or that overlaps another of the same day.
+   */
+  const missingFields = (data: { schedules?: PointResponse['schedules'] }): string[] => {
+    const windows = Array.isArray(data.schedules) ? data.schedules : [];
+    return [
+      ...(windows.length === 0 ? ['schedules'] : []),
+      ...windows.flatMap((window, index) => [
+        ...(window.slotMinutes === undefined ? [`schedules[${index}].slotMinutes`] : []),
+        ...(window.capacity === undefined ? [`schedules[${index}].capacity`] : []),
+      ]),
+    ];
+  };
+  const seconds = (time: string) => {
+    const [hours, minutes, rest = '0'] = time.split(':');
+    return Number(hours) * 3600 + Number(minutes) * 60 + Number(rest);
+  };
+  const businessReason = (data: CreatePointRequest | UpdatePointRequest, type: 'FIXED' | 'TEMPORARY'): string | undefined => {
+    if (type === 'FIXED' && (data.validFrom !== undefined || data.validTo !== undefined)) {
+      return 'a FIXED point must not have validity dates';
+    }
+    if (type === 'TEMPORARY') {
+      if (!data.validFrom || !data.validTo) return 'a TEMPORARY point needs validFrom and validTo';
+      if (data.validTo < data.validFrom) return 'validTo is before validFrom';
+      if (data.validTo < ecuadorDayKey(mockNow)) return 'validTo is before today';
+    }
+    const taken = new Map<string, Array<[number, number]>>();
+    for (const window of data.schedules) {
+      const opens = seconds(window.opens);
+      const closes = seconds(window.closes);
+      if (closes <= opens) return 'closes must be after opens';
+      if ((closes - opens) % ((window.slotMinutes ?? 1) * 60) !== 0) return 'the window must be a multiple of slotMinutes';
+      const day = taken.get(window.dayOfWeek) ?? [];
+      if (day.some(([from, to]) => opens < to && from < closes)) return 'windows of the same day must not overlap';
+      taken.set(window.dayOfWeek, [...day, [opens, closes]]);
+    }
+    return undefined;
+  };
+  /** The 400 of a body: what the snapshot's schema rejects plus the rules above, with the fields named. */
+  const invalidFields = (schema: 'CreatePointRequest' | 'UpdatePointRequest', body: unknown) =>
+    [
+      ...new Set([...fieldsOf(validateAgainstSchema(CONTRACT, schema, body)), ...missingFields((body ?? {}) as { schedules?: PointResponse['schedules'] })]),
+    ].sort();
+
   await page.route('http://localhost:8000/**', async (route) => {
     const request = route.request();
     if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS });
@@ -171,10 +350,140 @@ export async function mockBackend(
     const body = request.postDataJSON() as Record<string, unknown> | null;
     const headers = request.headers();
     calls.push({ method: request.method(), path, authorization: headers.authorization, ifMatch: headers['if-match'], body });
+    const refuse = (status: number, payload: unknown) =>
+      route.fulfill({ status, headers: { ...CORS, 'Content-Type': 'application/problem+json' }, body: JSON.stringify(payload) });
     const json = (status: number, payload: unknown, extra: Record<string, string> = {}) =>
       route.fulfill({ status, headers: { ...CORS, 'Content-Type': 'application/json', ...extra }, body: JSON.stringify(payload) });
 
     if (!headers.authorization?.startsWith('Bearer ')) return problem(route, 401, 'Unauthorized');
+    // ms-appointments: any signed-in user reads the points (HU-06), whatever the role.
+    if (path === '/api/v1/donation-points' && request.method() === 'GET') {
+      const problemJson = (status: number, body: unknown, extra: Record<string, string> = {}) =>
+        route.fulfill({ status, headers: { ...CORS, 'Content-Type': 'application/problem+json', ...extra }, body: JSON.stringify(body) });
+
+      if (pointFailures.left > 0) {
+        pointFailures.left -= 1;
+        const { status } = pointFailures;
+        if (status === 401) return route.fulfill({ status, headers: CORS });
+        if (status === 400) return problemJson(status, PROBLEM_INVALID_REQUEST);
+        return problemJson(status, { ...PROBLEM_BUSY, status }, { 'Retry-After': '1' });
+      }
+
+      const query = new URL(request.url()).searchParams;
+      const requested = Number(query.get('page') ?? 0);
+      const size = Number(query.get('size') ?? 20);
+      const invalid = [
+        ...(Number.isInteger(requested) && requested >= 0 && requested <= 10_000 ? [] : ['page']),
+        ...(Number.isInteger(size) && size >= 1 && size <= 50 ? [] : ['size']),
+      ];
+      if (invalid.length > 0) return problemJson(400, { ...PROBLEM_INVALID_REQUEST, fields: invalid });
+
+      if (store) {
+        // Like the API: the points open for booking (active, and for a drive its last day not yet over in Ecuador), by name,
+        // cut in pages of the size asked for.
+        const today = ecuadorDayKey(mockNow);
+        const open = [...store.values()]
+          .map((entry) => entry.point)
+          .filter((point) => point.status === 'ACTIVE' && !(point.validTo && point.validTo < today))
+          .sort((a, b) => a.name.localeCompare(b.name, 'es'));
+        const slice = { page: requested, size, hasNext: (requested + 1) * size < open.length, items: open.slice(requested * size, (requested + 1) * size) };
+        return json(200, slice, pointsAge === undefined ? {} : { 'X-Data-Age': String(pointsAge) });
+      }
+
+      const canonicalSize = pointPages[0]?.size ?? 20;
+      if (size === canonicalSize) {
+        const served = pointPages[requested] ?? { page: requested, size, hasNext: false, items: [] };
+        return json(200, served, pointsAge === undefined ? {} : { 'X-Data-Age': String(pointsAge) });
+      }
+      const items = pointPages.flatMap((entry) => entry.items);
+      const slice = { page: requested, size, hasNext: (requested + 1) * size < items.length, items: items.slice(requested * size, (requested + 1) * size) };
+      return json(200, slice, pointsAge === undefined ? {} : { 'X-Data-Age': String(pointsAge) });
+    }
+    const pointId = /^\/api\/v1\/donation-points\/([^/]+)$/.exec(path)?.[1];
+    if (store && pointId !== undefined && request.method() === 'GET') {
+      const entry = store.get(decodeURIComponent(pointId));
+      // Staff also read the closed ones; for everybody else those answer 404, like "not visible".
+      if (!entry || (entry.point.status !== 'ACTIVE' && !isPointStaff)) {
+        return route.fulfill({
+          status: 404,
+          headers: { ...CORS, 'Content-Type': 'application/problem+json' },
+          body: JSON.stringify(PROBLEM_POINT_NOT_FOUND),
+        });
+      }
+      return json(200, entry.point, { ETag: `"${entry.version}"` });
+    }
+    // ms-appointments: staff create and edit points. Every body is checked against the contract; If-Match is required.
+    if (store && path === '/api/v1/donation-points' && request.method() === 'POST') {
+      if (!isPointStaff) return route.fulfill({ status: 403, headers: CORS });
+      const failure = takeSaveFailureWith(route);
+      if (failure) return failure;
+      const wrong = invalidFields('CreatePointRequest', body);
+      if (wrong.length > 0) return refuse(400, { ...PROBLEM_INVALID_POINT_REQUEST, fields: wrong });
+      const create = body as unknown as CreatePointRequest;
+      const reason = businessReason(create, create.type);
+      if (reason) return refuse(422, { ...PROBLEM_INVALID_POINT, reason });
+      const point: PointResponse = {
+        id: crypto.randomUUID(),
+        name: create.name,
+        address: create.address,
+        lat: create.lat,
+        lon: create.lon,
+        type: create.type,
+        status: 'ACTIVE',
+        ...(create.type === 'TEMPORARY' ? { validFrom: create.validFrom, validTo: create.validTo } : {}),
+        schedules: create.schedules.map(normalizeSchedule),
+        freeSlots: [],
+      };
+      store.set(point.id, { point, version: 0 });
+      if (answerLost) {
+        answerLost = false;
+        return route.abort('failed');
+      }
+      return json(201, point, { ETag: '"0"', Location: `/api/v1/donation-points/${point.id}` });
+    }
+
+    if (store && pointId !== undefined && request.method() === 'PUT') {
+      if (!isPointStaff) return route.fulfill({ status: 403, headers: CORS });
+      const entry = store.get(decodeURIComponent(pointId));
+      if (!entry) return refuse(404, PROBLEM_POINT_NOT_FOUND);
+      const failure = takeSaveFailureWith(route);
+      if (failure) return failure;
+      // The order of the checks, as the service does them: the body (400), then a closed point (422 point-closed, which
+      // never looks at If-Match), then If-Match (428 absent, 412 stale), then the business rules (422 invalid-point).
+      const wrong = invalidFields('UpdatePointRequest', body);
+      if (wrong.length > 0) return refuse(400, { ...PROBLEM_INVALID_POINT_REQUEST, fields: wrong });
+      const update = body as unknown as UpdatePointRequest;
+      if (entry.point.status === 'CLOSED') {
+        // Closing a point that is already closed is idempotent: 200 and the point as it is, whatever If-Match says.
+        if (update.status === 'CLOSED') return json(200, entry.point, { ETag: `"${entry.version}"` });
+        return refuse(422, PROBLEM_POINT_CLOSED);
+      }
+      const ifMatch = headers['if-match'];
+      if (ifMatch === undefined) return refuse(428, PROBLEM_IF_MATCH_REQUIRED);
+      if (ifMatch !== `"${entry.version}"`) return refuse(412, PROBLEM_STALE_POINT);
+      const closing = update.status === 'CLOSED';
+      if (!closing) {
+        const reason = businessReason(update, entry.point.type);
+        if (reason) return refuse(422, { ...PROBLEM_INVALID_POINT, reason });
+      }
+      Object.assign(entry.point, {
+        name: update.name,
+        address: update.address,
+        lat: update.lat,
+        lon: update.lon,
+        status: closing ? 'CLOSED' : 'ACTIVE',
+        schedules: update.schedules.map(normalizeSchedule),
+        freeSlots: closing ? [] : entry.point.freeSlots,
+      });
+      if (entry.point.type === 'TEMPORARY') Object.assign(entry.point, { validFrom: update.validFrom, validTo: update.validTo });
+      entry.version += 1;
+      if (answerLost) {
+        answerLost = false;
+        return route.abort('failed');
+      }
+      return json(200, entry.point, { ETag: `"${entry.version}"` });
+    }
+
     // Donor endpoints reject any token with a staff role, like ms-donors.
     if (roles.some((role) => role !== 'donor')) return problem(route, 403, 'Forbidden');
     if (deleted) return problem(route, 410, 'Gone');
@@ -221,6 +530,40 @@ export async function mockBackend(
       version += 1;
     },
     profile: () => profile,
+    servePoints: (pages) => {
+      pointPages = pages;
+    },
+    failPoints: (status, count = 1) => {
+      pointFailures = { status, left: count };
+    },
+    pointsDataAge: (seconds) => {
+      pointsAge = seconds;
+    },
+    managePoints: (initial = [POINT_FIXED, POINT_TEMPORARY, POINT_NO_SLOTS, POINT_SECOND_PAGE], { now = MOCK_NOW } = {}) => {
+      mockNow = now;
+      store = new Map(initial.map((point) => [point.id, { point: structuredClone(point), version: 0 }]));
+      const entries = store;
+      return {
+        all: () => [...entries.values()].map((entry) => entry.point),
+        setNow: (instant) => {
+          mockNow = instant;
+        },
+        etagOf: (id) => (entries.has(id) ? `"${entries.get(id)!.version}"` : undefined),
+        editElsewhere: (id, changes = {}) => {
+          const entry = entries.get(id);
+          if (!entry) throw new Error(`No point ${id} in the mock`);
+          Object.assign(entry.point, changes);
+          entry.version += 1;
+        },
+        failNextSave: (status, fields = ['name']) => {
+          nextSaveFailure = status;
+          nextSaveFields = fields;
+        },
+        loseNextAnswer: () => {
+          answerLost = true;
+        },
+      };
+    },
     deleted: () => deleted,
     signedIn: () => signedIn,
   };

@@ -1,0 +1,154 @@
+/*
+ * Donation points (HU-06, YAW-238). Layout only: the frame comes from donor.css, the cards, buttons and states from
+ * ../ui/ui.css, colours and spacing from tokens. Mobile first: one column at 360 px, nothing wider than the viewport.
+ */
+
+.points-list {
+  display: grid;
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.points-list > li {
+  min-width: 0;
+}
+
+.point .ui-card__heading {
+  overflow-wrap: anywhere;
+}
+
+/* The heading takes the focus after "Cargar más": show where it is, but only for the programmatic focus. */
+.point .ui-card__heading:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.point__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  margin: 0 0 var(--space-2);
+  font-size: var(--step--1);
+  color: var(--text-muted);
+}
+
+/* "Fijo" and "Temporal" are told apart by their words, not by colour. */
+.point__type {
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.75rem;
+  padding: 0 var(--space-3);
+  font-weight: 650;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-full);
+}
+
+.point__address {
+  margin: 0 0 var(--space-3);
+  overflow-wrap: anywhere;
+}
+
+.point__subtitle {
+  margin: var(--space-4) 0 var(--space-2);
+  font-size: var(--step-0);
+}
+
+.point__schedule {
+  margin: 0;
+}
+
+.point__schedule > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  padding: var(--space-2) 0;
+  border-top: 1px solid var(--border);
+}
+
+.point__schedule > div:first-child {
+  border-top: 0;
+}
+
+.point__schedule dt {
+  flex: 0 0 11rem;
+  max-width: 100%;
+  font-weight: 650;
+}
+
+.point__schedule dd {
+  flex: 1 1 10rem;
+  margin: 0;
+}
+
+.point__days,
+.point__slots {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.point__days {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.point__day {
+  display: block;
+  margin-bottom: var(--space-1);
+  font-weight: 650;
+}
+
+/* Plain rows of text ("08:00  3 cupos"): nothing here can be pressed yet (booking is YAW-239), so no pill, no border. */
+.point__slots {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
+  gap: var(--space-1) var(--space-4);
+}
+
+.point__slots > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.point__time {
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.point__seats {
+  font-size: var(--step--1);
+  color: var(--text-muted);
+}
+
+.point__directions {
+  margin: var(--space-4) 0 0;
+}
+
+/* The message that takes the focus after "Cargar más" when there is no new point: show where it is. */
+.points-status {
+  margin: 0;
+}
+
+.points-status:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.points-more {
+  display: flex;
+  justify-content: center;
+}
+
+@media (min-width: 40rem) {
+  .points-more > .ui-button {
+    min-width: 14rem;
+  }
+}

@@ -4,9 +4,12 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./pointDraft": "./src/pointDraft.ts",
+    "./testing": "./src/testing/appointmentsFixtures.ts"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json"
-  }
+    "build": "tsc -p tsconfig.json && tsc -p tsconfig.test.json"
+  },
+  "sideEffects": false
 }

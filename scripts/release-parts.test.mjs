@@ -497,6 +497,7 @@ describe('test-suites.sh', () => {
 
   it.each([
     [['shared/src/api.ts'], ['unit', 'functional'], '--project shared', '--project shared-functional'],
+    [['contracts/ms-appointments.openapi.yaml'], ['unit'], '--project shared', undefined],
     [['desktop/src/main.js'], ['unit', 'e2e-desktop'], '--project desktop', undefined],
     [['scripts/target.mjs'], ['unit'], '--project scripts', undefined],
     [['.github/workflows/ci.yml'], ['unit'], '--project scripts', undefined],

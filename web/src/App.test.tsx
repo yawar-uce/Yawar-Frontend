@@ -411,6 +411,21 @@ describe('App', () => {
     expect(await heading('Acceso no autorizado')).toBeDefined();
   });
 
+  it.each(['donor', 'recruitment', 'logistics', 'hospital', 'administrator', 'auditor'] as const)(
+    'opens the donation points to the %s role',
+    async (role) => {
+      renderApp('/donor/points', signedIn(role));
+
+      expect(await heading('Puntos de donación')).toBeDefined();
+    },
+  );
+
+  it('asks a visitor to sign in before showing the donation points', async () => {
+    renderApp('/donor/points', anonymous);
+
+    expect(await heading('Inicia sesión para continuar')).toBeDefined();
+  });
+
   it('lets staff into the panel of their role', async () => {
     renderApp('/staff', signedIn('auditor'));
 
@@ -428,7 +443,7 @@ describe('App', () => {
   it.each(ROLES)('opens every link of the %s dashboard on a registered route', async (role) => {
     const linked = DASHBOARD_CARDS[role].filter((card) => card.to);
     // Pin the count: when a staff card gains a link this fails until its route is registered and listed here.
-    expect(linked).toHaveLength(role === 'donor' ? 4 : 0);
+    expect(linked).toHaveLength(role === 'donor' ? 5 : role === 'recruitment' || role === 'administrator' ? 1 : 0);
     for (const card of linked) {
       renderApp(card.to!, signedIn(role));
 

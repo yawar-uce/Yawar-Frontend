@@ -90,6 +90,7 @@ export const DASHBOARD_CARDS: Readonly<Record<Role, readonly DashboardCard[]>> =
       title: 'Puntos de donación',
       description: 'Mira los puntos fijos y temporales con sus horarios y cupos.',
       icon: MapPin,
+      to: '/donor/points',
     },
     // HU-07, HU-08
     {
@@ -106,6 +107,7 @@ export const DASHBOARD_CARDS: Readonly<Record<Role, readonly DashboardCard[]>> =
       title: 'Puntos de donación',
       description: 'Crea y gestiona puntos fijos y jornadas temporales.',
       icon: MapPin,
+      to: '/staff/points',
     },
     // HU-11
     {
@@ -189,6 +191,14 @@ export const DASHBOARD_CARDS: Readonly<Record<Role, readonly DashboardCard[]>> =
       title: 'Umbrales de existencias',
       description: 'Define el mínimo de unidades por tipo de sangre y sede.',
       icon: SlidersHorizontal,
+    },
+    // HU-10: the API lets the administrator create, edit and close the donation points too.
+    {
+      id: 'points',
+      title: 'Puntos de donación',
+      description: 'Crea y gestiona puntos fijos y jornadas temporales.',
+      icon: MapPin,
+      to: '/staff/points',
     },
   ],
   auditor: [

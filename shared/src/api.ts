@@ -4,6 +4,14 @@ export interface ProblemDetail {
   title?: string;
   status?: number;
   detail?: string;
+  /** Path of the request. */
+  instance?: string;
+  /** `invalid-request` only: the names of the invalid fields or parameters. */
+  fields?: string[];
+  /** `invalid-point` only: the business rule that failed (English, for logs, not for users). */
+  reason?: string;
+  /** `not-eligible` only: first local day (yyyy-mm-dd) the donor can book for. */
+  nextEligibleDate?: string;
 }
 
 export interface ApiClientOptions {
@@ -47,13 +55,22 @@ export interface DownloadOptions {
 export class ApiError extends Error {
   readonly status: number;
   readonly problem?: ProblemDetail;
+  /** Seconds from the Retry-After header (409 donor-not-ready, 503 busy-try-again); undefined when absent. */
+  readonly retryAfterSeconds?: number;
 
-  constructor(status: number, problem?: ProblemDetail) {
+  constructor(status: number, problem?: ProblemDetail, retryAfterSeconds?: number) {
     super(problem?.title ?? `API request failed with status ${status}`);
     this.name = 'ApiError';
     this.status = status;
     this.problem = problem;
+    this.retryAfterSeconds = retryAfterSeconds;
   }
+}
+
+/** Retry-After as a number of seconds; the HTTP-date form and anything else unusable give undefined. */
+function retryAfterOf(header: string | null): number | undefined {
+  if (header === null || !/^\s*\d+\s*$/.test(header)) return undefined;
+  return Number(header);
 }
 
 /**
@@ -83,6 +100,27 @@ export function fileNameFromContentDisposition(header: string | null): string | 
   return safe;
 }
 
+/**
+ * The signal of a request: the caller's (to cancel it) together with the timeout, so a caller-provided signal never
+ * removes the time limit. AbortSignal.any is missing before Chrome 116, Firefox 124 and Safari 17.4, so those get an
+ * equivalent signal wired by hand.
+ */
+export function requestSignal(timeoutMs: number, signal?: AbortSignal): AbortSignal {
+  const timeout = AbortSignal.timeout(timeoutMs);
+  if (signal === undefined) return timeout;
+  if (typeof AbortSignal.any === 'function') return AbortSignal.any([signal, timeout]);
+
+  const controller = new AbortController();
+  for (const source of [signal, timeout]) {
+    if (source.aborted) {
+      controller.abort(source.reason);
+      break;
+    }
+    source.addEventListener('abort', () => controller.abort(source.reason), { once: true });
+  }
+  return controller.signal;
+}
+
 export function createApiClient({
   baseUrl,
   getToken,
@@ -109,7 +147,7 @@ export function createApiClient({
         method,
         headers,
         body: body === undefined ? undefined : JSON.stringify(body),
-        signal: signal ?? AbortSignal.timeout(timeoutMs),
+        signal: requestSignal(timeoutMs, signal),
       });
     } catch {
       throw new ApiError(0);
@@ -118,7 +156,11 @@ export function createApiClient({
     if (!response.ok) {
       const isJson = response.headers.get('Content-Type')?.includes('json') ?? false;
       const problem: unknown = isJson ? await response.json().catch(() => undefined) : undefined;
-      throw new ApiError(response.status, problem as ProblemDetail | undefined);
+      throw new ApiError(
+        response.status,
+        problem as ProblemDetail | undefined,
+        retryAfterOf(response.headers.get('Retry-After')),
+      );
     }
     return response;
   }

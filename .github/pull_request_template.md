@@ -65,6 +65,7 @@ gitleaks:     no leaks found
 - [ ] One task only in this PR
 - [ ] Unit and functional tests added or updated; coverage ≥ 70 % (V-01)
 - [ ] OpenAPI/AsyncAPI updated if contracts changed (V-02)
+- [ ] `npm run contracts:check` OK when `contracts/` or the shared client changed (`-- --strict` with the backend checkout)
 - [ ] No HIGH/CRITICAL Trivy findings (V-03); gitleaks clean
 - [ ] No secrets, no real personal data, only `*.example` env files
 - [ ] README / docs / CHANGELOG updated

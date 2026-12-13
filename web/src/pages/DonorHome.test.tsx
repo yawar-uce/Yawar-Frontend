@@ -165,12 +165,19 @@ describe('DonorHome dashboard', () => {
     renderHome(() => Response.json(profile));
     await screen.findByRole('listitem');
 
-    for (const name of ['Puntos de donación', 'Mis citas']) {
+    for (const name of ['Mis citas']) {
       expect(screen.getByRole('heading', { level: 2, name })).toBeDefined();
       expect(screen.queryByRole('link', { name })).toBeNull();
       expect(screen.queryByRole('button', { name })).toBeNull();
     }
-    expect(screen.getAllByText('Próximamente')).toHaveLength(2);
+    expect(screen.getAllByText('Próximamente')).toHaveLength(1);
+  });
+
+  it('links the donation points card to its screen', async () => {
+    renderHome(() => Response.json(profile));
+    await screen.findByRole('listitem');
+
+    expect(screen.getByRole('link', { name: 'Puntos de donación' }).getAttribute('href')).toBe('/donor/points');
   });
 
   it('shows no cards while the profile loads or when it fails', async () => {

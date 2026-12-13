@@ -521,10 +521,15 @@ body.ui-modal-open {
 }
 
 /* `color` is re-stated so the legacy `button:hover` rule (white on accent) never wins. */
-.ui-modal__close:hover {
+.ui-modal__close:hover:not(:disabled) {
   color: var(--text);
   background: var(--bg);
   border-color: var(--border-strong);
+}
+
+.ui-modal__close:disabled {
+  color: var(--text-muted);
+  cursor: not-allowed;
 }
 
 /* ---------- Empty, loading and error states ---------- */
