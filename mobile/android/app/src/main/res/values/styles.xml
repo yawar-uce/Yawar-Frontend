@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <!--
+        Theme of the app. DayNight: it follows the SYSTEM night mode (the phone's setting), so the splash screen, the window
+        and the WebView before it paints take the colour of the page (the bg token of the web app) in the phone's theme. Only
+        the system bars follow the theme the donor chose in the web app: AppThemePlugin repaints them once the shell tells it.
+    -->
+    <style name="AppTheme" parent="Theme.AppCompat.DayNight.NoActionBar">
+        <item name="android:windowBackground">@color/yawar_bg</item>
+        <item name="android:statusBarColor">@color/yawar_bg</item>
+        <item name="android:navigationBarColor">@color/yawar_bg</item>
+    </style>
+
+    <!-- The theme that Capacitor sets on the activity once it has started. -->
+    <style name="AppTheme.NoActionBar" parent="AppTheme">
+        <item name="windowActionBar">false</item>
+        <item name="windowNoTitle">true</item>
+    </style>
+
+    <!--
+        The splash screen: Android 12 and newer show it from the system, Android 7 to 11 through the compat library
+        (installSplashScreen in MainActivity). The isotype on the colour of the page, light and dark by values-night.
+    -->
+    <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/yawar_bg</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_icon</item>
+        <item name="postSplashScreenTheme">@style/AppTheme.NoActionBar</item>
+    </style>
+</resources>
