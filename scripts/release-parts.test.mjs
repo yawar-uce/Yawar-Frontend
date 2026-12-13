@@ -222,13 +222,13 @@ describe('ci-plan.sh', () => {
     expect(outputs).toMatchObject({ turbo_args: '--filter=@yawar/shared' });
   });
 
-  it('a part with shared and desktop plans only their tests: no web screens, no e2e of web, no load', () => {
+  it('a part with shared and desktop plans their tests and, for the app, the screens it shows and the load of the web it loads', () => {
     const { outputs } = part(1, ['package.json', 'shared/src/a.ts', 'desktop/src/b.js']);
-    expect(suitesOf(outputs)).toEqual(['unit', 'functional', 'e2e-desktop']);
+    expect(suitesOf(outputs)).toEqual(['unit', 'functional', 'e2e-desktop', 'load']);
     const [unit, functional] = entries(outputs, 'test');
     expect(unit).toMatchObject({ flags: '--project shared --project desktop --project scripts', coverage: false });
-    expect(functional.flags).toBe('--project shared-functional');
-    expect(Object.keys(JSON.parse(outputs.not_applicable))).toEqual(['load']);
+    expect(functional.flags).toBe('--project web-screens --project shared-functional');
+    expect(Object.keys(JSON.parse(outputs.not_applicable))).toEqual([]);
   });
 
   it('a part with web plans the web suites, and the load test only with the files of the web image', () => {
@@ -242,11 +242,12 @@ describe('ci-plan.sh', () => {
     expect(JSON.parse(withImage.outputs.not_applicable)).toEqual({});
   });
 
-  it('a part with only mobile plans the unit tests of the mobile project and the e2e of mobile', () => {
+  it('a part with only mobile plans the four kinds of tests: unit of mobile, the screens, the e2e of mobile and the load', () => {
     const { outputs } = part(4, ['mobile/src/a.ts']);
-    expect(suitesOf(outputs)).toEqual(['unit', 'e2e-mobile']);
+    expect(suitesOf(outputs)).toEqual(['unit', 'functional', 'e2e-mobile', 'load']);
     expect(entries(outputs, 'test')[0]).toMatchObject({ suite: 'unit', flags: '--project mobile', coverage: false });
-    expect(Object.keys(JSON.parse(outputs.not_applicable))).toEqual(['functional', 'load']);
+    expect(entries(outputs, 'test')[1].flags).toBe('--project web-screens');
+    expect(Object.keys(JSON.parse(outputs.not_applicable))).toEqual([]);
   });
 
   it('a part brings a build job only for the app it brings, on the system that builds it', () => {
@@ -266,7 +267,7 @@ describe('ci-plan.sh', () => {
 
   it('the plan names the kind of each suite so its check is "Results / <report>"', () => {
     const { outputs } = part(5, ['web/src/a.ts', 'desktop/src/a.js', 'mobile/src/a.ts']);
-    expect(entries(outputs, 'test').map((entry) => entry.report)).toEqual(['unit', 'functional', 'e2e web', 'e2e desktop', 'e2e mobile']);
+    expect(entries(outputs, 'test').map((entry) => entry.report)).toEqual(['unit', 'functional', 'e2e web', 'e2e desktop', 'e2e mobile', 'load (k6)']);
   });
 
   it('the last part (qa -> production) is a normal promotion that builds what it touches', () => {
@@ -283,7 +284,7 @@ describe('ci-plan.sh', () => {
       build_desktop: 'false',
       turbo_args: '--filter=@yawar/web --filter=@yawar/mobile',
     });
-    expect(suitesOf(outputs)).toEqual(['unit', 'functional', 'e2e-web', 'e2e-mobile']);
+    expect(suitesOf(outputs)).toEqual(['unit', 'functional', 'e2e-web', 'e2e-mobile', 'load']);
   });
 
   it.each(['completed failure', 'in_progress null', 'null null', ''])('fails when a workflow of qa is %j', (answer) => {
@@ -378,14 +379,14 @@ describe('release-part.sh', () => {
       env: { ...process.env, ...identity, QA_REF: 'big', PRODUCTION_REF: 'production', NO_FETCH: '1', MERGED_PARTS: '0', ...env },
     });
 
-  it('cuts the 159 files into 3 parts, one per app, the last one with mobile', () => {
+  it('cuts the 159 files into 3 parts, one per app: web, mobile and desktop, the last one', () => {
     qaWith('big', big);
     const result = script(['--list']);
     expect(result.status, result.stderr).toBe(0);
     expect(result.stdout.trim().split('\n')).toEqual([
-      'part 1 of 3: 48 files, CI and config, shared and desktop',
-      'part 2 of 3: 48 files, web',
-      'part 3 of 3: 63 files, mobile (the qa -> production pull request)',
+      'part 1 of 3: 84 files, web (CI and config, shared and web)',
+      'part 2 of 3: 63 files, mobile',
+      'part 3 of 3: 12 files, desktop (the qa -> production pull request)',
     ]);
   });
 
@@ -396,48 +397,62 @@ describe('release-part.sh', () => {
       fill('mobile/src', 5);
     });
     expect(script(['--list'], { QA_REF: 'many' }).stdout.trim().split('\n')).toEqual([
-      'part 1 of 2: 121 files, web and other files',
+      'part 1 of 2: 121 files, web (web and other files)',
       'part 2 of 2: 5 files, mobile (the qa -> production pull request)',
     ]);
   });
 
-  it('after part 1 is merged the next part is web, and a late file of CI goes up with it', () => {
+  it('numbers the parts after the ones already merged, and a late file of CI goes up with web', () => {
     qaWith('late', () => {
       write('late.json', 'late\n');
       fill('web/src', 3);
       fill('mobile/src', 2);
     });
-    expect(script(['--list'], { QA_REF: 'late', MERGED_PARTS: '1' }).stdout.trim().split('\n')).toEqual([
-      'part 2 of 3: 4 files, CI and config and web',
-      'part 3 of 3: 2 files, mobile (the qa -> production pull request)',
+    expect(script(['--list'], { QA_REF: 'late', MERGED_PARTS: '2' }).stdout.trim().split('\n')).toEqual([
+      'part 3 of 4: 4 files, web (CI and config and web)',
+      'part 4 of 4: 2 files, mobile (the qa -> production pull request)',
     ]);
   });
 
-  it('prepares part 1: a branch from production with CI, shared and desktop, identical to qa', () => {
+  it('prepares part 1: a branch from production with web, CI and shared, identical to qa', () => {
     qaWith('big', big);
     const result = script([]);
     expect(result.status, result.stderr).toBe(0);
     expect(git('branch', '--show-current')).toBe('release/production-1');
     const files = git('diff', '--name-only', 'production', 'HEAD').split('\n');
-    expect(files).toHaveLength(48);
-    expect(files.filter((file) => file.startsWith('desktop/'))).toHaveLength(12);
+    expect(files).toHaveLength(84);
+    expect(files.filter((file) => file.startsWith('web/'))).toHaveLength(48);
     expect(files.filter((file) => file.startsWith('shared/'))).toHaveLength(9);
-    expect(files.filter((file) => file.startsWith('web/') || file.startsWith('mobile/'))).toHaveLength(0);
+    expect(files.filter((file) => file.startsWith('desktop/') || file.startsWith('mobile/'))).toHaveLength(0);
     expect(() => git('diff', '--quiet', 'big', 'HEAD', '--', ...files)).not.toThrow();
     const subject = git('log', '-1', '--format=%s');
-    expect(subject).toBe('🚀 release(production): part 1 of 3 — CI and config, shared and desktop');
+    expect(subject).toBe('🚀 release(production): part 1 of 3 — web');
     expect([...subject].length).toBeLessThanOrEqual(72);
   });
 
-  it('refuses a part out of turn and a branch that exists', () => {
+  it('prepares the parts that are branches at the same time, and refuses the last one and a branch that exists', () => {
     qaWith('big', big);
-    expect(script(['3']).stderr).toContain('part 3 is not next');
+    try {
+      git('branch', '-q', '-D', 'release/production-2');
+    } catch {
+      // not there yet
+    }
+    expect(script(['3']).stderr).toContain('is the last one');
+    expect(script(['7']).stderr).toContain('is not one of the parts left');
+    const mobile = script(['2']);
+    expect(mobile.status, mobile.stderr).toBe(0);
+    expect(git('log', '-1', '--format=%s')).toBe('🚀 release(production): part 2 of 3 — mobile');
+    const files = git('diff', '--name-only', 'production', 'HEAD').split('\n');
+    expect(files).toHaveLength(63);
+    expect(files.every((file) => file.startsWith('mobile/'))).toBe(true);
     expect(script([]).status).toBe(0);
+    expect(git('branch', '--show-current')).toBe('release/production-1');
     git('switch', '-q', 'production');
     expect(script([]).stderr).toContain('already exists');
+    git('branch', '-q', '-D', 'release/production-2');
   });
 
-  it('with only mobile left, everything is the qa -> production pull request', () => {
+  it('with only one app left, everything is the qa -> production pull request', () => {
     qaWith('small', () => fill('mobile/src', 50));
     const result = script([], { QA_REF: 'small' });
     expect(result.status).toBe(1);
@@ -502,13 +517,13 @@ describe('test-suites.sh', () => {
   it.each([
     [['shared/src/api.ts'], ['unit', 'functional'], '--project shared', '--project shared-functional'],
     [['contracts/ms-appointments.openapi.yaml'], ['unit'], '--project shared', undefined],
-    [['desktop/src/main.js'], ['unit', 'e2e-desktop'], '--project desktop', undefined],
+    [['desktop/src/main.js'], ['unit', 'functional', 'e2e-desktop', 'load'], '--project desktop', '--project web-screens'],
     [['scripts/target.mjs'], ['unit'], '--project scripts', undefined],
     [['.github/workflows/ci.yml'], ['unit'], '--project scripts', undefined],
     [['package.json'], ['unit'], '--project scripts', undefined],
     [['web/src/a.ts'], ['unit', 'functional', 'e2e-web'], '--project web-logic', '--project web-screens'],
-    [['mobile/src/a.ts'], ['unit', 'e2e-mobile'], '--project mobile', undefined],
-    [['mobile/shell/backButton.js', 'desktop/src/main.js'], ['unit', 'e2e-desktop', 'e2e-mobile'], '--project desktop --project mobile', undefined],
+    [['mobile/src/a.ts'], ['unit', 'functional', 'e2e-mobile', 'load'], '--project mobile', '--project web-screens'],
+    [['mobile/shell/backButton.js', 'desktop/src/main.js'], ['unit', 'functional', 'e2e-desktop', 'e2e-mobile', 'load'], '--project desktop --project mobile', '--project web-screens'],
   ])('the code of %j asks only for %j', (files, expected, unitFlags, functionalFlags) => {
     const plan = suites(files);
     expect(names(plan)).toEqual(expected);
@@ -558,14 +573,13 @@ describe('test-evidence.sh', () => {
   };
 
   it('counts the tests that were executed and gives the reason of each kind that does not apply', () => {
-    const table = evidence(['shared/src/api.ts', 'desktop/src/main.js'], {
+    const table = evidence(['shared/src/api.ts', 'scripts/target.mjs'], {
       unit: '82 passed, 0 failed and 1 skipped',
       functional: '14 passed, 0 failed and 0 skipped',
-      'e2e desktop': '3 passed, 0 failed and 0 skipped',
     });
     expect(table).toContain('| unit | executed, 83 tests (0 failed, 1 skipped) |');
     expect(table).toContain('| functional | executed, 14 tests (0 failed, 0 skipped) |');
-    expect(table).toContain('| e2e | desktop: executed, 3 tests (0 failed, 0 skipped) |');
+    expect(table).toMatch(/\| e2e \| not applicable: the part brings no web, desktop or mobile app/);
     expect(table).toMatch(/\| load \(k6\) \| not applicable: the part does not bring web\/Dockerfile with web\/nginx\.conf/);
   });
 

@@ -112,8 +112,8 @@ The same code runs in both; only the configuration changes.
 | Where to download the apps | artifacts of the run | the GitHub Release |
 
 No production build talks to qa. Each lab session needs `make aws-secrets ENV=qa` (or `ENV=production`) in
-Yawar-Backend. The first promotion to `production` goes in three pull requests (CI, `shared` and desktop; `web`;
-and mobile as `qa → production`), described in [docs/BRANCHING.md](docs/BRANCHING.md).
+Yawar-Backend. The first promotion to `production` goes in three pull requests, one per app (web, with CI and
+`shared`; mobile; and desktop as `qa → production`), described in [docs/BRANCHING.md](docs/BRANCHING.md).
 
 ## Workflow
 See [docs/BRANCHING.md](docs/BRANCHING.md): `feature/YAW-xx` → `dev` → `qa` → `production`.
