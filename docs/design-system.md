@@ -528,10 +528,15 @@ Profile, edit profile, consents, export, delete account and sign-up are built wi
 - Page frame: `<div className="donor-page">` (one column, the grid gap sets the rhythm). The h1 keeps focus on arrival.
 - Copy that was added (everything else is unchanged): the `ErrorState` titles "No pudimos cargar tu perfil" (profile
   and edit-profile screens) and the `ErrorState` default "No pudimos cargar la información" (consents screen).
-- Labels and error ids did not change: a required control keeps the "*" in its label (explained by a note above the
-  form) and the native `required`, instead of the "(obligatorio)" marker of `Field`, so accessible names stay the
-  same. Both sex radios are `required`, and the birth date has `autoComplete="bday"`. Control ids are now the field
-  names, so the error id is `<name>-error`.
+- Progressive profile (RF-03, RN-11; the contract of `PUT /donors/me` says "Nothing is mandatory to save"): the edit form
+  never blocks a save for a missing field. Birth date and sex carry the hint «Necesario para registrar una
+  donación.» (linked with `aria-describedby`) and are **not** `required`, natively or by ARIA; a donor who signed up with
+  Google can save only a phone, only the point, or nothing. Only the format of what was typed is checked (a date that
+  does not exist or is in the future, weight, phone, Telegram), and an empty birth date or sex travels as `null`, never
+  `''`. A date control with a partial or impossible entry reports `''` too, but with `validity.badInput`: that is an
+  error («Escribe una fecha válida.», with focus), never a null that would wipe the stored date. The server stays the
+  authority on what it accepts. The birth date has `autoComplete="bday"`. Control ids are the
+  field names, so the error id is `<name>-error` and the hint id `<name>-hint`.
 - Layout change: on the profile screen the actions (edit, consents, export) sit below the profile data, and
   "Eliminar mi cuenta" is a `danger` `ButtonLink`.
 - Radio buttons and checkboxes use `.choice` (`.choice--check` for a checkbox). The native input stays visible
@@ -576,6 +581,47 @@ here (next section, YAW-239).
   `shared/src/appointments.contract.test.ts` validates against `contracts/ms-appointments.openapi.yaml`. The mock reads
   `page` and `size` and answers 400 `invalid-request` for a size outside 1 to 50, like the gateway. It also checks reflow
   at 320 px and the text spacing of WCAG 1.4.12.
+
+### Preferred donation point (`/donor/profile/edit`, `/donor/profile`, `/donor/points`, RF-09, HU-04, YAW-248)
+
+The donor chooses the point they usually donate at. Code: `preferredPointView.ts` (texts and states), `usePointCatalog.ts`
+(`usePointCatalog`: every open point, for the selector; `useSavedPoint`: one point by its id, for the read view), `@yawar/shared/preferredPoint` (all pages, the choices,
+the order), the field in `profileForm.ts`, the selector in `DonorProfileEdit.tsx`, the line in `DonorProfile.tsx` and the mark
+in `DonorPoints.tsx`. Contract: `PUT /donors/me` takes the whole profile with `If-Match` ("a field left out or null is
+cleared"), so the form always sends the point it holds (the id, or `null` for «Sin preferencia»); `GET /donors/me` returns only
+`preferredPointId`, never a name.
+
+- Selector: a native `Select` labelled «Punto de donación preferido», first option «Sin preferencia», then every open point as
+  «Nombre · dirección» (all pages of `GET /donation-points`, 50 at a time). It is optional and never blocks saving: the
+  progressive profile (RF-03, RN-11) asks for nothing to save: birth date and sex are needed only for the first donation.
+- States, none of them blocking: loading is a note under the control («Cargando los puntos de donación…»); no open points is a
+  note («Ahora no hay puntos de donación abiertos…»); a failed read is a static warning `Alert` (not a live region) with
+  «Reintentar cargar los puntos», and the select keeps «Sin preferencia» and the saved point.
+- The select never shows «Sin preferencia» while the form holds another point: a point the donor chose that a later read of the
+  list no longer has stays as an option under the name it had when it was chosen («Nombre · dirección (ya no disponible)»,
+  with a note), exactly as the saved one does.
+- A saved point that is not listed (closed, a drive that ended) stays as an option: «Punto guardado (ya no disponible)», with
+  a note. The API cannot name it (the list has open points only, and a closed one is 404), so no name is invented. While the
+  list loads, or when it failed, the option is «Punto guardado». Saving another field sends the same id back.
+- A 400 whose fields name `preferredPointId` (read from the top level or from `properties`, where the ms-donors schema puts
+  them) is said at the field, and the focus moves there in a layout effect, once the error is in the page (so the control is
+  read together with its message). The contract documents no check of the point (contracts/README.md, ms-donors questions).
+- A 412 reloads the profile and keeps what the donor changed on top of the fresh version (`editedFields`): the typed text and the
+  chosen point survive the reload, every field the donor did not touch shows what changed elsewhere, and the warning says
+  «Mantuvimos los cambios que habías hecho». Saving again sends them with the new ETag. (Before, the form came back with only the
+  server's values and the donor typed everything again.)
+- Read view («Mi perfil»): the name and the address of the point from one `GET /donation-points/{id}` (never every page of the
+  list), «Sin preferencia», «Punto guardado (ya no disponible)» when that read answers 404 (a closed point or a drive that
+  ended), or «Punto guardado (no pudimos cargar su nombre)» for any other failure.
+- «Puntos de donación»: for a donor the preferred point is listed first with «Tu punto preferido» (a star icon and the words,
+  inside its card). A point that is not on the loaded pages is read by its id; a closed one (404) or a failed read is simply
+  not shown. The mark is not a live region.
+- Tests: unit and functional (`preferredPointView`, `DonorProfileEditPoint`, `DonorProfilePoint`, `DonorPointsPreferred`, in
+  `shared` the catalog and the choices) and `web/e2e-mock/preferredPoint.mock.spec.ts`: choose, change, clear, a point that is
+  no longer open, a refused point, 412 (the choice is kept), the read view with its one read, a failing selector that still
+  saves, a Google donor with an empty profile who saves the point alone (one PUT whose members are all null but the point, and
+  success), keyboard, axe in both themes and 320/360 px. The
+  mock checks the PUT body and every profile it answers against `contracts/ms-donors.openapi.yaml`.
 
 ### Booking (`/donor/points`, HU-07, YAW-239)
 
@@ -792,6 +838,21 @@ dashboard links here.
 Open questions of this screen are in `contracts/README.md` (identifying the donor without names, who sets NO_SHOW, the
 administrator reading the list, the date window near midnight). The API has no operation to confirm the blood type or complete
 the donor's data at intake (HU-11 scenario 2, HU-03 scenario 3): the screen says the donor completes the profile in Yawar.
+
+### Contract guard of the mock e2e (YAW-248)
+
+Every mock spec takes `test` from `web/e2e-mock/fixtures.ts` (the desktop and mobile shells import it from
+`../../web/e2e-mock/fixtures`). It adds an automatic fixture: after each test it asserts that nothing the simulated
+backends served or received breaks its OpenAPI snapshot (`reportViolation` in `contractGuard.ts`, called by
+`mockBackend.ts` and `appointmentsBackend.ts`, including the pages and points the mock serves). A violation fails the test
+even when the screen looked right. ESLint forbids importing `test` from `@playwright/test` in the three `e2e-mock`
+folders, by name, as the default import or through a namespace import (`scripts/mock-import-rule.test.mjs` pins it); the
+fixtures file and `*.tmp.*` scratch files are the exceptions, and `playwright.mock.config.ts` does not run `*.tmp.*`.
+The fixture also fails a test that STARTS with a violation already pending (a late request of the previous test in the
+same worker) and, before its final check, removes the routes and waits for the handlers in flight
+(`page.unrouteAll({ behavior: 'wait' })`, bounded to 2 s because a handler that is stuck on purpose, like the Keycloak that never answers, never settles), so nothing can report after the check. The only gap let through is the `null` the ms-donors snapshot leaves out of the `sex`, `preferredChannel` and
+`bloodType` enums; `assertEnumNullGapStillOpen` throws when the snapshot lists null there, so the filter cannot outlive
+the gap.
 
 ## 13. Visual regression
 

@@ -33,6 +33,19 @@ export function problemCode(type: string | undefined): string | undefined {
 
 const text = (value: unknown) => (typeof value === 'string' && value !== '' ? value : undefined);
 
+const names = (value: unknown): string[] => (Array.isArray(value) ? value.filter((field): field is string => typeof field === 'string') : []);
+
+/**
+ * The invalid fields: at the top level (ms-appointments) or under `properties` (where the schema of ms-donors declares its
+ * extra members; ProblemDetail does not model it because ms-appointments has no such member).
+ */
+function fieldsOf(body: Partial<ProblemDetail>): string[] {
+  const top = names(body.fields);
+  if (top.length > 0) return top;
+  const { properties } = body as { properties?: unknown };
+  return names(properties !== null && typeof properties === 'object' ? (properties as { fields?: unknown }).fields : undefined);
+}
+
 /**
  * Reads any error thrown by the API client. An ApiError with an `application/problem+json` body gives its code and
  * fields; anything else (no body, a body of another shape, a network failure, a programming error) gives a generic
@@ -47,7 +60,7 @@ export function parseProblem(error: unknown): ParsedProblem {
     code: problemCode(text(body.type)),
     title: text(body.title),
     detail: text(body.detail),
-    fields: Array.isArray(body.fields) ? body.fields.filter((field): field is string => typeof field === 'string') : [],
+    fields: fieldsOf(body),
     reason: text(body.reason),
     nextEligibleDate: text(body.nextEligibleDate),
     retryAfterSeconds: error.retryAfterSeconds,

@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
+import { test } from './fixtures';
 import { mockBackend } from './mockBackend';
 
 // Visual regression of the main screens (YAW-247), with Keycloak and the API simulated (see mockBackend.ts).

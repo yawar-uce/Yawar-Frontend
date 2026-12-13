@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
+import { test } from './fixtures';
 import { mockBackend } from './mockBackend';
 
 // The theme selector of the header (YAW-247) with the API and Keycloak simulated (see mockBackend.ts).

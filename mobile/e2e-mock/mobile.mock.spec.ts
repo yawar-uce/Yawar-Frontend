@@ -1,4 +1,5 @@
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
+import { test } from '../../web/e2e-mock/fixtures';
 import { mockBackend } from '../../web/e2e-mock/mockBackend';
 
 // The bundle of the Android app in a phone profile, with Keycloak and the API simulated (see web/e2e-mock/mockBackend.ts).
@@ -37,7 +38,7 @@ test('the profile is completed and saved with its ETag', async ({ page }) => {
   await page.goto('/donor/profile/edit');
   await page.getByRole('main').getByRole('button', { name: 'Iniciar sesión' }).click();
 
-  await page.getByLabel('Fecha de nacimiento *').fill('1995-03-07');
+  await page.getByLabel('Fecha de nacimiento').fill('1995-03-07');
   await page.getByLabel('Femenino').check();
   await page.getByRole('button', { name: 'Guardar cambios' }).click();
 

@@ -63,9 +63,10 @@ export interface DeleteAccountRequest {
 
 /**
  * Starting point of an edit. The PUT replaces the whole profile, so every field of the current profile is
- * copied: the ones the form does not edit (blood type, preferred point) must not be erased.
+ * copied: the ones the form does not edit (blood type, preferred point) must not be erased. The type is `Required`, so the
+ * compiler fails when a member is added to `UpdateDonorRequest` and not copied here (a full replace must never drop one).
  */
-export function toUpdateRequest(profile: DonorResponse): UpdateDonorRequest {
+export function toUpdateRequest(profile: DonorResponse): Required<UpdateDonorRequest> {
   return {
     birthDate: profile.birthDate,
     sex: profile.sex,

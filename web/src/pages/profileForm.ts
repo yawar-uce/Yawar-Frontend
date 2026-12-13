@@ -14,6 +14,8 @@ export interface ProfileFormValues {
   phone: string;
   telegramUsername: string;
   preferredChannel: PreferredChannel | '';
+  /** The id of the preferred donation point; '' for none. The selector never blocks the rest of the profile. */
+  preferredPointId: string;
 }
 
 export type FieldName = keyof ProfileFormValues;
@@ -27,6 +29,7 @@ export const FIELD_ORDER: readonly FieldName[] = [
   'phone',
   'telegramUsername',
   'preferredChannel',
+  'preferredPointId',
 ];
 
 const PHONE = /^\+?[0-9]{7,15}$/;
@@ -41,7 +44,18 @@ export function valuesFromProfile(profile: DonorResponse): ProfileFormValues {
     phone: profile.phone ?? '',
     telegramUsername: profile.telegramUsername ?? '',
     preferredChannel: profile.preferredChannel ?? '',
+    preferredPointId: profile.preferredPointId ?? '',
   };
+}
+
+/**
+ * What the donor changed and has not saved: the fields of `values` that differ from the loaded `profile`. After a 412 the form
+ * starts again from the fresh profile with these on top, so neither the typed text nor the chosen point is lost, while every
+ * field the donor did not touch shows what changed elsewhere.
+ */
+export function editedFields(profile: DonorResponse, values: ProfileFormValues): Partial<ProfileFormValues> {
+  const loaded = valuesFromProfile(profile);
+  return Object.fromEntries(FIELD_ORDER.filter((name) => values[name] !== loaded[name]).map((name) => [name, values[name]]));
 }
 
 /** Local calendar date as yyyy-mm-dd (never UTC: a donor at night would get tomorrow). */
@@ -67,17 +81,30 @@ export function parseWeight(value: string): number {
   return /^\d+(\.\d{1,2})?$/.test(text) ? Number(text) : Number.NaN;
 }
 
-/** Messages never repeat what was typed. Birth date and sex are the mandatory fields. */
-export function validate(values: ProfileFormValues, today: Date = new Date()): ProfileFormErrors {
+/**
+ * Messages never repeat what was typed. Nothing is mandatory to save (RF-03, RN-11; the contract of `PUT /donors/me` says
+ * "Nothing is mandatory to save"): a donor who signed up with Google must be able to save any part of the profile. Birth date
+ * and sex are needed only to record the first donation, and the form says so; here only the format of what was typed is
+ * checked. The server stays the authority on what it accepts.
+ */
+export function validate(
+  values: ProfileFormValues,
+  today: Date = new Date(),
+  /**
+   * `birthDateBadInput`: the date control holds a partial or impossible entry. A date input reports '' for it, which looks
+   * like "no date": saving would send null and wipe the stored date, so it is an error instead.
+   */
+  flags: { birthDateBadInput?: boolean } = {},
+): ProfileFormErrors {
   const errors: ProfileFormErrors = {};
 
-  if (!values.birthDate) errors.birthDate = 'Indica tu fecha de nacimiento.';
-  else if (!isRealDate(values.birthDate)) errors.birthDate = 'Escribe una fecha válida.';
-  else if (values.birthDate > isoDate(today)) {
-    errors.birthDate = 'La fecha de nacimiento no puede estar en el futuro.';
+  if (flags.birthDateBadInput) errors.birthDate = 'Escribe una fecha válida.';
+  else if (values.birthDate) {
+    if (!isRealDate(values.birthDate)) errors.birthDate = 'Escribe una fecha válida.';
+    else if (values.birthDate > isoDate(today)) {
+      errors.birthDate = 'La fecha de nacimiento no puede estar en el futuro.';
+    }
   }
-
-  if (!values.sex) errors.sex = 'Elige una opción.';
 
   if (values.weightKg.trim()) {
     const weight = parseWeight(values.weightKg);
@@ -99,19 +126,22 @@ export function validate(values: ProfileFormValues, today: Date = new Date()): P
 }
 
 /**
- * Body of the PUT: the loaded profile with the edited fields replaced. The rest (blood type, preferred
- * point) travels untouched because the API clears whatever is left out.
+ * Body of the PUT: the loaded profile with the edited fields replaced. The blood type travels untouched
+ * because the API clears whatever is left out. The preferred point is the one of the selector: its id to
+ * choose or keep it (also one that is no longer listed, so saving the rest never erases it), null to clear.
  */
 export function toRequest(profile: DonorResponse, values: ProfileFormValues): UpdateDonorRequest {
   const phone = values.phone.trim();
   const telegram = values.telegramUsername.trim().replace(/^@/, '');
   return {
     ...toUpdateRequest(profile),
-    birthDate: values.birthDate,
+    // An empty field is null, not '': the API clears what is null, and '' is not a date.
+    birthDate: values.birthDate || null,
     sex: values.sex || null,
     weightKg: values.weightKg.trim() ? parseWeight(values.weightKg) : null,
     phone: phone || null,
     telegramUsername: telegram || null,
     preferredChannel: values.preferredChannel || null,
+    preferredPointId: values.preferredPointId || null,
   };
 }

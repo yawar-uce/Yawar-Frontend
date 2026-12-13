@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
+import { test } from './fixtures';
 import { mockBackend } from './mockBackend';
 
 // The landing at 390 px while the web fonts arrive fast, 2 s late or never (YAW-247). The page renders at once in the fallback

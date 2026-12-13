@@ -183,12 +183,11 @@ test('hu03_complete the donor fills birth date and sex and the notice disappears
   await page.getByRole('link', { name: 'Completar ahora' }).click();
   await expect(page).toHaveURL(/\/donor\/profile\/edit$/);
 
-  // Birth date and sex are mandatory: the form says so and keeps the focus on the first error.
-  await page.getByRole('button', { name: 'Guardar cambios' }).click();
-  await expect(page.getByLabel('Fecha de nacimiento *')).toBeFocused();
-  await expect(page.getByText('Indica tu fecha de nacimiento.')).toBeVisible();
+  // Nothing is mandatory to save (RF-03, RN-11): birth date and sex say they are needed for the first donation, and the
+  // form does not block the save without them.
+  await expect(page.getByText('Necesario para registrar una donación.')).toHaveCount(2);
 
-  await page.getByLabel('Fecha de nacimiento *').fill('1995-03-07');
+  await page.getByLabel('Fecha de nacimiento').fill('1995-03-07');
   await page.getByLabel('Femenino').check();
   await page.getByRole('button', { name: 'Guardar cambios' }).click();
 

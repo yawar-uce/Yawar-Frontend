@@ -25,6 +25,16 @@
   outline-offset: 2px;
 }
 
+/* «Tu punto preferido»: a star and the words, so the mark is never only a colour. */
+.point__preferred {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-2);
+  font-size: var(--step--1);
+  font-weight: 650;
+}
+
 .point__meta {
   display: flex;
   flex-wrap: wrap;

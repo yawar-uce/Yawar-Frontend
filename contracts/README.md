@@ -6,6 +6,7 @@ vendored here because GitHub CI cannot read the backend repository.
 | Snapshot | Backend file | Used by |
 |---|---|---|
 | `ms-appointments.openapi.yaml` | `docs/openapi/ms-appointments.yaml` of the backend checkout (see "Keep them in sync") | `shared/src/appointments.contract.test.ts` (points), `shared/src/appointmentOps.contract.test.ts` (appointments) |
+| `ms-donors.openapi.yaml` | `docs/openapi/ms-donors.yaml` of the backend checkout (the backend's YAW-43 work) | `shared/src/donors.contract.test.ts` (the preferred donation point of the profile, YAW-248) |
 
 ## What they are for
 
@@ -59,12 +60,15 @@ Commit the snapshot together with the fixture and client changes it forces.
 `npm run contracts:check` compares every snapshot byte for byte with the backend file. The backend checkout is the
 folder in `YAWAR_BACKEND_DIR` when set; otherwise `../backend-ms` next to this repository, and nothing else is tried: a
 different location is always chosen on purpose. The check prints which one it compared with (`comparing with <dir>`).
-Today the current `ms-appointments` file (the one this snapshot equals) lives in the `backend-ms-events` worktree, so
-until it reaches `backend-ms` the check is run as:
+A snapshot can be ahead of the backend's `dev` branch (the backend work it describes is not merged yet). Until it is, the
+check is run against a backend checkout that has that work, whichever folder it is in:
 
 ```sh
-YAWAR_BACKEND_DIR=../backend-ms-events npm run contracts:check -- --strict
+YAWAR_BACKEND_DIR=/path/to/a/backend/checkout/with/the/work npm run contracts:check -- --strict
 ```
+
+Today that is the case for the reception operations of `ms-appointments` (YAW-240) and for `ms-donors` (YAW-43, see "The
+ms-donors snapshot").
 
 | Situation | Result |
 |---|---|
@@ -231,10 +235,10 @@ Reception (YAW-240):
 
 ### The backend's current OpenAPI
 
-The snapshot is the current `ms-appointments` OpenAPI, taken from the `backend-ms-events` worktree (YAW-240). The copy
-in `backend-ms` is an older head and no longer matches, which is why `contracts:check` needs `YAWAR_BACKEND_DIR` pointing
-at `backend-ms-events` for now (see "Keep them in sync"). Against the previous snapshot it only adds two operations, both
-for the role `recruitment` and neither used by the donor screens:
+The snapshot is the `ms-appointments` OpenAPI of the backend's YAW-240 work, which is ahead of the backend's `dev` branch
+at the time of writing. Until that work is merged, `contracts:check` needs `YAWAR_BACKEND_DIR` pointing at a backend
+checkout that has it (see "Keep them in sync"). Against the previous snapshot it only adds two operations, both for the
+role `recruitment` and neither used by the donor screens:
 
 - `GET /api/v1/appointments` (`listIntakeAppointments`): the intake list of a point (`pointId`) and local day (`date`,
   America/Guayaquil; today by the database clock or one day either side, else 400 with the field `date`), without the
@@ -247,3 +251,35 @@ for the role `recruitment` and neither used by the donor screens:
   `nextEligibleDate`, `idempotency-key-reused`) and 503 `busy-try-again` with `Retry-After`.
 
 The client for them is in `shared/src/intake.ts` (YAW-240); its contract test pins both operations.
+
+### The ms-donors snapshot (YAW-248)
+
+`ms-donors.openapi.yaml` is the backend's `ms-donors` OpenAPI as of its YAW-43 work, which is not on the backend's `dev`
+branch yet. To compare, point `YAWAR_BACKEND_DIR` at a backend checkout that has that work and run
+`npm run contracts:check -- --strict` (the default `../backend-ms` holds an older head and differs). **This change must
+merge after the backend's YAW-43 lands on its `dev`, or the snapshot must be vendored again from `dev` first**: until then
+the snapshot describes a contract that is not released. Its contract test (`donors.contract.test.ts`) pins only what the preferred donation point reads and writes: `GET /api/v1/donors/me`
+returns `preferredPointId` (a uuid or null, "null until chosen") and an ETag; `PUT /api/v1/donors/me` takes the whole
+profile (`UpdateDonorRequest`: "a field left out or null is cleared", so a screen that does not edit the point must send it
+back, and sending null clears it) with `If-Match` required, and answers 200 with the profile and a new ETag, 400, 404, 409
+`concurrent-change`, 412, 422 (a blood type other than the confirmed one) and 428. Questions it leaves open:
+
+1. **Is the preferred point validated?** The contract names no answer for a point that does not exist, is closed or was a
+   drive that ended; the only candidate is the 400 "a value is not valid; the body names the fields", and the 422 is about
+   the blood type. Does the service accept any uuid? The client maps a 400 that names `preferredPointId` to the field and
+   shows a generic message otherwise; a saved point that closes later stays in the profile, and the screen keeps sending it
+   back until the donor changes it.
+2. **No name in the profile.** `DonorResponse` has the id only, and `GET /donation-points` lists open points only (a closed
+   one answers 404 on `GET /donation-points/{id}`), so the name of a closed preferred point is unknowable for the client.
+   It says «Punto guardado (ya no disponible)» and never invents a name. Could the profile carry `preferredPointName` and
+   its status, or could the point read return closed points to the donor who prefers them?
+3. **Where are the invalid fields of a 400?** `ProblemDetail` declares `type`, `title`, `status`, `detail`, `instance` and a
+   `properties` map, while the other services (and the code of the client) put `fields` at the top level. The client
+   reads `fields` from both places. Which one does `ms-donors` send? `instance` is `format: uri`; the appointments service
+   sends a path.
+4. **The nullable enums do not list null.** `sex`, `preferredChannel` and `bloodType` are typed `["string", "null"]` but
+   their `enum` has no null, so a strict reading refuses the profile of a donor who has not completed it (a Google sign-up)
+   and the PUT of one. The descriptions say "null until provided". The contract test pins the gap; the enums should
+   include null.
+5. **412 and 404 have no code.** The descriptions of the 412, 428 and 404 name no problem `type`, only the 409 does
+   (`concurrent-change`). The client branches on the status for them.

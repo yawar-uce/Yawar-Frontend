@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
+import { test } from './fixtures';
 import { mockBackend } from './mockBackend';
 
 // A signed-in user who opens "/" (YAW-247): the page paints the hero before the session answers, and the answer must only fill

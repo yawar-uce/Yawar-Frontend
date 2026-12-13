@@ -6,6 +6,8 @@ import { useApi } from '../api/context';
 import { useAuth } from '../auth/context';
 import { Alert, Button, ButtonLink, Card, ErrorState, LoadingState } from '../ui';
 import { isTransient, needsNewSignIn, profileErrorMessage, statusOf } from './donorMessages';
+import { preferredPointText, PREFERRED_POINT_LABEL } from './preferredPointView';
+import { useSavedPoint } from './usePointCatalog';
 import './donor.css';
 
 const EMPTY = 'Sin registrar';
@@ -67,6 +69,13 @@ export function DonorProfile() {
 
   const profile = data?.data;
   const missing = profile ? missingLabels(profile.missingFields) : [];
+  // The profile holds the id only: the name comes from one read of that point, made only when there is a point to name.
+  const savedPointId = profile?.preferredPointId ?? null;
+  const savedPoint = useSavedPoint(savedPointId);
+  const point = preferredPointText(
+    { status: savedPoint.status, point: savedPoint.data?.data, failure: savedPoint.error ? statusOf(savedPoint.error) : undefined },
+    savedPointId,
+  );
 
   return (
     <div className="donor-page">
@@ -157,6 +166,13 @@ export function DonorProfile() {
               <div>
                 <dt>Canal preferido</dt>
                 <dd>{profile.preferredChannel ? CHANNEL[profile.preferredChannel] : EMPTY}</dd>
+              </div>
+              <div>
+                <dt>{PREFERRED_POINT_LABEL}</dt>
+                <dd>
+                  {point.text}
+                  {point.address && <span className="donor-dl__detail">{point.address}</span>}
+                </dd>
               </div>
               <div>
                 <dt>Tipo de sangre</dt>

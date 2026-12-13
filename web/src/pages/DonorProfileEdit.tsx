@@ -1,11 +1,12 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   getMyDonorProfile,
+  parseProblem,
   requestBloodTypeCorrection,
   updateMyDonorProfile,
   type DonorResponse,
 } from '@yawar/shared';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useApi } from '../api/context';
 import { useAuth } from '../auth/context';
@@ -20,6 +21,7 @@ import {
   statusOf,
 } from './donorMessages';
 import {
+  editedFields,
   FIELD_ORDER,
   isoDate,
   toRequest,
@@ -29,11 +31,25 @@ import {
   type ProfileFormErrors,
   type ProfileFormValues,
 } from './profileForm';
+import {
+  NO_PREFERENCE,
+  POINT_INVALID,
+  POINTS_ERROR,
+  PREFERRED_POINT_LABEL,
+  selectorView,
+} from './preferredPointView';
+import { usePointCatalog } from './usePointCatalog';
 import './donor.css';
 
 // The control id is the field name, so Field derives the error id `<name>-error` that the tests and the focus code use.
 const fieldId = (name: FieldName) => name;
-const errorId = (name: FieldName) => `${name}-error`;
+const hintId = (name: FieldName) => `${name}-hint`;
+
+/** What the two fields the first donation needs say about themselves: needed to donate, never to save. */
+const FIRST_DONATION_HINT = 'Necesario para registrar una donación.';
+
+/** Said after a 412 when the donor had changed something: those fields keep what was typed or chosen, the rest is fresh. */
+const KEPT_EDITS_NOTE = 'Mantuvimos los cambios que habías hecho en el formulario.';
 
 const SEX_OPTIONS = [
   ['FEMALE', 'Femenino'],
@@ -44,19 +60,40 @@ interface EditFormProps {
   profile: DonorResponse;
   etag: string | undefined;
   stale: boolean;
-  onStale: () => void;
+  /** What the donor had changed when the save was refused with a 412: it goes on top of the fresh profile. */
+  kept: Partial<ProfileFormValues> | undefined;
+  onStale: (edited: Partial<ProfileFormValues>) => void;
 }
 
-/** One form per version of the profile: a new ETag remounts it with the fresh values. */
-function EditForm({ profile, etag, stale, onStale }: EditFormProps) {
+/** One form per version of the profile: a new ETag remounts it with the fresh values and what the donor had edited. */
+function EditForm({ profile, etag, stale, kept, onStale }: EditFormProps) {
   const api = useApi();
   const { login } = useAuth();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  const [values, setValues] = useState<ProfileFormValues>(() => valuesFromProfile(profile));
+  const [values, setValues] = useState<ProfileFormValues>(() => ({ ...valuesFromProfile(profile), ...kept }));
   const [errors, setErrors] = useState<ProfileFormErrors>({});
+  // The date control: while it holds a partial or impossible entry it reports '' (which must not be saved as "no date") and
+  // `validity.badInput`. Chrome fires no input event for a partial entry, so the flag is read here, at submit, not in onChange.
+  const birthDateInput = useRef<HTMLInputElement>(null);
   const [failedStatus, setFailedStatus] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
+  // The field that takes the focus once the screen shows why (see the layout effect). A new object per request, so asking for
+  // the same field twice moves the focus twice.
+  const [focusRequest, setFocusRequest] = useState<{ name: FieldName } | null>(null);
+  // The name the chosen point had in the list when it was chosen: a later read may no longer list it (see selectorView).
+  const [chosenLabel, setChosenLabel] = useState<string | undefined>(undefined);
+  // The list of points is read for the selector only: it never blocks the rest of the form (RN-11).
+  const catalog = usePointCatalog();
+  const selector = selectorView({ status: catalog.status, catalog: catalog.data }, profile.preferredPointId ?? '', {
+    id: values.preferredPointId,
+    label: chosenLabel,
+  });
+
+  // Focus moves after the errors are in the page, not before: the control is read together with its message.
+  useLayoutEffect(() => {
+    if (focusRequest) document.getElementById(fieldId(focusRequest.name))?.focus();
+  }, [focusRequest]);
 
   function change<K extends FieldName>(name: K, value: ProfileFormValues[K]) {
     setValues((current) => ({ ...current, [name]: value }));
@@ -68,11 +105,11 @@ function EditForm({ profile, etag, stale, onStale }: EditFormProps) {
     if (saving) return;
     setFailedStatus(null);
 
-    const found = validate(values);
+    const found = validate(values, new Date(), { birthDateBadInput: birthDateInput.current?.validity.badInput ?? false });
     setErrors(found);
     const first = FIELD_ORDER.find((name) => found[name]);
     if (first) {
-      document.getElementById(fieldId(first))?.focus();
+      setFocusRequest({ name: first });
       return;
     }
     if (!etag) {
@@ -88,8 +125,12 @@ function EditForm({ profile, etag, stale, onStale }: EditFormProps) {
     } catch (failure) {
       const status = failure instanceof Error ? statusOf(failure) : 0;
       setSaving(false);
-      if (status === 412) onStale();
-      else setFailedStatus(status);
+      if (status === 412) onStale(editedFields(profile, values));
+      else if (status === 400 && parseProblem(failure).fields.includes('preferredPointId')) {
+        // The service names the point among the invalid fields: say it at the selector; the focus follows once it is rendered.
+        setErrors({ preferredPointId: POINT_INVALID });
+        setFocusRequest({ name: 'preferredPointId' });
+      } else setFailedStatus(status);
     }
   }
 
@@ -100,7 +141,10 @@ function EditForm({ profile, etag, stale, onStale }: EditFormProps) {
       <form className="donor-form" onSubmit={(event) => void submit(event)} noValidate>
         {stale && (
           <Alert tone="warning">
-            <p>{STALE_PROFILE_MESSAGE}</p>
+            <p>
+              {STALE_PROFILE_MESSAGE}
+              {kept !== undefined && Object.keys(kept).length > 0 && ` ${KEPT_EDITS_NOTE}`}
+            </p>
           </Alert>
         )}
         {problems.length > 0 && (
@@ -119,18 +163,25 @@ function EditForm({ profile, etag, stale, onStale }: EditFormProps) {
           </Alert>
         )}
 
-        <p className="donor-note">Los campos con * son obligatorios para registrar una donación.</p>
+        {/* Nothing is mandatory to save (RF-03, RN-11): these two are needed only to record the first donation, and the
+            form says so instead of blocking the save. They are not `required`, natively or by ARIA. */}
+        <p className="donor-note">Puedes guardar lo que quieras ahora y completar el resto cuando quieras.</p>
 
-        {/* The label keeps its "*" (the note above explains it); the control is natively required. */}
-        <Field label="Fecha de nacimiento *" id={fieldId('birthDate')} error={errors.birthDate} announceError={false}>
+        <Field
+          label="Fecha de nacimiento"
+          hint={FIRST_DONATION_HINT}
+          id={fieldId('birthDate')}
+          error={errors.birthDate}
+          announceError={false}
+        >
           {(control) => (
             <input
               {...control}
+              ref={birthDateInput}
               className="ui-input"
               type="date"
               autoComplete="bday"
               max={isoDate(new Date())}
-              required
               value={values.birthDate}
               onChange={(event) => change('birthDate', event.target.value)}
             />
@@ -138,10 +189,13 @@ function EditForm({ profile, etag, stale, onStale }: EditFormProps) {
         </Field>
 
         <div className="ui-field">
-          <fieldset aria-describedby={errors.sex ? errorId('sex') : undefined}>
-            <legend className="ui-field__label">Sexo *</legend>
+          <fieldset aria-describedby={hintId('sex')}>
+            <legend className="ui-field__label">Sexo</legend>
+            <p id={hintId('sex')} className="ui-field__hint">
+              {FIRST_DONATION_HINT}
+            </p>
             {SEX_OPTIONS.map(([value, label], index) => {
-              // The first radio takes the field id: it is where the focus goes when the sex is missing.
+              // The first radio takes the field id, so the sex has a stable anchor like every other field.
               const id = index === 0 ? fieldId('sex') : `${fieldId('sex')}-${value}`;
               return (
                 <div className="choice" key={value}>
@@ -152,9 +206,6 @@ function EditForm({ profile, etag, stale, onStale }: EditFormProps) {
                     name="sex"
                     value={value}
                     checked={values.sex === value}
-                    required
-                    aria-invalid={errors.sex ? true : undefined}
-                    aria-describedby={errors.sex ? errorId('sex') : undefined}
                     onChange={() => change('sex', value)}
                   />
                   <label className="choice__label" htmlFor={id}>
@@ -164,11 +215,6 @@ function EditForm({ profile, etag, stale, onStale }: EditFormProps) {
               );
             })}
           </fieldset>
-          {errors.sex && (
-            <p id={errorId('sex')} className="ui-field__error">
-              {errors.sex}
-            </p>
-          )}
         </div>
 
         <TextInput
@@ -222,6 +268,35 @@ function EditForm({ profile, etag, stale, onStale }: EditFormProps) {
           <option value="EMAIL">Correo electrónico</option>
           <option value="PUSH">Notificaciones en la app</option>
         </Select>
+
+        <Select
+          label={PREFERRED_POINT_LABEL}
+          id={fieldId('preferredPointId')}
+          error={errors.preferredPointId}
+          announceError={false}
+          hint={selector.hint}
+          value={values.preferredPointId}
+          onChange={(event) => {
+            setChosenLabel(selector.options.find((option) => option.id === event.target.value)?.label);
+            change('preferredPointId', event.target.value);
+          }}
+        >
+          <option value="">{NO_PREFERENCE}</option>
+          {selector.options.map((option) => (
+            <option key={option.id} value={option.id}>
+              {option.label}
+            </option>
+          ))}
+        </Select>
+        {catalog.isError && (
+          // Not a live region: it is already on the page when the form loads, and saving still works.
+          <Alert tone="warning" live={false}>
+            <p>{POINTS_ERROR}</p>
+            <Button variant="secondary" loading={catalog.isFetching} onClick={() => void catalog.refetch()}>
+              Reintentar cargar los puntos
+            </Button>
+          </Alert>
+        )}
 
         <div className="donor-actions">
           <Button type="submit" loading={saving}>
@@ -301,6 +376,8 @@ export function DonorProfileEdit() {
   const { login } = useAuth();
   const heading = useRef<HTMLHeadingElement>(null);
   const [stale, setStale] = useState(false);
+  // What the donor had edited when a 412 came: the next form starts with it on top of the fresh profile.
+  const [kept, setKept] = useState<Partial<ProfileFormValues> | undefined>(undefined);
   const { data, error, refetch } = useQuery({
     queryKey: ['donors', 'me'],
     queryFn: () => getMyDonorProfile(api),
@@ -342,8 +419,10 @@ export function DonorProfileEdit() {
             profile={data.data}
             etag={data.etag}
             stale={stale}
-            onStale={() => {
+            kept={kept}
+            onStale={(edited) => {
               setStale(true);
+              setKept(edited);
               void refetch();
             }}
           />

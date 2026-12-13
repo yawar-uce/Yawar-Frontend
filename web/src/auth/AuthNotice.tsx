@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
+import { useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 import { useLocation } from 'react-router';
 import { Alert, Button } from '../ui';
 import { useAuth } from './context';
@@ -13,7 +13,9 @@ const MESSAGE = 'No pudimos conectar con el servicio de acceso.';
  * that scrolls into view) can be brought above it on a phone, where it is over 120 px tall.
  */
 function useReservedRoom(notice: RefObject<HTMLElement | null>, shown: boolean) {
-  useEffect(() => {
+  // A layout effect: the room is reserved before the browser paints the notice, so the page never jumps and the class is there
+  // as soon as the notice is in the DOM.
+  useLayoutEffect(() => {
     const element = notice.current;
     if (!shown || !element) return;
     const root = document.documentElement;

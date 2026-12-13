@@ -2,7 +2,8 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { POINT_FIXED } from '@yawar/shared/testing';
-import { _electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
+import { _electron, expect, type ElectronApplication, type Page } from '@playwright/test';
+import { test } from '../../web/e2e-mock/fixtures';
 import { appointmentsBackend } from '../../web/e2e-mock/appointmentsBackend';
 import { mockBackend } from '../../web/e2e-mock/mockBackend';
 

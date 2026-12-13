@@ -10,6 +10,7 @@ import { defineConfig, devices } from '@playwright/test';
  */
 const visual = process.env.VISUAL === '1';
 const VISUAL_SPEC = /visual(Components)?\.mock\.spec\.ts$/;
+const TEMPORARY = /\.tmp\./;
 
 export default defineConfig({
   testDir: './e2e-mock',
@@ -37,7 +38,8 @@ export default defineConfig({
     {
       name: 'chromium',
       use: { ...devices['Desktop Chrome'] },
-      ...(visual ? { testMatch: VISUAL_SPEC } : { testIgnore: VISUAL_SPEC }),
+      // `*.tmp.*` are a person's scratch files (evidence screenshots, probes): never part of a run or of CI.
+      ...(visual ? { testMatch: VISUAL_SPEC, testIgnore: TEMPORARY } : { testIgnore: [VISUAL_SPEC, TEMPORARY] }),
     },
   ],
   webServer: {

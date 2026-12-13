@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
+import { test } from './fixtures';
 import { expectNoSeriousA11yViolations } from './a11y';
 import { mockBackend } from './mockBackend';
 
@@ -201,7 +202,7 @@ for (const theme of ['Claro', 'Oscuro']) {
 
     await expect(brand).toBeVisible();
     await expect(brand.locator('.ui-logo')).toHaveCount(3);
-    await expect(brand.locator('.ds-icon svg')).toHaveCount(28);
+    await expect(brand.locator('.ds-icon svg')).toHaveCount(29);
     await expectNoSeriousA11yViolations(page, { include: ['#ds-brand'] });
   });
 }
