@@ -1,20 +1,53 @@
+# Packaging of the desktop app. The name, description, author (the publisher in the file properties and in Windows'
+# list of programs) and VERSION come from desktop/package.json (the one place the version is written, see README);
+# nothing here repeats them, and a test keeps it that way.
 appId: ec.yawar.desktop
 productName: Yawar
+copyright: Copyright © 2026 Yawar
 directories:
   output: dist/release
+  buildResources: build
 files:
   - package.json
   - src/**/*.js
   - '!src/**/*.test.js'
+  - build/icon.png
+  - shell/**
+  - '!shell/**/*.test.js'
   - dist/web/**
   - dist/config.json
 win:
-  # A zip builds on Linux and Windows without Wine; CI builds the single portable .exe on Windows
-  # (dist:win:portable). No installer or code signing yet.
+  # Windows installer (NSIS) and a zip; CI builds the single portable .exe (dist:win:portable). The executable gets its
+  # icon and file properties (publisher, description, version, copyright) from package.json by editing its resources
+  # (resedit, plain JavaScript: no Wine, so it builds on Linux too). No certificate yet: nothing is signed.
+  icon: icon.ico
   target:
+    - target: nsis
+      arch: x64
     - target: zip
       arch: x64
-  signAndEditExecutable: false
+  signExecutable: false
 artifactName: Yawar-${version}-${os}-${arch}.${ext}
+nsis:
+  # Assisted installer in Spanish, for the current user by default (no administrator needed), without a licence page.
+  oneClick: false
+  perMachine: false
+  allowElevation: true
+  allowToChangeInstallationDirectory: true
+  language: '1034'
+  installerLanguages:
+    - es_ES
+  installerIcon: icon.ico
+  uninstallerIcon: icon.ico
+  installerHeaderIcon: icon.ico
+  createDesktopShortcut: always
+  createStartMenuShortcut: true
+  shortcutName: Yawar
+  uninstallDisplayName: Yawar
+  menuCategory: false
+  runAfterFinish: true
+  # Privacy first: uninstalling also removes the app data (cookies, session storage, window state).
+  deleteAppDataOnUninstall: true
+  artifactName: Yawar-Setup-${version}-${arch}.${ext}
 portable:
   artifactName: Yawar-${version}-portable-${arch}.${ext}
