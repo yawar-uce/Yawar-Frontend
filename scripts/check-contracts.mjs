@@ -14,7 +14,24 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-const SNAPSHOT = /^(.+)\.openapi\.yaml$/;
+// A service name has no dot, so `<service>.provisional.openapi.yaml` (a front-end reading of the documents while the backend has
+// published nothing, see contracts/README.md) is not a snapshot: there is no backend file to compare it with. It is a TRIPWIRE
+// as well: once the backend has `docs/openapi/<service>.yaml`, the provisional file is a mistake and the check fails.
+const SNAPSHOT = /^([^.]+)\.openapi\.yaml$/;
+const PROVISIONAL = /^([^.]+)\.provisional\.openapi\.yaml$/;
+
+/** The provisional contracts in a folder: listed by the check, never compared. */
+export function provisionalContracts(contractsDir) {
+  return readdirSync(contractsDir).filter((name) => PROVISIONAL.test(name)).sort();
+}
+
+/** The provisional contracts whose service the backend has published: each one must be replaced by the real file. */
+export function publishedProvisionals(contractsDir, backendDir) {
+  return provisionalContracts(contractsDir).filter((name) => {
+    const service = PROVISIONAL.exec(name)?.[1];
+    return service !== undefined && existsSync(join(backendDir, 'docs', 'openapi', `${service}.yaml`));
+  });
+}
 
 /** Where the backend keeps the original of a snapshot file name. */
 export function backendFileOf(backendDir, snapshotName) {
@@ -91,14 +108,24 @@ export function main({ root, env = {}, argv = [], log = console.log, error = con
   }
   log(`contracts: comparing with ${backendDir} (${source === 'default' ? `default ../${DEFAULT_BACKEND_FOLDER}` : source})`);
   for (const { name, state } of results) log(`${state === 'equal' ? 'ok  ' : 'FAIL'} ${name}: ${state}`);
-  if (status === 'ok') {
+  const published = publishedProvisionals(join(root, 'contracts'), backendDir);
+  for (const name of provisionalContracts(join(root, 'contracts'))) {
+    log(published.includes(name) ? `FAIL ${name}: provisional, but the backend has published it` : `skip ${name}: provisional, the backend has not published it`);
+  }
+  if (status === 'ok' && published.length === 0) {
     log(`contracts: ${results.length} snapshot(s) equal to the backend files.`);
     return 0;
   }
   for (const { name, state, details } of results) {
     if (state !== 'equal') error(`::error::${name} ${state}:\n  ${details.join('\n  ')}`);
   }
-  error('Refresh the snapshot (see contracts/README.md) and adjust the fixtures and the client to the new contract.');
+  for (const name of published) {
+    error(
+      `::error::${name} is provisional, but ${backendDir} already has the real file: replace it with the backend file ` +
+        `(contracts/<service>.openapi.yaml), delete the provisional one and the assumptions listed for it in contracts/README.md.`,
+    );
+  }
+  if (status !== 'ok') error('Refresh the snapshot (see contracts/README.md) and adjust the fixtures and the client to the new contract.');
   return 1;
 }
 

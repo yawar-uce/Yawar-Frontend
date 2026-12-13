@@ -4,6 +4,7 @@ import {
   CalendarCheck,
   CircleAlert,
   CircleCheck,
+  CircleHelp,
   CircleX,
   ClipboardCheck,
   ClipboardList,
@@ -73,4 +74,5 @@ export const ICONS_IN_USE: ReadonlyArray<IconInUse> = [
   { name: 'UserSearch', icon: UserSearch, usage: 'Panel de auditoría: accesos a datos personales' },
   { name: 'History', icon: History, usage: 'Panel de logística: historial de una unidad' },
   { name: 'Star', icon: Star, usage: 'Puntos de donación: «Tu punto preferido»' },
+  { name: 'CircleHelp', icon: CircleHelp, usage: 'Cadena de frío: unidad sin datos' },
 ];

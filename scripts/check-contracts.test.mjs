@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { backendFileOf, checkContracts, describeDifference, main } from './check-contracts.mjs';
+import { backendFileOf, checkContracts, describeDifference, main, publishedProvisionals } from './check-contracts.mjs';
 
 let root;
 
@@ -87,6 +87,37 @@ describe('check-contracts', () => {
     original('ms-a', 'a\nb\n');
 
     expect(run().code).toBe(1);
+  });
+
+  it('lists a provisional contract and does not compare it while the backend has no file for it', () => {
+    snapshot('ms-a.openapi.yaml', 'x\n');
+    original('ms-a', 'x\n');
+    snapshot('ms-cold.provisional.openapi.yaml', 'provisional\n');
+
+    const { code, out } = run();
+
+    expect(code).toBe(0);
+    expect(out).toContain('skip ms-cold.provisional.openapi.yaml: provisional');
+    expect(out).toContain('1 snapshot(s) equal');
+  });
+
+  it('fails when a provisional contract is still here and the backend has published the real file', () => {
+    snapshot('ms-a.openapi.yaml', 'x\n');
+    original('ms-a', 'x\n');
+    snapshot('ms-cold.provisional.openapi.yaml', 'provisional\n');
+    original('ms-cold', 'real\n');
+
+    const { code, out, err } = run();
+
+    expect(code).toBe(1);
+    expect(out).toContain('FAIL ms-cold.provisional.openapi.yaml: provisional, but the backend has published it');
+    expect(err).toContain('ms-cold.provisional.openapi.yaml is provisional');
+    expect(err).toContain('delete the provisional one');
+  });
+
+  it('knows no backend file for a provisional contract, and tells the two kinds apart', () => {
+    expect(backendFileOf('/b', 'ms-cold.provisional.openapi.yaml')).toBeUndefined();
+    expect(publishedProvisionals(join(root, 'repo', 'contracts'), join(root, 'backend'))).toEqual([]);
   });
 
   it('exits 1 when the backend has no file for a snapshot', () => {

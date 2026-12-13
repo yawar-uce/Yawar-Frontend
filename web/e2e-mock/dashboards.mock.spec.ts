@@ -5,10 +5,11 @@ import { mockBackend } from './mockBackend';
 
 // The dashboard of each role (YAW-247) with the API and Keycloak simulated (see mockBackend.ts). Most staff screens do not
 // exist yet, so their cards are "Próximamente"; the donor's cards, the points card of recruitment and administrator
-// (YAW-238) and the «Registrar donación» card of recruitment (YAW-240) link to the screens that do.
+// (YAW-238), the «Registrar donación» card of recruitment (YAW-240) and the «Cadena de frío» card of logistics (YAW-249)
+// link to the screens that do.
 const STAFF = [
   { role: 'recruitment', title: 'Panel de reclutamiento', cards: ['Puntos de donación', 'Registrar donación', 'Campañas'], linked: ['Puntos de donación', 'Registrar donación'] },
-  { role: 'logistics', title: 'Panel de logística', cards: ['Cadena de frío', 'Registrar unidades', 'Inventario', 'Historial de una unidad', 'Despacho de solicitudes'], linked: [] },
+  { role: 'logistics', title: 'Panel de logística', cards: ['Cadena de frío', 'Registrar unidades', 'Inventario', 'Historial de una unidad', 'Despacho de solicitudes'], linked: ['Cadena de frío'] },
   { role: 'hospital', title: 'Panel del hospital', cards: ['Solicitudes de sangre'], linked: [] },
   { role: 'administrator', title: 'Panel de administración', cards: ['Cuentas del personal', 'Bancos de sangre y sedes', 'Umbrales de existencias', 'Puntos de donación'], linked: ['Puntos de donación'] },
   { role: 'auditor', title: 'Panel de auditoría', cards: ['Registro de auditoría', 'Accesos a datos personales'], linked: [] },

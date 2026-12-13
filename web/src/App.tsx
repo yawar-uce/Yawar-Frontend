@@ -37,6 +37,7 @@ const DonorAppointments = lazyRoute(() => import('./pages/DonorAppointments'), '
 const StaffPoints = lazyRoute(() => import('./pages/StaffPoints'), 'StaffPoints');
 const StaffPointForm = lazyRoute(() => import('./pages/StaffPointForm'), 'StaffPointForm');
 const StaffIntake = lazyRoute(() => import('./pages/StaffIntake'), 'StaffIntake');
+const StaffColdChain = lazyRoute(() => import('./pages/StaffColdChain'), 'StaffColdChain');
 const DonorProfile = lazyRoute(() => import('./pages/DonorProfile'), 'DonorProfile');
 const DonorProfileEdit = lazyRoute(() => import('./pages/DonorProfileEdit'), 'DonorProfileEdit');
 const DonorConsents = lazyRoute(() => import('./pages/DonorConsents'), 'DonorConsents');
@@ -48,6 +49,9 @@ const POINT_MANAGER_ROLES: readonly Role[] = ['recruitment', 'administrator'];
 
 /** Who may read the intake list and record a donation: the API answers 403 to every role but recruitment, administrator included. */
 const INTAKE_ROLES: readonly Role[] = ['recruitment'];
+
+/** Who reads the refrigerators and their temperatures (HU-14): logistics staff. No story gives it to another role. */
+const COLD_CHAIN_ROLES: readonly Role[] = ['logistics'];
 
 export function App() {
   const { state, login, logout } = useAuth();
@@ -203,6 +207,15 @@ export function App() {
             element={
               <RequireRole allowed={INTAKE_ROLES}>
                 <StaffIntake />
+              </RequireRole>
+            }
+          />
+          {/* HU-14, HU-16: only logistics staff watch the temperatures of the refrigerators. */}
+          <Route
+            path="/staff/cold-chain"
+            element={
+              <RequireRole allowed={COLD_CHAIN_ROLES}>
+                <StaffColdChain />
               </RequireRole>
             }
           />

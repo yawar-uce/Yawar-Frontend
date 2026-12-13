@@ -1,5 +1,7 @@
 import { expect, type Page } from '@playwright/test';
 import { test } from './fixtures';
+import { COLD_NOW } from '@yawar/shared/testing/coldChain';
+import { coldChainBackend } from './coldChainBackend';
 import { mockBackend } from './mockBackend';
 
 // Visual regression of the main screens (YAW-247), with Keycloak and the API simulated (see mockBackend.ts).
@@ -19,7 +21,15 @@ interface Screen {
   signedIn: boolean;
   /** Waits for the content that arrives after the heading. */
   ready: (page: Page) => Promise<void>;
+  /** Adds the simulated services of the screen, and fixes the clock, before the page opens. */
+  prepare?: (page: Page) => Promise<void>;
 }
+
+/** The cold chain (YAW-249): the service of the fixtures at a fixed instant, so the state, the hours and the chart never change. */
+const coldChain = async (page: Page) => {
+  await page.clock.setFixedTime(COLD_NOW);
+  await coldChainBackend(page);
+};
 
 const noLoading = (page: Page) => expect(page.getByText(/^Cargando/)).toHaveCount(0);
 
@@ -75,6 +85,32 @@ const SCREENS: Screen[] = [
       await expect(page.getByRole('heading', { level: 2, name: 'Cadena de frío' })).toBeVisible();
     },
   },
+  {
+    name: 'cold-chain',
+    path: '/staff/cold-chain',
+    h1: 'Cadena de frío',
+    roles: ['logistics'],
+    signedIn: true,
+    prepare: coldChain,
+    ready: async (page) => {
+      await expect(page.getByText('4 unidades: 1 en rango, 2 en excursión, 1 sin datos.')).toBeVisible();
+      await expect(page.getByText('Mostrando 4 unidades.')).toBeVisible();
+      await noLoading(page);
+    },
+  },
+  {
+    name: 'cold-chain-unit',
+    path: '/staff/cold-chain?unidad=f1000000-0000-4000-8000-0000003f9a1c',
+    h1: 'Cadena de frío',
+    roles: ['logistics'],
+    signedIn: true,
+    prepare: coldChain,
+    ready: async (page) => {
+      await expect(page.getByRole('figure', { name: 'Temperatura de Glóbulos rojos 1, banco de sangre, las últimas 6 horas' })).toBeVisible();
+      await expect(page.getByRole('table', { name: /^Lecturas de temperatura de / })).toBeVisible();
+      await noLoading(page);
+    },
+  },
 ];
 
 for (const { name: viewportName, width, height } of VIEWPORTS) {
@@ -86,6 +122,7 @@ for (const { name: viewportName, width, height } of VIEWPORTS) {
         // The choice "light" is stored, so the theme never depends on the runner.
         await page.addInitScript(() => window.localStorage.setItem('yawar.theme', 'light'));
         const backend = await mockBackend(page, screen.roles, undefined, { startSignedIn: screen.signedIn });
+        await screen.prepare?.(page);
         // A complete profile with fixed values: the screens show data, not an empty form.
         Object.assign(backend.profile(), {
           birthDate: '1994-03-12',

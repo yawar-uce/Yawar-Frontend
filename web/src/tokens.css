@@ -229,6 +229,17 @@
 
   --focus: #1f5fbf;
 
+  /*
+   * Chart (YAW-249). The series and the status mark are validated with the dataviz palette script against the surface of the
+   * chart (--surface), per theme; the output is in docs/design-system.md. Grid and axis are recessive hairlines; the band of the
+   * allowed range is a neutral tint, never a hue that could be read as a series. chartTokens.test.ts pins the contrast.
+   */
+  --chart-line: #257de0;
+  --chart-out: #a3132b;
+  --chart-band: #e9e7ee;
+  --chart-grid: #e6e3eb;
+  --chart-axis: #b4aec4;
+
   /* Shadows */
   --shadow-1: 0 1px 2px rgb(34 27 51 / 0.08);
   --shadow-2: 0 4px 12px rgb(34 27 51 / 0.1);
@@ -315,6 +326,12 @@
 
     --focus: #7fb2ff;
 
+    --chart-line: #338ced;
+    --chart-out: #e5546b;
+    --chart-band: #2c2640;
+    --chart-grid: #332c47;
+    --chart-axis: #4f4668;
+
     --shadow-1: 0 1px 2px rgb(0 0 0 / 0.4);
     --shadow-2: 0 4px 12px rgb(0 0 0 / 0.45);
     --shadow-3: 0 12px 32px rgb(0 0 0 / 0.55);
@@ -356,6 +373,12 @@
   --info-fg: #a9ccff;
 
   --focus: #7fb2ff;
+
+  --chart-line: #338ced;
+  --chart-out: #e5546b;
+  --chart-band: #2c2640;
+  --chart-grid: #332c47;
+  --chart-axis: #4f4668;
 
   --shadow-1: 0 1px 2px rgb(0 0 0 / 0.4);
   --shadow-2: 0 4px 12px rgb(0 0 0 / 0.45);

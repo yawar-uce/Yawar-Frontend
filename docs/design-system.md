@@ -839,6 +839,183 @@ Open questions of this screen are in `contracts/README.md` (identifying the dono
 administrator reading the list, the date window near midnight). The API has no operation to confirm the blood type or complete
 the donor's data at intake (HU-11 scenario 2, HU-03 scenario 3): the screen says the donor completes the profile in Yawar.
 
+### Cold chain (`/staff/cold-chain`, HU-14, HU-16, YAW-249)
+
+Role **logistics only**: the guard (`RequireRole`) lets in no other role, the administrator and the auditor included, because
+no story gives them the screen (the API answers 403 to them). It is built on the published contract
+`contracts/ms-cold-chain.openapi.yaml` and reads **three things and nothing per refrigerator**:
+
+- `GET /fridges/summary`: the counts of the **whole fleet** taken by one statement (tiles and the sentence of the polite region);
+- `GET /fridges?status&page&size`: the units, **filtered and paged by the server**, by label; «Cargar más» asks for the next page;
+- `GET /fridges?status=EXCURSION`: the fridges in excursion, in pages of 50 and **at most four pages**; **every** unit the server
+  returns is kept (once, by id, even if it moves between pages while they are read); if the bound cuts it the section says
+  «Lista incompleta: se leyeron solo N de M…» and points at the status filter.
+
+The **server decides** the status, the last reading, the open excursion (`exceededAllowedTime`) and the silence; the client
+derives none of them and sorts nothing by status (the order is the server's, by label). Opening the screen with a 50-fridge fleet
+makes exactly three requests, none of them for readings.
+
+- **Order.** Title (focused on open, in a layout effect), the note «Los horarios son hora de Ecuador…», the notice about alerts,
+  the two live regions, «Actualizado hace N s» and «Actualizar», the tiles, **the open excursions**, the units.
+- **Tiles.** Four in a `<dl>`: Unidades, En rango, En excursión, Sin datos, each with an icon and its words; only «En excursión»
+  above zero is tinted. They are the fleet's, whatever page of units is loaded.
+- **Open excursions.** One card per fridge: «En excursión desde hoy 09:02» (Ecuador time, relative to the server's now,
+  `generatedAt`), the duration the server computed, the last reading and the range. The server says `EXCURSION` also when the
+  last fresh reading is out of range before an excursion is registered: that unit has **no `openExcursion`** and gets a card
+  too, «Fuera de rango (excursión aún no registrada)», with its last reading and no duration. «No hay excursiones abiertas» is
+  said only when the server returns none **and** the summary counts none; when the summary counts units the list does not
+  show, a warning says so («El resumen cuenta N unidades en excursión, pero la lista aún no las muestra…»).
+- **Allowed time exceeded.** When the server says `exceededAllowedTime`, the status chip of the card and of the row gets a second
+  chip, icon (`CircleX`) plus «Tiempo permitido superado» (a heavier border, never colour alone), and the summary has a line with
+  `openExceededAllowedTime` («1 excursión abierta superó el tiempo permitido: sus unidades están en cuarentena.»).
+- **Totals and lists.** They are read apart: «Los totales y las listas pueden diferir unos segundos.»
+- **An open excursion wins over silence.** A silent unit in excursion says «En excursión» and, as a separate line,
+  «sin lecturas desde hoy 09:20»; «Sin datos» is only for a silent unit with no open excursion.
+- **Units.** A table from 60 rem (the label is the row header, the component under it) and cards below it, one DOM. Columns: range,
+  last temperature with its hour, state. A filter «Estado» that the server applies. «Mostrando 20 de 50 unidades.»
+- **Two live regions.** `role="alert"` (assertive) carries **only** the alerts of the WebSocket; `role="status"` (polite) carries
+  «Cargando la cadena de frío…» and the sentence of the counts. Alerts take priority over anything else the screen says.
+- **Honesty about alerts.** The repository has no WebSocket client, so the screen shows «Las alertas automáticas aún no están
+  activas en esta pantalla: pulsa Actualizar para ver el estado actual.» while no transport is provided (`ColdChainLiveContext`);
+  the typed seam is kept and tested. That is the pending part (Socket.IO is not a dependency).
+- **Age.** «Actualizado hace N s» is `X-Data-Age` or, when the gateway exposes its `Date`, the difference between that and the
+  `generatedAt` of the counts, plus the time since the answer arrived (a difference on the device clock, never its absolute time).
+  It is the **worst of the three reads** (counts, list, open excursions): the oldest answer and the largest server age count.
+  When a refresh of any of them fails while the old data stays on screen, a visible warning says «No pudimos actualizar la
+  cadena de frío», shows how old the data is and offers «Reintentar» (the old data is never hidden).
+- **No polling.** It reads on opening, on «Actualizar», when the window returns to the foreground (30 s stale time) and on an
+  alert of the transport.
+- **Failures.** No counts: `ErrorState` with «Reintentar» (a 503 is tried once more by itself) or «Ingresar de nuevo» after a 401;
+  a 403 says the account has no access. A failed list of units or of excursions leaves the rest on screen with its own message,
+  and a failed next page keeps the units already shown.
+
+#### Detail of a unit (`?unidad=<id>`, YAW-249)
+
+«Ver detalle» (a link with the unit in the address, so the back button closes it and a link reopens it) opens a section on the
+same screen, above the open excursions. Its title takes the focus (layout effect, keyed by the unit). **«Cerrar detalle» gives the
+focus back to the «Ver detalle» that opened it**, or to the title of the page when there is no such button (the address was typed).
+**Only the unit that is open is read**, with three requests:
+
+- `GET /fridges/{id}`: the unit as the server describes it (status, silence, last reading, open excursion);
+- `GET /fridges/{id}/readings`, from the server's now minus the period and **with no `to`** (the API ends the period at its own
+  now; the clock of the device is never sent). **6 h are `resolution=raw`** (about 360 readings), **24 h are `resolution=5min`**
+  (about 288 buckets) because a day of raw readings is 1,440 and a page holds at most 50. The pages are read by `collectReadings`
+  (`@yawar/shared/coldChainReadings`): the first request (page 0, the oldest) says how many there are, the rest are read **newest
+  first, two at a time, never more than 12 requests in all**. When the period needs more pages than the bound (a sensor every 10
+  seconds is 2,160 readings, 44 pages), **page 0 is dropped** and what is kept is the newest contiguous run (11 pages, 510 to 550
+  readings): there is no hole inside it, so a distance between two points is always a silence of the sensor. The detail says
+  «Lista incompleta» with the pages kept, «Faltan las anteriores a hoy 08:35: el gráfico y la tabla empiezan ahí, y eso no es una
+  interrupción del sensor», and the chart **starts at the first instant that was read** (what was not read is neither drawn nor
+  labelled as a gap). While it reads, «Páginas leídas: 3 de 7». The first page that fails aborts the other request. This is a
+  question to the backend (a larger page or a limit for charts, see `contracts/README.md`);
+- `GET /fridges/{id}/excursions`, from a day before the window, one page of 50: it lists the excursions that STARTED in the
+  period, so a day of lead finds one that began before the window and ended inside it. The open excursion of the fridge covers
+  one that began even earlier; the same excursion counts once. Nothing is derived from the readings.
+
+The whole detail (the panel with its three reads, the model of its window, the collector and the chart) is **one lazy chunk**
+(`UnitDetailPanel`), downloaded when a unit opens: the route of the list does not carry it (sizes in `docs/performance.md`).
+
+In order: the state of the unit (icon and words, the silence note, and «Tiempo permitido superado» when the server says so), its
+last reading **as the server says it (`lastReading` of the fridge), never taken from the last bucket**, and its range; «Periodo»
+with two native radios (6 h, 24 h), and in the 24 h view «Los tramos de 5 minutos llegan con hasta 10 min de retraso.»; the
+**chart** (a lazy chunk, see below), whose excursions are shaded and bracketed (when the history fails, the open excursion of the
+fridge still shades it, and the history has its own «Reintentar»); «Excursiones de las
+últimas 6 horas», a list in words («Desde hoy 09:02 hasta ahora (abierta, 58 min)», «Desde antes de hoy 04:00 hasta hoy 05:10 (70
+min)», and «Superó el tiempo permitido» when the server says so) with «Ver en la tabla las lecturas fuera de rango», which turns
+the filter of the table on and moves the focus to it; and the **table** of the same readings, newest first, 30 rows with «Mostrar
+más lecturas». A 5-minute table says «Hora de inicio», «Promedio», «Mínima», «Máxima». The checkbox **«Solo fuera de rango»**
+keeps the readings (or buckets) beyond the range, each with an icon and words («Sobre el rango», «Bajo el rango», «Sobre y bajo el
+rango»). The keyboard stops of the chart are said in the polite region of the page, never in the alert region; when the chart
+loses the focus the region is **emptied** (it does not say the summary again) and it says the summary only when the counts change.
+
+#### Tests of the cold chain (YAW-249)
+
+`StaffColdChain.test.tsx` and `StaffColdChainDetail.test.tsx` (states, the three reads, the 50-fridge fleet, paging, the filter,
+silence inside an excursion, freshness, no polling, alerts, every failure, the detail, the table, focus), `detailModel.test.ts`,
+and `App.test.tsx` (the guard per role). **End to end (mock):** `coldChain.mock.spec.ts` against `coldChainBackend.ts`, a
+simulated service written by hand from the published contract (summary, list with the status filter and paging, detail,
+excursions and readings with resolution and paging, 403 with an empty body for other roles, 404 `fridge-not-found`, 400 for a bad
+period) whose every body is validated against it (`contractGuard.ts`). It asserts the requests: **a fleet of 50 refrigerators
+opens with 3 requests and none for readings**, and a unit opened afterwards makes 7 pages of raw readings (from the server's now,
+no `to`). It also covers the flow «el panel con una excursión», a silent unit in excursion, the five roles that cannot enter,
+axe in both themes, widths 320 to 1440 without horizontal scroll, 44 px targets and a device in Asia/Tokyo that still reads
+Ecuador time. Four visual baselines (`cold-chain-{mobile,desktop}.png`, `cold-chain-unit-{mobile,desktop}.png`) with a fixed
+clock and fixed data. **Looked at:** the empty assertive region drew a red empty box (the global `[role=alert]` style), so while it
+is empty it is visually hidden but stays in the page for assistive technology.
+
+### Chart tokens and the temperature chart (YAW-249)
+
+The temperature chart (`web/src/ui/chart/`, hand-written SVG, no chart library) follows the dataviz rules: one y axis in
+°C, one 2 px line (one series: no legend, the last value is labelled on the line), the allowed range as a recessive band
+whose limits are labelled on the axis and in the key («Rango permitido 2–6 °C», read from the API, never hard-coded),
+hairline grid and axis, text in the text tokens (never in the colour of the series), a time axis in America/Guayaquil whose
+midnight tick says the date («14 dic») instead of 00:00. It draws raw readings (one point each) or 5-minute buckets (the
+average as the line, the minimum to the maximum as a quiet spread, «Promedio cada 5 minutos» in the key). A bucket arrives late
+and is an average, so the summary of the figure calls the last one «Último tramo: promedio …», never «Último valor» (the
+screen takes the last value of a unit from the server). The points are
+cleaned first (`prepareSeries`): an instant that is not one or a value that is not a number is dropped, `from <= t < to` is the
+same interval the API uses, an instant that appears twice keeps one point, and the arrays are memoised.
+
+- **Out of range.** A point beyond the range (a bucket whose minimum or maximum is) gets a **triangle** (up above, down below)
+  of 11 px with a 2 px ring of the surface, in the status colour, so the meaning does not rest on colour; markers are spaced
+  at least 12 px apart and the extreme of each excursion always keeps one.
+- **Excursions come from the server.** The chart derives none: it shades and brackets the intervals it is given, an open one
+  up to the server's now. One that began before the window is cut at the left edge without a left cap (the screen words it
+  «desde antes de …»); an open one has no right cap.
+- **Silence.** A distance of more than 3 typical steps (the median spacing of the points, so no reporting interval is
+  assumed) breaks the line; it is never interpolated.
+- **A huge spike** is clamped: the scale holds the range and the data up to 3 spans of the range beyond each limit; a value
+  beyond that is drawn at the edge with a chevron and counted in the summary («N valores fuera de escala»; the table has the
+  real value), so one spike does not flatten the rest.
+- **The label of the last value** sits at marker radius + ring + 4 px (11.5 px) to the right of the point. If its text, estimated
+  at 0.6 em per character, would pass the edge of the figure it flips to the LEFT of the point (`text-anchor: end`), and its
+  y is kept inside the plot, so it is never clipped (the geometry is tested for «-18,0 °C», a last point at the top right and a
+  very narrow figure).
+- **Keyboard.** The figure is one tab stop (`role="group"`, the name is a summary with the number of points, the last value,
+  the excursions, the silences and the keys). The arrows move one reading; Re Pág and Av Pág one hour; Inicio and Fin the
+  ends; N and Mayús+N the next and the previous reading out of range (it says when there is none); Escape leaves. The keys are
+  said in the summary itself. Each stop is announced through the page (`onAnnounce`) after 250 ms without a key, so a held
+  key says one sentence, not one per point; a pointer gets a crosshair and a tooltip. The table of the same readings is the
+  complete alternative. `prefers-reduced-motion` removes transitions, and `forced-colors` swaps the palette for system colours
+  (the triangles, chevrons and text still carry the meaning).
+
+| Token | Light | Dark | Used for |
+|---|---|---|---|
+| `--chart-line` | `#257de0` | `#338ced` | the temperature line (slot 1 of the dataviz palette, light and dark steps) |
+| `--chart-out` | `#a3132b` (= `--danger`) | `#e5546b` | points out of range and excursions: the status red, always with a shape and text |
+| `--chart-band` | `#e9e7ee` | `#2c2640` | the allowed range (a neutral tint, never a hue) |
+| `--chart-grid` | `#e6e3eb` | `#332c47` | horizontal hairlines |
+| `--chart-axis` | `#b4aec4` | `#4f4668` | the baseline and the limit lines |
+
+`--chart-out` in the dark theme is **not** `--danger` (`#ff8d9b`): the validator rejected that step for a mark (OKLCH L 0.77,
+outside the dark band 0.48 to 0.70), so the dark mark has its own step. Validated with the skill's script against the chart
+surface of each theme (`--surface`):
+
+```
+node validate_palette.js "#257de0,#a3132b" --mode light --surface "#ffffff"
+Palette (light, surface #ffffff, categorical): 2 slots
+  [PASS] Lightness band         all 2 inside L 0.43–0.78
+  [PASS] Chroma floor           all 2 >= 0.1
+  [PASS] CVD separation         worst adjacent #a3132b↔#257de0 ΔE 26.8 (deutan) · tritan 32.6
+  [PASS] Normal-vision floor    worst adjacent #a3132b↔#257de0 ΔE 33.4 (normal)
+  [PASS] Contrast vs surface    all 2 >= 3:1
+
+  → ALL CHECKS PASS  (CVD in the 6–8 floor band is legal ONLY with secondary encoding: direct labels, gaps, or texture)
+
+node validate_palette.js "#338ced,#e5546b" --mode dark --surface "#1d1828"
+Palette (dark, surface #1d1828, categorical): 2 slots
+  [PASS] Lightness band         all 2 inside L 0.48–0.7
+  [PASS] Chroma floor           all 2 >= 0.1
+  [PASS] CVD separation         worst adjacent #e5546b↔#338ced ΔE 19.9 (protan) · tritan 33.5
+  [PASS] Normal-vision floor    worst adjacent #e5546b↔#338ced ΔE 30.2 (normal)
+  [PASS] Contrast vs surface    all 2 >= 3:1
+
+  → ALL CHECKS PASS  (CVD in the 6–8 floor band is legal ONLY with secondary encoding: direct labels, gaps, or texture)
+```
+
+`chartTokens.test.ts` pins the five tokens in the three blocks of `tokens.css`, 3:1 of the line and the mark against the
+surface in both themes, and that the grid is quieter than the axis and the axis quieter than the text.
+
 ### Contract guard of the mock e2e (YAW-248)
 
 Every mock spec takes `test` from `web/e2e-mock/fixtures.ts` (the desktop and mobile shells import it from

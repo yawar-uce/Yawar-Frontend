@@ -64,6 +64,16 @@ describe('createApiClient', () => {
     expect(result.dataAgeSeconds).toBe(42);
   });
 
+  it('exposes the Date of the server as an ISO instant, and nothing when it is missing or not a date', async () => {
+    const withDate = await clientReturning(Response.json({}, { headers: { Date: 'Mon, 14 Dec 2026 15:00:05 GMT' } })).client.request('/api/v1/x');
+    const withoutDate = await clientReturning(Response.json({})).client.request('/api/v1/x');
+    const garbage = await clientReturning(Response.json({}, { headers: { Date: 'ayer' } })).client.request('/api/v1/x');
+
+    expect(withDate.serverTime).toBe('2026-12-14T15:00:05.000Z');
+    expect(withoutDate.serverTime).toBeUndefined();
+    expect(garbage.serverTime).toBeUndefined();
+  });
+
   it('throws the problem detail of a failed request', async () => {
     const { client } = clientReturning(
       new Response(JSON.stringify({ title: 'Not a donor' }), {
