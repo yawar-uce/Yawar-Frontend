@@ -4,7 +4,7 @@ import { INTAKE_PAGE_SIZE_MAX, INTAKE_STATUSES, listIntakeAppointments, recordDo
 
 const POINT = '3f1b6a52-8c1e-4d6f-9a57-0b6f6c1d2e01';
 const APPOINTMENT = 'b1000000-0000-4000-8000-000000000001';
-const KEY = '7c9e6679-7425-40de-944b-e07fc1f90ae7';
+const KEY = '7c9e6679-7425-40de-944b-e07fc1f90ae7'; // gitleaks:allow (a fixed test Idempotency-Key, not a secret)
 
 function fakeApi() {
   const request = vi.fn<(path: string, options?: { method?: string; headers?: Record<string, string>; body?: unknown; signal?: AbortSignal }) => Promise<{ status: number; data: undefined }>>(
