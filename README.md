@@ -97,8 +97,8 @@ In qa, creating an account sends the verification email to the Mailpit of the cl
 |---|---|---|---|
 | Sign-in and sign-up | Identity / API Gateway | EP-07 | qa and production |
 | Donor profile, consents and data export | `ms-donors` | EP-01 | qa and production |
-| Donation points, appointments and intake | `ms-appointments` | EP-02 | qa; not yet in production |
-| Cold-chain dashboard | `ms-cold-chain` | EP-03 | qa; not yet in production |
+| Donation points, appointments and intake | `ms-appointments` | EP-02 | qa and production |
+| Cold-chain dashboard | `ms-cold-chain` | EP-03 | qa and production (simulated sensors only in qa) |
 
 ## qa and production
 
