@@ -331,46 +331,101 @@ select.ui-input:disabled {
 
 /* ---------- ThemeToggle ---------- */
 
-.ui-theme-toggle {
-  position: relative;
-  display: inline-flex;
-  flex: none;
-  gap: var(--space-2);
-  align-items: center;
-  font-size: var(--step--1);
-}
+/*
+ * A round icon button: a sun that turns into a moon (after web.dev "Building a theme switch component"). The state comes
+ * from data-mode on the button, set by ThemeToggle.tsx, so the icon is right whether the theme was chosen or is the
+ * system's. The selectors carry "button" to win over the legacy button rules of styles.css.
+ */
+button.ui-theme-toggle {
+  /* Overshoots a little, so the sun "pops" back; the tokens have no bouncing curve. */
+  --_ease-bounce: cubic-bezier(0.5, 1.25, 0.75, 1.25);
 
-.ui-theme-toggle label {
-  margin: 0;
-  font-weight: 600;
-}
-
-.ui-theme-toggle select {
   flex: none;
-  width: auto;
-  min-height: 2.75rem;
-  margin: 0;
-  padding: var(--space-1) var(--space-3);
-  font: inherit;
+  inline-size: 2.75rem;
+  block-size: 2.75rem;
+  min-height: 0;
+  padding: 0;
   color: var(--text);
-  background: var(--surface);
-  border: 2px solid var(--border-strong);
-  border-radius: var(--radius-md);
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-full);
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
 }
 
-.ui-theme-toggle select:hover {
-  border-color: var(--text);
+button.ui-theme-toggle:hover {
+  color: var(--accent-text);
+  background: transparent;
 }
 
-/* On narrow screens the visible "Tema" label gives way to the select; it stays the accessible name. */
-@media (max-width: 30rem) {
-  .ui-theme-toggle label {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
+.ui-theme-toggle__icon {
+  inline-size: 1.5rem;
+  block-size: 1.5rem;
+  stroke-linecap: round;
+}
+
+.ui-theme-toggle__sun,
+.ui-theme-toggle__beams,
+.ui-theme-toggle__moon > circle {
+  transform-origin: center;
+}
+
+.ui-theme-toggle__beams {
+  stroke-width: 2px;
+}
+
+/* Dark: the sun grows into the moon's disc, the beams leave and the mask slides in to cut the crescent. */
+.ui-theme-toggle[data-mode='dark'] .ui-theme-toggle__sun {
+  transform: scale(1.75);
+}
+
+.ui-theme-toggle[data-mode='dark'] .ui-theme-toggle__beams {
+  opacity: 0;
+}
+
+.ui-theme-toggle[data-mode='dark'] .ui-theme-toggle__moon > circle {
+  transform: translateX(-7px);
+}
+
+/* Where cx is a CSS property it is moved instead: Safari does not animate a transform inside a mask. */
+@supports (cx: 1px) {
+  .ui-theme-toggle[data-mode='dark'] .ui-theme-toggle__moon > circle {
+    cx: 17px;
+    transform: translateX(0);
+  }
+}
+
+/* Without motion the icon changes at once. */
+@media (prefers-reduced-motion: no-preference) {
+  .ui-theme-toggle__sun {
+    transition: transform var(--duration-slow) var(--_ease-bounce);
+  }
+
+  .ui-theme-toggle__beams {
+    transition:
+      transform var(--duration-slow) var(--_ease-bounce),
+      opacity var(--duration-slow) var(--ease-standard);
+  }
+
+  .ui-theme-toggle__moon > circle {
+    transition:
+      transform var(--duration-base) var(--ease-standard),
+      cx var(--duration-base) var(--ease-standard);
+  }
+
+  .ui-theme-toggle[data-mode='dark'] .ui-theme-toggle__sun {
+    transition-duration: var(--duration-base);
+    transition-timing-function: var(--ease-standard);
+  }
+
+  .ui-theme-toggle[data-mode='dark'] .ui-theme-toggle__beams {
+    transform: rotate(-25deg);
+    transition-duration: var(--duration-fast);
+  }
+
+  .ui-theme-toggle[data-mode='dark'] .ui-theme-toggle__moon > circle {
+    transition-delay: var(--duration-base);
+    transition-duration: var(--duration-slow);
   }
 }
 

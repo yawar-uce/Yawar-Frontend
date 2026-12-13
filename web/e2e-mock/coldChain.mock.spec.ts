@@ -2,6 +2,7 @@ import { COLD_NOW, FRIDGE_PLASMA, FRIDGE_PLATELETS, FRIDGE_RED, FRIDGE_WHOLE } f
 import type { FridgeDashboardItem } from '@yawar/shared/coldChain';
 import { expect, type Locator, type Page } from '@playwright/test';
 import { test } from './fixtures';
+import { chooseTheme } from './themeToggle';
 import { expectNoSeriousA11yViolations } from './a11y';
 import { coldChainBackend, type ColdChainBackend } from './coldChainBackend';
 import { mockBackend } from './mockBackend';
@@ -355,7 +356,7 @@ for (const theme of ['Claro', 'Oscuro']) {
   test(`axe: no serious violations on the list, the detail and the chart in focus in the ${theme} theme`, async ({ page }) => {
     await setup(page);
     await openColdChain(page);
-    await page.getByLabel('Tema').selectOption({ label: theme });
+    await chooseTheme(page, theme);
     await expectNoSeriousA11yViolations(page);
 
     await openDetail(page);

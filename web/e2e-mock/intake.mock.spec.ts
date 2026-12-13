@@ -1,6 +1,7 @@
 import { POINT_FIXED } from '@yawar/shared/testing';
 import { expect, type Locator, type Page } from '@playwright/test';
 import { test } from './fixtures';
+import { chooseTheme } from './themeToggle';
 import { expectNoSeriousA11yViolations } from './a11y';
 import { APPOINTMENTS_NOW, appointmentsBackend, type AppointmentsBackend } from './appointmentsBackend';
 import { mockBackend } from './mockBackend';
@@ -467,7 +468,7 @@ test.describe('keyboard and accessibility', () => {
       seedToday(api);
       api.profileIncomplete();
       await openIntake(page);
-      await page.getByLabel('Tema').selectOption({ label: theme });
+      await chooseTheme(page, theme);
       await expectNoSeriousA11yViolations(page);
 
       api.profileIncomplete(false);

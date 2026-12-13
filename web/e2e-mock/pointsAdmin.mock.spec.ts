@@ -2,6 +2,7 @@ import { POINT_FIXED, POINT_NO_SLOTS, POINT_SECOND_PAGE, POINT_TEMPORARY } from 
 import type { PointResponse } from '@yawar/shared';
 import { expect, type Page } from '@playwright/test';
 import { test } from './fixtures';
+import { chooseTheme } from './themeToggle';
 import { expectNoSeriousA11yViolations } from './a11y';
 import { mockBackend } from './mockBackend';
 
@@ -197,7 +198,7 @@ for (const width of [360, 1440]) {
 for (const theme of ['Claro', 'Oscuro']) {
   test(`a11y: the list has no serious violations in the ${theme} theme, as a table and as cards`, async ({ page }) => {
     await openList(page);
-    await page.getByLabel('Tema').selectOption({ label: theme });
+    await chooseTheme(page, theme);
     await expectNoSeriousA11yViolations(page);
 
     await page.setViewportSize({ width: 360, height: 800 });
@@ -581,7 +582,7 @@ test('edit of a point that does not exist says so', async ({ page }) => {
 for (const theme of ['Claro', 'Oscuro']) {
   test(`a11y: the form with errors, with two rows, has no serious violations in the ${theme} theme`, async ({ page }) => {
     await openForm(page, '/staff/points/new');
-    await page.getByLabel('Tema').selectOption({ label: theme });
+    await chooseTheme(page, theme);
     await page.getByRole('button', { name: 'Agregar horario' }).click();
     await page.getByLabel('Cierra del horario 2').fill('07:00');
     await page.getByRole('button', { name: 'Crear punto' }).click();
@@ -614,7 +615,7 @@ for (const theme of ['Claro', 'Oscuro']) {
   test(`a11y: the edit form, and after a 412, has no serious violations in the ${theme} theme`, async ({ page }) => {
     const { points } = await openForm(page, `/staff/points/${POINT_FIXED.id}/edit`);
     await expect(page.getByLabel(/Nombre del punto/)).toHaveValue('Cruz Roja Quito');
-    await page.getByLabel('Tema').selectOption({ label: theme });
+    await chooseTheme(page, theme);
     await expectNoSeriousA11yViolations(page);
 
     points.editElsewhere(POINT_FIXED.id, { name: 'Nombre de otra persona' });
@@ -780,7 +781,7 @@ test('close from the card on a phone', async ({ page }) => {
 for (const theme of ['Claro', 'Oscuro']) {
   test(`a11y: the close dialog has no serious violations in the ${theme} theme`, async ({ page }) => {
     await openList(page);
-    await page.getByLabel('Tema').selectOption({ label: theme });
+    await chooseTheme(page, theme);
     await closeButton(page, 'Cruz Roja Quito').click();
     await expect(closeDialog(page)).toBeVisible();
 

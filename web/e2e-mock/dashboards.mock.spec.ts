@@ -1,5 +1,6 @@
 import { expect, type Page } from '@playwright/test';
 import { test } from './fixtures';
+import { chooseTheme } from './themeToggle';
 import { expectNoSeriousA11yViolations } from './a11y';
 import { mockBackend } from './mockBackend';
 
@@ -109,7 +110,7 @@ for (const width of [360, 1440]) {
 for (const theme of ['Claro', 'Oscuro']) {
   test(`a11y: the donor and logistics dashboards have no serious violations in the ${theme} theme`, async ({ page }) => {
     await openDonor(page);
-    await page.getByLabel('Tema').selectOption({ label: theme });
+    await chooseTheme(page, theme);
     await expectNoSeriousA11yViolations(page);
 
     await page.unrouteAll();
