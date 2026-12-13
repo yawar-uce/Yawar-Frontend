@@ -5,8 +5,11 @@
 //
 //   desktop (default)  desktop/build/icon.ico  7 sizes (16 24 32 48 64 128 256), every one a PNG, as electron-builder and NSIS take it
 //                      desktop/build/icon.png  512 x 512, for electron-builder (Linux, macOS) and the window of a run from sources
-//   android            <out>/mipmap-<density>/ic_launcher.png, ic_launcher_round.png and ic_launcher_foreground.png
-//                      (default <out>: mobile/android/app/src/main/res); the adaptive background colour is ICON_BACKGROUND
+//   android            <out>/mipmap-<density>/ic_launcher.png and ic_launcher_round.png (the legacy icons, 48 dp: 48 72 96 144 192 px)
+//                      and ic_launcher_foreground.png (the adaptive layer, 108 dp: 108 162 216 324 432 px)
+//                      (default <out>: mobile/android/app/src/main/res); the adaptive background colour is ICON_BACKGROUND, written
+//                      to values/ic_launcher_background.xml with mipmap-anydpi-v26/ic_launcher.xml and ic_launcher_round.xml
+//                      (background colour, foreground drop, and the same drop as the monochrome layer of themed icons)
 //
 // The source is web/public/icon-maskable.svg (a full-bleed red square with the drop inside the safe zone, see ASSETS.md).
 // Desktop and Android launchers show it with rounded corners, so the square is clipped here; a platform that masks it
@@ -140,8 +143,31 @@ export function androidIcons(source) {
     files.set(`mipmap-${density}/ic_launcher_round.png`, renderPng(round, launcher));
     files.set(`mipmap-${density}/ic_launcher_foreground.png`, renderPng(foreground, layer));
   }
+  files.set('mipmap-anydpi-v26/ic_launcher.xml', ADAPTIVE_ICON_XML);
+  files.set('mipmap-anydpi-v26/ic_launcher_round.xml', ADAPTIVE_ICON_XML);
+  files.set('values/ic_launcher_background.xml', backgroundColorXml());
   return files;
 }
+
+/**
+ * The adaptive icon (API 26 and newer; the same for the round one). The layers are the colour of the brand and the white
+ * drop, transparent around it. The drop is one colour with a hole for the pulse, so the same layer is the monochrome one of
+ * the themed icons of Android 13: the launcher uses its alpha and paints it with the colour of the wallpaper.
+ */
+export const ADAPTIVE_ICON_XML = `<?xml version="1.0" encoding="utf-8"?>
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/ic_launcher_background" />
+    <foreground android:drawable="@mipmap/ic_launcher_foreground" />
+    <monochrome android:drawable="@mipmap/ic_launcher_foreground" />
+</adaptive-icon>
+`;
+
+/** The colour resource the adaptive icon uses as its background layer: the red of the source. */
+export const backgroundColorXml = () => `<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ic_launcher_background">${ICON_BACKGROUND}</color>
+</resources>
+`;
 
 const TARGETS = {
   desktop: { files: desktopIcons, out: 'desktop/build' },

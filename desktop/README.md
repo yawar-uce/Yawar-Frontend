@@ -147,6 +147,15 @@ started and `DISPLAY` set. Build first.
 - No macOS or Linux packages yet.
 
 ### Known dev-dependency advisories
-`npm audit` reports advisories (cross-spawn, tar, glob, minimatch) that come in through the build and lint tooling
-(electron-builder, `@capacitor/cli`, eslint). They are dev-only and predate this work, and nothing of them ships in the
-app: `npm audit --omit=dev` reports 0. They are left for a separate dependency update (no `npm audit fix` here).
+The advisories of `npm audit` (cross-spawn, tar, glob, minimatch and what depends on them) come in through the build and lint
+tooling (electron-builder, `@capacitor/cli`, eslint). They are dev-only: nothing of them ships in the app, and
+`npm audit --omit=dev` reports 0 before and after.
+
+`npm audit fix` (no `--force`, no `overrides`; YAW-259) went from **13 vulnerabilities (1 critical, 1 high, 11 moderate)** to
+**12 (0 critical, 1 high, 11 moderate)**: `cross-spawn` 7.0.6 to 7.1.2 (the critical one) and `minimatch` 11.0.9 to 11.0.12,
+only in `package-lock.json`. What is left:
+- `tar` (high): `@capacitor/cli` and electron-builder's `app-builder-lib` ask for `tar` 7, and the fix is in `tar` 8, a major
+  that npm will not choose by itself. It is used when the tools unpack archives (the Capacitor CLI, the packaging), never on the
+  data of a donor. It goes away when those tools move to `tar` 8.
+- The moderate `glob`/`minimatch`/`rimraf`/`temp`/`@electron/*` group, all behind `electron-builder` 26: the fix npm offers is
+  `electron-builder` 24, a downgrade (`--force`), which is not taken.

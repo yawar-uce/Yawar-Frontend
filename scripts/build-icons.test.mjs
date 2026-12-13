@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -106,15 +107,74 @@ describe('the desktop files', () => {
 });
 
 describe('the Android files', () => {
-  it('are a launcher, a round launcher and an adaptive foreground per density, 48 dp and 108 dp', () => {
+  it('are a launcher, a round launcher and an adaptive foreground per density, 48 dp and 108 dp, and three XML files', () => {
     const files = androidIcons(source);
 
-    expect(files.size).toBe(Object.keys(ANDROID_DENSITIES).length * 3);
+    expect(files.size).toBe(Object.keys(ANDROID_DENSITIES).length * 3 + 3);
     expect(pngSize(files.get('mipmap-mdpi/ic_launcher.png'))).toEqual({ width: 48, height: 48 });
     expect(pngSize(files.get('mipmap-xxxhdpi/ic_launcher_round.png'))).toEqual({ width: 192, height: 192 });
     expect(pngSize(files.get('mipmap-mdpi/ic_launcher_foreground.png'))).toEqual({ width: 108, height: 108 });
     expect(pngSize(files.get('mipmap-xxxhdpi/ic_launcher_foreground.png'))).toEqual({ width: 432, height: 432 });
     expect(pngSize(files.get('mipmap-hdpi/ic_launcher.png'))).toEqual({ width: 72, height: 72 });
+  });
+
+  it('have the exact pixel size of every density: 48 dp launchers and 108 dp layers', () => {
+    const files = androidIcons(source);
+    const launcher = { mdpi: 48, hdpi: 72, xhdpi: 96, xxhdpi: 144, xxxhdpi: 192 };
+    const layer = { mdpi: 108, hdpi: 162, xhdpi: 216, xxhdpi: 324, xxxhdpi: 432 };
+
+    expect(Object.keys(ANDROID_DENSITIES)).toEqual(Object.keys(launcher));
+    for (const density of Object.keys(launcher)) {
+      for (const name of ['ic_launcher', 'ic_launcher_round']) {
+        const { width, height } = pngSize(files.get(`mipmap-${density}/${name}.png`));
+        expect([name, density, width, height]).toEqual([name, density, launcher[density], launcher[density]]);
+      }
+      const { width, height } = pngSize(files.get(`mipmap-${density}/ic_launcher_foreground.png`));
+      expect([density, width, height]).toEqual([density, layer[density], layer[density]]);
+    }
+  });
+
+  it('are the files committed in the Android project, byte for byte', async () => {
+    const files = androidIcons(source);
+    const res = path.join(root, 'mobile', 'android', 'app', 'src', 'main', 'res');
+
+    for (const [name, data] of files) {
+      const committed = await readFile(path.join(res, name));
+      expect(committed.equals(Buffer.from(data)), `${name} is out of date: run node scripts/build-icons.mjs --target android`).toBe(true);
+    }
+  });
+
+  it('keep the drop inside the safe zone of the adaptive layer: the circle of 66 dp in the 108 dp square', () => {
+    const size = 432; // xxxhdpi: 4 px per dp
+    const { pixels, width } = new Resvg(foregroundSvg(source), { fitTo: { mode: 'width', value: size } }).render();
+    const radius = (66 / 108) * (size / 2); // 66 dp of 108 dp, as a radius of the layer
+    let drawn = 0;
+    let farthest = 0;
+    for (let y = 0; y < size; y += 1) {
+      for (let x = 0; x < size; x += 1) {
+        if (pixels[(y * width + x) * 4 + 3] === 0) continue;
+        drawn += 1;
+        farthest = Math.max(farthest, Math.hypot(x + 0.5 - size / 2, y + 0.5 - size / 2));
+      }
+    }
+
+    expect(drawn).toBeGreaterThan(0);
+    expect(farthest).toBeLessThanOrEqual(radius);
+  });
+
+  it('give the same layer as the monochrome one of the themed icons: opaque white with a hole for the pulse', () => {
+    const { pixels, width } = new Resvg(foregroundSvg(source), { fitTo: { mode: 'width', value: 216 } }).render();
+    const opaque = new Set();
+    for (let at = 0; at < pixels.length; at += 4) if (pixels[at + 3] === 255) opaque.add(`${pixels[at]},${pixels[at + 1]},${pixels[at + 2]}`);
+
+    expect([...opaque]).toEqual(['255,255,255']);
+    // the pulse is cut out of the drop: transparent where the line crosses its body (16, 25 of the 32 grid), not around it
+    const centre = (gridX, gridY) => pixels[(Math.round((gridY - 16.5) * 4.21875 + 108) * width + Math.round((gridX - 16) * 4.21875 + 108)) * 4 + 3];
+    expect(centre(18, 25)).toBe(0);
+    expect(centre(16, 12)).toBe(255);
+    expect(readFileSync(path.join(root, 'mobile', 'android', 'app', 'src', 'main', 'res', 'mipmap-anydpi-v26', 'ic_launcher.xml'), 'utf8')).toContain(
+      '<monochrome android:drawable="@mipmap/ic_launcher_foreground" />',
+    );
   });
 
   it('cut the round icon to a circle and leave the foreground transparent but for the drop', () => {

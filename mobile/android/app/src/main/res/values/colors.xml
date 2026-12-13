@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The colours of the web app (web/src/tokens.css), light theme: the bg token, the page, and the mark of the isotype. -->
+    <color name="yawar_bg">#f1f2ee</color>
+    <color name="yawar_mark">#a3132b</color>
+</resources>
