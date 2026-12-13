@@ -36,6 +36,7 @@ const DonorPoints = lazyRoute(() => import('./pages/DonorPoints'), 'DonorPoints'
 const DonorAppointments = lazyRoute(() => import('./pages/DonorAppointments'), 'DonorAppointments');
 const StaffPoints = lazyRoute(() => import('./pages/StaffPoints'), 'StaffPoints');
 const StaffPointForm = lazyRoute(() => import('./pages/StaffPointForm'), 'StaffPointForm');
+const StaffIntake = lazyRoute(() => import('./pages/StaffIntake'), 'StaffIntake');
 const DonorProfile = lazyRoute(() => import('./pages/DonorProfile'), 'DonorProfile');
 const DonorProfileEdit = lazyRoute(() => import('./pages/DonorProfileEdit'), 'DonorProfileEdit');
 const DonorConsents = lazyRoute(() => import('./pages/DonorConsents'), 'DonorConsents');
@@ -44,6 +45,9 @@ const DonorDeleteAccount = lazyRoute(() => import('./pages/DonorDeleteAccount'),
 
 /** Who may create, edit and close donation points (POST and PUT /api/v1/donation-points). */
 const POINT_MANAGER_ROLES: readonly Role[] = ['recruitment', 'administrator'];
+
+/** Who may read the intake list and record a donation: the API answers 403 to every role but recruitment, administrator included. */
+const INTAKE_ROLES: readonly Role[] = ['recruitment'];
 
 export function App() {
   const { state, login, logout } = useAuth();
@@ -190,6 +194,15 @@ export function App() {
             element={
               <RequireRole allowed={POINT_MANAGER_ROLES}>
                 <StaffPointForm />
+              </RequireRole>
+            }
+          />
+          {/* HU-11: only recruitment staff receive the donors of a point and record their donation. */}
+          <Route
+            path="/staff/intake"
+            element={
+              <RequireRole allowed={INTAKE_ROLES}>
+                <StaffIntake />
               </RequireRole>
             }
           />

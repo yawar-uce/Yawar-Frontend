@@ -454,7 +454,7 @@ describe('App', () => {
   it.each(ROLES)('opens every link of the %s dashboard on a registered route', async (role) => {
     const linked = DASHBOARD_CARDS[role].filter((card) => card.to);
     // Pin the count: when a staff card gains a link this fails until its route is registered and listed here.
-    expect(linked).toHaveLength(role === 'donor' ? 6 : role === 'recruitment' || role === 'administrator' ? 1 : 0);
+    expect(linked).toHaveLength(role === 'donor' ? 6 : role === 'recruitment' ? 2 : role === 'administrator' ? 1 : 0);
     for (const card of linked) {
       renderApp(card.to!, signedIn(role));
 
@@ -464,6 +464,29 @@ describe('App', () => {
       expect(title, `${role}: ${card.to}`).not.toBe('Acceso no autorizado');
       cleanup();
     }
+  });
+
+  it('opens the reception of donors to recruitment only', async () => {
+    renderApp('/staff/intake', signedIn('recruitment'));
+
+    expect(await heading('Recepción de donantes')).toBeDefined();
+  });
+
+  // The API answers 403 to every role but recruitment on both intake operations, the administrator included.
+  it.each(['donor', 'administrator', 'logistics', 'hospital', 'auditor'] as const)('denies /staff/intake to the %s role', async (role) => {
+    renderApp('/staff/intake', signedIn(role));
+
+    expect(await heading('Acceso no autorizado')).toBeDefined();
+    expect(screen.queryByRole('heading', { name: 'Recepción de donantes' })).toBeNull();
+  });
+
+  it('asks a visitor to sign in before showing the reception, and keeps the page they asked for', async () => {
+    const { client } = renderApp('/staff/intake', anonymous);
+    await heading('Inicia sesión para continuar');
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'Iniciar sesión' })[1]);
+
+    expect(client.login).toHaveBeenCalledWith('/staff/intake');
   });
 
   it.each([

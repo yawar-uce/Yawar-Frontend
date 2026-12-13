@@ -19,6 +19,7 @@ import {
   whenLabel,
 } from './appointmentsView';
 import { canChange, canReschedule, REFRESHED_TEXT } from './appointments/appointmentActions';
+import { AppointmentCode } from './appointments/AppointmentCode';
 import type { CancelOutcome } from './appointments/CancelDialog';
 import type { RescheduleOutcome } from './appointments/RescheduleDialog';
 import { slotWhen } from './booking/bookingMessages';
@@ -91,6 +92,8 @@ function AppointmentCard({ item, actions }: { item: AppointmentResponse; actions
         <time dateTime={item.startsAt}>{whenLabel(item.startsAt)}</time>
       </p>
       <p className="appointment__address">{item.pointAddress}</p>
+      {/* The code staff finds the donor by at reception: only on an appointment that is still to come. */}
+      {isUpcoming(item, now) && <AppointmentCode appointmentId={item.id} />}
       {canChange(item, now) && (
         <div className="appointment__actions">
           {canReschedule(item, now) && (

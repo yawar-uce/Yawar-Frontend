@@ -157,6 +157,60 @@ describe('check-contracts', () => {
     expect(code).toBe(1);
   });
 
+  describe('which backend checkout it compares with', () => {
+    const backendOf = (name, text) => write(join(root, name, 'docs', 'openapi', 'ms-a.yaml'), text);
+
+    it('compares with ../backend-ms by default and says so', () => {
+      snapshot('ms-a.openapi.yaml', 'old\n');
+      backendOf('backend-ms', 'old\n');
+
+      const { code, out } = run({ YAWAR_BACKEND_DIR: '' });
+
+      expect(code).toBe(0);
+      expect(out).toContain(`comparing with ${join(root, 'backend-ms')} (default ../backend-ms)`);
+    });
+
+    it('never looks at another folder by itself, even when it exists and matches', () => {
+      snapshot('ms-a.openapi.yaml', 'new\n');
+      backendOf('backend-ms-events', 'new\n');
+
+      const { code, out } = run({ YAWAR_BACKEND_DIR: '' });
+
+      expect(code).toBe(0);
+      expect(out).toContain('skipped: backend checkout not found');
+      expect(out).toContain(join(root, 'backend-ms'));
+    });
+
+    it('compares with another location only when YAWAR_BACKEND_DIR names it', () => {
+      snapshot('ms-a.openapi.yaml', 'new\n');
+      backendOf('backend-ms-events', 'new\n');
+      backendOf('backend-ms', 'old\n');
+
+      const { code, out } = run({ YAWAR_BACKEND_DIR: join(root, 'backend-ms-events') });
+
+      expect(code).toBe(0);
+      expect(out).toContain(`comparing with ${join(root, 'backend-ms-events')} (YAWAR_BACKEND_DIR)`);
+    });
+
+    it('fails on a difference with the default checkout', () => {
+      snapshot('ms-a.openapi.yaml', 'new\n');
+      backendOf('backend-ms', 'old\n');
+
+      expect(run({ YAWAR_BACKEND_DIR: '' }).code).toBe(1);
+    });
+
+    it('uses YAWAR_BACKEND_DIR as given and names it', () => {
+      snapshot('ms-a.openapi.yaml', 'x\n');
+      backendOf('backend-ms', 'other\n');
+      original('ms-a', 'x\n');
+
+      const { code, out } = run();
+
+      expect(code).toBe(0);
+      expect(out).toContain(`comparing with ${join(root, 'backend')} (YAWAR_BACKEND_DIR)`);
+    });
+  });
+
   it('ignores files in contracts/ that are not snapshots', () => {
     snapshot('README.md', '# docs');
     snapshot('ms-a.openapi.yaml', 'x\n');

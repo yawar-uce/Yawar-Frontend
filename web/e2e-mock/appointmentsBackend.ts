@@ -70,6 +70,30 @@ export interface AppointmentsBackend {
   etagOf(id: string): string | undefined;
   /** Responses that did not match the OpenAPI snapshot: a bug of the mock or of the contract, so a test expects none. */
   violations(): string[];
+  /** Moves the clock of the service (the database): the day the intake list and the recording call "today". */
+  setNow(instant: string): void;
+  /** The donations the service stored. */
+  donations(): StoredDonation[];
+  /** The Idempotency-Keys the service holds for recordings. */
+  donationKeys(): string[];
+  /** The profile of the donor lacks mandatory data (or has it again with false): the list says so, recording answers 422. */
+  profileIncomplete(flag?: boolean): void;
+  /** The donor may not donate today: the list says so, recording answers 422 not-eligible with the date when given. */
+  notEligibleToday(nextEligibleDate?: string | null): void;
+  /** The profile of the donor has not reached the service: recording answers 409 donor-not-ready until set back. */
+  donorNotReadyToDonate(flag?: boolean): void;
+  /** A job marked the appointment as no-show. */
+  markNoShow(id: string): void;
+  /** A colleague recorded the donation of the appointment before the app did. */
+  recordElsewhere(id: string): void;
+}
+
+export interface StoredDonation {
+  donationId: string;
+  appointmentId: string;
+  donatedAt: string;
+  /** Subject of the token that recorded it. */
+  staff: string;
 }
 
 interface Options {
@@ -97,7 +121,9 @@ const problemBody = (status: number, code: string, title: string, detail: string
  * The rules are written by hand from the descriptions of contracts/ms-appointments.openapi.yaml, not by calling the client
  * of the app; every body it serves is checked against that snapshot (`violations()`).
  */
-export async function appointmentsBackend(page: Page | BrowserContext, { origin = ORIGIN, points = [POINT_FIXED, POINT_TEMPORARY, POINT_NO_SLOTS], now = APPOINTMENTS_NOW }: Options = {}): Promise<AppointmentsBackend> {
+export async function appointmentsBackend(page: Page | BrowserContext, { origin = ORIGIN, points = [POINT_FIXED, POINT_TEMPORARY, POINT_NO_SLOTS], now: startsAt = APPOINTMENTS_NOW }: Options = {}): Promise<AppointmentsBackend> {
+  // The clock of the database: it can move on (`setNow`), because a donation is recorded on the day of the appointment.
+  let now = startsAt;
   const CORS = {
     'Access-Control-Allow-Origin': origin,
     'Access-Control-Allow-Headers': 'authorization,content-type,if-match,accept,idempotency-key',
@@ -154,6 +180,28 @@ export async function appointmentsBackend(page: Page | BrowserContext, { origin 
     };
     records.push(record);
     return record;
+  };
+  /** The donor of the appointments of the mock (the one that books), as the intake list names it: by id only. */
+  const donations: StoredDonation[] = [];
+  /** Idempotency-Key of a donation -> the appointment it was used for and the staff member (subject of the token) who sent it. */
+  const donationKeys = new Map<string, { appointmentId: string; staff: string }>();
+  let profileComplete = true;
+  let eligibleToday = true;
+  let nextEligible: string | null = null;
+  let donorReady = true;
+  let donationCounter = 0;
+  /** The appointment is completed and its donation stored: the version moves on, like the service does. */
+  const complete = (record: StoredAppointment, staff: string): StoredDonation => {
+    donationCounter += 1;
+    const donation: StoredDonation = {
+      donationId: `e1000000-0000-4000-8000-${String(donationCounter).padStart(12, '0')}`,
+      appointmentId: record.id,
+      donatedAt: new Date(Date.parse(now)).toISOString().replace('.000Z', 'Z'),
+      staff,
+    };
+    donations.push(donation);
+    Object.assign(record, { status: 'COMPLETED', version: record.version + 1 });
+    return donation;
   };
   const check = (schema: string, body: unknown, where: string) => {
     for (const problem of validateAgainstSchema(CONTRACT, schema, body)) violations.push(`${where}: ${problem}`);
@@ -250,6 +298,96 @@ export async function appointmentsBackend(page: Page | BrowserContext, { origin 
       };
       check('AppointmentPageResponse', payload, 'GET /appointments/me');
       return reply(200, payload);
+    }
+
+    // --- GET /appointments (intake list, role recruitment only: not even the administrator)
+    if (path === '/api/v1/appointments' && method === 'GET') {
+      if (!rolesOf(headers.authorization).includes('recruitment')) return route.fulfill({ status: 403, headers: CORS });
+      const pointId = url.searchParams.get('pointId');
+      const date = url.searchParams.get('date');
+      const size = Number(url.searchParams.get('size') ?? 20);
+      const requested = Number(url.searchParams.get('page') ?? 0);
+      if (pointId === null || !UUID.test(pointId)) return refuse(400, 'invalid-request', 'Solicitud no válida', 'El punto no es válido.', { fields: ['pointId'] });
+      if (date === null || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return refuse(400, 'invalid-request', 'Solicitud no válida', 'La fecha no es válida.', { fields: ['date'] });
+      if (!Number.isInteger(size) || size < 1 || size > 50 || !Number.isInteger(requested) || requested < 0) {
+        return refuse(400, 'invalid-request', 'Solicitud no válida', 'Revisa los parámetros de la solicitud.', { fields: ['size'] });
+      }
+      // Today by the clock of the database, the day before or the day after: nothing else.
+      const today = localDay(now);
+      if (date !== shiftDay(today, -1) && date !== today && date !== shiftDay(today, 1)) {
+        return refuse(400, 'invalid-request', 'Solicitud no válida', 'La fecha debe ser hoy, ayer o mañana.', { fields: ['date'] });
+      }
+      if (!store.some((point) => point.id === pointId)) return refuse(404, 'point-not-found', 'Punto no encontrado', 'No existe ese punto de donación.');
+      const lines = records
+        .filter((record) => record.pointId === pointId && record.status !== 'CANCELLED' && localDay(record.startsAt) === date)
+        .sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt));
+      const payload = {
+        page: requested,
+        size,
+        hasNext: (requested + 1) * size < lines.length,
+        items: lines.slice(requested * size, (requested + 1) * size).map((record) => ({
+          appointmentId: record.id,
+          donorId: DONOR_ID,
+          startsAt: record.startsAt,
+          status: record.status,
+          profileComplete: profileComplete,
+          eligibleToday: eligibleToday,
+          donationId: donations.find((donation) => donation.appointmentId === record.id)?.donationId ?? null,
+        })),
+      };
+      check('IntakePageResponse', payload, 'GET /appointments');
+      return reply(200, payload);
+    }
+
+    // --- POST /appointments/{id}/donation (role recruitment only)
+    const donationOf = /^\/api\/v1\/appointments\/([^/]+)\/donation$/.exec(path)?.[1];
+    if (donationOf !== undefined && method === 'POST') {
+      const staff = claimsOf(headers.authorization);
+      if (!staff.roles.includes('recruitment')) return route.fulfill({ status: 403, headers: CORS });
+      const key = headers['idempotency-key'];
+      if (key === undefined || key.trim() === '') return refuse(400, 'idempotency-key-required', 'Falta la clave', 'Envía el encabezado Idempotency-Key.');
+      if (!KEY_PATTERN.test(key)) return refuse(400, 'idempotency-key-invalid', 'Clave no válida', 'La clave no es válida.');
+      if (!UUID.test(donationOf)) return refuse(400, 'invalid-request', 'Solicitud no válida', 'El identificador no es válido.', { fields: ['id'] });
+
+      if (postDelayMs > 0) {
+        const wait = postDelayMs;
+        postDelayMs = 0;
+        await new Promise((resolve) => setTimeout(resolve, wait));
+      }
+      const created = (donation: StoredDonation, record: StoredAppointment) => {
+        const payload = { donationId: donation.donationId, appointmentId: donation.appointmentId, donorId: DONOR_ID, pointId: record.pointId, donatedAt: donation.donatedAt };
+        check('DonationResponse', payload, `POST ${path} 201`);
+        return reply(201, payload, { ETag: etag(record) });
+      };
+      const seen = donationKeys.get(key);
+      if (seen) {
+        // The same key: the same staff member gets the stored donation again; another one is told it is recorded already; another
+        // appointment is a mistake.
+        if (seen.appointmentId !== donationOf) return refuse(422, 'idempotency-key-reused', 'Clave ya usada', 'La clave ya se usó con otra cita.');
+        if (seen.staff !== staff.sub) return refuse(409, 'donation-already-recorded', 'Donación ya registrada', 'Esta cita ya tiene su donación.');
+        return created(donations.find((donation) => donation.appointmentId === donationOf)!, records.find((record) => record.id === donationOf)!);
+      }
+      if (busyLeft > 0) {
+        busyLeft -= 1;
+        return refuse(503, 'busy-try-again', 'Servicio ocupado', 'Inténtalo de nuevo en unos segundos.', {}, { 'Retry-After': '1' });
+      }
+      const record = records.find((entry) => entry.id === donationOf);
+      if (!record) return refuse(404, 'appointment-not-found', 'Cita no encontrada', 'No existe esa cita.');
+      if (record.status === 'COMPLETED') return refuse(409, 'donation-already-recorded', 'Donación ya registrada', 'Esta cita ya tiene su donación.');
+      if (record.status !== 'BOOKED') return refuse(409, 'appointment-not-bookable-state', 'La cita ya no se puede cambiar', 'La cita ya no está reservada.');
+      if (!donorReady) return refuse(409, 'donor-not-ready', 'Datos del donante pendientes', 'Inténtalo de nuevo en unos segundos.', {}, { 'Retry-After': '1' });
+      if (localDay(record.startsAt) !== localDay(now)) return refuse(422, 'appointment-not-today', 'La cita no es de hoy', 'La donación se registra el día de la cita.');
+      if (!profileComplete) return refuse(422, 'profile-incomplete', 'Perfil incompleto', 'Faltan datos obligatorios del donante.');
+      if (!eligibleToday) {
+        return refuse(422, 'not-eligible', 'No puede donar todavía', 'Aún no se cumple el intervalo entre donaciones.', nextEligible === null ? {} : { nextEligibleDate: nextEligible });
+      }
+      const donation = complete(record, staff.sub);
+      donationKeys.set(key, { appointmentId: record.id, staff: staff.sub });
+      if (loseAnswer) {
+        loseAnswer = false;
+        return route.abort('connectionreset');
+      }
+      return created(donation, record);
     }
 
     // --- POST /appointments
@@ -415,5 +553,46 @@ export async function appointmentsBackend(page: Page | BrowserContext, { origin 
       return record ? etag(record) : undefined;
     },
     violations: () => violations,
+    setNow: (instant) => {
+      now = instant;
+    },
+    donations: () => donations,
+    donationKeys: () => [...donationKeys.keys()],
+    profileIncomplete: (flag = true) => {
+      profileComplete = !flag;
+    },
+    notEligibleToday: (nextEligibleDate = null) => {
+      eligibleToday = false;
+      nextEligible = nextEligibleDate;
+    },
+    donorNotReadyToDonate: (flag = true) => {
+      donorReady = !flag;
+    },
+    markNoShow: (id) => {
+      const record = records.find((entry) => entry.id === id);
+      if (!record) throw new Error(`No appointment ${id} in the mock`);
+      Object.assign(record, { status: 'NO_SHOW', version: record.version + 1 });
+    },
+    recordElsewhere: (id) => {
+      const record = records.find((entry) => entry.id === id);
+      if (!record) throw new Error(`No appointment ${id} in the mock`);
+      complete(record, 'another-staff-member');
+    },
   };
 }
+
+/** The roles and the subject of the token, read the way a gateway does: the payload only, the signature is not the mock's business. */
+function claimsOf(authorization: string | undefined): { roles: string[]; sub: string } {
+  const payload = authorization?.slice('Bearer '.length).split('.')[1];
+  if (!payload) return { roles: [], sub: '' };
+  const claims = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as { realm_access?: { roles?: string[] }; sub?: string };
+  return { roles: claims.realm_access?.roles ?? [], sub: claims.sub ?? '' };
+}
+const rolesOf = (authorization: string | undefined) => claimsOf(authorization).roles;
+
+/** The local day (America/Guayaquil, UTC-5 all year) of an instant, yyyy-mm-dd. */
+const localDay = (instant: string) => new Date(Date.parse(instant) - 5 * 3_600_000).toISOString().slice(0, 10);
+const shiftDay = (day: string, days: number) => new Date(Date.parse(`${day}T12:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+
+/** The donor that the appointments of the mock belong to, as the intake list gives it: an id and nothing else. */
+const DONOR_ID = 'd1000000-0000-4000-8000-000000000001';

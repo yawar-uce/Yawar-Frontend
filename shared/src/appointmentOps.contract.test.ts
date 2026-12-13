@@ -216,7 +216,8 @@ const RESPONSE_FIXTURES: ReadonlyArray<readonly [method: string, path: string, s
 
 describe('the appointments operations the client calls are documented', () => {
   it('documents POST and GET /me and GET, PUT and DELETE /{id}', () => {
-    expect(Object.keys(spec.paths?.[COLLECTION] ?? {})).toEqual(['post']);
+    // GET on the collection is the staff intake list (YAW-240); the donor client only calls POST.
+    expect(Object.keys(spec.paths?.[COLLECTION] ?? {}).sort()).toEqual(['get', 'post']);
     expect(Object.keys(spec.paths?.[MINE] ?? {})).toEqual(['get']);
     expect(Object.keys(spec.paths?.[ONE] ?? {}).sort()).toEqual(['delete', 'get', 'put']);
   });

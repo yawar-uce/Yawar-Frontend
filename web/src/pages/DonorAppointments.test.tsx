@@ -108,6 +108,40 @@ describe('DonorAppointments', () => {
     expect(first.getByText('Lunes 14 de diciembre de 2026 a las 08:00').getAttribute('datetime')).toBe(APPOINTMENT_BOOKED.startsAt);
   });
 
+  it('shows the code to show on arrival on the upcoming appointment, and on none of the history', async () => {
+    renderAppointments(onlyPage);
+    await screen.findAllByRole('article');
+
+    const upcoming = within(screen.getByRole('region', { name: 'Tu próxima cita' }));
+    const history = within(screen.getByRole('region', { name: 'Historial' }));
+
+    expect(upcoming.getByText('000 001')).toBeDefined();
+    expect(upcoming.getByText('Muestra este código al llegar al punto.')).toBeDefined();
+    expect(history.queryByText(/^Código de cita: /)).toBeNull();
+    expect(history.queryByText('Muestra este código al llegar al punto.')).toBeNull();
+  });
+
+  it('gives each upcoming appointment its own code', async () => {
+    const page = { ...APPOINTMENTS_PAGE_ONLY, items: [APPOINTMENT_BOOKED_SOUTH, APPOINTMENT_BOOKED] };
+    renderAppointments(() => Response.json(page));
+    await screen.findAllByRole('article');
+
+    expect(screen.getAllByRole('article').map((article) => within(article).getByText(/^Código de cita: /).textContent)).toEqual(['Código de cita: 0 0 0 0 0 1', 'Código de cita: 0 0 0 0 0 2']);
+  });
+
+  it('removes the code with the appointment when its hour has passed and it moves to the history', async () => {
+    renderAppointments(onlyPage);
+    await screen.findAllByRole('article');
+    expect(screen.getAllByText(/^Código de cita: /)).toHaveLength(1);
+
+    cleanup();
+    vi.setSystemTime(new Date('2026-12-14T14:00:00Z'));
+    renderAppointments(onlyPage);
+    await screen.findAllByRole('article');
+
+    expect(screen.queryByText(/^Código de cita: /)).toBeNull();
+  });
+
   it('tells the status of the history in words: who cancelled, completed and no-show, with no accusation', async () => {
     renderAppointments(onlyPage);
     await screen.findAllByRole('article');

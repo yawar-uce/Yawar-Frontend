@@ -750,6 +750,49 @@ Open questions for the backend and YAW-DOC (found while building this; nothing i
   stored data again are also open.
 - The text says `validFrom`/`validTo` are null for a fixed point but the schema is not nullable, so the client omits them.
 
+### Reception of donors (`/staff/intake`, HU-11, YAW-240)
+
+Recruitment staff list the appointments of a donation point and day and record the donation of a booked appointment of
+today. Only the role `recruitment` enters: the contract of `GET /appointments` and `POST /appointments/{id}/donation` says
+recruitment only, so the administrator sees the unauthorized page and the screen sends no request. Code: `StaffIntake.tsx`
+(list), `intake/RecordDonationDialog.tsx` (confirmation, a lazy chunk), `intake/recordFlow.ts` (key and bounded retries),
+`intake/recordFailures.ts` (texts), logic and wording in `intakeView.ts`, layout in `intake.css`; the API calls are in the
+subpath `@yawar/shared/intake`, so staff-only code is not in the entry chunk. The card "Registrar donación" of the recruitment
+dashboard links here.
+
+- Point and day: a select with the open points (preselected when there is one; nothing is remembered) and a segmented choice
+  of Ayer, Hoy (default) and Mañana, the window the API accepts. The days are counted in Ecuador, never by the device zone.
+- List: the base `Table` from 60 rem (Hora, Cita, Estado, Avisos, Acción), `Card`s below; one live region says the count
+  and the result of a recording. Hours are always Ecuador time. The API gives no names, so each line has a code
+  («a1b 2c3», the last six characters of the appointment id in lower case, in groups of three from the end, longer only
+  when two loaded lines share them; then the line says «Otra cita termina igual: confirma también la hora.» and the
+  confirmation does not claim the donor read out the extra characters). A screen reader hears the code spelled
+  («Código de cita: a 1 b 2 c 3») and never the ellipsis. The donor
+  sees the same code (`appointments/AppointmentCode`, helper in `@yawar/shared/appointmentReference`) on the booking
+  confirmation and on each upcoming card of «Mis citas», with «Muestra este código al llegar al punto.»; the reception
+  screen says «Pide al donante el código de su cita y verifica su documento.». Flags («Perfil incompleto», «No puede donar
+  hoy») are text with an icon.
+- Clock: "today" is the Ecuador day of the line against the Ecuador day of now; now is read again at the midnight of
+  Ecuador, when the window gets the focus or becomes visible, and when «Registrar donación» is pressed. A 422
+  `appointment-not-today` for a line the device thinks is today says the device date differs from the server's.
+- Action: «Registrar donación» only on a booked line of today. Lines of yesterday or tomorrow say the donation is recorded on
+  the day of the appointment; flagged lines say why there is no button; closed lines show nothing. The server stays the
+  authority: a refusal is explained in the dialog.
+- Confirmation: repeats the code and the hour in large type and asks the staff member to confirm that the donor said that
+  code and the document was verified; says the appointment is marked as completed and that it cannot be undone from here;
+  starts on «Cancelar»;
+  cannot be closed or sent twice while a request is out. One Idempotency-Key per intent, in memory, reused by every retry
+  and after a lost answer; donor-not-ready and busy are retried a few times after `Retry-After` (above 10 s the staff member
+  decides). An unknown outcome is reconciled (the list is read again) when the dialog closes, also if the answer arrives late.
+- Failures are said in the one live region of the dialog; after one that can be retried the focus goes to the message,
+  not to «Reintentar».
+- Result: the row becomes «Donación registrada», announced in the live region, and the focus goes to the line. A donation
+  already recorded by a colleague is information, not an error.
+
+Open questions of this screen are in `contracts/README.md` (identifying the donor without names, who sets NO_SHOW, the
+administrator reading the list, the date window near midnight). The API has no operation to confirm the blood type or complete
+the donor's data at intake (HU-11 scenario 2, HU-03 scenario 3): the screen says the donor completes the profile in Yawar.
+
 ## 13. Visual regression
 
 Playwright compares the main screens with baseline images (`toHaveScreenshot`) in `web/e2e-mock/visual.mock.spec.ts`,

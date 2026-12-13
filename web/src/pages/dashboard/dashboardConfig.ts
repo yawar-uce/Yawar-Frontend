@@ -116,6 +116,7 @@ export const DASHBOARD_CARDS: Readonly<Record<Role, readonly DashboardCard[]>> =
       title: 'Registrar donación',
       description: 'Confirma la donación real de quien acudió a su cita.',
       icon: ClipboardCheck,
+      to: '/staff/intake',
     },
     // HU-23: campaigns launch automatically on an actual or forecast shortage; staff follow them, they do not trigger them.
     {

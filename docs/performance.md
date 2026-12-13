@@ -19,18 +19,23 @@ the stylesheets of all of them, without the files the initial load already has. 
 two routes import counts for both. The total CSS is only reported: splitting it is what keeps a page light, and a limit
 on the sum would punish adding a page.
 
-| Budget | Limit | Measured 2026-12-11, before the staff points screens | With the staff points screens (YAW-238) | With the appointments (YAW-239) |
-|---|---|---|---|---|
-| Entry JS (`index-*.js`) | 130 kB | 110.1 kB | 110.3 kB | 110.6 kB |
-| CSS of `index.html` | 7 kB | 5.9 kB | 5.9 kB | 5.9 kB |
-| Initial load (entry + CSS of `index.html`) | 135 kB | 116.0 kB | 116.2 kB | 116.5 kB |
-| Fonts of the first paint of `/` | 182 kB | 165.5 kB | 165.5 kB | 165.5 kB |
-| Any lazy JS chunk (page or shared) | 10 kB | 4.6 kB (`DonorExport`) | 7.6 kB (`StaffPointForm`) | 7.6 kB (`StaffPointForm`) |
-| Any lazy stylesheet | 2 kB | 1.0 kB (`donor-*.css`) | 1.0 kB (`donor-*.css`) | 1.0 kB (`donor-*.css`) |
-| A lazy route as a whole (JS + CSS) | 20 kB | 10.2 kB (`DonorHome`, with the dashboard it embeds) | 17.3 kB (`StaffPointForm`) | 17.4 kB (`StaffPointForm`); `DonorPoints` 14.2 kB, `DonorAppointments` 13.1 kB |
-| Chunks named `vendor-chart-*` | 40 kB | none yet | none yet (a route that imports one gets this on top of its 20 kB) | none yet |
-| All lazy JS together | 120 kB | 37.0 kB (20 chunks) | 49.0 kB (25 chunks) | 62.6 kB (34 chunks) |
-| All CSS | reported only | 8.9 kB | 9.8 kB | 10.7 kB |
+| Budget | Limit | Measured 2026-12-11, before the staff points screens | With the staff points screens (YAW-238) | With the appointments (YAW-239) | With the reception of donors (YAW-240) |
+|---|---|---|---|---|---|
+| Entry JS (`index-*.js`) | 130 kB | 110.1 kB | 110.3 kB | 110.6 kB | 110.8 kB |
+| CSS of `index.html` | 7 kB | 5.9 kB | 5.9 kB | 5.9 kB | 5.9 kB |
+| Initial load (entry + CSS of `index.html`) | 135 kB | 116.0 kB | 116.2 kB | 116.5 kB | 116.7 kB |
+| Fonts of the first paint of `/` | 182 kB | 165.5 kB | 165.5 kB | 165.5 kB | 165.5 kB |
+| Any lazy JS chunk (page or shared) | 10 kB | 4.6 kB (`DonorExport`) | 7.6 kB (`StaffPointForm`) | 7.6 kB (`StaffPointForm`) | 7.6 kB (`StaffPointForm`); `StaffIntake` 6.3 kB, `RecordDonationDialog` 2.8 kB |
+| Any lazy stylesheet | 2 kB | 1.0 kB (`donor-*.css`) | 1.0 kB (`donor-*.css`) | 1.0 kB (`donor-*.css`) | 1.0 kB (`donor-*.css`); `StaffIntake` 0.8 kB |
+| A lazy route as a whole (JS + CSS) | 20 kB | 10.2 kB (`DonorHome`, with the dashboard it embeds) | 17.3 kB (`StaffPointForm`) | 17.4 kB (`StaffPointForm`); `DonorPoints` 14.2 kB, `DonorAppointments` 13.1 kB | 17.4 kB (`StaffPointForm`); `StaffIntake` 15.8 kB; `DonorPoints` 14.4 kB, `DonorAppointments` 13.9 kB (with the code of an appointment) |
+| Chunks named `vendor-chart-*` | 40 kB | none yet | none yet (a route that imports one gets this on top of its 20 kB) | none yet | none yet |
+| All lazy JS together | 120 kB | 37.0 kB (20 chunks) | 49.0 kB (25 chunks) | 62.6 kB (34 chunks) | 72.6 kB (39 chunks) |
+| All CSS | reported only | 8.9 kB | 9.8 kB | 10.7 kB | 11.9 kB |
+
+The reception of donors (`/staff/intake`) keeps staff-only code out of the entry chunk: its client is the subpath
+`@yawar/shared/intake` (with `intakeFailure` and `intakeDays`), so no intake string is in `index-*.js`; the entry grew
+0.1 kB for the route. The confirmation of a donation is a lazy chunk of its own (`RecordDonationDialog`, with its
+failure texts and the retry flow), so the route does not pay for it until a staff member asks to record a donation.
 
 The form of a staff point is the heaviest route (17.3 kB of 20 kB): the validation of `@yawar/shared/pointDraft`, the
 messages and the form itself. That is why the validation has its own subpath and is not in the entry chunk: none of its

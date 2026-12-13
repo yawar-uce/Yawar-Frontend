@@ -142,9 +142,11 @@ const base64url = (value: unknown) => Buffer.from(JSON.stringify(value)).toStrin
 function jwt(roles: string[], name: string): string {
   const now = Math.floor(Date.now() / 1000);
   const claims = {
-    // Valid at least until 01:00 UTC on 13 December 2026, so a test that fixes the clock of the page on 12 December (the
-    // appointments scenarios) still holds a live token, and an hour after the real clock once that date has passed.
-    exp: Math.max(now, Date.UTC(2026, 11, 13) / 1000) + 3600,
+    // Valid at least until 01:00 UTC on 17 December 2026, so a test that fixes the clock of the page on 12 December (the
+    // booking scenarios), on the 14th (the intake ones) or just after the midnight of Ecuador on the 15th (the day change)
+    // or the 16th (a device ahead of the service) still holds a live token, and an hour after the real clock once that date
+    // has passed.
+    exp: Math.max(now, Date.UTC(2026, 11, 17) / 1000) + 3600,
     iat: now,
     jti: 'e2e-mock',
     iss: 'http://localhost:8080/realms/yawar-dev',

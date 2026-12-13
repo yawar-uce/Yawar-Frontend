@@ -5,9 +5,14 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./appointmentReference": "./src/appointmentReference.ts",
+    "./intake": "./src/intake.ts",
+    "./intakeDays": "./src/intakeDays.ts",
+    "./intakeFailure": "./src/intakeFailure.ts",
     "./pointDraft": "./src/pointDraft.ts",
     "./testing": "./src/testing/appointmentsFixtures.ts",
-    "./testing/booking": "./src/testing/bookingFixtures.ts"
+    "./testing/booking": "./src/testing/bookingFixtures.ts",
+    "./testing/intake": "./src/testing/intakeFixtures.ts"
   },
   "scripts": {
     "build": "tsc -p tsconfig.json && tsc -p tsconfig.test.json"
