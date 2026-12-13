@@ -136,7 +136,7 @@ export const APPOINTMENT_REQUEST = { slotId: FIRST_SLOT.id };
 export const APPOINTMENT_REQUEST_OTHER_SLOT = { slotId: SECOND_SLOT.id };
 
 /** The Idempotency-Key the fixtures book with. */
-export const IDEMPOTENCY_KEY = '7c9e6679-7425-40de-944b-e07fc1f90ae7';
+export const IDEMPOTENCY_KEY = '7c9e6679-7425-40de-944b-e07fc1f90ae7'; // gitleaks:allow (a fixed test Idempotency-Key, not a secret)
 
 const BOOK = '/api/v1/appointments';
 const ONE = `${BOOK}/${APPOINTMENT_BOOKED.id}`;
