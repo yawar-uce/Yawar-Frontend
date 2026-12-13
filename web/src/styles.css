@@ -1,34 +1,15 @@
+@import './tokens.css';
+
 /*
  * Yawar visual system.
  * Ink and crimson on páramo mist; plasma straw for notices.
  * Display: Bricolage Grotesque (condensed for the wordmark). Text: Atkinson Hyperlegible Next.
- * Every colour pair used for text meets WCAG 2.1 AA.
+ * Every colour pair used for text meets WCAG 2.2 AA.
+ *
+ * Global element rules only: the look of buttons, fields, cards and alerts is in ui/ui.css, the donor screens' layout
+ * in pages/donor.css. The legacy `button`, `.button` and `button.secondary` rules remain for the header, the role guard
+ * and the home page; migrate them to Button/ButtonLink and drop them.
  */
-:root {
-  --ink: #221b33;
-  --vein: #5b5470;
-  --crimson: #a3132b;
-  --crimson-deep: #7c0d20;
-  --mist: #f1f2ee;
-  --sheet: #ffffff;
-  --plasma: #f3d8a0;
-  --rule: #d9d6df;
-  --focus: #1f5fbf;
-
-  --font-display: 'Bricolage Grotesque Variable', 'Arial Narrow', sans-serif;
-  --font-text: 'Atkinson Hyperlegible Next Variable', system-ui, sans-serif;
-
-  --step--1: 0.875rem;
-  --step-0: 1.0625rem;
-  --step-1: 1.3125rem;
-  --step-2: 1.75rem;
-  --step-3: 2.5rem;
-
-  --measure: 38rem;
-  --radius: 0.5rem;
-
-  color-scheme: light;
-}
 
 *,
 *::before,
@@ -77,13 +58,13 @@ p {
 }
 
 a {
-  color: var(--crimson);
+  color: var(--accent-text);
   text-decoration-thickness: 0.08em;
   text-underline-offset: 0.2em;
 }
 
 a:hover {
-  color: var(--crimson-deep);
+  color: var(--accent-text-hover);
 }
 
 :focus-visible {
@@ -99,7 +80,7 @@ header {
   border-bottom: 1px solid var(--rule);
 }
 
-nav {
+header nav {
   display: flex;
   flex-wrap: wrap;
   gap: 0.75rem 1.25rem;
@@ -111,12 +92,7 @@ nav {
 
 .brand {
   display: inline-flex;
-  gap: 0.5rem;
   align-items: center;
-  font-family: var(--font-display);
-  font-size: var(--step-1);
-  font-weight: 750;
-  font-stretch: 80%;
   color: var(--ink);
   text-decoration: none;
 }
@@ -125,24 +101,41 @@ nav {
   color: var(--ink);
 }
 
-.brand svg {
-  width: 1.1rem;
-  height: 1.4rem;
-  fill: var(--crimson);
-}
-
-nav .push,
-nav .who {
+header nav .push,
+header nav .who {
   margin-left: auto;
 }
 
-nav .who {
+/*
+ * The display name is cut with an ellipsis once it is wider than a cap: the account name is free text, and a long one must
+ * not wrap the header onto another row and shift the page. The cap is lower on a phone (see the media query below), where
+ * the logo, the name and "Cerrar sesión" share the first row.
+ */
+header nav .who {
+  max-inline-size: 16rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   color: var(--vein);
   font-size: var(--step--1);
 }
 
-nav a:not(.brand) {
+header nav a:not(.brand, .ui-button) {
   font-weight: 600;
+}
+
+/* Reserve the room of "Crear cuenta" and "Iniciar sesión" until the session is known (no layout shift). */
+.header-placeholder {
+  display: block;
+  height: 2.75rem;
+}
+
+.header-placeholder--link {
+  width: 6.2rem;
+}
+
+.header-placeholder--button {
+  width: 9.6rem;
 }
 
 /* ---------- Layout ---------- */
@@ -151,13 +144,79 @@ main {
   max-width: 64rem;
   margin: 0 auto;
   padding: 2.5rem 1.25rem 4rem;
+  /*
+   * At least the first screen below the header, so the footer starts below the fold while a page is loading or short: the
+   * content that arrives later (a lazy page, the answer of the session) grows inside main and moves nothing in view. The
+   * header is about 4.4 rem tall (one row); 4.5 rem keeps the footer from showing at the bottom of a short page.
+   */
+  min-block-size: calc(100vh - 4.5rem);
+  /* The small viewport: it does not change when the address bar of a phone hides, so the footer never moves with it. */
+  min-block-size: calc(100svh - 4.5rem);
+}
+
+/* A printed page has no fold: the minimum height would only add a blank page after a short one. */
+@media print {
+  main {
+    min-block-size: auto;
+  }
 }
 
 main > :where(h1, p, form, ul, div, section) {
   max-width: var(--measure);
 }
 
-/* ---------- Buttons ---------- */
+/* ---------- Site footer ---------- */
+
+.site-footer {
+  margin-top: var(--space-6);
+  border-top: 1px solid var(--rule);
+}
+
+.site-footer__inner {
+  display: grid;
+  gap: var(--space-5);
+  max-width: 64rem;
+  margin: 0 auto;
+  padding: var(--space-6) 1.25rem var(--space-7);
+}
+
+.site-footer p {
+  margin: 0;
+}
+
+.site-footer__brand {
+  display: grid;
+  gap: var(--space-3);
+  justify-items: start;
+}
+
+.site-footer__brand p,
+.site-footer__privacy {
+  max-width: var(--measure);
+  font-size: var(--step--1);
+  color: var(--text-muted);
+}
+
+/* Both actions are the same ghost control; stacked on a phone they share one left edge. */
+.site-footer__links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  align-items: center;
+}
+
+@media (min-width: 48rem) {
+  .site-footer__inner {
+    grid-template-columns: 1fr auto;
+    align-items: start;
+  }
+
+  .site-footer__privacy {
+    grid-column: 1 / -1;
+  }
+}
+
+/* ---------- Legacy buttons (header, role guard, home page) ---------- */
 
 button,
 .button {
@@ -170,273 +229,39 @@ button,
   font-weight: 700;
   line-height: 1.25;
   text-align: center;
-  color: #fff;
+  color: var(--on-accent);
   text-decoration: none;
   background: var(--crimson);
   border: 2px solid var(--crimson);
   border-radius: var(--radius);
   cursor: pointer;
   transition:
-    background-color 120ms ease,
-    border-color 120ms ease;
+    background-color var(--duration-fast) ease,
+    border-color var(--duration-fast) ease;
 }
 
 button:hover,
 .button:hover {
-  color: #fff;
-  background: var(--crimson-deep);
-  border-color: var(--crimson-deep);
+  color: var(--on-accent);
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
 }
 
-button.secondary,
-.button.secondary {
+button.secondary {
   color: var(--ink);
   background: var(--sheet);
   border-color: var(--ink);
 }
 
-button.secondary:hover,
-.button.secondary:hover {
+button.secondary:hover {
   color: var(--ink);
   background: var(--mist);
   border-color: var(--ink);
 }
 
-button.text {
-  min-height: auto;
-  padding: 0;
-  color: var(--crimson);
-  text-decoration: underline;
-  text-decoration-thickness: 0.08em;
-  text-underline-offset: 0.2em;
-  background: none;
-  border: 0;
-}
+/* ---------- Alerts written by hand (the sign-in service error in App.tsx) ---------- */
 
-button.text:hover {
-  color: var(--crimson-deep);
-  background: none;
-}
-
-/* ---------- Home: the wordmark and the line ---------- */
-
-.hero {
-  position: relative;
-  padding: 1rem 0 0 2.25rem;
-}
-
-/* The line: a donation tube that runs from the drop down the page. */
-.hero::before {
-  content: '';
-  position: absolute;
-  top: 1.6rem;
-  bottom: 0.25rem;
-  left: 0.55rem;
-  width: 4px;
-  border-radius: 2px;
-  background: var(--crimson);
-  transform-origin: top;
-  animation: flow 900ms cubic-bezier(0.3, 0.7, 0.2, 1) both;
-}
-
-.hero::after {
-  content: '';
-  position: absolute;
-  top: 0.4rem;
-  left: 0;
-  width: 1.15rem;
-  height: 1.15rem;
-  background: var(--crimson);
-  border-radius: 50% 0 50% 50%;
-  transform: rotate(-45deg);
-}
-
-.hero h1 {
-  margin-bottom: 0.5rem;
-  font-size: clamp(5.5rem, 26vw, 10rem);
-  font-weight: 800;
-  font-stretch: 75%;
-  line-height: 0.85;
-  letter-spacing: -0.03em;
-  color: var(--crimson);
-}
-
-.hero .gloss {
-  margin-bottom: 2rem;
-  color: var(--vein);
-  font-size: var(--step--1);
-}
-
-.hero .lede {
-  font-family: var(--font-display);
-  font-size: var(--step-2);
-  font-weight: 600;
-  font-stretch: 90%;
-  line-height: 1.2;
-  max-width: 26rem;
-}
-
-.hero .actions {
-  margin: 2rem 0 0;
-}
-
-.hero .hint {
-  max-width: 36rem;
-  margin: 1.25rem 0 0;
-}
-
-@keyframes flow {
-  from {
-    transform: scaleY(0);
-  }
-  to {
-    transform: scaleY(1);
-  }
-}
-
-/* ---------- Sheets (forms and profile) ---------- */
-
-.sheet {
-  padding: 1.75rem;
-  background: var(--sheet);
-  border: 1px solid var(--rule);
-  border-radius: var(--radius);
-}
-
-.sheet > :first-child {
-  margin-top: 0;
-}
-
-.sheet > :last-child {
-  margin-bottom: 0;
-}
-
-.hint {
-  color: var(--vein);
-  font-size: var(--step--1);
-}
-
-button + .hint {
-  margin-top: 0.625rem;
-}
-
-/* "O regístrate con tu correo" splits the two sign-up paths. */
-.divider {
-  display: flex;
-  gap: 0.75rem;
-  align-items: center;
-  margin: 2rem 0 1.25rem;
-  font-family: var(--font-text);
-  font-size: var(--step--1);
-  font-weight: 600;
-  color: var(--vein);
-}
-
-.divider::before,
-.divider::after {
-  content: '';
-  flex: 1;
-  height: 1px;
-  background: var(--rule);
-}
-
-.wide {
-  width: 100%;
-}
-
-.aside {
-  margin-top: 1.5rem;
-  max-width: var(--measure);
-}
-
-/* ---------- Forms ---------- */
-
-label {
-  display: block;
-  margin-bottom: 0.375rem;
-  font-weight: 700;
-}
-
-input[type='email'],
-input[type='date'],
-input[type='text'],
-input[type='tel'],
-select {
-  width: 100%;
-  min-height: 3rem;
-  margin-bottom: 1rem;
-  padding: 0 0.875rem;
-  font: inherit;
-  color: var(--ink);
-  background: var(--sheet);
-  border: 2px solid var(--vein);
-  border-radius: var(--radius);
-}
-
-input[type='email']:hover,
-input[type='date']:hover,
-input[type='text']:hover,
-input[type='tel']:hover,
-select:hover {
-  border-color: var(--ink);
-}
-
-input[aria-invalid='true'] {
-  border-color: var(--crimson);
-}
-
-.check {
-  display: flex;
-  gap: 0.75rem;
-  align-items: flex-start;
-  padding: 0.875rem 1rem;
-  background: var(--mist);
-  border-radius: var(--radius);
-}
-
-.check input {
-  flex: none;
-  width: 1.25rem;
-  height: 1.25rem;
-  margin: 0.15rem 0 0;
-  accent-color: var(--crimson);
-}
-
-.check label {
-  margin: 0;
-  font-weight: 400;
-}
-
-fieldset {
-  margin: 0 0 1rem;
-  padding: 0;
-  border: 0;
-}
-
-legend {
-  margin-bottom: 0.375rem;
-  padding: 0;
-  font-weight: 700;
-}
-
-fieldset .check + .check {
-  margin-top: 0.5rem;
-}
-
-.error {
-  margin-top: -0.5rem;
-  color: var(--crimson);
-  font-size: var(--step--1);
-  font-weight: 700;
-}
-
-.notice {
-  padding: 0.875rem 1rem;
-  background: var(--plasma);
-  border-radius: var(--radius);
-}
-
-[role='alert']:not(.error) {
+[role='alert']:not(.ui-field__error, .ui-alert, .ui-error) {
   padding: 1rem 1.25rem;
   background: var(--sheet);
   border: 1px solid var(--rule);
@@ -444,125 +269,49 @@ fieldset .check + .check {
   border-radius: var(--radius);
 }
 
-[role='alert']:not(.error) p:last-child {
+[role='alert']:not(.ui-field__error, .ui-alert, .ui-error) p:last-child {
   margin-bottom: 0;
 }
 
-[role='alert'] button {
+[role='alert']:not(.ui-field__error, .ui-alert, .ui-error) button {
   margin-top: 0.25rem;
-}
-
-/* ---------- Donor portal ---------- */
-
-.greeting {
-  color: var(--vein);
-  font-size: var(--step-1);
-}
-
-.freshness {
-  color: var(--vein);
-  font-size: var(--step--1);
-}
-
-.consents {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.consents li {
-  padding: 1rem 1.25rem 1rem 1.5rem;
-  background: var(--sheet);
-  border: 1px solid var(--rule);
-  border-left: 4px solid var(--crimson);
-  border-radius: var(--radius);
-}
-
-.consents li + li {
-  margin-top: 0.5rem;
-}
-
-.consents strong {
-  display: block;
-  font-family: var(--font-display);
-  font-size: var(--step-1);
-  font-weight: 650;
-}
-
-.consents .meta {
-  color: var(--vein);
-  font-size: var(--step--1);
-}
-
-.notice p {
-  margin: 0 0 0.5rem;
-}
-
-.notice .actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  margin: 0;
-}
-
-.profile {
-  margin: 0;
-}
-
-.profile div {
-  padding: 0.75rem 1.25rem 0.75rem 1.5rem;
-  background: var(--sheet);
-  border: 1px solid var(--rule);
-  border-left: 4px solid var(--crimson);
-  border-radius: var(--radius);
-}
-
-.profile div + div {
-  margin-top: 0.5rem;
-}
-
-.profile dt {
-  color: var(--vein);
-  font-size: var(--step--1);
-}
-
-.profile dd {
-  margin: 0;
-  font-weight: 650;
 }
 
 /* ---------- Small screens and motion ---------- */
 
 @media (max-width: 30rem) {
-  nav {
-    flex-wrap: nowrap;
+  header nav {
+    flex-wrap: wrap;
     gap: 0.75rem;
     padding: 0.625rem 1rem;
   }
 
-  nav button {
+  header nav button {
     min-height: 2.75rem;
     padding: 0.375rem 0.75rem;
     font-size: var(--step--1);
   }
 
-  nav a:not(.brand),
-  nav .who {
+  header nav a:not(.brand),
+  header nav .who {
     font-size: var(--step--1);
   }
 
-  nav .who {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+  /* 360 px wide: 16 px of padding and 12 px between items leave 6 rem for the name beside the logo and the button. */
+  header nav .who {
+    max-inline-size: 6rem;
+  }
+
+  .header-placeholder--link {
+    width: 5.2rem;
+  }
+
+  .header-placeholder--button {
+    width: 7.25rem;
   }
 
   main {
     padding-top: 1.75rem;
-  }
-
-  .sheet {
-    padding: 1.25rem;
   }
 
   h1 {
@@ -588,30 +337,43 @@ fieldset .check + .check {
   white-space: nowrap;
 }
 
-.danger {
-  padding: 1rem 1.25rem;
-  margin-bottom: 1.5rem;
-  border: 2px solid var(--crimson);
-  border-radius: var(--radius);
+/*
+ * The always-mounted announcement region of the notice sits after the footer: pinned to the top of the page so it adds no
+ * height. Absolute, not fixed: a fixed layer makes Chromium paint the text that overlaps it with grayscale instead of
+ * LCD anti-aliasing, which moved the pixels of the component screenshots.
+ */
+.auth-notice-live {
+  position: absolute;
+  inset: 0 auto auto 0;
 }
 
-.danger h2 {
-  margin-top: 0;
-  color: var(--crimson);
+/*
+ * Notice that the identity service did not answer (auth/AuthNotice.tsx): fixed to the viewport so it never moves the page.
+ * While it is shown the page reserves its height at the bottom (padding, not a shift: nothing above moves), so the last
+ * lines can be scrolled above it and a focused control is not hidden under it.
+ */
+.auth-notice {
+  position: fixed;
+  z-index: 30;
+  right: var(--space-4);
+  bottom: var(--space-4);
+  left: var(--space-4);
+  max-width: 36rem;
+  margin-inline: auto;
 }
 
-.danger-zone {
-  margin-top: 2rem;
-  padding-top: 1rem;
-  border-top: 1px solid var(--crimson);
+html.has-auth-notice {
+  scroll-padding-bottom: var(--auth-notice-inset);
 }
 
-button.danger-button {
-  background: var(--crimson);
-  color: #fff;
+html.has-auth-notice body {
+  padding-bottom: var(--auth-notice-inset);
 }
 
-button.danger-button:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
+/* The page of /callback when the sign-in could not be completed. */
+.auth-callback-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
 }

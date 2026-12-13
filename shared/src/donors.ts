@@ -32,6 +32,8 @@ export interface DonorResponse {
   profileComplete: boolean;
   /** Mandatory fields still empty, e.g. ["sex"]. */
   missingFields: string[];
+  /** yyyy-mm-dd (a local date of Ecuador): the first day the donor may donate again; null when the donor may donate now. */
+  nextEligibleDate: string | null;
   consents: Consent[];
 }
 
@@ -63,9 +65,10 @@ export interface DeleteAccountRequest {
 
 /**
  * Starting point of an edit. The PUT replaces the whole profile, so every field of the current profile is
- * copied: the ones the form does not edit (blood type, preferred point) must not be erased.
+ * copied: the ones the form does not edit (blood type, preferred point) must not be erased. The type is `Required`, so the
+ * compiler fails when a member is added to `UpdateDonorRequest` and not copied here (a full replace must never drop one).
  */
-export function toUpdateRequest(profile: DonorResponse): UpdateDonorRequest {
+export function toUpdateRequest(profile: DonorResponse): Required<UpdateDonorRequest> {
   return {
     birthDate: profile.birthDate,
     sex: profile.sex,

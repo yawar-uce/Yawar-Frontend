@@ -1,0 +1,388 @@
+/*
+ * Yawar design tokens.
+ * Semantic custom properties for the light and dark themes. Components must use these
+ * (or the legacy aliases at the end of this file) and never hard-code a colour.
+ *
+ * Theme selection:
+ *  - light is the default (:root);
+ *  - dark follows prefers-color-scheme unless data-theme="light" is set;
+ *  - data-theme="dark" forces dark. See theme.ts.
+ *
+ * Contrast (WCAG 2.2 AA): every text/background pair is >= 4.5:1, borders of form controls
+ * (--border-strong) and the focus ring are >= 3:1 against their surroundings.
+ */
+
+/*
+ * Metric-matched fallback faces. The web fonts are `font-display: swap` and are preloaded (vite.config.ts), but a slow
+ * network still shows text in a system font first. Each face below is a local system sans scaled so a line of Spanish text
+ * takes the width and height it will have in the web font: the swap changes the shapes and not the layout. A face whose
+ * local() fonts are missing is skipped by the browser, so each web font has one family per common system sans, in the order
+ * of the stacks below: Arial (Windows, macOS, iOS) or its metric twins Liberation Sans and Arimo (Linux, ChromeOS), Roboto
+ * (Android, ChromeOS) and DejaVu Sans (minimal Linux). Helvetica Neue and San Francisco have no face: macOS and iOS have
+ * Arial, and the numbers for a font that cannot be measured here would be guesses; they use the generic fallback.
+ *   size-adjust = average advance of the web font / average advance of the system font. The average is over Spanish letter
+ *     frequencies. The Arial rows are the first measurement (Bricolage 0.80 / 0.89 / 1.00 and Atkinson 0.989 / 0.987 of
+ *     Arial); the others are those rows times (Arial advance / font advance), measured in Chromium from the font files with
+ *     the same letters (regular / bold: Arial 0.4875 / 0.5282, Roboto 0.4929 / 0.4986, DejaVu Sans 0.5525 / 0.6242 em);
+ *   ascent / descent = the web font's hhea ascent and descent divided by size-adjust (Bricolage 0.930 / 0.270 em, Atkinson
+ *     0.984 / 0.316 em), which replace the system font's own; line-gap 0 in both, as in the web fonts.
+ * Bricolage Grotesque is a variable font whose width depends on its axes (the hero h1 is condensed, wdth 80), so there is one
+ * face per range of font-stretch (75-84, 85-94, 95-100), with the average of the instances in it; its faces use the bold
+ * system font because the display text is bold. Atkinson has one width and two weights (regular below 600, bold above).
+ * The derivation and sources are in docs/design-system.md, Typography.
+ */
+@font-face {
+  font-family: 'Bricolage Fallback Arial';
+  src: local('Arial Bold'), local('Arial-BoldMT'), local('Liberation Sans Bold'), local('LiberationSans-Bold'), local('Arimo Bold'), local('Arimo-Bold');
+  font-weight: 100 900;
+  font-stretch: 75% 84%;
+  size-adjust: 80%;
+  ascent-override: 116.3%;
+  descent-override: 33.8%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: 'Bricolage Fallback Arial';
+  src: local('Arial Bold'), local('Arial-BoldMT'), local('Liberation Sans Bold'), local('LiberationSans-Bold'), local('Arimo Bold'), local('Arimo-Bold');
+  font-weight: 100 900;
+  font-stretch: 85% 94%;
+  size-adjust: 89%;
+  ascent-override: 104.5%;
+  descent-override: 30.3%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: 'Bricolage Fallback Arial';
+  src: local('Arial Bold'), local('Arial-BoldMT'), local('Liberation Sans Bold'), local('LiberationSans-Bold'), local('Arimo Bold'), local('Arimo-Bold');
+  font-weight: 100 900;
+  font-stretch: 95% 100%;
+  size-adjust: 100%;
+  ascent-override: 93%;
+  descent-override: 27%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: 'Atkinson Fallback Arial';
+  src: local('Arial'), local('ArialMT'), local('Liberation Sans'), local('LiberationSans'), local('Arimo'), local('Arimo Regular'), local('Arimo-Regular');
+  font-weight: 100 599;
+  size-adjust: 98.9%;
+  ascent-override: 99.5%;
+  descent-override: 32%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: 'Atkinson Fallback Arial';
+  src: local('Arial Bold'), local('Arial-BoldMT'), local('Liberation Sans Bold'), local('LiberationSans-Bold'), local('Arimo Bold'), local('Arimo-Bold');
+  font-weight: 600 900;
+  size-adjust: 98.7%;
+  ascent-override: 99.7%;
+  descent-override: 32%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: 'Bricolage Fallback Roboto';
+  src: local('Roboto Bold'), local('Roboto-Bold'), local('Roboto'), local('Roboto-Regular');
+  font-weight: 100 900;
+  font-stretch: 75% 84%;
+  size-adjust: 84.7%;
+  ascent-override: 109.7%;
+  descent-override: 31.9%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: 'Bricolage Fallback Roboto';
+  src: local('Roboto Bold'), local('Roboto-Bold'), local('Roboto'), local('Roboto-Regular');
+  font-weight: 100 900;
+  font-stretch: 85% 94%;
+  size-adjust: 94.3%;
+  ascent-override: 98.6%;
+  descent-override: 28.6%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: 'Bricolage Fallback Roboto';
+  src: local('Roboto Bold'), local('Roboto-Bold'), local('Roboto'), local('Roboto-Regular');
+  font-weight: 100 900;
+  font-stretch: 95% 100%;
+  size-adjust: 105.9%;
+  ascent-override: 87.8%;
+  descent-override: 25.5%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: 'Atkinson Fallback Roboto';
+  src: local('Roboto'), local('Roboto Regular'), local('Roboto-Regular');
+  font-weight: 100 599;
+  size-adjust: 97.8%;
+  ascent-override: 100.6%;
+  descent-override: 32.3%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: 'Atkinson Fallback Roboto';
+  src: local('Roboto Bold'), local('Roboto-Bold'), local('Roboto'), local('Roboto-Regular');
+  font-weight: 600 900;
+  size-adjust: 104.6%;
+  ascent-override: 94.1%;
+  descent-override: 30.2%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: 'Bricolage Fallback DejaVu';
+  src: local('DejaVu Sans Bold'), local('DejaVuSans-Bold');
+  font-weight: 100 900;
+  font-stretch: 75% 84%;
+  size-adjust: 67.7%;
+  ascent-override: 137.4%;
+  descent-override: 39.9%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: 'Bricolage Fallback DejaVu';
+  src: local('DejaVu Sans Bold'), local('DejaVuSans-Bold');
+  font-weight: 100 900;
+  font-stretch: 85% 94%;
+  size-adjust: 75.3%;
+  ascent-override: 123.5%;
+  descent-override: 35.9%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: 'Bricolage Fallback DejaVu';
+  src: local('DejaVu Sans Bold'), local('DejaVuSans-Bold');
+  font-weight: 100 900;
+  font-stretch: 95% 100%;
+  size-adjust: 84.6%;
+  ascent-override: 109.9%;
+  descent-override: 31.9%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: 'Atkinson Fallback DejaVu';
+  src: local('DejaVu Sans'), local('DejaVuSans');
+  font-weight: 100 599;
+  size-adjust: 87.3%;
+  ascent-override: 112.8%;
+  descent-override: 36.2%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: 'Atkinson Fallback DejaVu';
+  src: local('DejaVu Sans Bold'), local('DejaVuSans-Bold');
+  font-weight: 600 900;
+  size-adjust: 83.5%;
+  ascent-override: 117.8%;
+  descent-override: 37.8%;
+  line-gap-override: 0%;
+}
+
+:root {
+  color-scheme: light;
+
+  /* Surfaces */
+  --bg: #f1f2ee;
+  --surface: #ffffff;
+  --surface-raised: #ffffff;
+
+  /* Text */
+  --text: #221b33;
+  --text-muted: #5b5470;
+
+  /* Accent: blood red */
+  --accent: #a3132b;
+  --accent-hover: #7c0d20;
+  --accent-text: #a3132b;
+  --accent-text-hover: #7c0d20;
+  --on-accent: #ffffff;
+
+  /* Borders */
+  --border: #d9d6df;
+  --border-strong: #7a7390;
+
+  /* Status pairs (bg + fg) */
+  --success: #1c7c3e;
+  --success-bg: #dcf2e3;
+  --success-fg: #14532d;
+  --warning: #b86e00;
+  --warning-bg: #f3d8a0;
+  --warning-fg: #6b3f00;
+  --danger: #a3132b;
+  --danger-bg: #fbe3e6;
+  --danger-fg: #8a0f23;
+  --info: #1f5fbf;
+  --info-bg: #dce9fb;
+  --info-fg: #0f3f8a;
+
+  --focus: #1f5fbf;
+
+  /*
+   * Chart (YAW-249). The series and the status mark are validated with the dataviz palette script against the surface of the
+   * chart (--surface), per theme; the output is in docs/design-system.md. Grid and axis are recessive hairlines; the band of the
+   * allowed range is a neutral tint, never a hue that could be read as a series. chartTokens.test.ts pins the contrast.
+   */
+  --chart-line: #257de0;
+  --chart-out: #a3132b;
+  --chart-band: #e9e7ee;
+  --chart-grid: #e6e3eb;
+  --chart-axis: #b4aec4;
+
+  /* Shadows */
+  --shadow-1: 0 1px 2px rgb(34 27 51 / 0.08);
+  --shadow-2: 0 4px 12px rgb(34 27 51 / 0.1);
+  --shadow-3: 0 12px 32px rgb(34 27 51 / 0.16);
+
+  /* Backdrop behind modal dialogs */
+  --scrim: rgb(0 0 0 / 0.6);
+
+  /* Spacing scale */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+  --space-7: 3rem;
+  --space-8: 4rem;
+
+  /* Radii */
+  --radius-sm: 0.25rem;
+  --radius-md: 0.5rem;
+  --radius-lg: 1rem;
+  --radius-full: 9999px;
+
+  /* Typography */
+  --font-display: 'Bricolage Grotesque Variable', 'Bricolage Fallback Arial', 'Bricolage Fallback Roboto', 'Bricolage Fallback DejaVu', 'Arial Narrow', sans-serif;
+  --font-text: 'Atkinson Hyperlegible Next Variable', 'Atkinson Fallback Arial', 'Atkinson Fallback Roboto', 'Atkinson Fallback DejaVu', system-ui, sans-serif;
+  --step--1: 0.875rem;
+  --step-0: 1.0625rem;
+  --step-1: 1.3125rem;
+  --step-2: 1.75rem;
+  --step-3: 2.5rem;
+  --measure: 38rem;
+
+  /* Motion */
+  --duration-fast: 120ms;
+  --duration-base: 200ms;
+  --duration-slow: 400ms;
+  --ease-standard: cubic-bezier(0.3, 0.7, 0.2, 1);
+
+  /* Legacy aliases (keep existing screens working) */
+  --ink: var(--text);
+  --vein: var(--text-muted);
+  --crimson: var(--accent);
+  --mist: var(--bg);
+  --sheet: var(--surface);
+  --rule: var(--border);
+  --radius: var(--radius-md);
+}
+
+/* Keep identical to the [data-theme='dark'] block below; tokens.contrast.test.ts fails on drift. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    color-scheme: dark;
+
+    --bg: #14101c;
+    --surface: #1d1828;
+    --surface-raised: #272133;
+
+    --text: #f3eff8;
+    --text-muted: #b9b1c9;
+
+    --accent: #c8203d;
+    --accent-hover: #a3132b;
+    --accent-text: #ff8d9b;
+    --accent-text-hover: #ffb3bc;
+    --on-accent: #ffffff;
+
+    --border: #3b3450;
+    --border-strong: #8b82a3;
+
+    --success: #5fc47f;
+    --success-bg: #12301f;
+    --success-fg: #8fe0a8;
+    --warning: #e0a63a;
+    --warning-bg: #3a2a08;
+    --warning-fg: #f3d8a0;
+    --danger: #ff8d9b;
+    --danger-bg: #3d1119;
+    --danger-fg: #ffb3bc;
+    --info: #7fb2ff;
+    --info-bg: #10284d;
+    --info-fg: #a9ccff;
+
+    --focus: #7fb2ff;
+
+    --chart-line: #338ced;
+    --chart-out: #e5546b;
+    --chart-band: #2c2640;
+    --chart-grid: #332c47;
+    --chart-axis: #4f4668;
+
+    --shadow-1: 0 1px 2px rgb(0 0 0 / 0.4);
+    --shadow-2: 0 4px 12px rgb(0 0 0 / 0.45);
+    --shadow-3: 0 12px 32px rgb(0 0 0 / 0.55);
+
+    --scrim: rgb(0 0 0 / 0.7);
+  }
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+
+  --bg: #14101c;
+  --surface: #1d1828;
+  --surface-raised: #272133;
+
+  --text: #f3eff8;
+  --text-muted: #b9b1c9;
+
+  --accent: #c8203d;
+  --accent-hover: #a3132b;
+  --accent-text: #ff8d9b;
+  --accent-text-hover: #ffb3bc;
+  --on-accent: #ffffff;
+
+  --border: #3b3450;
+  --border-strong: #8b82a3;
+
+  --success: #5fc47f;
+  --success-bg: #12301f;
+  --success-fg: #8fe0a8;
+  --warning: #e0a63a;
+  --warning-bg: #3a2a08;
+  --warning-fg: #f3d8a0;
+  --danger: #ff8d9b;
+  --danger-bg: #3d1119;
+  --danger-fg: #ffb3bc;
+  --info: #7fb2ff;
+  --info-bg: #10284d;
+  --info-fg: #a9ccff;
+
+  --focus: #7fb2ff;
+
+  --chart-line: #338ced;
+  --chart-out: #e5546b;
+  --chart-band: #2c2640;
+  --chart-grid: #332c47;
+  --chart-axis: #4f4668;
+
+  --shadow-1: 0 1px 2px rgb(0 0 0 / 0.4);
+  --shadow-2: 0 4px 12px rgb(0 0 0 / 0.45);
+  --shadow-3: 0 12px 32px rgb(0 0 0 / 0.55);
+
+  --scrim: rgb(0 0 0 / 0.7);
+}

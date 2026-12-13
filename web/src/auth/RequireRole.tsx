@@ -1,6 +1,7 @@
 import type { Role } from '@yawar/shared';
 import type { ReactNode } from 'react';
 import { useLocation } from 'react-router';
+import { LoadingState } from '../ui';
 import { useAuth } from './context';
 
 interface Props {
@@ -12,6 +13,9 @@ interface Props {
 export function RequireRole({ allowed, children }: Props) {
   const { state, login } = useAuth();
   const location = useLocation();
+
+  // Unlike the public pages, a guarded page needs the answer: it waits (AuthProvider bounds the wait).
+  if (state.status === 'loading') return <LoadingState />;
 
   if (state.status !== 'authenticated') {
     return (

@@ -5,6 +5,7 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { build, loadEnv } from 'vite';
 import { externalSignInOrigin, targetVariables } from '../../scripts/target.mjs';
+import { installShell } from './shellAssets.mjs';
 
 const mobile = path.join(import.meta.dirname, '..');
 const web = path.join(mobile, '..', 'web');
@@ -18,6 +19,8 @@ Object.assign(process.env, targetVariables(process.env)); // PUBLIC_URL, YAWAR_E
 
 await build({ root: web, build: { outDir, emptyOutDir: true } });
 await copyFile(path.join(mobile, 'static', 'error.html'), path.join(outDir, 'error.html'));
+// The shell of the app (mobile/shell: theme of the system bars, ...) next to the web app, which does not import it.
+await installShell({ shell: path.join(mobile, 'shell'), outDir });
 
 const cli = createRequire(import.meta.url).resolve('@capacitor/cli/package.json');
 execFileSync(process.execPath, [path.join(path.dirname(cli), 'bin', 'capacitor'), 'sync', 'android'], {

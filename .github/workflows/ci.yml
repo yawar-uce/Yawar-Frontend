@@ -171,6 +171,7 @@ jobs:
           name: report-${{ matrix.suite }}
           path: |
             web/playwright-report
+            web/lighthouse-results
             desktop/playwright-report
             mobile/playwright-report
             load-results

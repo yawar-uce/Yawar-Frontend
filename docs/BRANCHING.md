@@ -47,12 +47,12 @@ the next one is the next app, and a file of an app that already went up (a late 
 
   | Suite (check) | Runs when the part brings | What it executes |
   |---|---|---|
-  | `unit` | `shared/`, `desktop/`, `web/`, or `scripts/`, `.github/` and root files | the Vitest projects of those packages |
+  | `unit` | `shared/`, `desktop/`, `mobile/`, `web/`, or `scripts/`, `.github/` and root files | the Vitest projects of those packages |
   | `functional` | `web/` and/or `shared/` | web screens with Testing Library; the `shared` client against a real HTTP server (ETag/If-Match, 412, 401, problem+json, downloads) |
   | `e2e web` | `web/` | Playwright in Chromium, Keycloak and the API simulated |
   | `e2e desktop` | `desktop/` | the Electron app on a virtual display (xvfb), Keycloak and the API simulated |
   | `e2e mobile` | `mobile/` | the web bundle of the Android app in a phone profile of Chromium, Keycloak and the API simulated (no emulator; the emulator scenarios against the real stack are `mobile/e2e`) |
-  | `load (k6)` | both `web/Dockerfile` and `web/nginx.conf` | the web image, 50 users for 30 s; each threshold and check is a JUnit case |
+  | `load (k6)` | `web/Dockerfile` with `web/nginx.conf`, or any file of `web/docker/`, `scripts/precompress.mjs`, `scripts/check-web-image.sh` or `load-tests/` | the web image: its headers (`scripts/check-web-image.sh`), then k6 load (50 users, 30 s), stress (up to 300) and spike (up to 400); each header expectation, k6 threshold and k6 check is a JUnit case |
 
   Every change to `dev` and `qa` runs all the suites with the 70 % coverage gate. A test job can never be green without
   having run tests: `.github/scripts/require-tests.sh` fails it when the JUnit report is missing, has no test, has failures
@@ -109,8 +109,9 @@ PRs are merged with **Rebase and merge**, so every commit lands in `dev` as writ
 | 🚀 | `release` | promotion PRs and version tags only |
 
 Scopes — Backend: `ms-donors`, `platform`, `gateway`, `keycloak`, `ad`, `compose`, `kind`, `helm`,
-`terraform`, `ci`, `docs`, `deps`, `qa`. Frontend: `web`, `auth`, `ui`, `api-client`, `ci`, `docs`,
-`deps`, `qa`.
+`terraform`, `ci`, `docs`, `deps`, `qa`. Frontend: `web`, `auth`, `ui`, `api-client`, `desktop`, `mobile`,
+`ci`, `docs`, `deps`, `qa`. (`desktop` is the Electron app and `mobile` the Android app; the branch guard only
+requires a lowercase word, so the list is the convention, not a check.)
 
 Examples:
 ```

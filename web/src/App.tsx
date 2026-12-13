@@ -1,16 +1,57 @@
-import { STAFF_ROLES } from '@yawar/shared';
+import { STAFF_ROLES, type Role } from '@yawar/shared';
+import { lazy, Suspense, type ComponentType } from 'react';
 import { Link, Navigate, Route, Routes } from 'react-router';
+import { Logo } from './brand/Logo';
+import { SiteFooter } from './brand/SiteFooter';
+import { AuthNotice } from './auth/AuthNotice';
 import { useAuth } from './auth/context';
+import { CALLBACK_PATH } from './auth/initTimeout';
 import { RequireRole } from './auth/RequireRole';
 import { readReturnTo } from './auth/returnTo';
-import { DonorConsents } from './pages/DonorConsents';
-import { DonorDeleteAccount } from './pages/DonorDeleteAccount';
-import { DonorExport } from './pages/DonorExport';
-import { DonorHome } from './pages/DonorHome';
-import { DonorProfile } from './pages/DonorProfile';
-import { DonorProfileEdit } from './pages/DonorProfileEdit';
 import { Home } from './pages/Home';
-import { SignUp } from './pages/SignUp';
+import { Alert, Button, LoadingState, RouteErrorBoundary, ThemeToggle } from './ui';
+
+/**
+ * A route page loaded on demand so it never weighs on the main bundle. Each wrapper carries its own error boundary (a
+ * failed chunk download must not blank the app) and loading state. Home stays eager: the landing page is the LCP.
+ */
+function lazyRoute<Name extends string>(load: () => Promise<Record<Name, ComponentType>>, name: Name) {
+  const Page = lazy<ComponentType>(() => load().then((module) => ({ default: module[name] })));
+  return function LazyRoute() {
+    return (
+      <RouteErrorBoundary>
+        <Suspense fallback={<LoadingState />}>
+          <Page />
+        </Suspense>
+      </RouteErrorBoundary>
+    );
+  };
+}
+
+const DesignSystem = lazyRoute(() => import('./pages/DesignSystem'), 'DesignSystem');
+const SignUp = lazyRoute(() => import('./pages/SignUp'), 'SignUp');
+const DonorHome = lazyRoute(() => import('./pages/DonorHome'), 'DonorHome');
+const StaffDashboard = lazyRoute(() => import('./pages/dashboard/RoleDashboard'), 'StaffDashboard');
+const DonorPoints = lazyRoute(() => import('./pages/DonorPoints'), 'DonorPoints');
+const DonorAppointments = lazyRoute(() => import('./pages/DonorAppointments'), 'DonorAppointments');
+const StaffPoints = lazyRoute(() => import('./pages/StaffPoints'), 'StaffPoints');
+const StaffPointForm = lazyRoute(() => import('./pages/StaffPointForm'), 'StaffPointForm');
+const StaffIntake = lazyRoute(() => import('./pages/StaffIntake'), 'StaffIntake');
+const StaffColdChain = lazyRoute(() => import('./pages/StaffColdChain'), 'StaffColdChain');
+const DonorProfile = lazyRoute(() => import('./pages/DonorProfile'), 'DonorProfile');
+const DonorProfileEdit = lazyRoute(() => import('./pages/DonorProfileEdit'), 'DonorProfileEdit');
+const DonorConsents = lazyRoute(() => import('./pages/DonorConsents'), 'DonorConsents');
+const DonorExport = lazyRoute(() => import('./pages/DonorExport'), 'DonorExport');
+const DonorDeleteAccount = lazyRoute(() => import('./pages/DonorDeleteAccount'), 'DonorDeleteAccount');
+
+/** Who may create, edit and close donation points (POST and PUT /api/v1/donation-points). */
+const POINT_MANAGER_ROLES: readonly Role[] = ['recruitment', 'administrator'];
+
+/** Who may read the intake list and record a donation: the API answers 403 to every role but recruitment, administrator included. */
+const INTAKE_ROLES: readonly Role[] = ['recruitment'];
+
+/** Who reads the refrigerators and their temperatures (HU-14): logistics staff. No story gives it to another role. */
+const COLD_CHAIN_ROLES: readonly Role[] = ['logistics'];
 
 export function App() {
   const { state, login, logout } = useAuth();
@@ -20,11 +61,15 @@ export function App() {
       <header>
         <nav aria-label="Principal">
           <Link className="brand" to="/" aria-label="Yawar, inicio">
-            <svg viewBox="0 0 18 24" aria-hidden="true" focusable="false">
-              <path d="M9 0C9 0 0 10.5 0 15.5a9 9 0 0 0 18 0C18 10.5 9 0 9 0Z" />
-            </svg>
-            Yawar
+            <Logo />
           </Link>
+          {/* Same-size empty boxes while the session is checked, so the controls do not push the theme selector around. */}
+          {state.status === 'loading' && (
+            <>
+              <span className="push header-placeholder header-placeholder--link" aria-hidden="true" />
+              <span className="header-placeholder header-placeholder--button" aria-hidden="true" />
+            </>
+          )}
           {state.status === 'authenticated' && (
             <>
               <span className="who">{state.session.name}</span>
@@ -43,87 +88,185 @@ export function App() {
               </button>
             </>
           )}
+          <ThemeToggle />
         </nav>
       </header>
       <main>
-        {state.status === 'loading' && <p role="status">Cargando…</p>}
-        {state.status === 'error' && (
-          <div role="alert">
-            <p>No pudimos conectar con el servicio de acceso.</p>
-            <button type="button" onClick={() => window.location.reload()}>
-              Reintentar
-            </button>
-          </div>
-        )}
-        {/* Routes wait for Keycloak, which reads the login response from the URL. */}
-        {(state.status === 'anonymous' || state.status === 'authenticated') && (
-          <Routes>
-            <Route path="/" element={<Home />} />
-            <Route path="/callback" element={<Navigate to={readReturnTo()} replace />} />
-            <Route
-              path="/signup"
-              element={state.status === 'anonymous' ? <SignUp /> : <Navigate to="/" replace />}
-            />
-            <Route
-              path="/donor"
-              element={
-                <RequireRole allowed={['donor']}>
-                  <DonorHome />
-                </RequireRole>
-              }
-            />
-            <Route
-              path="/donor/profile"
-              element={
-                <RequireRole allowed={['donor']}>
-                  <DonorProfile />
-                </RequireRole>
-              }
-            />
-            <Route
-              path="/donor/profile/edit"
-              element={
-                <RequireRole allowed={['donor']}>
-                  <DonorProfileEdit />
-                </RequireRole>
-              }
-            />
-            <Route
-              path="/donor/consents"
-              element={
-                <RequireRole allowed={['donor']}>
-                  <DonorConsents />
-                </RequireRole>
-              }
-            />
-            <Route
-              path="/donor/export"
-              element={
-                <RequireRole allowed={['donor']}>
-                  <DonorExport />
-                </RequireRole>
-              }
-            />
-            <Route
-              path="/donor/delete-account"
-              element={
-                <RequireRole allowed={['donor']}>
-                  <DonorDeleteAccount />
-                </RequireRole>
-              }
-            />
-            <Route
-              path="/staff"
-              element={
-                <RequireRole allowed={STAFF_ROLES}>
-                  <h1>Portal del personal</h1>
-                </RequireRole>
-              }
-            />
-            <Route path="*" element={<h1>Página no encontrada</h1>} />
-          </Routes>
-        )}
+        {/*
+          Only the pages that need the session wait for it (RequireRole, /signup and /callback, which must not leave before
+          keycloak-js reads the login response from the URL). The others render at once: a slow or unreachable Keycloak never
+          keeps the landing page waiting (AuthProvider bounds the wait and falls back to anonymous).
+        */}
+        <Routes>
+          <Route path="/" element={<Home />} />
+          <Route path={CALLBACK_PATH} element={<CallbackReturn />} />
+          <Route path="/design-system" element={<DesignSystem />} />
+          <Route path="/signup" element={<SignUpEntry />} />
+          <Route
+            path="/donor"
+            element={
+              <RequireRole allowed={['donor']}>
+                <DonorHome />
+              </RequireRole>
+            }
+          />
+          {/* HU-06: the API lets any signed-in user read the points, so staff roles may open the screen too. */}
+          <Route
+            path="/donor/points"
+            element={
+              <RequireRole allowed={['donor', ...STAFF_ROLES]}>
+                <DonorPoints />
+              </RequireRole>
+            }
+          />
+          {/* HU-07, HU-08: the appointments are the donor's own; the API answers 403 to any other role. */}
+          <Route
+            path="/donor/appointments"
+            element={
+              <RequireRole allowed={['donor']}>
+                <DonorAppointments />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/donor/profile"
+            element={
+              <RequireRole allowed={['donor']}>
+                <DonorProfile />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/donor/profile/edit"
+            element={
+              <RequireRole allowed={['donor']}>
+                <DonorProfileEdit />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/donor/consents"
+            element={
+              <RequireRole allowed={['donor']}>
+                <DonorConsents />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/donor/export"
+            element={
+              <RequireRole allowed={['donor']}>
+                <DonorExport />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/donor/delete-account"
+            element={
+              <RequireRole allowed={['donor']}>
+                <DonorDeleteAccount />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/staff"
+            element={
+              <RequireRole allowed={STAFF_ROLES}>
+                <StaffDashboard />
+              </RequireRole>
+            }
+          />
+          {/* HU-10: the API lets recruitment and administrator create, edit and close the donation points. */}
+          <Route
+            path="/staff/points"
+            element={
+              <RequireRole allowed={POINT_MANAGER_ROLES}>
+                <StaffPoints />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/staff/points/new"
+            element={
+              <RequireRole allowed={POINT_MANAGER_ROLES}>
+                <StaffPointForm />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/staff/points/:id/edit"
+            element={
+              <RequireRole allowed={POINT_MANAGER_ROLES}>
+                <StaffPointForm />
+              </RequireRole>
+            }
+          />
+          {/* HU-11: only recruitment staff receive the donors of a point and record their donation. */}
+          <Route
+            path="/staff/intake"
+            element={
+              <RequireRole allowed={INTAKE_ROLES}>
+                <StaffIntake />
+              </RequireRole>
+            }
+          />
+          {/* HU-14, HU-16: only logistics staff watch the temperatures of the refrigerators. */}
+          <Route
+            path="/staff/cold-chain"
+            element={
+              <RequireRole allowed={COLD_CHAIN_ROLES}>
+                <StaffColdChain />
+              </RequireRole>
+            }
+          />
+          <Route path="*" element={<h1>Página no encontrada</h1>} />
+        </Routes>
       </main>
+      <SiteFooter />
+      <AuthNotice />
     </>
   );
+}
+
+/**
+ * Sign-up is for visitors. A signed-in user is sent away, so the form must not flash for them while the session is still
+ * being checked: a neutral loading state stands in until the answer is known, then the form or the redirect.
+ */
+function SignUpEntry() {
+  const { state } = useAuth();
+
+  if (state.status === 'loading') return <LoadingState />;
+  return state.status === 'authenticated' ? <Navigate to="/" replace /> : <SignUp />;
+}
+
+/**
+ * The page Keycloak sends the browser back to after the sign-in form. It leaves for the page the user asked for as soon as
+ * the session is known. The wait here is longer than anywhere else (CALLBACK_INIT_TIMEOUT_MS, chosen in main.tsx): the
+ * authorization code is being exchanged for tokens, and giving up too soon would drop a login that is about to work. If even
+ * that is not enough it says so, with a way forward; a session that arrives later is still adopted and followed.
+ */
+function CallbackReturn() {
+  const { state, login } = useAuth();
+
+  if (state.status === 'loading') return <LoadingState />;
+
+  if (state.status === 'anonymous' && state.unavailable) {
+    return (
+      <Alert tone="danger" title="No pudimos completar tu inicio de sesión.">
+        <p>
+          {state.unavailable === 'timeout'
+            ? 'El servicio de acceso tardó demasiado en responder.'
+            : 'No pudimos completar el inicio de sesión.'}{' '}
+          Puedes reintentar o ingresar de nuevo.
+        </p>
+        <div className="auth-callback-actions">
+          <Button onClick={() => window.location.reload()}>Reintentar</Button>
+          <Button variant="secondary" onClick={() => void login(readReturnTo())}>
+            Ingresar de nuevo
+          </Button>
+        </div>
+      </Alert>
+    );
+  }
+  return <Navigate to={readReturnTo()} replace />;
 }

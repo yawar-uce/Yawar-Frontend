@@ -29,6 +29,20 @@ stack first (`make up` in Yawar-Backend); the app must run on http://localhost:5
 redirect URI. Defaults target the local stack; override them with the variables in `web/.env.example`.
 Tokens stay in memory: a reload restores the session with a silent check against Keycloak. Any host that
 serves the build must answer unknown paths (such as `/callback`) with `index.html`.
+The session check is bounded (`web/src/auth/initTimeout.ts`), so a slow or unreachable Keycloak cannot hold the app for
+ever. Two different things bound it: keycloak-js `messageReceiveTimeout` (4 s) only covers the third-party-cookie check
+that `init()` runs first; the silent check-sso frame that follows has no timeout in keycloak-js, so its only bound is the
+5 s timer of the app (`AuthProvider`). After that the visitor is anonymous, a status notice (fixed to the viewport, so it
+moves nothing; it closes with its button or Escape) says the sign-in service did not answer, and the buttons still work
+because they only redirect. An answer that arrives later is adopted. The return from the sign-in form (`/callback`) is
+different: it skips the silent check, so keycloak-js reads the response at once, and the app waits up to 20 s for the
+code exchange before it says so, with "Reintentar" and "Ingresar de nuevo".
+The public pages (`/`, `/design-system`, not found) render at once, whatever the state of Keycloak; the session check is
+started before React renders (`main.tsx`) and, if it has already settled, `AuthProvider` starts from its answer. Only
+`/donor/*`, `/staff`, `/signup` (a signed-in user is sent away from it) and `/callback` wait for the session. On `/` the
+hero is the same for everybody and the buttons are same-size hidden boxes until the session is known, so a signed-in user
+sees no flash and no shift; the footer starts below the first screen (`main` has a minimum height), so a page that
+loads after the first paint grows above it without moving it.
 Password recovery is Keycloak's page, linked from its login page (single-use link, expires in 30 minutes); the home says so.
 
 ## Sign-up and donor home
@@ -78,11 +92,28 @@ environment asks for an approval.
 
 In qa, creating an account sends the verification email to the Mailpit of the cluster, not to a real inbox.
 
-## Sprint 2
-| Front | Backend it uses | Jira |
+## Screens and the services they use
+| Screens | Backend it uses | Jira | Works in |
+|---|---|---|---|
+| Sign-in and sign-up | Identity / API Gateway | EP-07 | qa and production |
+| Donor profile, consents and data export | `ms-donors` | EP-01 | qa and production |
+| Donation points, appointments and intake | `ms-appointments` | EP-02 | qa; not yet in production |
+| Cold-chain dashboard | `ms-cold-chain` | EP-03 | qa; not yet in production |
+
+## qa and production
+
+The same code runs in both; only the configuration changes.
+
+| | qa | production |
 |---|---|---|
-| Login (Keycloak OIDC) | Identity / API Gateway | EP-07 |
-| Donor registration and profile | `ms-donors` | EP-01 |
+| Web image | published to ECR on every push to `qa` | the image verified in qa, never rebuilt |
+| Address and realm | `/config.js` of the Helm chart, realm `yawar-qa` | `/config.js` of the Helm chart, realm `yawar-production` |
+| Windows `.exe` and Android APK | built by `qa.yml` against the variable `PUBLIC_URL` of the environment `qa` | built by `release.yml` against the repository variable `PRODUCTION_PUBLIC_URL` |
+| Where to download the apps | artifacts of the run | the GitHub Release |
+
+No production build talks to qa. Each lab session needs `make aws-secrets ENV=qa` (or `ENV=production`) in
+Yawar-Backend. The first promotion to `production` goes in three pull requests (CI, `shared` and desktop; `web`;
+and mobile as `qa → production`), described in [docs/BRANCHING.md](docs/BRANCHING.md).
 
 ## Workflow
 See [docs/BRANCHING.md](docs/BRANCHING.md): `feature/YAW-xx` → `dev` → `qa` → `production`.
@@ -118,6 +149,12 @@ of Yawar-Backend sets them per environment.
 | `KEYCLOAK_URL` | `https://<host>/auth` |
 | `REALM` | `yawar-production` |
 | `CLIENT_ID` | `yawar-web` |
+| `GOOGLE_SIGN_IN` (optional) | `on` (default); `off` hides «Continuar con Google» where the realm has no Google identity provider |
+
+nginx serves the build with a `.gz` next to each text file (`gzip_static`), `Cache-Control: immutable` for `/assets/*`,
+`no-cache` for `index.html` and the SPA routes and `no-store` for `/config.js`, plus `nosniff`, `Referrer-Policy` and
+`X-Frame-Options: SAMEORIGIN`. [docs/performance.md](docs/performance.md) (sections 4 and 5) has the reasons, the k6
+load, stress and spike tests and how to run them.
 
 The app takes each value from `/config.js`, else from the `VITE_*` variable of the build (`web/.env.example`: local
 development, desktop and mobile), else the local default.

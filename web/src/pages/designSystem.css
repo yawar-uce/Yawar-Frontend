@@ -1,0 +1,104 @@
+/* Layout of the internal design system page (YAW-247). Colours come from tokens only. */
+.ds-section {
+  margin-top: var(--space-6);
+}
+
+.ds-stack {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.ds-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+}
+
+.ds-swatches {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+  gap: var(--space-3);
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.ds-swatch {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  min-width: 0;
+  font-size: var(--step--1);
+  overflow-wrap: anywhere;
+}
+
+.ds-swatch__color {
+  flex: none;
+  width: 2.5rem;
+  height: 2.5rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+}
+
+.ds-type {
+  margin: 0 0 var(--space-2);
+  color: var(--text);
+}
+
+/* Brand and icons */
+.ds-brand-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  align-items: flex-end;
+  padding: 0;
+  margin: 0 0 var(--space-4);
+  list-style: none;
+}
+
+.ds-brand-item {
+  display: grid;
+  gap: var(--space-2);
+  justify-items: center;
+  padding: var(--space-4);
+  font-size: var(--step--1);
+  color: var(--text-muted);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.ds-brand-mark {
+  color: var(--accent);
+}
+
+.ds-brand-item--accent {
+  color: var(--on-accent);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.ds-note {
+  max-width: 60ch;
+  padding-left: var(--space-3);
+  border-left: 3px solid var(--border-strong);
+}
+
+.ds-icons {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
+  gap: var(--space-3);
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.ds-icon {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  min-width: 0;
+  font-size: var(--step--1);
+  overflow-wrap: anywhere;
+}

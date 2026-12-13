@@ -14,11 +14,16 @@ target=$(wslpath "$local_app_data")/yawar-apk
 
 (cd "$repo" && npm run build --workspace @yawar/mobile)
 
-# Sources are replaced on every run; Gradle's own folders stay, so later builds are fast.
+# Sources are replaced on every run; Gradle's own folders stay, so later builds are fast. The layout is the repository's:
+# mobile/android reaches ../../node_modules/@capacitor/<plugin> (capacitor.settings.gradle lists them) and ../../package.json
+# (the version of the app, read by app/build.gradle).
 rm -rf "$target/node_modules" "$target/mobile/android/app/src"
 mkdir -p "$target/mobile" "$target/node_modules/@capacitor"
 cp -r "$mobile/android" "$target/mobile/"
-cp -r "$repo/node_modules/@capacitor/android" "$target/node_modules/@capacitor/"
+cp "$mobile/package.json" "$target/mobile/package.json"
+for plugin in $(grep -o 'node_modules/@capacitor/[a-z-]*' "$mobile/android/capacitor.settings.gradle" | sort -u | sed 's|.*/||'); do
+  cp -r "$repo/node_modules/@capacitor/$plugin" "$target/node_modules/@capacitor/"
+done
 
 cd "$target/mobile/android"
 WSLENV="${WSLENV:+$WSLENV:}JAVA_HOME:ANDROID_HOME" JAVA_HOME="$java_home" ANDROID_HOME="$android_home" \

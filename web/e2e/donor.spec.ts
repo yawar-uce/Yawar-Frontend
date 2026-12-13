@@ -160,6 +160,21 @@ async function signIn(page: Page) {
   await expectDonorHome(page);
 }
 
+test('after signing in, a reload restores the portal and the sign-in service notice never appears', async ({
+  page,
+}) => {
+  await signIn(page);
+
+  // The session comes back from the Keycloak cookie by the silent check, with nothing stored in the browser.
+  await page.reload();
+  await expectDonorHome(page);
+
+  // The bound of the app on the identity service is 5 s: past it, a working Keycloak must have left no notice.
+  await page.waitForTimeout(6000);
+  await expect(page.locator('.auth-notice')).toHaveCount(0);
+  await expect(page.getByRole('heading', { level: 1, name: 'Portal del donante' })).toBeVisible();
+});
+
 test('hu03_complete the donor fills birth date and sex and the notice disappears', async ({
   page,
 }) => {
@@ -168,12 +183,11 @@ test('hu03_complete the donor fills birth date and sex and the notice disappears
   await page.getByRole('link', { name: 'Completar ahora' }).click();
   await expect(page).toHaveURL(/\/donor\/profile\/edit$/);
 
-  // Birth date and sex are mandatory: the form says so and keeps the focus on the first error.
-  await page.getByRole('button', { name: 'Guardar cambios' }).click();
-  await expect(page.getByLabel('Fecha de nacimiento *')).toBeFocused();
-  await expect(page.getByText('Indica tu fecha de nacimiento.')).toBeVisible();
+  // Nothing is mandatory to save (RF-03, RN-11): birth date and sex say they are needed for the first donation, and the
+  // form does not block the save without them.
+  await expect(page.getByText('Necesario para registrar una donación.')).toHaveCount(2);
 
-  await page.getByLabel('Fecha de nacimiento *').fill('1995-03-07');
+  await page.getByLabel('Fecha de nacimiento').fill('1995-03-07');
   await page.getByLabel('Femenino').check();
   await page.getByRole('button', { name: 'Guardar cambios' }).click();
 
@@ -215,12 +229,16 @@ test('hu05_sc2 the donor grants and revokes the communications consent', async (
   await expect(box).not.toBeChecked();
   await expect(page.getByRole('checkbox')).toHaveCount(1);
 
-  await box.check();
+  // The box shows what the server answered, never what was asked, so it changes only after the request: click() and wait
+  // for the state instead of check()/uncheck(), which fail when the state does not change at once.
+  await box.click();
+  await expect(box).toBeChecked();
   await expect(page.getByText('Aceptaste recibir mensajes de campañas.')).toBeVisible();
   await page.reload();
   await expect(box).toBeChecked();
 
-  await box.uncheck();
+  await box.click();
+  await expect(box).not.toBeChecked();
   await expect(page.getByText('Ya no recibirás mensajes de campañas.')).toBeVisible();
   await page.reload();
   await expect(box).not.toBeChecked();
@@ -245,9 +263,12 @@ test('hu05 the donor downloads their data under the name the API gives', async (
   expect(data).toHaveProperty('consents');
   await expect(page.getByText('La descarga comenzó.')).toBeVisible();
 
-  // Nothing of the file stays in the browser.
-  const stored = await page.evaluate(() => localStorage.length + sessionStorage.length);
-  expect(stored).toBe(0);
+  // Nothing of the file stays in the browser. The only entry the app keeps from signing in is the path to return to
+  // (yawar.returnTo, a route and no data of the donor), which is left out of the count.
+  const stored = await page.evaluate(() =>
+    [...Object.keys(localStorage), ...Object.keys(sessionStorage)].filter((key) => key !== 'yawar.returnTo'),
+  );
+  expect(stored).toEqual([]);
 });
 
 test('hu01_sc2 an already registered email suggests sign-in or password recovery', async ({
@@ -295,6 +316,7 @@ test('hu05_sc1 the donor deletes their account after a strong confirmation', asy
   if (!(await page.locator('#password').isVisible())) await page.locator('[type="submit"]').click();
   await page.locator('#password').fill(password);
   await page.locator('[type="submit"]').click();
-  await expect(page).toHaveURL(/openid-connect/);
+  // Keycloak answers on its own pages (the sign-in form again, at login-actions/authenticate), never on the portal.
+  await expect(page).toHaveURL(/\/realms\/[^/]+\/(protocol\/openid-connect|login-actions)\//);
   await expect(page.getByRole('heading', { level: 1, name: 'Portal del donante' })).toHaveCount(0);
 });

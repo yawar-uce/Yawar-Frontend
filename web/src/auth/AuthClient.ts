@@ -11,6 +11,12 @@ export interface Session {
 export interface AuthClient {
   /** Restores an existing single sign-on session or completes a login redirect. */
   init(): Promise<Session | null>;
+  /**
+   * What `init()` answered, if it has already answered, read synchronously (`undefined` while it is pending or after it
+   * failed). It lets the first render start from the real state instead of "loading" when the session check was started
+   * early (main.tsx) and has already settled. Optional: a client without it always starts in "loading".
+   */
+  snapshot?(): { session: Session | null } | undefined;
   login(returnTo: string): Promise<void>;
   /** Opens the identity provider sign-up form with the email already typed. */
   register(returnTo: string, email: string): Promise<void>;
