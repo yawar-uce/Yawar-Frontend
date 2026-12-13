@@ -661,8 +661,9 @@ test('close: the dialog asks first, then the point leaves the list and the donor
   await expect(closeDialog(page)).toBeVisible();
   await expect(closeDialog(page)).toContainText('Vas a cerrar «Cruz Roja Quito».');
   await expect(closeDialog(page)).toContainText('Es definitivo');
-  // The contract does not say what happens to the appointments already booked, so the dialog says nothing about them.
-  await expect(closeDialog(page)).not.toContainText(/cita|reserva|respet|notific|se cancel/i);
+  // The booked appointments are cancelled and the donor sees it in «Mis citas»; no message is promised (no notifications service).
+  await expect(closeDialog(page)).toContainText('Las citas ya reservadas en este punto se cancelarán y cada donante lo verá en «Mis citas».');
+  await expect(closeDialog(page)).not.toContainText(/notific|mensaje|aviso|correo|avisar/i);
   await expect(closeDialog(page).getByRole('button', { name: 'Cancelar' })).toBeFocused();
   expect(backend.calls.filter((call) => call.method === 'PUT')).toHaveLength(0);
 

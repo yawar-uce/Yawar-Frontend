@@ -54,9 +54,11 @@ export function Modal({
   // Always call the latest handler and read the latest `open` from native listeners.
   const onCloseRef = useRef(onClose);
   const openRef = useRef(open);
+  const closeDisabledRef = useRef(closeDisabled);
   useEffect(() => {
     onCloseRef.current = onClose;
     openRef.current = open;
+    closeDisabledRef.current = closeDisabled;
   });
 
   // One effect owns the whole open/close cycle so it survives StrictMode's mount-unmount-mount:
@@ -77,25 +79,44 @@ export function Modal({
       opener = null;
     }
 
-    // The browser closed the dialog by itself (e.g. a second Esc while the parent ignored the first
-    // onClose): release the lock and focus, then tell the parent, which must set `open` to false.
+    // jsdom (and very old browsers) may lack showModal; fall back to the plain open attribute.
+    function show(target: HTMLDialogElement) {
+      if (target.open) return;
+      if (typeof target.showModal === 'function') target.showModal();
+      else target.setAttribute('open', '');
+    }
+
+    let reopenTimer: ReturnType<typeof setTimeout> | undefined;
+
+    // The browser closed the dialog by itself, not the parent. Chromium does it on a second Esc: its CloseWatcher makes that
+    // one non-cancelable, so the dialog closes although the parent ignored the first onClose (a request is out). The parent
+    // owns `open`: if it still wants the dialog (it is `closeDisabled`, or `open` stays true after onClose) the dialog is shown
+    // again, with the scroll lock kept. If it sets `open` to false, the cleanup of this effect releases the lock and the focus.
     function handleNativeClose(event: Event) {
       if (event.target !== dialog) return;
-      release();
-      if (openRef.current) onCloseRef.current();
+      // The queued close event of an earlier programmatic close (StrictMode mounts, unmounts and mounts again) can reach the
+      // listener of the next mount after the dialog was opened again: a dialog that is open was not closed.
+      if ((event.target as HTMLDialogElement).open) return;
+      if (closeDisabledRef.current) {
+        show(dialog as HTMLDialogElement);
+        return;
+      }
+      onCloseRef.current();
+      // The state change of the parent is rendered by then: if `open` is still true, the parent refused to close.
+      clearTimeout(reopenTimer);
+      reopenTimer = setTimeout(() => {
+        if (openRef.current) show(dialog as HTMLDialogElement);
+      }, 0);
     }
 
     dialog.addEventListener('close', handleNativeClose);
     lockScroll();
-    // jsdom (and very old browsers) may lack showModal; fall back to the plain open attribute.
-    if (!dialog.open) {
-      if (typeof dialog.showModal === 'function') dialog.showModal();
-      else dialog.setAttribute('open', '');
-    }
+    show(dialog);
 
     return () => {
       // Detach first so the asynchronous `close` event of this programmatic close is ignored.
       dialog.removeEventListener('close', handleNativeClose);
+      clearTimeout(reopenTimer);
       if (dialog.open) {
         if (typeof dialog.close === 'function') dialog.close();
         else dialog.removeAttribute('open');

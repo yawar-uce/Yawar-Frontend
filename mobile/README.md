@@ -59,6 +59,11 @@ npm run e2e --workspace @yawar/mobile           # local SDK: APK installed and p
 ```
 It clears the app's data and leaves a fictional `e2e.mobile.*@example.test` account in the local realm.
 
+The scenarios with Keycloak and the API simulated need neither an emulator nor the stack: the bundle in `dist/web` is opened
+in the profile of a Pixel 7 (`e2e-mock/`: sign-in, profile, and booking, rescheduling and cancelling an appointment against
+the stateful simulation of `web/e2e-mock/appointmentsBackend.ts`). Build first, then
+`npm run e2e:mock --workspace @yawar/mobile`.
+
 ## Known limits
 - Google sign-in does not work: Google refuses embedded WebViews. Email and password work.
 - The email verification link opens in the browser: verify there, then sign in inside the app.

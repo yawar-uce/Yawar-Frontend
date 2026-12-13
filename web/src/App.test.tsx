@@ -404,6 +404,8 @@ describe('App', () => {
   it.each([
     ['/donor', 'logistics'],
     ['/donor/delete-account', 'logistics'],
+    ['/donor/appointments', 'logistics'],
+    ['/donor/appointments', 'recruitment'],
     ['/staff', 'donor'],
   ] as const)('denies %s to the %s role', async (path, role) => {
     renderApp(path, signedIn(role));
@@ -426,6 +428,15 @@ describe('App', () => {
     expect(await heading('Inicia sesión para continuar')).toBeDefined();
   });
 
+  it('opens "Mis citas" to the donor, and asks a visitor to sign in first', async () => {
+    renderApp('/donor/appointments', signedIn('donor'));
+    expect(await heading('Mis citas')).toBeDefined();
+    cleanup();
+
+    renderApp('/donor/appointments', anonymous);
+    expect(await heading('Inicia sesión para continuar')).toBeDefined();
+  });
+
   it('lets staff into the panel of their role', async () => {
     renderApp('/staff', signedIn('auditor'));
 
@@ -443,7 +454,7 @@ describe('App', () => {
   it.each(ROLES)('opens every link of the %s dashboard on a registered route', async (role) => {
     const linked = DASHBOARD_CARDS[role].filter((card) => card.to);
     // Pin the count: when a staff card gains a link this fails until its route is registered and listed here.
-    expect(linked).toHaveLength(role === 'donor' ? 5 : role === 'recruitment' || role === 'administrator' ? 1 : 0);
+    expect(linked).toHaveLength(role === 'donor' ? 6 : role === 'recruitment' || role === 'administrator' ? 1 : 0);
     for (const card of linked) {
       renderApp(card.to!, signedIn(role));
 

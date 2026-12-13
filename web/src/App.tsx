@@ -33,6 +33,7 @@ const SignUp = lazyRoute(() => import('./pages/SignUp'), 'SignUp');
 const DonorHome = lazyRoute(() => import('./pages/DonorHome'), 'DonorHome');
 const StaffDashboard = lazyRoute(() => import('./pages/dashboard/RoleDashboard'), 'StaffDashboard');
 const DonorPoints = lazyRoute(() => import('./pages/DonorPoints'), 'DonorPoints');
+const DonorAppointments = lazyRoute(() => import('./pages/DonorAppointments'), 'DonorAppointments');
 const StaffPoints = lazyRoute(() => import('./pages/StaffPoints'), 'StaffPoints');
 const StaffPointForm = lazyRoute(() => import('./pages/StaffPointForm'), 'StaffPointForm');
 const DonorProfile = lazyRoute(() => import('./pages/DonorProfile'), 'DonorProfile');
@@ -107,6 +108,15 @@ export function App() {
             element={
               <RequireRole allowed={['donor', ...STAFF_ROLES]}>
                 <DonorPoints />
+              </RequireRole>
+            }
+          />
+          {/* HU-07, HU-08: the appointments are the donor's own; the API answers 403 to any other role. */}
+          <Route
+            path="/donor/appointments"
+            element={
+              <RequireRole allowed={['donor']}>
+                <DonorAppointments />
               </RequireRole>
             }
           />

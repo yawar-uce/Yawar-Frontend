@@ -7,6 +7,7 @@ import { createApiClient } from '@yawar/shared';
 import { ApiContext } from './api/context';
 import { App } from './App';
 import { AuthProvider } from './auth/AuthProvider';
+import { clearCacheOnSessionEnd } from './auth/clearCacheOnSessionEnd';
 import { initTimeoutFor } from './auth/initTimeout';
 import { createKeycloakAuth } from './auth/keycloakAuth';
 import { applyStoredTheme } from './theme';
@@ -17,9 +18,12 @@ import './styles.css';
 import './ui/ui.css';
 
 const queryClient = new QueryClient();
-const auth = createKeycloakAuth(new Keycloak(keycloakConfig), window.location.origin, {
-  silentSso,
-});
+const auth = clearCacheOnSessionEnd(
+  createKeycloakAuth(new Keycloak(keycloakConfig), window.location.origin, {
+    silentSso,
+  }),
+  queryClient,
+);
 const api = createApiClient({ baseUrl: apiUrl, getToken: auth.getToken });
 // Chosen from the URL as it arrives: keycloak-js removes the sign-in response from it once it starts.
 const initTimeoutMs = initTimeoutFor(window.location);

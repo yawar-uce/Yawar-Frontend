@@ -48,7 +48,16 @@ describe('dashboard config', () => {
       '/donor/export',
       '/donor/delete-account',
       '/donor/points',
+      '/donor/appointments',
     ]);
+  });
+
+  it('says on the Mis citas card what the screen lets the donor do now: see, reschedule and cancel', () => {
+    expect(DASHBOARD_CARDS.donor.find((card) => card.id === 'appointments')).toMatchObject({
+      title: 'Mis citas',
+      description: 'Consulta, reprograma o cancela tus citas.',
+      to: '/donor/appointments',
+    });
   });
 
   it('links the points card of recruitment and administrator to the staff screen, the roles the API allows', () => {
@@ -86,7 +95,7 @@ describe('dashboard config', () => {
     const soon = ROLES.flatMap((role) => DASHBOARD_CARDS[role].filter((card) => !card.to).map((card) => `${role}/${card.id}`));
 
     expect(soon).toEqual(
-      expect.arrayContaining(['donor/appointments', 'logistics/cold-chain', 'hospital/requests']),
+      expect.arrayContaining(['recruitment/record-donation', 'logistics/cold-chain', 'hospital/requests']),
     );
   });
 });

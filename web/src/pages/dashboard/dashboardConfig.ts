@@ -96,8 +96,9 @@ export const DASHBOARD_CARDS: Readonly<Record<Role, readonly DashboardCard[]>> =
     {
       id: 'appointments',
       title: 'Mis citas',
-      description: 'Reserva, cambia o cancela tu cita para donar.',
+      description: 'Consulta, reprograma o cancela tus citas.',
       icon: CalendarCheck,
+      to: '/donor/appointments',
     },
   ],
   recruitment: [

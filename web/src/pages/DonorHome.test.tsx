@@ -155,22 +155,19 @@ describe('DonorHome dashboard', () => {
       ['Mis consentimientos', '/donor/consents'],
       ['Descargar mis datos', '/donor/export'],
       ['Eliminar mi cuenta', '/donor/delete-account'],
+      ['Mis citas', '/donor/appointments'],
     ]) {
       expect(screen.getByRole('link', { name }).getAttribute('href')).toBe(href);
       expect(screen.getByRole('heading', { level: 2, name })).toBeDefined();
     }
   });
 
-  it('shows the tasks that are not built yet as "Próximamente", never as links or buttons', async () => {
+  it('has no task left as "Próximamente": every card of the donor opens a screen', async () => {
     renderHome(() => Response.json(profile));
     await screen.findByRole('listitem');
 
-    for (const name of ['Mis citas']) {
-      expect(screen.getByRole('heading', { level: 2, name })).toBeDefined();
-      expect(screen.queryByRole('link', { name })).toBeNull();
-      expect(screen.queryByRole('button', { name })).toBeNull();
-    }
-    expect(screen.getAllByText('Próximamente')).toHaveLength(1);
+    expect(screen.queryByText('Próximamente')).toBeNull();
+    expect(screen.getByRole('link', { name: 'Mis citas' }).getAttribute('href')).toBe('/donor/appointments');
   });
 
   it('links the donation points card to its screen', async () => {
