@@ -37,6 +37,9 @@ async function insideTheApp(page: Page) {
   await mockBackend(page, ['donor'], ORIGIN);
 }
 
+/** The theme button of the web header: a toggle named "Tema oscuro". */
+const themeToggle = (page: Page) => page.getByRole('button', { name: 'Tema oscuro' });
+
 const themeCalls = (page: Page) => page.evaluate(() => window.nativeCalls.filter(([plugin]) => plugin === 'AppTheme').map(([, , argument]) => argument));
 
 test('the bundle starts the shell: its script is in the page and the server has it', async ({ page, request }) => {
@@ -51,12 +54,12 @@ test('the app tells the native side the theme the donor chose, which can differ 
   await insideTheApp(page);
   await page.emulateMedia({ colorScheme: 'light' });
   await page.goto('/');
-  await expect(page.getByLabel('Tema')).toBeVisible();
+  await expect(themeToggle(page)).toBeVisible();
 
-  await page.getByLabel('Tema').selectOption({ label: 'Oscuro' });
-  await page.getByLabel('Tema').selectOption({ label: 'Sistema' });
+  await themeToggle(page).click();
+  await themeToggle(page).click();
 
-  await expect.poll(() => themeCalls(page)).toEqual([{ preference: 'system' }, { preference: 'dark' }, { preference: 'system' }]);
+  await expect.poll(() => themeCalls(page)).toEqual([{ preference: 'system' }, { preference: 'dark' }, { preference: 'light' }]);
 });
 
 test('the choice kept from the last visit is told first, before anything is changed', async ({ page }) => {
@@ -71,8 +74,8 @@ test('outside the app (no native bridge) the shell does nothing and breaks nothi
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await page.goto('/');
-  await expect(page.getByLabel('Tema')).toBeVisible();
-  await page.getByLabel('Tema').selectOption({ label: 'Oscuro' });
+  await expect(themeToggle(page)).toBeVisible();
+  await themeToggle(page).click();
 
   expect(errors).toEqual([]);
 });
