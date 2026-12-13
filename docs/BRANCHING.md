@@ -23,15 +23,18 @@ app; a part has no limit of files. The files that differ between `origin/product
 
 | Part | PR | What it brings | Tests it shows | CI on production |
 |---|---|---|---|---|
-| 1 | `release/production-1` → `production` | CI and root configuration (root files, `.github/`, `scripts/`, `docs/`), `shared/` and `desktop/` | unit, functional, e2e desktop, build desktop | verifies only |
-| 2 | `release/production-2` → `production` | `web/` and any other path (`load-tests/`) | unit, functional, e2e web, load (k6) | verifies only |
-| 3 (last) | `qa` → `production` (the normal PR) | `mobile/` and whatever is left | unit, e2e mobile, build android | normal flow: apps, tag, Release |
+| web | `release/production-<n>` → `production` | `web/` with what every app needs: CI and root configuration (root files, `.github/`, `scripts/`, `docs/`), `shared/` and any other path (`contracts/`, `load-tests/`) | unit, functional, e2e web, load (k6) | verifies only |
+| mobile | `release/production-<n>` → `production` | `mobile/` | unit, functional, e2e mobile, load (k6), build android | verifies only |
+| desktop (last) | `qa` → `production` (the normal PR) | `desktop/` and whatever is left | unit, functional, e2e desktop, load (k6), build desktop | normal flow: apps, tag, Release |
 
-With the files of today (184) that is 66, 52 and 66. The cut is made again with what is left: after a part is merged
-the next one is the next app, and a file of an app that already went up (a late fix) goes with the next part.
+Every part shows the four kinds of tests (unit, functional, end-to-end and load): desktop and mobile are shells around
+the web screens, so their parts also run the functional tests of those screens and the load test of the web they load.
+The parts are numbered after the ones already merged (`--list`), and the two that are branches are prepared and opened
+at the same time: they share no file. An app with nothing left has no part, and a file of an app that already went up
+(a late fix) makes a part of that app again.
 
 - **Prepare a part** (local branch only; you push and open the PR): `scripts/release-part.sh` creates
-  `release/production-<n>` from `origin/production` (`<n>` is the merged parts + 1), runs
+  `release/production-<n>` from `origin/production` (the first part left, or `scripts/release-part.sh <n>`), runs
   `git checkout origin/qa -- <paths of the part>`, commits and checks that every file equals `origin/qa`.
   `scripts/release-part.sh --list` prints the parts that are left with their file count and theme. The last part is not
   prepared: it is the normal `qa` → `production` PR, and the script says so.

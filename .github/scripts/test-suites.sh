@@ -21,8 +21,10 @@ if has '^desktop/'; then unit+=(--project desktop); fi
 if has '^mobile/'; then unit+=(--project mobile); fi
 if has '^(scripts|\.github)/|^[^/]+$'; then unit+=(--project scripts); fi
 if has '^web/'; then unit+=(--project web-logic); fi
-# Functional: the screens of web, and the client of shared against an HTTP server.
-if has '^web/'; then functional+=(--project web-screens); fi
+# Functional: the screens of web, and the client of shared against an HTTP server. Desktop and mobile are shells around
+# those screens, so their parts run them too: every part of the release shows the four kinds of tests of the course
+# (unit, functional, e2e, load).
+if has '^(web|desktop|mobile)/'; then functional+=(--project web-screens); fi
 if has '^shared/'; then functional+=(--project shared-functional); fi
 
 coverage=$all
@@ -33,7 +35,7 @@ add() { # <suite> <name> <report> <flags>
 reason() { na=$(jq -c --arg kind "$1" --arg why "$2" '. + {($kind): $why}' <<<"$na"); }
 
 if [ "${#unit[@]}" -gt 0 ]; then add unit unit unit "${unit[*]}"; else reason unit "the part brings no code of shared, desktop, mobile, web, scripts or CI"; fi
-if [ "${#functional[@]}" -gt 0 ]; then add functional functional functional "${functional[*]}"; else reason functional "the part brings no web screens and no shared client"; fi
+if [ "${#functional[@]}" -gt 0 ]; then add functional functional functional "${functional[*]}"; else reason functional "the part brings no web screens, no app that shows them and no shared client"; fi
 
 e2e=0
 if has '^web/'; then add e2e-web "e2e web" "e2e web" ''; e2e=$((e2e + 1)); fi
@@ -41,9 +43,10 @@ if has '^desktop/'; then add e2e-desktop "e2e desktop" "e2e desktop" ''; e2e=$((
 if has '^mobile/'; then add e2e-mobile "e2e mobile" "e2e mobile" ''; e2e=$((e2e + 1)); fi
 if [ "$e2e" -eq 0 ]; then reason e2e "the part brings no web, desktop or mobile app"; fi
 
-# Load: against the web image, so only where the files that make the image or test it are: the Dockerfile together with
-# nginx.conf, or any file of web/docker/, the precompression, the header check or the k6 scripts.
-if [ "$all" = true ] || { grep -qxF 'web/Dockerfile' <<<"$files" && grep -qxF 'web/nginx.conf' <<<"$files"; } ||
+# Load: against the web image, so where the files that make the image or test it are (the Dockerfile together with
+# nginx.conf, or any file of web/docker/, the precompression, the header check or the k6 scripts) and where an app that
+# loads that web is (desktop, mobile).
+if [ "$all" = true ] || has '^(desktop|mobile)/' || { grep -qxF 'web/Dockerfile' <<<"$files" && grep -qxF 'web/nginx.conf' <<<"$files"; } ||
   has '^(web/docker/|load-tests/|scripts/precompress\.mjs$|scripts/check-web-image\.sh$)'; then
   add load "load (k6)" "load (k6)" ''
 else
