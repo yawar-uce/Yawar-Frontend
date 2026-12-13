@@ -1,12 +1,13 @@
 import { useQuery } from '@tanstack/react-query';
-import { getMyDonorProfile, type Consent } from '@yawar/shared';
+import { formatLocalDate, getMyDonorProfile, type Consent } from '@yawar/shared';
 import { useState } from 'react';
 import { useApi } from '../api/context';
 import { useAuth } from '../auth/context';
 import { Alert, Button, ButtonLink, Card, EmptyState, ErrorState, LoadingState } from '../ui';
 import { DASHBOARD_CARDS, DASHBOARD_TITLES } from './dashboard/dashboardConfig';
 import { CardGrid, DashboardPage } from './dashboard/RoleDashboard';
-import { isTransient, needsNewSignIn, profileErrorMessage, statusOf } from './donorMessages';
+import { donorFailureOf, isTransient, needsNewSignIn, profileErrorMessage, statusOf } from './donorMessages';
+import { READ_RETRY } from './readRetry';
 
 const PURPOSES: Record<Consent['purpose'], string> = {
   DATA_PROCESSING: 'Tratamiento de datos personales',
@@ -22,7 +23,7 @@ export function DonorHome() {
   const { data, error, refetch } = useQuery({
     queryKey: ['donors', 'me'],
     queryFn: () => getMyDonorProfile(api),
-    retry: (failures, failure) => failures < 1 && isTransient(statusOf(failure)),
+    ...READ_RETRY,
   });
   // "Más tarde" lasts until the page is left; nothing is written to the browser.
   const [noticeDismissed, setNoticeDismissed] = useState(false);
@@ -35,7 +36,7 @@ export function DonorHome() {
         <div className="dash__state">
           <ErrorState
             title="No pudimos cargar tu perfil"
-            detail={profileErrorMessage(statusOf(error))}
+            detail={profileErrorMessage(donorFailureOf(error))}
             onRetry={isTransient(statusOf(error)) ? () => void refetch() : undefined}
           />
           {needsNewSignIn(statusOf(error)) && <Button onClick={() => void login('/donor')}>Ingresar de nuevo</Button>}
@@ -65,6 +66,11 @@ export function DonorHome() {
                 </Button>
               </div>
             </Alert>
+          )}
+
+          {data.data.nextEligibleDate && (
+            // The minimum interval between donations is running (RN-01): said here, so the donor does not learn it from a refused booking.
+            <p className="donor-note">Podrás donar de nuevo desde el {formatLocalDate(data.data.nextEligibleDate)}.</p>
           )}
 
           <CardGrid cards={DASHBOARD_CARDS.donor} />

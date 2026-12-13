@@ -6,7 +6,7 @@ import { isIdempotencyKey } from './idempotencyKey';
  * snapshot, so a value the backend adds or removes fails the pull request instead of reaching the screen as an unknown string.
  */
 export const APPOINTMENT_STATUSES = ['BOOKED', 'CANCELLED', 'COMPLETED', 'NO_SHOW'] as const;
-export const CANCEL_REASONS = ['DONOR', 'POINT_CLOSED', 'RESCHEDULED'] as const;
+export const CANCEL_REASONS = ['DONOR', 'POINT_CLOSED'] as const;
 
 export type AppointmentStatus = (typeof APPOINTMENT_STATUSES)[number];
 export type CancelReason = (typeof CANCEL_REASONS)[number];

@@ -21,6 +21,16 @@ describe('config', () => {
     vi.unstubAllEnvs();
   });
 
+  it('offers the Google sign-in unless /config.js or the build says off', async () => {
+    expect((await load({})).googleSignIn).toBe(true);
+    expect((await load({ googleSignIn: 'on' })).googleSignIn).toBe(true);
+    expect((await load({ googleSignIn: 'off' })).googleSignIn).toBe(false);
+    vi.stubEnv('VITE_GOOGLE_SIGN_IN', 'off');
+    expect((await load({})).googleSignIn).toBe(false);
+    // /config.js wins over the build.
+    expect((await load({ googleSignIn: 'on' })).googleSignIn).toBe(true);
+  });
+
   it('prefers the values of /config.js over the build variables', async () => {
     viteEnv('http://build.test', 'http://build.test/auth', 'build-realm', 'build-client');
 

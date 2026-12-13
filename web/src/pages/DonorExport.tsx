@@ -4,7 +4,7 @@ import { Link } from 'react-router';
 import { useApi } from '../api/context';
 import { useAuth } from '../auth/context';
 import { Alert, Button, ButtonLink, Card } from '../ui';
-import { exportErrorMessage, isTransient, needsNewSignIn, statusOf } from './donorMessages';
+import { type DonorFailure, donorFailureOf, exportErrorMessage, isTransient, needsNewSignIn } from './donorMessages';
 import { saveFile } from './saveFile';
 import './donor.css';
 
@@ -17,7 +17,8 @@ export function DonorExport() {
   const inFlight = useRef(false);
   const [downloading, setDownloading] = useState(false);
   const [started, setStarted] = useState(false);
-  const [failedStatus, setFailedStatus] = useState<number | null>(null);
+  const [failure, setFailure] = useState<DonorFailure | null>(null);
+  const failedStatus = failure?.status ?? null;
 
   useEffect(() => {
     heading.current?.focus();
@@ -30,12 +31,12 @@ export function DonorExport() {
     inFlight.current = true;
     setDownloading(true);
     setStarted(false);
-    setFailedStatus(null);
+    setFailure(null);
     try {
       await saveFile(await exportMyData(api));
       setStarted(true);
-    } catch (failure) {
-      setFailedStatus(failure instanceof Error ? statusOf(failure) : 0);
+    } catch (error) {
+      setFailure(donorFailureOf(error));
     } finally {
       inFlight.current = false;
       setDownloading(false);
@@ -82,9 +83,9 @@ export function DonorExport() {
           </Alert>
         )}
       </div>
-      {failedStatus !== null && (
+      {failure !== null && failedStatus !== null && (
         <Alert tone="danger">
-          <p>{exportErrorMessage(failedStatus)}</p>
+          <p>{exportErrorMessage(failure)}</p>
           {(needsNewSignIn(failedStatus) || failedStatus === 404 || isTransient(failedStatus)) && (
             <div className="donor-actions">
               {needsNewSignIn(failedStatus) && (

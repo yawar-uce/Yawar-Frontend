@@ -32,6 +32,8 @@ export interface DonorResponse {
   profileComplete: boolean;
   /** Mandatory fields still empty, e.g. ["sex"]. */
   missingFields: string[];
+  /** yyyy-mm-dd (a local date of Ecuador): the first day the donor may donate again; null when the donor may donate now. */
+  nextEligibleDate: string | null;
   consents: Consent[];
 }
 

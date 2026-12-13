@@ -324,7 +324,7 @@ describe('the fixtures satisfy the ms-appointments OpenAPI snapshot', () => {
     expect(new Set(lines.map((item) => item.status))).toEqual(new Set(INTAKE_STATUSES));
     expect(lines.some((item) => !item.profileComplete)).toBe(true);
     expect(lines.some((item) => !item.eligibleToday)).toBe(true);
-    for (const item of lines) expect(item.donationId !== null, item.appointmentId).toBe(item.status === 'COMPLETED');
+    for (const item of lines) expect(item.donationId !== undefined, item.appointmentId).toBe(item.status === 'COMPLETED');
   });
 
   it('records the donation of a line the fixtures list', () => {
@@ -349,8 +349,9 @@ describe('what the client reads and models', () => {
     expect(Object.keys(propertiesOf('IntakePageResponse')).sort()).toEqual(['hasNext', 'items', 'page', 'size']);
   });
 
-  it('declares no required list for the intake responses, so the contract does not guarantee a member is present', () => {
-    for (const name of ['IntakeAppointmentResponse', 'IntakePageResponse', 'DonationResponse']) expect(schemas[name].required, name).toBeUndefined();
+  it('requires every member of the intake responses but donationId, which is left out until the donation exists', () => {
+    for (const name of ['IntakePageResponse', 'DonationResponse']) expect([...(schemas[name].required ?? [])].sort(), name).toEqual(Object.keys(propertiesOf(name)).sort());
+    expect([...(schemas.IntakeAppointmentResponse.required ?? [])].sort()).toEqual(Object.keys(propertiesOf('IntakeAppointmentResponse')).filter((name) => name !== 'donationId').sort());
   });
 
   it('keeps the enum values of the API and of the client equal, so an added or removed status fails here', () => {
@@ -365,7 +366,7 @@ describe('what the client reads and models', () => {
       startsAt: { type: 'string', format: 'date-time' },
       profileComplete: { type: 'boolean' },
       eligibleToday: { type: 'boolean' },
-      donationId: { type: ['string', 'null'], format: 'uuid' },
+      donationId: { type: 'string', format: 'uuid' },
     });
     expect(propertiesOf('DonationResponse').donatedAt).toMatchObject({ type: 'string', format: 'date-time' });
   });

@@ -43,9 +43,10 @@ import { CodeValue } from './appointments/AppointmentCode';
 import { codeName, COLLISION_NOTE, isExtended } from './appointments/codeDisplay';
 import { createRecordIntents } from './intake/recordFlow';
 import type { RecordOutcome } from './intake/RecordDonationDialog';
-import { oldestDataAge, POINTS_PAGE_SIZE, POINTS_STALE_TIME_MS, pointsOf, retryDelayMs } from './pointsView';
+import { oldestDataAge, POINTS_PAGE_SIZE, POINTS_STALE_TIME_MS, pointsOf } from './pointsView';
 import { useEcuadorClock } from './useEcuadorClock';
 import { useWideScreen } from './useWideScreen';
+import { READ_RETRY } from './readRetry';
 import './donor.css';
 import './intake.css';
 
@@ -226,8 +227,7 @@ export function StaffIntake() {
     queryFn: ({ pageParam }) => listDonationPoints(api, { page: pageParam, size: POINTS_PAGE_SIZE }),
     getNextPageParam: (last) => (last.data.hasNext ? last.data.page + 1 : undefined),
     staleTime: POINTS_STALE_TIME_MS,
-    retry: (failures, failure) => failures < 1 && isTransient(statusOf(failure)),
-    retryDelay: (failures, failure) => retryDelayMs(failures, failure),
+    ...READ_RETRY,
   });
   const points = useMemo(() => (pointsQuery.data ? pointsOf(pointsQuery.data.pages.map((page) => page.data)) : []), [pointsQuery.data]);
   // A choice needs every point: the rest of the pages is read as soon as the first arrives (a request after another, no timer).
@@ -250,8 +250,7 @@ export function StaffIntake() {
     queryFn: ({ pageParam, signal }) => listIntakeAppointments(api, pointId, date, pageParam, INTAKE_PAGE_SIZE_DEFAULT, signal),
     getNextPageParam: (last) => (last.data.hasNext ? last.data.page + 1 : undefined),
     staleTime: INTAKE_STALE_TIME_MS,
-    retry: (failures, failure) => failures < 1 && isTransient(statusOf(failure)),
-    retryDelay: (failures, failure) => retryDelayMs(failures, failure),
+    ...READ_RETRY,
   });
   const lines = useMemo(() => (list.data ? intakeLinesOf(list.data.pages.map((page) => page.data)) : []), [list.data]);
   const codes = useMemo(() => referencesOf(lines.map((line) => line.appointmentId)), [lines]);

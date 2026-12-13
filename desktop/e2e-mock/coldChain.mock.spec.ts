@@ -56,9 +56,9 @@ test('the panel with an open excursion: the open one first, then the unit with i
   await expect(figure).toContainText(`Rango permitido 2–6${NBSP}°C`);
   await figure.getByRole('group').focus();
   await page.keyboard.press('ArrowLeft');
-  await expect(page.locator('.cold-status')).toHaveText(`09:59, 7,6${NBSP}°C, por encima del rango`);
+  await expect(page.locator('.cold-status')).toHaveText(`09:55, promedio 7,7${NBSP}°C, mínimo 7,6${NBSP}°C, máximo 7,8${NBSP}°C, por encima del rango`);
   const first = page.getByRole('table', { name: /^Lecturas de temperatura de / }).getByRole('row').nth(1);
-  await expect(first).toContainText('09:59');
+  await expect(first).toContainText('09:55');
   await expect(first).toContainText('Sobre el rango');
   expect(api.violations()).toEqual([]);
 });

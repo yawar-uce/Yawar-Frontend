@@ -34,9 +34,9 @@ import {
   pointsErrorMessage,
   pointsOf,
   PREFERRED_POINT_MARK,
-  retryDelayMs,
   validityLabel,
 } from './pointsView';
+import { READ_RETRY } from './readRetry';
 import './donor.css';
 import './points.css';
 
@@ -165,8 +165,7 @@ export function DonorPoints() {
     queryFn: ({ pageParam }) => listDonationPoints(api, { page: pageParam, size: POINTS_PAGE_SIZE }),
     getNextPageParam: (last) => (last.data.hasNext ? last.data.page + 1 : undefined),
     staleTime: POINTS_STALE_TIME_MS,
-    retry: (failures, failure) => failures < 1 && isTransient(statusOf(failure)),
-    retryDelay: (failures, failure) => retryDelayMs(failures, failure),
+    ...READ_RETRY,
   });
 
   const points = useMemo(() => (data ? pointsOf(data.pages.map((page) => page.data)) : []), [data]);

@@ -23,7 +23,6 @@ import {
   APPOINTMENT_BOOKED_SOUTH,
   APPOINTMENT_CANCELLED_BY_DONOR,
   APPOINTMENT_CANCELLED_POINT_CLOSED,
-  APPOINTMENT_CANCELLED_RESCHEDULED,
   APPOINTMENT_COMPLETED,
   APPOINTMENT_MOVED,
   APPOINTMENT_NO_SHOW,
@@ -192,7 +191,6 @@ const RESPONSE_FIXTURES: ReadonlyArray<readonly [method: string, path: string, s
       ['APPOINTMENT_BOOKED', APPOINTMENT_BOOKED],
       ['APPOINTMENT_CANCELLED_BY_DONOR', APPOINTMENT_CANCELLED_BY_DONOR],
       ['APPOINTMENT_CANCELLED_POINT_CLOSED (slotId null)', APPOINTMENT_CANCELLED_POINT_CLOSED],
-      ['APPOINTMENT_CANCELLED_RESCHEDULED', APPOINTMENT_CANCELLED_RESCHEDULED],
       ['APPOINTMENT_COMPLETED', APPOINTMENT_COMPLETED],
       ['APPOINTMENT_NO_SHOW', APPOINTMENT_NO_SHOW],
     ],
@@ -422,13 +420,11 @@ describe('what the client reads and models', () => {
     expect(Object.keys(propertiesOf(name)).sort(), name).toEqual(Object.keys(members).sort());
   });
 
-  // The snapshot declares NO `required` list for the response schemas: for the schema every member of an appointment and of a
-  // page is optional, so the contract does not guarantee that the members the client always reads (CLIENT_READS.always) are
-  // present. What is pinned instead is the fact itself: when the backend adds a list, this fails and the list must be compared
-  // with CLIENT_READS.always (and the optional members of the types reconsidered). The open question is in contracts/README.md.
-  it.each(['AppointmentResponse', 'AppointmentPageResponse'])('declares no required list for %s, so the contract does not guarantee what the client reads', (name) => {
-    expect(schemas[name], name).toBeDefined();
-    expect(schemas[name].required, name).toBeUndefined();
+  // The response schemas list as required every member the service always writes, the nullable ones too, so the members
+  // the client always reads (CLIENT_READS.always) are guaranteed by the contract.
+  it.each(['AppointmentResponse', 'AppointmentPageResponse'] as const)('requires in %s every member the client always reads', (name) => {
+    expect(schemas[name].required, name).toEqual(expect.arrayContaining([...CLIENT_READS[name].always]));
+    expect([...(schemas[name].required ?? [])].sort(), name).toEqual(Object.keys(propertiesOf(name)).sort());
   });
 
   it('does declare what the client must send: the slot of a booking or a move', () => {
@@ -444,7 +440,7 @@ describe('what the client reads and models', () => {
 
   it('keeps the enum values of the API and of the client equal, so an added or removed value fails here', () => {
     expect(propertiesOf('AppointmentResponse').status?.enum).toEqual([...APPOINTMENT_STATUSES]);
-    expect(propertiesOf('AppointmentResponse').cancelReason?.enum).toEqual([...CANCEL_REASONS]);
+    expect(propertiesOf('AppointmentResponse').cancelReason?.enum).toEqual([...CANCEL_REASONS, null]);
   });
 
   it('allows a null cancelReason and a null slotId in the type, as the client reads them', () => {

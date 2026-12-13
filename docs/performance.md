@@ -37,7 +37,7 @@ excursion), so the screen does not grow with the fleet. Its route is 16.4 kB of 
 and the chart (`TemperatureChart`, 4.9 kB of JS and 0.9 kB of CSS, hand-written SVG) are chunks that only load when a unit
 opens and are not counted in that route. The detail makes at most 12 requests of 50 readings for a chart, two at a time (the first one only learns the total; when the period does not fit, its page is dropped and the newest 11 pages are kept).
 A fleet of 50 refrigerators makes 3 requests to open the screen and none for readings (`coldChain.mock.spec.ts` asserts the
-count); opening one unit makes 7 pages of raw readings for 6 h (340 readings) or about 6 pages of 5-minute buckets for 24 h.
+count); opening one unit makes 2 pages of 5-minute buckets for 6 h or about 6 pages for 24 h.
 
 The reception of donors (`/staff/intake`) keeps staff-only code out of the entry chunk: its client is the subpath
 `@yawar/shared/intake` (with `intakeFailure` and `intakeDays`), so no intake string is in `index-*.js`; the entry grew

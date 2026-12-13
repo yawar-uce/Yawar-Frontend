@@ -570,7 +570,8 @@ describe('StaffColdChain', () => {
       renderColdChain({ fridges: (query) => (query.get('status') === 'EXCURSION' ? empty(500) : undefined) });
       await ready();
 
-      expect(await screen.findByText('No pudimos leer las excursiones abiertas')).toBeDefined();
+      // The read is repeated once, a second (and its jitter) later, before the screen gives up.
+      expect(await screen.findByText('No pudimos leer las excursiones abiertas', undefined, { timeout: 3000 })).toBeDefined();
       expect(await screen.findByRole('row', { name: new RegExp(FRIDGE_PLASMA.label) })).toBeDefined();
     });
   });

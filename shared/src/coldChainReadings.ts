@@ -1,4 +1,4 @@
-import type { ApiClient, ApiResponse } from './api';
+import { ApiError, type ApiClient, type ApiResponse } from './api';
 import { COLD_CHAIN_PAGE_SIZE_MAX, listFridgeReadings, pointsOf, type ListReadingsOptions, type ReadingsPage, type SeriesPoint } from './coldChain';
 
 /**
@@ -40,12 +40,33 @@ export interface CollectReadingsOptions extends Omit<ListReadingsOptions, 'page'
 
 export const DEFAULT_MAX_READING_PAGES = 12;
 
+/** A page that met the request limit (429) is asked again once, after the Retry-After of the answer, when it is at most this. */
+export const RATE_LIMIT_WAIT_MAX_SECONDS = 10;
+
+/** Waits, or rejects with the reason of the signal as soon as it aborts. */
+function pause(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal.aborted) return reject(signal.reason);
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(signal.reason);
+    };
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    signal.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
 /**
  * Reads the readings of a period page by page, because the API serves at most 50 per page. The first request (page 0, the oldest)
  * says how many there are. When they fit in `maxPages` requests everything is kept. When they do not, page 0 is not kept: the
  * NEWEST `maxPages - 1` pages are read, at most two at a time, newest first, so what is kept is one contiguous run that ends now
  * and `missingBefore` is true («faltan las anteriores a …»). The server only appends at the end, so a page that appears while
- * reading is the newest and takes the place of the oldest one planned. The first failing request aborts the other one and its
+ * reading is the newest and takes the place of the oldest one planned. A page that meets the request limit (429 with a
+ * Retry-After of at most RATE_LIMIT_WAIT_MAX_SECONDS) is asked again once after that wait, and the pages already read are
+ * kept: nothing is read again from the first page. Any other first failing request aborts the other one and its
  * error is thrown; so does an abort of the caller's signal. A point the chart could not place (an instant that is not one, a
  * temperature that is not a number) is dropped, and an instant that two pages share is merged.
  */
@@ -68,7 +89,13 @@ export async function collectReadings(api: ApiClient, id: string, options: Colle
 
   const fetchPage = async (page: number): Promise<ApiResponse<ReadingsPage>> => {
     started.add(page);
-    const response = await listFridgeReadings(api, id, { ...period, page, size, signal: stop.signal });
+    const ask = () => listFridgeReadings(api, id, { ...period, page, size, signal: stop.signal });
+    const response = await ask().catch(async (failure: unknown) => {
+      const seconds = failure instanceof ApiError && failure.status === 429 ? failure.retryAfterSeconds : undefined;
+      if (seconds === undefined || seconds > RATE_LIMIT_WAIT_MAX_SECONDS) throw failure;
+      await pause(seconds * 1000, stop.signal);
+      return ask();
+    });
     byPage.set(
       page,
       pointsOf(response.data).filter((point) => !Number.isNaN(Date.parse(point.at)) && [point.min, point.max, point.avg].every(Number.isFinite)),

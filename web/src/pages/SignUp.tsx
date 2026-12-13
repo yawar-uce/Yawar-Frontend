@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { useAuth } from '../auth/context';
+import { googleSignIn } from '../config';
 import { Button, Card, Field } from '../ui';
 import './donor.css';
 
@@ -8,9 +9,10 @@ const AFTER_SIGN_UP = '/donor';
 
 /**
  * Entry point of both sign-up paths. The account, the password and the legally recorded consent
- * belong to Keycloak; this screen never handles a password.
+ * belong to Keycloak; this screen never handles a password. `google` is off where the realm has no Google identity
+ * provider: the button would only lead to the plain Keycloak form.
  */
-export function SignUp() {
+export function SignUp({ google = googleSignIn }: { google?: boolean }) {
   const { register, login, loginWithGoogle } = useAuth();
   const [email, setEmail] = useState('');
   const [consent, setConsent] = useState(false);
@@ -30,14 +32,18 @@ export function SignUp() {
       <h1>Crea tu cuenta de donante</h1>
 
       <Card>
-        <Button variant="secondary" className="donor-block" onClick={() => void loginWithGoogle(AFTER_SIGN_UP)}>
-          Continuar con Google
-        </Button>
-        <p className="donor-note">
-          Al volver de Google te pediremos tu consentimiento. No hay otros datos obligatorios.
-        </p>
+        {google && (
+          <>
+            <Button variant="secondary" className="donor-block" onClick={() => void loginWithGoogle(AFTER_SIGN_UP)}>
+              Continuar con Google
+            </Button>
+            <p className="donor-note">
+              Al volver de Google te pediremos tu consentimiento. No hay otros datos obligatorios.
+            </p>
+          </>
+        )}
 
-        <h2 className="donor-or">O regístrate con tu correo</h2>
+        <h2 className="donor-or">{google ? 'O regístrate con tu correo' : 'Regístrate con tu correo'}</h2>
         <form noValidate onSubmit={submit}>
           <Field
             id="email"

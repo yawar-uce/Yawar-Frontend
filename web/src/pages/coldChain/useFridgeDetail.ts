@@ -1,23 +1,22 @@
 import { useQuery } from '@tanstack/react-query';
+import { ApiError } from '@yawar/shared';
 import { COLD_CHAIN_PAGE_SIZE_MAX, getFridge, listFridgeExcursions, type ExcursionItem, type FridgeDashboardItem } from '@yawar/shared/coldChain';
 import { collectReadings, type CollectedReadings } from '@yawar/shared/coldChainReadings';
 import { useMemo, useState } from 'react';
 import { useApi } from '../../api/context';
-import { isTransient, statusOf } from '../donorMessages';
-import { retryDelayMs } from '../pointsView';
 import { COLD_CHAIN_QUERY_KEY, COLD_STALE_TIME_MS } from './coldChainText';
-import { resolutionOf, windowStartOf, type DetailHours } from './detailModel';
+import { DETAIL_RESOLUTION, windowStartOf, type DetailHours } from './detailModel';
+import { READ_RETRY } from '../readRetry';
 
 /**
  * No more than this many requests of readings are made for a chart: the first one learns the total and, when the period does not
- * fit, is dropped, so the chart keeps the newest 11 pages (550 readings; a 6 h window of a sensor every minute is about 360).
+ * fit, is dropped, so the chart keeps the newest 11 pages. The 5-minute buckets of 24 hours are 6 pages, so the bound is only
+ * a guard.
  */
 export const MAX_READING_PAGES = 12;
 /** The history of excursions starts this long before the window, so one that began before it and ended inside it is found. */
 const HISTORY_LEAD_MS = 24 * 3_600_000;
 
-const retry = (failures: number, failure: Error) => failures < 1 && isTransient(statusOf(failure));
-const retryDelay = (failures: number, failure: Error) => retryDelayMs(failures, failure);
 
 export interface FridgeDetail {
   fridge: FridgeDashboardItem | undefined;
@@ -57,8 +56,7 @@ export function useFridgeDetail(id: string | null, hours: DetailHours, serverNow
     queryFn: ({ signal }) => getFridge(api, id!, signal),
     enabled: id !== null,
     staleTime: COLD_STALE_TIME_MS,
-    retry,
-    retryDelay,
+    ...READ_RETRY,
   });
 
   const readings = useQuery({
@@ -67,7 +65,7 @@ export function useFridgeDetail(id: string | null, hours: DetailHours, serverNow
       setProgress(undefined);
       return collectReadings(api, id!, {
         from: windowStart!,
-        resolution: resolutionOf(hours),
+        resolution: DETAIL_RESOLUTION,
         maxPages: MAX_READING_PAGES,
         concurrency: 2,
         signal,
@@ -76,8 +74,10 @@ export function useFridgeDetail(id: string | null, hours: DetailHours, serverNow
     },
     enabled: id !== null && windowStart !== undefined,
     staleTime: COLD_STALE_TIME_MS,
-    retry,
-    retryDelay,
+    // A 429 is not repeated from here: collectReadings already waited and repeated the page that met the limit, and reading
+    // every page again from the first would only spend the limit once more.
+    retry: (failureCount, error) => !(error instanceof ApiError && error.status === 429) && READ_RETRY.retry(failureCount, error),
+    retryDelay: READ_RETRY.retryDelay,
   });
 
   const history = useQuery({
@@ -86,8 +86,7 @@ export function useFridgeDetail(id: string | null, hours: DetailHours, serverNow
       listFridgeExcursions(api, id!, { from: new Date(Date.parse(windowStart!) - HISTORY_LEAD_MS), size: COLD_CHAIN_PAGE_SIZE_MAX, signal }),
     enabled: id !== null && windowStart !== undefined,
     staleTime: COLD_STALE_TIME_MS,
-    retry,
-    retryDelay,
+    ...READ_RETRY,
   });
 
   return {

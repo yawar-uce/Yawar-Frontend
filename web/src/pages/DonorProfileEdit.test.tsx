@@ -403,7 +403,7 @@ describe('DonorProfileEdit', () => {
   });
 
   it('offers a retry when the service is down and a sign-in when the session ended', async () => {
-    const down = renderEdit({ get: () => new Response(null, { status: 503 }) });
+    const down = renderEdit({ get: () => new Response(null, { status: 503, headers: { 'Retry-After': '0' } }) });
     expect((await screen.findByRole('alert')).textContent).toContain('no está disponible');
     expect(screen.getByRole('button', { name: 'Reintentar' })).toBeDefined();
     expect(down.fetchMock.mock.calls.length).toBe(2);

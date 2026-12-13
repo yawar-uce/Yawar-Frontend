@@ -28,8 +28,8 @@ export interface IntakeAppointmentResponse {
   profileComplete: boolean;
   /** Whether the donor may donate today: the same rules as recording the donation. */
   eligibleToday: boolean;
-  /** The donation, once recorded (status COMPLETED); null (or absent) before. */
-  donationId?: string | null;
+  /** The donation, once recorded (status COMPLETED); the service leaves the field out before. */
+  donationId?: string;
 }
 
 /** One page of the intake list, by start time (schema IntakePageResponse). */

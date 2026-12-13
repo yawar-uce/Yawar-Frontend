@@ -5,9 +5,10 @@ import { Link, useLocation } from 'react-router';
 import { useApi } from '../api/context';
 import { useAuth } from '../auth/context';
 import { Alert, Button, ButtonLink, Card, ErrorState, LoadingState } from '../ui';
-import { isTransient, needsNewSignIn, profileErrorMessage, statusOf } from './donorMessages';
+import { donorFailureOf, isTransient, needsNewSignIn, profileErrorMessage, statusOf } from './donorMessages';
 import { preferredPointText, PREFERRED_POINT_LABEL } from './preferredPointView';
 import { useSavedPoint } from './usePointCatalog';
+import { READ_RETRY } from './readRetry';
 import './donor.css';
 
 const EMPTY = 'Sin registrar';
@@ -51,7 +52,7 @@ export function DonorProfile() {
   const { data, error, refetch } = useQuery({
     queryKey: ['donors', 'me'],
     queryFn: () => getMyDonorProfile(api),
-    retry: (failures, failure) => failures < 1 && isTransient(statusOf(failure)),
+    ...READ_RETRY,
   });
 
   const [announced, setAnnounced] = useState(false);
@@ -101,7 +102,7 @@ export function DonorProfile() {
         <div className="donor-state">
           <ErrorState
             title="No pudimos cargar tu perfil"
-            detail={profileErrorMessage(statusOf(error))}
+            detail={profileErrorMessage(donorFailureOf(error))}
             onRetry={isTransient(statusOf(error)) ? () => void refetch() : undefined}
           />
           {needsNewSignIn(statusOf(error)) && (

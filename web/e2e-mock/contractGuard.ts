@@ -14,24 +14,3 @@ export function reportViolation(contract: string, where: string, problem: string
 export function takeViolations(): string[] {
   return reported.splice(0);
 }
-
-/** The slice of an OpenAPI document the check below reads. */
-interface SchemaHolder {
-  components?: { schemas?: Record<string, { properties?: Record<string, { enum?: unknown[] }> } | undefined> };
-}
-
-/**
- * The snapshot of ms-donors types sex, preferredChannel and bloodType as ["string", "null"] but leaves null out of their `enum`
- * (contracts/README.md, ms-donors question 4), so a strict reading refuses a profile that has not been completed. The mock
- * lets that one known gap through. This throws as soon as the snapshot lists null in any of those enums, so the filter cannot
- * outlive the gap: the person who vendors the fixed contract is told to delete it.
- */
-export function assertEnumNullGapStillOpen(document: SchemaHolder, schema: string, members: readonly string[]): void {
-  const fixed = members.filter((member) => document.components?.schemas?.[schema]?.properties?.[member]?.enum?.includes(null));
-  if (fixed.length > 0) {
-    throw new Error(
-      `The snapshot of ms-donors now lists null in the enum of ${schema}.${fixed.join(', ')}: the gap is closed. ` +
-        'Delete isEnumNullGap in mockBackend.ts and its uses (and the note in contracts/README.md), so the mock is strict again.',
-    );
-  }
-}

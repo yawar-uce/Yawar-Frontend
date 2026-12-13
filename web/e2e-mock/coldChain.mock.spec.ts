@@ -101,17 +101,18 @@ test('the panel with an open excursion: logistics sees the open one first, opens
     /Desde hoy 09:02 hasta ahora \(abierta, 58 min\)/,
   );
   const readings = page.getByRole('table', { name: /^Lecturas de temperatura de / }).getByRole('row');
-  await expect(readings.nth(1)).toContainText('09:59');
-  await expect(readings.nth(1)).toContainText(`7,6${NBSP}°C`);
+  // The newest 5-minute bucket: the one that started at 09:55.
+  await expect(readings.nth(1)).toContainText('09:55');
+  await expect(readings.nth(1)).toContainText(`7,7${NBSP}°C`);
   await expect(readings.nth(1)).toContainText('Sobre el rango');
 
   // The keyboard walks the readings and each one is said in the POLITE region, never in the alert one.
   await figure.getByRole('group').focus();
   await page.keyboard.press('ArrowLeft');
-  await expect(STATUS(page)).toHaveText(`09:59, 7,6${NBSP}°C, por encima del rango`);
+  await expect(STATUS(page)).toHaveText(`09:55, promedio 7,7${NBSP}°C, mínimo 7,6${NBSP}°C, máximo 7,8${NBSP}°C, por encima del rango`);
   await expect(ALERTS(page)).toHaveText('');
   await page.keyboard.press('ArrowLeft');
-  await expect(STATUS(page)).toHaveText(`09:58, 7,7${NBSP}°C, por encima del rango`);
+  await expect(STATUS(page)).toHaveText(`09:50, promedio 8,0${NBSP}°C, mínimo 7,9${NBSP}°C, máximo 8,1${NBSP}°C, por encima del rango`);
   await page.getByRole('radio', { name: '24 h' }).focus();
   // The chart lost the focus: the polite region is left empty, it does not say the summary again.
   await expect(STATUS(page)).toHaveText('');
@@ -186,15 +187,15 @@ test('a fleet of 50 refrigerators opens with three requests and NO readings: the
   expect(api.callsTo('/api/v1/fridges').filter((call) => call.query.page === '1')).toHaveLength(1);
   expect(api.readingRequests()).toHaveLength(0);
 
-  // Only when a detail opens are readings read, and only the readings of that unit: 340 raw readings are 7 pages of 50.
+  // Only when a detail opens are readings read, and only the readings of that unit: 6 hours of 5-minute buckets are 2 pages of 50.
   await openDetail(page, RED);
   await expect(page.getByRole('table', { name: /^Lecturas de temperatura de / })).toBeVisible();
   const requests = api.readingRequests();
   expect(new Set(requests.map((call) => call.path))).toEqual(new Set([`/api/v1/fridges/${FRIDGE_RED.id}/readings`]));
-  expect(requests).toHaveLength(7);
-  expect(requests.map((call) => call.query.page).sort()).toEqual(['0', '1', '2', '3', '4', '5', '6']);
+  expect(requests).toHaveLength(2);
+  expect(requests.map((call) => call.query.page).sort()).toEqual(['0', '1']);
   for (const call of requests) {
-    expect(call.query.resolution).toBe('raw');
+    expect(call.query.resolution).toBe('5min');
     expect(call.query.size).toBe('50');
     expect(call.query.from).toBe('2026-12-14T09:00:00.000Z');
     // The API ends the period at its own now: the clock of the device is never sent.
@@ -202,21 +203,22 @@ test('a fleet of 50 refrigerators opens with three requests and NO readings: the
   }
 });
 
-test('the pages of readings are assembled into one chart and one table: 340 readings, and the last 24 hours as 5-minute buckets', async ({ page }) => {
+test('the pages of readings are assembled into one chart and one table: 69 buckets for 6 hours and 285 for 24 hours', async ({ page }) => {
   const api = await setup(page);
   await page.goto(`/staff/cold-chain?unidad=${FRIDGE_RED.id}`);
   await expect(page.getByRole('figure', { name: `Temperatura de ${RED}, las últimas 6 horas` })).toBeVisible();
 
-  await expect(page.getByText(/^340 lecturas, de la más reciente a la más antigua/)).toBeVisible();
-  await expect(page.getByRole('figure').getByRole('group')).toHaveAccessibleName(/340 lecturas/);
+  await expect(page.getByText(/^69 tramos de 5 minutos, de/)).toBeVisible();
+  await expect(page.getByRole('figure').getByRole('group')).toHaveAccessibleName(/69 intervalos de 5 minutos/);
+  await expect(page.getByText('Los tramos de 5 minutos llegan con hasta 10 min de retraso.')).toBeVisible();
 
   await page.getByRole('radio', { name: '24 h' }).check();
   await expect(page.getByRole('figure', { name: `Temperatura de ${RED}, las últimas 24 horas` })).toBeVisible();
   await expect(page.getByText('Los tramos de 5 minutos llegan con hasta 10 min de retraso.')).toBeVisible();
   await expect(page.getByText(/^285 tramos de 5 minutos, de/)).toBeVisible();
-  const buckets = api.readingRequests().filter((call) => call.query.resolution === '5min');
+  expect(api.readingRequests().every((call) => call.query.resolution === '5min')).toBe(true);
+  const buckets = api.readingRequests().filter((call) => call.query.from === '2026-12-13T15:00:00.000Z');
   expect(buckets.length).toBeGreaterThanOrEqual(6);
-  expect(new Set(buckets.map((call) => call.query.from))).toEqual(new Set(['2026-12-13T15:00:00.000Z']));
   expect(buckets.every((call) => call.query.to === undefined)).toBe(true);
 });
 
@@ -397,7 +399,7 @@ for (const width of [320, 360, 768, 1024, 1440]) {
 test.describe('a device in Asia/Tokyo', () => {
   test.use({ timezoneId: 'Asia/Tokyo' });
 
-  test('still shows Ecuador time: the excursion began at 09:02, the last reading is 09:59 and the axis runs from 04:00', async ({ page }) => {
+  test('still shows Ecuador time: the excursion began at 09:02, the last reading is 09:59, the newest bucket 09:55 and the axis runs from 04:00', async ({ page }) => {
     await setup(page);
     await page.goto('/staff/cold-chain');
     expect(await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone)).toBe('Asia/Tokyo');
@@ -407,7 +409,7 @@ test.describe('a device in Asia/Tokyo', () => {
 
     await openDetail(page);
 
-    await expect(page.getByRole('table', { name: /^Lecturas de temperatura de / }).getByRole('row').nth(1)).toContainText('09:59');
+    await expect(page.getByRole('table', { name: /^Lecturas de temperatura de / }).getByRole('row').nth(1)).toContainText('09:55');
     const axis = await page.locator('svg .chart__tick').allTextContents();
     expect(axis).toEqual(expect.arrayContaining(['05:00', '06:00']));
     // 09:59 in Ecuador is 23:59 in Tokyo: that hour is nowhere.

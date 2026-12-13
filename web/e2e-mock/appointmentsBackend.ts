@@ -37,7 +37,7 @@ export interface StoredAppointment {
   slotId: string;
   startsAt: string;
   status: 'BOOKED' | 'CANCELLED' | 'COMPLETED' | 'NO_SHOW';
-  cancelReason?: 'DONOR' | 'POINT_CLOSED' | 'RESCHEDULED';
+  cancelReason?: 'DONOR' | 'POINT_CLOSED';
   version: number;
 }
 
@@ -162,7 +162,7 @@ export async function appointmentsBackend(page: Page | BrowserContext, { origin 
     startsAt: record.startsAt,
     status: record.status,
     // The snapshot lists the reasons without null: the field is left out unless the appointment was cancelled.
-    ...(record.cancelReason ? { cancelReason: record.cancelReason } : {}),
+    cancelReason: record.cancelReason ?? null,
     etag: etag(record),
   });
   const create = (slotId: string): StoredAppointment => {
@@ -329,15 +329,19 @@ export async function appointmentsBackend(page: Page | BrowserContext, { origin 
         page: requested,
         size,
         hasNext: (requested + 1) * size < lines.length,
-        items: lines.slice(requested * size, (requested + 1) * size).map((record) => ({
-          appointmentId: record.id,
-          donorId: DONOR_ID,
-          startsAt: record.startsAt,
-          status: record.status,
-          profileComplete: profileComplete,
-          eligibleToday: eligibleToday,
-          donationId: donations.find((donation) => donation.appointmentId === record.id)?.donationId ?? null,
-        })),
+        items: lines.slice(requested * size, (requested + 1) * size).map((record) => {
+          // Like the service: the field is left out until the donation exists, never sent as null.
+          const donationId = donations.find((donation) => donation.appointmentId === record.id)?.donationId;
+          return {
+            appointmentId: record.id,
+            donorId: DONOR_ID,
+            startsAt: record.startsAt,
+            status: record.status,
+            profileComplete: profileComplete,
+            eligibleToday: eligibleToday,
+            ...(donationId === undefined ? {} : { donationId }),
+          };
+        }),
       };
       check('IntakePageResponse', payload, 'GET /appointments');
       return reply(200, payload);

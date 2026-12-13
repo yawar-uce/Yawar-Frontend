@@ -6,7 +6,7 @@ import { useApi } from '../api/context';
 import { useAuth } from '../auth/context';
 import { Alert, Button, Card, TextInput } from '../ui';
 import { emailMatches } from './deleteConfirm';
-import { deleteErrorMessage, needsNewSignIn, statusOf } from './donorMessages';
+import { deleteErrorMessage, type DonorFailure, donorFailureOf, needsNewSignIn } from './donorMessages';
 import './donor.css';
 
 export function DonorDeleteAccount() {
@@ -21,7 +21,7 @@ export function DonorDeleteAccount() {
   const [typed, setTyped] = useState('');
   const [understood, setUnderstood] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [failure, setFailure] = useState<number>();
+  const [failure, setFailure] = useState<DonorFailure>();
 
   useEffect(() => {
     heading.current?.focus();
@@ -49,7 +49,7 @@ export function DonorDeleteAccount() {
       // Nothing was deleted (or repeating the request is safe): let the donor try again.
       inFlight.current = false;
       setSubmitting(false);
-      setFailure(error instanceof Error ? statusOf(error) : 0);
+      setFailure(donorFailureOf(error));
       return;
     }
 
@@ -114,7 +114,7 @@ export function DonorDeleteAccount() {
           {failure !== undefined && (
             <Alert tone="danger" live={false} ref={alert} tabIndex={-1} className="donor-gap">
               <p>{deleteErrorMessage(failure)}</p>
-              {needsNewSignIn(failure) && (
+              {needsNewSignIn(failure.status) && (
                 <Button variant="secondary" onClick={() => void login('/donor')}>
                   Ingresar de nuevo
                 </Button>

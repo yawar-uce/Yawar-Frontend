@@ -24,6 +24,7 @@ const BASE: DonorResponse = {
   bloodTypeConfirmed: false,
   profileComplete: true,
   missingFields: [],
+  nextEligibleDate: null,
   consents: [{ purpose: 'DATA_PROCESSING', policyVersion: '2026-1', grantedAt: '2026-11-20T15:00:00Z' }],
 };
 
@@ -47,6 +48,7 @@ export const DONOR_INCOMPLETE: DonorResponse = {
   bloodType: null,
   profileComplete: false,
   missingFields: ['birthDate', 'sex'],
+  nextEligibleDate: null,
 };
 
 /**
@@ -70,8 +72,8 @@ export const UPDATE_CLEAR_POINT: UpdateDonorRequest = { ...SAVED, preferredPoint
  * The error bodies of the PUT. The schema of ms-donors (`ProblemDetail`) declares `type`, `title`, `status`, `detail`,
  * `instance` and a `properties` map, and says of the 400 that "the body names the fields". The invalid fields are therefore
  * under `properties.fields` here; whether the service flattens them to the top level (as the other services do) is an open
- * question (contracts/README.md), and the client reads both. Only `concurrent-change` is a code the descriptions name; the
- * codes of the others are made up for the fixtures, and the client branches on the status of those.
+ * question (contracts/README.md), and the client reads both. The codes are the ones ms-donors sends (its
+ * `ProblemExceptionHandler`); the OpenAPI names only some of them in its descriptions.
  */
 export interface DonorProblem {
   type: string;
@@ -92,9 +94,9 @@ const problem = (status: number, code: string, title: string, detail: string, pr
   ...(properties ? { properties } : {}),
 });
 
-export const PROBLEM_DONOR_INVALID_POINT = problem(400, 'invalid-request', 'Solicitud no válida', 'Un valor no es válido.', { fields: ['preferredPointId'] });
-export const PROBLEM_DONOR_INVALID_OTHER = problem(400, 'invalid-request', 'Solicitud no válida', 'Un valor no es válido.', { fields: ['phone'] });
-export const PROBLEM_DONOR_NOT_FOUND = problem(404, 'donor-not-found', 'Perfil no encontrado', 'Lee primero tu perfil.');
+export const PROBLEM_DONOR_INVALID_POINT = problem(400, 'invalid-profile', 'Datos no válidos', 'Un valor no es válido.', { fields: ['preferredPointId'] });
+export const PROBLEM_DONOR_INVALID_OTHER = problem(400, 'invalid-profile', 'Datos no válidos', 'Un valor no es válido.', { fields: ['phone'] });
+export const PROBLEM_DONOR_NOT_FOUND = problem(404, 'profile-not-found', 'Perfil no encontrado', 'Lee primero tu perfil.');
 export const PROBLEM_DONOR_CONCURRENT = problem(409, 'concurrent-change', 'Cambio simultáneo', 'Los datos se estaban modificando.');
-export const PROBLEM_DONOR_STALE = problem(412, 'stale-donor', 'Perfil desactualizado', 'El perfil cambió: léelo de nuevo.');
+export const PROBLEM_DONOR_STALE = problem(412, 'stale-profile', 'Perfil desactualizado', 'El perfil cambió: léelo de nuevo.');
 export const PROBLEM_DONOR_IF_MATCH_REQUIRED = problem(428, 'if-match-required', 'Falta If-Match', 'Envía la versión del perfil.');

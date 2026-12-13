@@ -7,8 +7,8 @@ import { POINT_FIXED, POINT_SECOND_PAGE } from './appointmentsFixtures';
  * appointmentsFixtures.ts. The unit tests and the simulated API serve these objects, and appointmentOps.contract.test.ts
  * validates them against the OpenAPI snapshot. Test data only: not part of the app bundle (subpath "./testing/booking").
  *
- * `cancelReason` is left out of an appointment that is not cancelled: the snapshot declares `type: [string, "null"]` but its
- * `enum` has no null, so a literal null does not satisfy the schema as it is written (contracts/README.md, question 14).
+ * `cancelReason` is null in an appointment that is not cancelled, as the service sends it: the member is required and
+ * nullable in the snapshot.
  */
 
 const FIRST_SLOT = POINT_FIXED.freeSlots[0];
@@ -23,6 +23,7 @@ export const APPOINTMENT_BOOKED: AppointmentResponse = {
   slotId: FIRST_SLOT.id,
   startsAt: FIRST_SLOT.startsAt,
   status: 'BOOKED',
+  cancelReason: null,
   etag: '"0"',
 };
 
@@ -43,6 +44,7 @@ export const APPOINTMENT_BOOKED_SOUTH: AppointmentResponse = {
   slotId: POINT_SECOND_PAGE.freeSlots[0].id,
   startsAt: POINT_SECOND_PAGE.freeSlots[0].startsAt,
   status: 'BOOKED',
+  cancelReason: null,
   etag: '"0"',
 };
 
@@ -72,19 +74,6 @@ export const APPOINTMENT_CANCELLED_POINT_CLOSED: AppointmentResponse = {
   etag: '"1"',
 };
 
-/** Cancelled because the donor moved it to another slot. */
-export const APPOINTMENT_CANCELLED_RESCHEDULED: AppointmentResponse = {
-  id: 'b1000000-0000-4000-8000-000000000005',
-  pointId: POINT_FIXED.id,
-  pointName: POINT_FIXED.name,
-  pointAddress: POINT_FIXED.address,
-  slotId: 'a1000000-0000-4000-8000-0000000000f2',
-  startsAt: '2026-11-23T13:30:00Z',
-  status: 'CANCELLED',
-  cancelReason: 'RESCHEDULED',
-  etag: '"2"',
-};
-
 export const APPOINTMENT_COMPLETED: AppointmentResponse = {
   id: 'b1000000-0000-4000-8000-000000000006',
   pointId: POINT_FIXED.id,
@@ -93,6 +82,7 @@ export const APPOINTMENT_COMPLETED: AppointmentResponse = {
   slotId: 'a1000000-0000-4000-8000-0000000000f3',
   startsAt: '2026-08-10T14:00:00Z',
   status: 'COMPLETED',
+  cancelReason: null,
   etag: '"1"',
 };
 
@@ -104,6 +94,7 @@ export const APPOINTMENT_NO_SHOW: AppointmentResponse = {
   slotId: 'a1000000-0000-4000-8000-0000000000f4',
   startsAt: '2026-05-04T13:00:00Z',
   status: 'NO_SHOW',
+  cancelReason: null,
   etag: '"1"',
 };
 
@@ -120,7 +111,7 @@ export const APPOINTMENTS_PAGE_LAST: AppointmentPageResponse = {
   page: 1,
   size: 20,
   hasNext: false,
-  items: [APPOINTMENT_CANCELLED_RESCHEDULED, APPOINTMENT_COMPLETED, APPOINTMENT_NO_SHOW],
+  items: [APPOINTMENT_COMPLETED, APPOINTMENT_NO_SHOW],
 };
 
 /** The whole history in one page. */
@@ -132,7 +123,6 @@ export const APPOINTMENTS_PAGE_ONLY: AppointmentPageResponse = {
     APPOINTMENT_BOOKED,
     APPOINTMENT_CANCELLED_BY_DONOR,
     APPOINTMENT_CANCELLED_POINT_CLOSED,
-    APPOINTMENT_CANCELLED_RESCHEDULED,
     APPOINTMENT_COMPLETED,
     APPOINTMENT_NO_SHOW,
   ],

@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AuthContext, type AuthContextValue } from '../auth/context';
 import { SignUp } from './SignUp';
 
-function renderSignUp() {
+function renderSignUp(google?: boolean) {
   const auth: AuthContextValue = {
     state: { status: 'anonymous' },
     login: vi.fn(),
@@ -14,7 +14,7 @@ function renderSignUp() {
   };
   render(
     <AuthContext.Provider value={auth}>
-      <SignUp />
+      <SignUp google={google} />
     </AuthContext.Provider>,
   );
   return auth;
@@ -28,6 +28,15 @@ const acceptConsent = () => fireEvent.click(screen.getByRole('checkbox'));
 afterEach(cleanup);
 
 describe('SignUp', () => {
+  it('shows no Google button where Google is off, and the email form is the only way', () => {
+    renderSignUp(false);
+
+    expect(screen.queryByRole('button', { name: 'Continuar con Google' })).toBeNull();
+    expect(screen.queryByText(/Al volver de Google/)).toBeNull();
+    expect(screen.getByRole('heading', { level: 2, name: 'Regístrate con tu correo' })).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Continuar con correo' })).toBeDefined();
+  });
+
   it('hu01_sc1 continues to Keycloak with the email once consent is accepted', () => {
     const auth = renderSignUp();
     typeEmail('  ana@example.test ');

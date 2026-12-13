@@ -7,11 +7,14 @@ import { useAuth } from '../auth/context';
 import { Alert, Button, Card, ErrorState, LoadingState } from '../ui';
 import {
   consentErrorMessage,
+  type DonorFailure,
+  donorFailureOf,
   isTransient,
   needsNewSignIn,
   profileErrorMessage,
   statusOf,
 } from './donorMessages';
+import { READ_RETRY } from './readRetry';
 import './donor.css';
 
 const dateFormat = new Intl.DateTimeFormat('es-EC', { dateStyle: 'long' });
@@ -31,11 +34,11 @@ export function DonorConsents() {
   const heading = useRef<HTMLHeadingElement>(null);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
-  const [failedStatus, setFailedStatus] = useState<number | null>(null);
+  const [changeFailure, setChangeFailure] = useState<DonorFailure | null>(null);
   const { data, error, refetch } = useQuery({
     queryKey: ['donors', 'me'],
     queryFn: () => getMyDonorProfile(api),
-    retry: (failures, failure) => failures < 1 && isTransient(statusOf(failure)),
+    ...READ_RETRY,
   });
 
   useEffect(() => {
@@ -51,7 +54,7 @@ export function DonorConsents() {
     if (saving) return;
     setSaving(true);
     setMessage('');
-    setFailedStatus(null);
+    setChangeFailure(null);
     try {
       const saved = await changeMyConsent(api, 'COMMUNICATIONS', !communications);
       // The answer carries the new ETag, which the profile edit form needs.
@@ -59,7 +62,7 @@ export function DonorConsents() {
       const active = saved.data.consents.some((consent) => consent.purpose === 'COMMUNICATIONS');
       setMessage(active ? GRANTED_MESSAGE : REVOKED_MESSAGE);
     } catch (failure) {
-      setFailedStatus(failure instanceof Error ? statusOf(failure) : 0);
+      setChangeFailure(donorFailureOf(failure));
     } finally {
       setSaving(false);
     }
@@ -79,7 +82,7 @@ export function DonorConsents() {
       {!data && error && (
         <div className="donor-state">
           <ErrorState
-            detail={profileErrorMessage(statusOf(error))}
+            detail={profileErrorMessage(donorFailureOf(error))}
             onRetry={isTransient(statusOf(error)) ? () => void refetch() : undefined}
           />
           {needsNewSignIn(statusOf(error)) && (
@@ -98,10 +101,10 @@ export function DonorConsents() {
               </Alert>
             )}
           </div>
-          {failedStatus !== null && (
+          {changeFailure !== null && (
             <Alert tone="danger">
-              <p>{consentErrorMessage(failedStatus)}</p>
-              {needsNewSignIn(failedStatus) && (
+              <p>{consentErrorMessage(changeFailure)}</p>
+              {needsNewSignIn(changeFailure.status) && (
                 <Button variant="secondary" onClick={() => void login('/donor/consents')}>
                   Ingresar de nuevo
                 </Button>

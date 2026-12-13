@@ -361,9 +361,11 @@ test.describe('the rules of the simulated service, written from the contract', (
 
     const ok = await list('2026-12-14');
     const items = (ok.body as { items: Array<Record<string, unknown>> }).items;
-    expect(items.map((item) => Object.keys(item).sort())).toEqual(
-      items.map(() => ['appointmentId', 'donationId', 'donorId', 'eligibleToday', 'profileComplete', 'startsAt', 'status']),
+    // donationId is left out until the donation is recorded, as the service does.
+    expect(items.map((item) => Object.keys(item).filter((key) => key !== 'donationId').sort())).toEqual(
+      items.map(() => ['appointmentId', 'donorId', 'eligibleToday', 'profileComplete', 'startsAt', 'status']),
     );
+    for (const item of items) expect('donationId' in item, String(item.appointmentId)).toBe(item.status === 'COMPLETED');
     expect(api.violations()).toEqual([]);
   });
 

@@ -11,12 +11,11 @@ export { DEFAULT_DETAIL_HOURS, DETAIL_HOURS, type DetailHours };
 const HOUR_MS = 3_600_000;
 
 /**
- * 6 hours are the readings as measured (`raw`: up to 24 hours, about 360 of them); 24 hours are 5-minute buckets (`5min`, about
- * 288), because a day of raw readings is 1,440 and the API serves 50 per page.
+ * Both periods are 5-minute buckets (`5min`): 72 of them for 6 hours (2 pages), 288 for 24 hours (6 pages). Raw readings are
+ * not asked for: the API serves 50 per page, so 6 hours of a sensor that reports every 30 seconds were 15 pages, more than the
+ * bound of the chart and enough to spend the request limit of the gateway on a few refreshes.
  */
-export function resolutionOf(hours: DetailHours): ReadingResolution {
-  return hours === 6 ? 'raw' : '5min';
-}
+export const DETAIL_RESOLUTION: ReadingResolution = '5min';
 
 /**
  * The start of the window, from the SERVER's now (`generatedAt` of the counts), cut to the minute so the query key does not change

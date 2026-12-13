@@ -26,7 +26,7 @@ import {
   PROBLEM_STALE_POINT,
 } from '@yawar/shared/testing';
 import { validateAgainstSchema, type OpenApiDocument } from '../../shared/src/testing/openapiSchema';
-import { assertEnumNullGapStillOpen, reportViolation } from './contractGuard';
+import { reportViolation } from './contractGuard';
 
 // The simulated API checks every body it receives against the OpenAPI snapshot of ms-appointments, like the real one: a
 // field the contract does not know, or a value out of its limits, answers 400 invalid-request with the fields named.
@@ -36,14 +36,6 @@ const CONTRACT = load(readFileSync(new URL('../../contracts/ms-appointments.open
 // The donor profile is checked against the snapshot of ms-donors the same way (YAW-248): the PUT body against
 // `UpdateDonorRequest`, what the service answers against `DonorResponse`, its problems against `ProblemDetail`.
 const DONORS_CONTRACT = load(readFileSync(new URL('../../contracts/ms-donors.openapi.yaml', import.meta.url), 'utf8')) as OpenApiDocument;
-/**
- * The snapshot types sex, preferredChannel and bloodType as ["string", "null"] but leaves null out of their `enum`, so a strict
- * reading refuses the null that "null until provided" promises (contracts/README.md, ms-donors question 4). That known gap is
- * not reported as a violation of the mock; anything else is.
- */
-const isEnumNullGap = (problem: string) => problem.includes('null is not one of');
-// The filter above must not outlive the gap: this throws once the snapshot lists null in those enums.
-assertEnumNullGapStillOpen(DONORS_CONTRACT, 'DonorResponse', ['sex', 'preferredChannel', 'bloodType']);
 
 /** The names of the fields a validation of the contract complains about ("$.schedules[0].opens: ..." gives "schedules[0].opens"). */
 const fieldsOf = (problems: string[]) => [...new Set(problems.map((entry) => entry.slice(2, entry.indexOf(':'))))].sort();
@@ -82,6 +74,7 @@ export interface Profile {
   bloodTypeConfirmed: boolean;
   profileComplete: boolean;
   missingFields: string[];
+  nextEligibleDate: string | null;
   consents: Consent[];
 }
 
@@ -224,6 +217,7 @@ export async function mockBackend(
     bloodTypeConfirmed: false,
     profileComplete: false,
     missingFields: ['birthDate', 'sex'],
+    nextEligibleDate: null,
     consents: [{ purpose: 'DATA_PROCESSING', policyVersion: '1.0', grantedAt: '2026-12-01T10:00:00Z' }],
   };
   const etag = () => `"${version}"`;
@@ -323,7 +317,7 @@ export async function mockBackend(
    * descriptions and from what the service answers, NOT by calling the validation of the client (the end-to-end test
    * would then check the client against itself):
    * - 400 invalid-request, with the fields: no schedules at all, or a window without slotMinutes or capacity (the
-   *   snapshot says `minItems: 0` and optional, but the service rejects both: contracts/README.md, question 8).
+   *   snapshot says `minItems: 1` and requires both: contracts/README.md, question 8).
    * - 422 invalid-point: a FIXED point with validity dates; a TEMPORARY one without them, with validTo before validFrom or
    *   before today (Ecuador, on the clock of the mock); a window that closes at or before it opens, that is not a multiple
    *   of slotMinutes, or that overlaps another of the same day.
@@ -470,7 +464,7 @@ export async function mockBackend(
         lon: create.lon,
         type: create.type,
         status: 'ACTIVE',
-        ...(create.type === 'TEMPORARY' ? { validFrom: create.validFrom, validTo: create.validTo } : {}),
+        ...(create.type === 'TEMPORARY' ? { validFrom: create.validFrom, validTo: create.validTo } : { validFrom: null, validTo: null }),
         schedules: create.schedules.map(normalizeSchedule),
         freeSlots: [],
       };
@@ -531,12 +525,11 @@ export async function mockBackend(
     /** What the service answers, checked against the snapshot of ms-donors before it is served. */
     const checked = (schema: string, payload: unknown, where: string) => {
       for (const found of validateAgainstSchema(DONORS_CONTRACT, schema, payload)) {
-        if (isEnumNullGap(found)) continue;
         donorViolations.push(`${where}: ${found}`);
         reportViolation('ms-donors', where, found);
       }
     };
-    /** 400 invalid-request as the schema of ms-donors describes it: the invalid fields under `properties` (no values). */
+    /** 400 invalid-profile as the schema of ms-donors describes it: the invalid fields under `properties` (no values). */
     const refuseDonor = (status: number, code: string, title: string, detail: string, fields?: string[]) => {
       const payload = {
         type: `https://yawar.ec/problems/${code}`,
@@ -562,10 +555,10 @@ export async function mockBackend(
       // out or null is cleared.
       if (headers['if-match'] === undefined) return refuseDonor(428, 'if-match-required', 'Falta If-Match', 'Envía la versión del perfil.');
       if (headers['if-match'] !== etag()) return problem(route, 412, 'Precondition Failed');
-      const wrong = fieldsOf(validateAgainstSchema(DONORS_CONTRACT, 'UpdateDonorRequest', body).filter((found) => !isEnumNullGap(found)));
+      const wrong = fieldsOf(validateAgainstSchema(DONORS_CONTRACT, 'UpdateDonorRequest', body));
       const refused = typeof body?.preferredPointId === 'string' && refusedPoints.has(body.preferredPointId) ? ['preferredPointId'] : [];
       const invalid = [...new Set([...wrong, ...refused])].sort();
-      if (invalid.length > 0) return refuseDonor(400, 'invalid-request', 'Solicitud no válida', 'Un valor no es válido.', invalid);
+      if (invalid.length > 0) return refuseDonor(400, 'invalid-profile', 'Datos no válidos', 'Revisa los datos del perfil.', invalid);
       const editable = ['birthDate', 'sex', 'weightKg', 'phone', 'telegramUsername', 'preferredChannel', 'preferredPointId', 'bloodType'] as const;
       for (const key of editable) Object.assign(profile, { [key]: body?.[key] ?? null });
       completeness(profile);

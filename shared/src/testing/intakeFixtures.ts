@@ -24,7 +24,6 @@ const line = (n: number, startsAt: string, more: Partial<IntakeAppointmentRespon
   status: 'BOOKED',
   profileComplete: true,
   eligibleToday: true,
-  donationId: null,
   ...more,
 });
 

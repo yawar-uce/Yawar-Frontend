@@ -157,8 +157,11 @@ describe('the snapshot', () => {
     for (const operation of READS) expect(responseHeaderNames(operation, '200')).toEqual([]);
   });
 
-  it('has no `required` list in any response schema: every member is optional for the schema (question 8 of the README)', () => {
-    for (const name of Object.keys(MODELED)) expect(schemas[name].required, name).toBeUndefined();
+  it('requires every member of the response schemas, but the readings or buckets a page leaves out', () => {
+    for (const [name, members] of Object.entries(MODELED)) {
+      const left = name === 'ReadingsPage' ? ['buckets', 'readings'] : [];
+      expect([...(schemas[name].required ?? [])].sort(), name).toEqual(Object.keys(members).filter((member) => !left.includes(member)).sort());
+    }
   });
 });
 
