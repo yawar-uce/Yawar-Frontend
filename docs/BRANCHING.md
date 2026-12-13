@@ -23,15 +23,18 @@ app; a part has no limit of files. The files that differ between `origin/product
 
 | Part | PR | What it brings | Tests it shows | CI on production |
 |---|---|---|---|---|
-| 1 | `release/production-1` → `production` | CI and root configuration (root files, `.github/`, `scripts/`, `docs/`), `shared/` and `desktop/` | unit, functional, e2e desktop, build desktop | verifies only |
-| 2 | `release/production-2` → `production` | `web/` and any other path (`load-tests/`) | unit, functional, e2e web, load (k6) | verifies only |
-| 3 (last) | `qa` → `production` (the normal PR) | `mobile/` and whatever is left | unit, e2e mobile, build android | normal flow: apps, tag, Release |
+| web | `release/production-<n>` → `production` | `web/` with what every app needs: CI and root configuration (root files, `.github/`, `scripts/`, `docs/`), `shared/` and any other path (`contracts/`, `load-tests/`) | unit, functional, e2e web, load (k6) | verifies only |
+| mobile | `release/production-<n>` → `production` | `mobile/` | unit, functional, e2e mobile, load (k6), build android | verifies only |
+| desktop (last) | `qa` → `production` (the normal PR) | `desktop/` and whatever is left | unit, functional, e2e desktop, load (k6), build desktop | normal flow: apps, tag, Release |
 
-With the files of today (184) that is 66, 52 and 66. The cut is made again with what is left: after a part is merged
-the next one is the next app, and a file of an app that already went up (a late fix) goes with the next part.
+Every part shows the four kinds of tests (unit, functional, end-to-end and load): desktop and mobile are shells around
+the web screens, so their parts also run the functional tests of those screens and the load test of the web they load.
+The parts are numbered after the ones already merged (`--list`), and the two that are branches are prepared and opened
+at the same time: they share no file. An app with nothing left has no part, and a file of an app that already went up
+(a late fix) makes a part of that app again.
 
 - **Prepare a part** (local branch only; you push and open the PR): `scripts/release-part.sh` creates
-  `release/production-<n>` from `origin/production` (`<n>` is the merged parts + 1), runs
+  `release/production-<n>` from `origin/production` (the first part left, or `scripts/release-part.sh <n>`), runs
   `git checkout origin/qa -- <paths of the part>`, commits and checks that every file equals `origin/qa`.
   `scripts/release-part.sh --list` prints the parts that are left with their file count and theme. The last part is not
   prepared: it is the normal `qa` → `production` PR, and the script says so.
@@ -47,12 +50,12 @@ the next one is the next app, and a file of an app that already went up (a late 
 
   | Suite (check) | Runs when the part brings | What it executes |
   |---|---|---|
-  | `unit` | `shared/`, `desktop/`, `web/`, or `scripts/`, `.github/` and root files | the Vitest projects of those packages |
+  | `unit` | `shared/`, `desktop/`, `mobile/`, `web/`, or `scripts/`, `.github/` and root files | the Vitest projects of those packages |
   | `functional` | `web/` and/or `shared/` | web screens with Testing Library; the `shared` client against a real HTTP server (ETag/If-Match, 412, 401, problem+json, downloads) |
   | `e2e web` | `web/` | Playwright in Chromium, Keycloak and the API simulated |
   | `e2e desktop` | `desktop/` | the Electron app on a virtual display (xvfb), Keycloak and the API simulated |
   | `e2e mobile` | `mobile/` | the web bundle of the Android app in a phone profile of Chromium, Keycloak and the API simulated (no emulator; the emulator scenarios against the real stack are `mobile/e2e`) |
-  | `load (k6)` | both `web/Dockerfile` and `web/nginx.conf` | the web image, 50 users for 30 s; each threshold and check is a JUnit case |
+  | `load (k6)` | `web/Dockerfile` with `web/nginx.conf`, or any file of `web/docker/`, `scripts/precompress.mjs`, `scripts/check-web-image.sh` or `load-tests/` | the web image: its headers (`scripts/check-web-image.sh`), then k6 load (50 users, 30 s), stress (up to 300) and spike (up to 400); each header expectation, k6 threshold and k6 check is a JUnit case |
 
   Every change to `dev` and `qa` runs all the suites with the 70 % coverage gate. A test job can never be green without
   having run tests: `.github/scripts/require-tests.sh` fails it when the JUnit report is missing, has no test, has failures
@@ -109,8 +112,9 @@ PRs are merged with **Rebase and merge**, so every commit lands in `dev` as writ
 | 🚀 | `release` | promotion PRs and version tags only |
 
 Scopes — Backend: `ms-donors`, `platform`, `gateway`, `keycloak`, `ad`, `compose`, `kind`, `helm`,
-`terraform`, `ci`, `docs`, `deps`, `qa`. Frontend: `web`, `auth`, `ui`, `api-client`, `ci`, `docs`,
-`deps`, `qa`.
+`terraform`, `ci`, `docs`, `deps`, `qa`. Frontend: `web`, `auth`, `ui`, `api-client`, `desktop`, `mobile`,
+`ci`, `docs`, `deps`, `qa`. (`desktop` is the Electron app and `mobile` the Android app; the branch guard only
+requires a lowercase word, so the list is the convention, not a check.)
 
 Examples:
 ```

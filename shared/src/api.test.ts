@@ -1,5 +1,5 @@
-import { describe, expect, it, vi } from 'vitest';
-import { ApiError, createApiClient, fileNameFromContentDisposition } from './api';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ApiError, createApiClient, fileNameFromContentDisposition, requestSignal } from './api';
 
 function clientReturning(response: Response, token: string | undefined = 'jwt') {
   const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(response);
@@ -64,6 +64,16 @@ describe('createApiClient', () => {
     expect(result.dataAgeSeconds).toBe(42);
   });
 
+  it('exposes the Date of the server as an ISO instant, and nothing when it is missing or not a date', async () => {
+    const withDate = await clientReturning(Response.json({}, { headers: { Date: 'Mon, 14 Dec 2026 15:00:05 GMT' } })).client.request('/api/v1/x');
+    const withoutDate = await clientReturning(Response.json({})).client.request('/api/v1/x');
+    const garbage = await clientReturning(Response.json({}, { headers: { Date: 'ayer' } })).client.request('/api/v1/x');
+
+    expect(withDate.serverTime).toBe('2026-12-14T15:00:05.000Z');
+    expect(withoutDate.serverTime).toBeUndefined();
+    expect(garbage.serverTime).toBeUndefined();
+  });
+
   it('throws the problem detail of a failed request', async () => {
     const { client } = clientReturning(
       new Response(JSON.stringify({ title: 'Not a donor' }), {
@@ -109,6 +119,106 @@ describe('createApiClient', () => {
       status,
       problem: { title: 'Problem', status },
     });
+  });
+
+  it.each([
+    ['5', 5],
+    [' 30 ', 30],
+    ['Wed, 21 Oct 2026 07:28:00 GMT', undefined],
+    ['-1', undefined],
+    ['soon', undefined],
+  ])('reads Retry-After "%s" as %s seconds', async (header, expected) => {
+    const { client } = clientReturning(
+      new Response('{}', {
+        status: 503,
+        headers: { 'Content-Type': 'application/problem+json', 'Retry-After': header },
+      }),
+    );
+
+    await expect(client.request('/api/v1/appointments')).rejects.toMatchObject({
+      status: 503,
+      retryAfterSeconds: expected,
+    });
+  });
+
+  it('keeps the new problem fields of the appointments service', async () => {
+    const body = { type: 'https://yawar.ec/problems/not-eligible', status: 422, nextEligibleDate: '2027-01-02' };
+    const { client } = clientReturning(
+      new Response(JSON.stringify(body), { status: 422, headers: { 'Content-Type': 'application/problem+json' } }),
+    );
+
+    await expect(client.request('/api/v1/appointments')).rejects.toMatchObject({ problem: body });
+  });
+});
+
+describe('requestSignal', () => {
+  const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+  it('is only the timeout when the caller gives no signal', async () => {
+    const signal = requestSignal(20);
+
+    expect(signal.aborted).toBe(false);
+    await sleep(60);
+    expect(signal.aborted).toBe(true);
+    expect(signal.reason).toMatchObject({ name: 'TimeoutError' });
+  });
+
+  it('aborts with the caller, and keeps the time limit when the caller signal is slow', async () => {
+    const caller = new AbortController();
+    const signal = requestSignal(20, caller.signal);
+
+    await sleep(60);
+    expect(caller.signal.aborted).toBe(false);
+    expect(signal.aborted).toBe(true);
+
+    const other = new AbortController();
+    const cancellable = requestSignal(10_000, other.signal);
+    other.abort(new Error('left the page'));
+    expect(cancellable.aborted).toBe(true);
+    expect((cancellable.reason as Error).message).toBe('left the page');
+  });
+
+  it('is already aborted when the caller signal is', () => {
+    expect(requestSignal(10_000, AbortSignal.abort(new Error('gone'))).aborted).toBe(true);
+  });
+
+  describe('without AbortSignal.any (older browsers)', () => {
+    const native = AbortSignal.any;
+    beforeEach(() => {
+      Object.defineProperty(AbortSignal, 'any', { value: undefined, configurable: true, writable: true });
+    });
+    afterEach(() => {
+      Object.defineProperty(AbortSignal, 'any', { value: native, configurable: true, writable: true });
+    });
+
+    it('still follows the caller and the timeout', async () => {
+      const caller = new AbortController();
+      const cancellable = requestSignal(10_000, caller.signal);
+      caller.abort(new Error('left the page'));
+      expect(cancellable.aborted).toBe(true);
+      expect((cancellable.reason as Error).message).toBe('left the page');
+
+      const slow = requestSignal(20, new AbortController().signal);
+      await sleep(60);
+      expect(slow.aborted).toBe(true);
+    });
+
+    it('is aborted at once when the caller signal already is', () => {
+      expect(requestSignal(10_000, AbortSignal.abort(new Error('gone'))).aborted).toBe(true);
+    });
+  });
+});
+
+describe('createApiClient and the time limit', () => {
+  it('sends a signal that still times out when the caller provides its own', async () => {
+    const fetchMock = vi.fn<typeof fetch>((_input, init) =>
+      new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => reject(new Error('aborted')));
+      }),
+    );
+    const client = createApiClient({ baseUrl: 'http://gateway', getToken: async () => undefined, fetch: fetchMock, timeoutMs: 20 });
+
+    await expect(client.request('/api/v1/donation-points', { signal: new AbortController().signal })).rejects.toMatchObject({ status: 0 });
   });
 });
 

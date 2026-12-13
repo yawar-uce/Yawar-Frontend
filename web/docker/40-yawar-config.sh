@@ -19,12 +19,23 @@ for name in API_URL KEYCLOAK_URL REALM CLIENT_ID; do
   esac
 done
 
+# Optional: `off` hides the Google sign-in where the realm has no Google identity provider. On by default.
+GOOGLE_SIGN_IN=${GOOGLE_SIGN_IN:-on}
+case $GOOGLE_SIGN_IN in
+  on | off) ;;
+  *)
+    echo "yawar: the environment variable GOOGLE_SIGN_IN must be on or off" >&2
+    exit 1
+    ;;
+esac
+
 mkdir -p /tmp/yawar
 cat >/tmp/yawar/config.js <<CONFIG
 window.__YAWAR_CONFIG__ = {
   "apiUrl": "$API_URL",
   "keycloakUrl": "$KEYCLOAK_URL",
   "realm": "$REALM",
-  "clientId": "$CLIENT_ID"
+  "clientId": "$CLIENT_ID",
+  "googleSignIn": "$GOOGLE_SIGN_IN"
 };
 CONFIG

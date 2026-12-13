@@ -2,20 +2,23 @@
 # Prepare one part of the first promotion to production (YAW-223). The repo has no Makefile, so this is the
 # equivalent of `make release-part`.
 #
-# The files that differ between origin/production and origin/qa go up in 3 parts, one per app, so each pull request
-# brings an app with all its tests (a part is a whole app: there is no limit of files):
-#   1. CI and root config (root files, .github, scripts, docs), shared and desktop;
-#   2. web, and any other path (load-tests);
-#   3. mobile: the last part, which is the normal qa -> production pull request, so it is never prepared here.
+# The files that differ between origin/production and origin/qa go up in 3 parts, one per app and in this order, so each
+# pull request brings an app with all its tests (a part is a whole app: there is no limit of files):
+#   web      web, with what every app needs: CI and root config (root files, .github, scripts, docs), shared, and any
+#            other path (contracts, load-tests);
+#   mobile   mobile;
+#   desktop  desktop: the last part, which is the normal qa -> production pull request, so it is never prepared here.
+# An app with nothing left has no part. The parts are numbered after the ones already merged, and the ones that are
+# branches can be prepared and opened at the same time: they share no file.
 #
-#   scripts/release-part.sh            prepare the next part (the number is the merged parts + 1)
-#   scripts/release-part.sh <n>        prepare part <n> (use it only when the merged parts cannot be counted)
+#   scripts/release-part.sh            prepare the first part that is left
+#   scripts/release-part.sh <n>        prepare part <n> of --list (any but the last)
 #   scripts/release-part.sh --list     the parts that are left, with their file count
 #
 # Preparing a part creates the local branch release/production-<n> from origin/production, brings the files from
 # origin/qa (git checkout origin/qa -- <paths>) and commits them. Nothing is pushed: push and open the PR yourself.
-# The cut is made again with what is left: after a part is merged the next one is the next app, and a file of an app
-# that already went up (a late fix) goes with the next part.
+# The cut is made again with what is left: a file of an app that already went up (a late fix) makes a part of that app
+# again.
 #
 # Env (tests): QA_REF, PRODUCTION_REF (default origin/qa, origin/production), NO_FETCH=1, MERGED_PARTS=<n>.
 set -euo pipefail
@@ -31,10 +34,10 @@ rank_label() {
   case $1 in
     0) echo "CI and config" ;;
     1) echo "shared" ;;
-    2) echo "desktop" ;;
-    3) echo "web" ;;
-    4) echo "other files" ;;
-    5) echo "mobile" ;;
+    2) echo "web" ;;
+    3) echo "other files" ;;
+    4) echo "mobile" ;;
+    5) echo "desktop" ;;
   esac
 }
 
@@ -45,11 +48,11 @@ ordered_changes() {
     awk -F'\t' '
       function rank(p) {
         if (p ~ /^shared\//) return 1
-        if (p ~ /^desktop\//) return 2
-        if (p ~ /^web\//) return 3
-        if (p ~ /^mobile\//) return 5
+        if (p ~ /^web\//) return 2
+        if (p ~ /^mobile\//) return 4
+        if (p ~ /^desktop\//) return 5
         if (p ~ /^(\.github|scripts|docs)\// || p !~ /\//) return 0
-        return 4
+        return 3
       }
       { print rank($2) "\t" $1 "\t" $2 }' |
     LC_ALL=C sort -t$'\t' -k1,1n -k3,3
@@ -87,32 +90,36 @@ case $arg in
 esac
 merged=$(merged_parts)
 
-# "<group><TAB><rank><TAB><status><TAB><path>": the group is the app the file goes up with (1 CI, config, shared and
-# desktop; 2 web and other files; 3 mobile). A file of a group that already went up goes with the next part.
-planned=$(awk -F'\t' -v first=$((merged + 1)) -v last="$PARTS" '
-  { g = ($1 <= 2) ? 1 : ($1 <= 4) ? 2 : 3; if (g < first) g = first; if (g > last) g = last; print g "\t" $0 }' <<<"$changes")
+# "<group><TAB><rank><TAB><status><TAB><path>": the group is the app the file goes up with (1 web, with CI, config,
+# shared and other files; 2 mobile; 3 desktop). Only the apps that still differ have a part.
+planned=$(awk -F'\t' '{ g = ($1 <= 3) ? 1 : ($1 == 4) ? 2 : 3; print g "\t" $0 }' <<<"$changes")
 mapfile -t groups < <(cut -f1 <<<"$planned" | sort -un)
 all=$((merged + ${#groups[@]}))
 slice_of() { awk -F'\t' -v g="$1" '$1 == g { print $2 "\t" $3 "\t" $4 }' <<<"$planned"; }
+app_of() { case $1 in 1) echo web ;; 2) echo mobile ;; 3) echo desktop ;; esac; }
 
 if [ "$arg" = --list ]; then
   for i in "${!groups[@]}"; do
     slice=$(slice_of "${groups[i]}")
+    app=$(app_of "${groups[i]}")
+    detail=$(theme <<<"$slice")
+    [ "$detail" = "$app" ] && detail="" || detail=" ($detail)"
     kind=""
     [ "$i" -lt $((${#groups[@]} - 1)) ] || kind=" (the qa -> production pull request)"
-    printf 'part %s of %s: %s files, %s%s\n' "$((merged + i + 1))" "$all" "$(grep -c . <<<"$slice")" "$(theme <<<"$slice")" "$kind"
+    printf 'part %s of %s: %s files, %s%s%s\n' "$((merged + i + 1))" "$all" "$(grep -c . <<<"$slice")" "$app" "$detail" "$kind"
   done
   exit 0
 fi
 
 n=$((merged + 1))
 [ "$arg" = next ] || n=$arg
-[ "$n" -eq $((merged + 1)) ] || die "part $n is not next: $merged parts are merged."
-[ "${#groups[@]}" -gt 1 ] || die "part $n of $all is the last one: it is the normal qa -> production pull request ($total files); nothing to prepare."
+index=$((n - merged - 1))
+[ "$index" -ge 0 ] && [ "$index" -lt "${#groups[@]}" ] || die "part $n is not one of the parts left ($((merged + 1)) to $all): see --list."
+[ "$index" -lt $((${#groups[@]} - 1)) ] || die "part $n of $all is the last one: it is the normal qa -> production pull request; nothing to prepare."
 
-slice=$(slice_of "${groups[0]}")
+slice=$(slice_of "${groups[index]}")
 count=$(grep -c . <<<"$slice")
-label=$(theme <<<"$slice")
+label=$(app_of "${groups[index]}")
 branch=release/production-$n
 
 [ -z "$(git status --porcelain)" ] || die "the working tree has changes: commit or stash them first."

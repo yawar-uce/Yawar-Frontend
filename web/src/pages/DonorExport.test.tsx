@@ -102,24 +102,48 @@ describe('DonorExport', () => {
     expect(sessionStorage.length).toBe(0);
   });
 
-  it('disables the button and marks it busy while the file is prepared', async () => {
+  it('marks the button busy and aria-disabled, keeps its focus and ignores a second click', async () => {
     let release: (response: Response) => void = () => {};
     const pending = new Promise<Response>((resolve) => {
       release = resolve;
     });
     const { fetchMock } = renderExport(() => pending);
 
+    button().focus();
     fireEvent.click(button());
 
     const busy = await screen.findByRole('button', { name: 'Preparando el archivo…' });
-    expect((busy as HTMLButtonElement).disabled).toBe(true);
+    expect((busy as HTMLButtonElement).disabled).toBe(false);
+    expect(busy.getAttribute('aria-disabled')).toBe('true');
     expect(busy.getAttribute('aria-busy')).toBe('true');
+    expect(document.activeElement).toBe(busy);
+    fireEvent.click(busy);
     fireEvent.click(busy);
     expect(fetchMock).toHaveBeenCalledTimes(1);
 
     release(file());
-    await waitFor(() => expect((button() as HTMLButtonElement).disabled).toBe(false));
+    await waitFor(() => expect(button().getAttribute('aria-busy')).toBeNull());
+    expect(button().getAttribute('aria-disabled')).toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(downloads).toEqual([FILE_NAME]);
+  });
+
+  it('shows the privacy warning as a static notice, not a live region', () => {
+    renderExport();
+
+    const notice = screen.getByText(/Guárdalo en un lugar seguro/).closest('.ui-alert') as HTMLElement;
+    expect(notice.hasAttribute('role')).toBe(false);
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('announces the start of the download through a live region that was already there', async () => {
+    renderExport();
+    const region = screen.getByRole('status');
+    expect(region.textContent).toBe('');
+
+    fireEvent.click(button());
+
+    await waitFor(() => expect(region.textContent).toBe('La descarga comenzó.'));
   });
 
   it('tells a donor without profile to open it first', async () => {

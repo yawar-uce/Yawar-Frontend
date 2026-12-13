@@ -11,7 +11,8 @@ COPY mobile/package.json mobile/
 RUN npm ci --workspace @yawar/web --workspace @yawar/shared --include-workspace-root
 COPY shared shared
 COPY web web
-RUN npm run build --workspace @yawar/web
+COPY scripts/precompress.mjs scripts/
+RUN npm run build --workspace @yawar/web && node scripts/precompress.mjs web/dist
 
 FROM nginxinc/nginx-unprivileged:1.29-alpine@sha256:0c79d56aee561a1d81c63f00eee5fb5fe29279560cdc55e91425133104c7fbe6
 # Security fixes published after the pinned base image (Trivy gate, V-03).
@@ -19,6 +20,7 @@ USER root
 RUN apk upgrade --no-cache
 USER 101
 COPY web/nginx.conf /etc/nginx/conf.d/default.conf
+COPY web/docker/yawar-security-headers.inc /etc/nginx/yawar-security-headers.inc
 COPY --from=build /src/web/dist /usr/share/nginx/html
 COPY --chmod=0755 web/docker/40-yawar-config.sh /docker-entrypoint.d/
 EXPOSE 8080

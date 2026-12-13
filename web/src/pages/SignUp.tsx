@@ -1,14 +1,18 @@
 import { useState, type FormEvent } from 'react';
 import { useAuth } from '../auth/context';
+import { googleSignIn } from '../config';
+import { Button, Card, Field } from '../ui';
+import './donor.css';
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const AFTER_SIGN_UP = '/donor';
 
 /**
  * Entry point of both sign-up paths. The account, the password and the legally recorded consent
- * belong to Keycloak; this screen never handles a password.
+ * belong to Keycloak; this screen never handles a password. `google` is off where the realm has no Google identity
+ * provider: the button would only lead to the plain Keycloak form.
  */
-export function SignUp() {
+export function SignUp({ google = googleSignIn }: { google?: boolean }) {
   const { register, login, loginWithGoogle } = useAuth();
   const [email, setEmail] = useState('');
   const [consent, setConsent] = useState(false);
@@ -24,76 +28,80 @@ export function SignUp() {
   }
 
   return (
-    <>
+    <div className="donor-page">
       <h1>Crea tu cuenta de donante</h1>
 
-      <div className="sheet">
-        <button
-          type="button"
-          className="secondary wide"
-          onClick={() => void loginWithGoogle(AFTER_SIGN_UP)}
-        >
-          Continuar con Google
-        </button>
-        <p className="hint">
-          Al volver de Google te pediremos tu consentimiento. No hay otros datos obligatorios.
-        </p>
+      <Card>
+        {google && (
+          <>
+            <Button variant="secondary" className="donor-block" onClick={() => void loginWithGoogle(AFTER_SIGN_UP)}>
+              Continuar con Google
+            </Button>
+            <p className="donor-note">
+              Al volver de Google te pediremos tu consentimiento. No hay otros datos obligatorios.
+            </p>
+          </>
+        )}
 
-        <h2 className="divider">O regístrate con tu correo</h2>
+        <h2 className="donor-or">{google ? 'O regístrate con tu correo' : 'Regístrate con tu correo'}</h2>
         <form noValidate onSubmit={submit}>
-          <label htmlFor="email">Correo electrónico</label>
-          <input
+          <Field
             id="email"
-            type="email"
-            autoComplete="email"
-            required
-            value={email}
-            onChange={(event) => setEmail(event.target.value)}
-            aria-invalid={emailError}
-            aria-describedby={emailError ? 'email-error' : undefined}
-          />
-          {emailError && (
-            <p id="email-error" className="error" role="alert">
-              Escribe un correo electrónico válido.
-            </p>
-          )}
+            label="Correo electrónico"
+            error={emailError ? 'Escribe un correo electrónico válido.' : undefined}
+          >
+            {(control) => (
+              <input
+                {...control}
+                className="ui-input"
+                type="email"
+                autoComplete="email"
+                required
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
+              />
+            )}
+          </Field>
 
-          <p className="check">
-            <input
-              id="consent"
-              type="checkbox"
-              required
-              checked={consent}
-              onChange={(event) => setConsent(event.target.checked)}
-              aria-invalid={consentError}
-              aria-describedby={consentError ? 'consent-error' : undefined}
-            />
-            <label htmlFor="consent">
-              Acepto el tratamiento de mis datos personales por Yawar según la LOPDP
-            </label>
-          </p>
-          {consentError && (
-            <p id="consent-error" className="error" role="alert">
-              Necesitamos tu consentimiento para tratar tus datos (LOPDP) y crear tu cuenta.
-            </p>
-          )}
+          <div className="ui-field">
+            <div className="choice choice--check">
+              <input
+                className="choice__input"
+                id="consent"
+                type="checkbox"
+                required
+                checked={consent}
+                onChange={(event) => setConsent(event.target.checked)}
+                aria-invalid={consentError ? true : undefined}
+                aria-describedby={consentError ? 'consent-error' : undefined}
+              />
+              <label className="choice__label" htmlFor="consent">
+                Acepto el tratamiento de mis datos personales por Yawar según la LOPDP
+              </label>
+            </div>
+            {consentError && (
+              <p id="consent-error" className="ui-field__error" role="alert">
+                Necesitamos tu consentimiento para tratar tus datos (LOPDP) y crear tu cuenta.
+              </p>
+            )}
+          </div>
 
-          <p className="hint">
+          <p className="donor-note">
             En los siguientes pasos confirmarás el consentimiento, verificarás tu correo y crearás
             tu contraseña.
           </p>
-          <button type="submit" className="wide">
+          <Button type="submit" className="donor-block">
             Continuar con correo
-          </button>
+          </Button>
         </form>
-      </div>
+      </Card>
 
-      <p className="aside">
+      <p className="donor-signin">
         ¿Ya tienes cuenta?{' '}
-        <button type="button" className="text" onClick={() => void login(AFTER_SIGN_UP)}>
+        <Button variant="ghost" onClick={() => void login(AFTER_SIGN_UP)}>
           Ingresar
-        </button>
+        </Button>
       </p>
-    </>
+    </div>
   );
 }

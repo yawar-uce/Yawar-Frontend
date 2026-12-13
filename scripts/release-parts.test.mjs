@@ -222,30 +222,32 @@ describe('ci-plan.sh', () => {
     expect(outputs).toMatchObject({ turbo_args: '--filter=@yawar/shared' });
   });
 
-  it('a part with shared and desktop plans only their tests: no web screens, no e2e of web, no load', () => {
+  it('a part with shared and desktop plans their tests and, for the app, the screens it shows and the load of the web it loads', () => {
     const { outputs } = part(1, ['package.json', 'shared/src/a.ts', 'desktop/src/b.js']);
-    expect(suitesOf(outputs)).toEqual(['unit', 'functional', 'e2e-desktop']);
+    expect(suitesOf(outputs)).toEqual(['unit', 'functional', 'e2e-desktop', 'load']);
     const [unit, functional] = entries(outputs, 'test');
     expect(unit).toMatchObject({ flags: '--project shared --project desktop --project scripts', coverage: false });
-    expect(functional.flags).toBe('--project shared-functional');
-    expect(Object.keys(JSON.parse(outputs.not_applicable))).toEqual(['load']);
+    expect(functional.flags).toBe('--project web-screens --project shared-functional');
+    expect(Object.keys(JSON.parse(outputs.not_applicable))).toEqual([]);
   });
 
   it('a part with web plans the web suites, and the load test only with the files of the web image', () => {
     const withoutImage = part(2, ['web/src/a.ts', 'web/src/a.tsx']);
     expect(suitesOf(withoutImage.outputs)).toEqual(['unit', 'functional', 'e2e-web']);
     expect(entries(withoutImage.outputs, 'test')[0].flags).toBe('--project web-logic');
-    expect(JSON.parse(withoutImage.outputs.not_applicable).load).toContain('web/Dockerfile');
+    expect(JSON.parse(withoutImage.outputs.not_applicable).load).toContain('web/Dockerfile with web/nginx.conf');
 
     const withImage = part(3, ['web/Dockerfile', 'web/nginx.conf', 'web/src/a.ts']);
     expect(suitesOf(withImage.outputs)).toEqual(['unit', 'functional', 'e2e-web', 'load']);
     expect(JSON.parse(withImage.outputs.not_applicable)).toEqual({});
   });
 
-  it('a part with only mobile plans only the e2e of mobile', () => {
+  it('a part with only mobile plans the four kinds of tests: unit of mobile, the screens, the e2e of mobile and the load', () => {
     const { outputs } = part(4, ['mobile/src/a.ts']);
-    expect(suitesOf(outputs)).toEqual(['e2e-mobile']);
-    expect(Object.keys(JSON.parse(outputs.not_applicable))).toEqual(['unit', 'functional', 'load']);
+    expect(suitesOf(outputs)).toEqual(['unit', 'functional', 'e2e-mobile', 'load']);
+    expect(entries(outputs, 'test')[0]).toMatchObject({ suite: 'unit', flags: '--project mobile', coverage: false });
+    expect(entries(outputs, 'test')[1].flags).toBe('--project web-screens');
+    expect(Object.keys(JSON.parse(outputs.not_applicable))).toEqual([]);
   });
 
   it('a part brings a build job only for the app it brings, on the system that builds it', () => {
@@ -265,7 +267,7 @@ describe('ci-plan.sh', () => {
 
   it('the plan names the kind of each suite so its check is "Results / <report>"', () => {
     const { outputs } = part(5, ['web/src/a.ts', 'desktop/src/a.js', 'mobile/src/a.ts']);
-    expect(entries(outputs, 'test').map((entry) => entry.report)).toEqual(['unit', 'functional', 'e2e web', 'e2e desktop', 'e2e mobile']);
+    expect(entries(outputs, 'test').map((entry) => entry.report)).toEqual(['unit', 'functional', 'e2e web', 'e2e desktop', 'e2e mobile', 'load (k6)']);
   });
 
   it('the last part (qa -> production) is a normal promotion that builds what it touches', () => {
@@ -282,7 +284,7 @@ describe('ci-plan.sh', () => {
       build_desktop: 'false',
       turbo_args: '--filter=@yawar/web --filter=@yawar/mobile',
     });
-    expect(suitesOf(outputs)).toEqual(['unit', 'functional', 'e2e-web', 'e2e-mobile']);
+    expect(suitesOf(outputs)).toEqual(['unit', 'functional', 'e2e-web', 'e2e-mobile', 'load']);
   });
 
   it.each(['completed failure', 'in_progress null', 'null null', ''])('fails when a workflow of qa is %j', (answer) => {
@@ -308,6 +310,8 @@ describe('ci-plan.sh', () => {
     const { outputs } = plan({ EVENT: 'pull_request', BASE_REF: 'dev', HEAD_REF: 'feature', BASE: git('rev-parse', 'production') });
     expect(suitesOf(outputs)).toEqual(['unit', 'functional', 'e2e-web', 'e2e-desktop', 'e2e-mobile', 'load']);
     expect(entries(outputs, 'test').every((entry) => entry.coverage === true)).toBe(true);
+    // The unit job of the whole regression runs every Vitest project that holds unit tests, mobile among them.
+    expect(entries(outputs, 'test')[0].flags).toBe('--project shared --project desktop --project mobile --project scripts --project web-logic');
   });
 
   it('a normal pull request builds what changed and works on its own commit', () => {
@@ -375,14 +379,14 @@ describe('release-part.sh', () => {
       env: { ...process.env, ...identity, QA_REF: 'big', PRODUCTION_REF: 'production', NO_FETCH: '1', MERGED_PARTS: '0', ...env },
     });
 
-  it('cuts the 159 files into 3 parts, one per app, the last one with mobile', () => {
+  it('cuts the 159 files into 3 parts, one per app: web, mobile and desktop, the last one', () => {
     qaWith('big', big);
     const result = script(['--list']);
     expect(result.status, result.stderr).toBe(0);
     expect(result.stdout.trim().split('\n')).toEqual([
-      'part 1 of 3: 48 files, CI and config, shared and desktop',
-      'part 2 of 3: 48 files, web',
-      'part 3 of 3: 63 files, mobile (the qa -> production pull request)',
+      'part 1 of 3: 84 files, web (CI and config, shared and web)',
+      'part 2 of 3: 63 files, mobile',
+      'part 3 of 3: 12 files, desktop (the qa -> production pull request)',
     ]);
   });
 
@@ -393,48 +397,62 @@ describe('release-part.sh', () => {
       fill('mobile/src', 5);
     });
     expect(script(['--list'], { QA_REF: 'many' }).stdout.trim().split('\n')).toEqual([
-      'part 1 of 2: 121 files, web and other files',
+      'part 1 of 2: 121 files, web (web and other files)',
       'part 2 of 2: 5 files, mobile (the qa -> production pull request)',
     ]);
   });
 
-  it('after part 1 is merged the next part is web, and a late file of CI goes up with it', () => {
+  it('numbers the parts after the ones already merged, and a late file of CI goes up with web', () => {
     qaWith('late', () => {
       write('late.json', 'late\n');
       fill('web/src', 3);
       fill('mobile/src', 2);
     });
-    expect(script(['--list'], { QA_REF: 'late', MERGED_PARTS: '1' }).stdout.trim().split('\n')).toEqual([
-      'part 2 of 3: 4 files, CI and config and web',
-      'part 3 of 3: 2 files, mobile (the qa -> production pull request)',
+    expect(script(['--list'], { QA_REF: 'late', MERGED_PARTS: '2' }).stdout.trim().split('\n')).toEqual([
+      'part 3 of 4: 4 files, web (CI and config and web)',
+      'part 4 of 4: 2 files, mobile (the qa -> production pull request)',
     ]);
   });
 
-  it('prepares part 1: a branch from production with CI, shared and desktop, identical to qa', () => {
+  it('prepares part 1: a branch from production with web, CI and shared, identical to qa', () => {
     qaWith('big', big);
     const result = script([]);
     expect(result.status, result.stderr).toBe(0);
     expect(git('branch', '--show-current')).toBe('release/production-1');
     const files = git('diff', '--name-only', 'production', 'HEAD').split('\n');
-    expect(files).toHaveLength(48);
-    expect(files.filter((file) => file.startsWith('desktop/'))).toHaveLength(12);
+    expect(files).toHaveLength(84);
+    expect(files.filter((file) => file.startsWith('web/'))).toHaveLength(48);
     expect(files.filter((file) => file.startsWith('shared/'))).toHaveLength(9);
-    expect(files.filter((file) => file.startsWith('web/') || file.startsWith('mobile/'))).toHaveLength(0);
+    expect(files.filter((file) => file.startsWith('desktop/') || file.startsWith('mobile/'))).toHaveLength(0);
     expect(() => git('diff', '--quiet', 'big', 'HEAD', '--', ...files)).not.toThrow();
     const subject = git('log', '-1', '--format=%s');
-    expect(subject).toBe('🚀 release(production): part 1 of 3 — CI and config, shared and desktop');
+    expect(subject).toBe('🚀 release(production): part 1 of 3 — web');
     expect([...subject].length).toBeLessThanOrEqual(72);
   });
 
-  it('refuses a part out of turn and a branch that exists', () => {
+  it('prepares the parts that are branches at the same time, and refuses the last one and a branch that exists', () => {
     qaWith('big', big);
-    expect(script(['3']).stderr).toContain('part 3 is not next');
+    try {
+      git('branch', '-q', '-D', 'release/production-2');
+    } catch {
+      // not there yet
+    }
+    expect(script(['3']).stderr).toContain('is the last one');
+    expect(script(['7']).stderr).toContain('is not one of the parts left');
+    const mobile = script(['2']);
+    expect(mobile.status, mobile.stderr).toBe(0);
+    expect(git('log', '-1', '--format=%s')).toBe('🚀 release(production): part 2 of 3 — mobile');
+    const files = git('diff', '--name-only', 'production', 'HEAD').split('\n');
+    expect(files).toHaveLength(63);
+    expect(files.every((file) => file.startsWith('mobile/'))).toBe(true);
     expect(script([]).status).toBe(0);
+    expect(git('branch', '--show-current')).toBe('release/production-1');
     git('switch', '-q', 'production');
     expect(script([]).stderr).toContain('already exists');
+    git('branch', '-q', '-D', 'release/production-2');
   });
 
-  it('with only mobile left, everything is the qa -> production pull request', () => {
+  it('with only one app left, everything is the qa -> production pull request', () => {
     qaWith('small', () => fill('mobile/src', 50));
     const result = script([], { QA_REF: 'small' });
     expect(result.status).toBe(1);
@@ -492,17 +510,20 @@ describe('test-suites.sh', () => {
     const plan = suites(null);
     expect(names(plan)).toEqual(['unit', 'functional', 'e2e-web', 'e2e-desktop', 'e2e-mobile', 'load']);
     expect(plan.suites.every((entry) => entry.coverage)).toBe(true);
+    expect(plan.suites.find((entry) => entry.suite === 'unit').flags).toBe('--project shared --project desktop --project mobile --project scripts --project web-logic');
     expect(plan.not_applicable).toEqual({});
   });
 
   it.each([
     [['shared/src/api.ts'], ['unit', 'functional'], '--project shared', '--project shared-functional'],
-    [['desktop/src/main.js'], ['unit', 'e2e-desktop'], '--project desktop', undefined],
+    [['contracts/ms-appointments.openapi.yaml'], ['unit'], '--project shared', undefined],
+    [['desktop/src/main.js'], ['unit', 'functional', 'e2e-desktop', 'load'], '--project desktop', '--project web-screens'],
     [['scripts/target.mjs'], ['unit'], '--project scripts', undefined],
     [['.github/workflows/ci.yml'], ['unit'], '--project scripts', undefined],
     [['package.json'], ['unit'], '--project scripts', undefined],
     [['web/src/a.ts'], ['unit', 'functional', 'e2e-web'], '--project web-logic', '--project web-screens'],
-    [['mobile/src/a.ts'], ['e2e-mobile'], undefined, undefined],
+    [['mobile/src/a.ts'], ['unit', 'functional', 'e2e-mobile', 'load'], '--project mobile', '--project web-screens'],
+    [['mobile/shell/backButton.js', 'desktop/src/main.js'], ['unit', 'functional', 'e2e-desktop', 'e2e-mobile', 'load'], '--project desktop --project mobile', '--project web-screens'],
   ])('the code of %j asks only for %j', (files, expected, unitFlags, functionalFlags) => {
     const plan = suites(files);
     expect(names(plan)).toEqual(expected);
@@ -517,8 +538,24 @@ describe('test-suites.sh', () => {
     expect(names(suites(['web/Dockerfile', 'web/nginx.conf']))).toContain('load');
   });
 
+  it.each([
+    'web/docker/yawar-security-headers.inc',
+    'web/docker/40-yawar-config.sh',
+    'scripts/precompress.mjs',
+    'scripts/check-web-image.sh',
+    'load-tests/web.js',
+  ])('plans the load test for a change to %s alone: it is part of the web image or of its test', (path) => {
+    expect(names(suites([path]))).toContain('load');
+  });
+
+  it('does not plan the load test for files that look alike but are not the image', () => {
+    for (const path of ['scripts/precompress.test.mjs', 'scripts/check-bundle-size.mjs', 'web/src/docker/a.ts', 'docs/load-tests/web.md']) {
+      expect(names(suites([path]))).not.toContain('load');
+    }
+  });
+
   it('gives the reason of each kind of test that does not apply, and nothing runs for docs', () => {
-    const plan = suites(['docs/BRANCHING.md', 'load-tests/web.js']);
+    const plan = suites(['docs/BRANCHING.md']);
     expect(plan.suites).toEqual([]);
     expect(Object.keys(plan.not_applicable)).toEqual(['unit', 'functional', 'e2e', 'load']);
     for (const reason of Object.values(plan.not_applicable)) expect(reason).toMatch(/^the part /);
@@ -536,15 +573,14 @@ describe('test-evidence.sh', () => {
   };
 
   it('counts the tests that were executed and gives the reason of each kind that does not apply', () => {
-    const table = evidence(['shared/src/api.ts', 'desktop/src/main.js'], {
+    const table = evidence(['shared/src/api.ts', 'scripts/target.mjs'], {
       unit: '82 passed, 0 failed and 1 skipped',
       functional: '14 passed, 0 failed and 0 skipped',
-      'e2e desktop': '3 passed, 0 failed and 0 skipped',
     });
     expect(table).toContain('| unit | executed, 83 tests (0 failed, 1 skipped) |');
     expect(table).toContain('| functional | executed, 14 tests (0 failed, 0 skipped) |');
-    expect(table).toContain('| e2e | desktop: executed, 3 tests (0 failed, 0 skipped) |');
-    expect(table).toMatch(/\| load \(k6\) \| not applicable: the part does not bring web\/Dockerfile and web\/nginx\.conf/);
+    expect(table).toMatch(/\| e2e \| not applicable: the part brings no web, desktop or mobile app/);
+    expect(table).toMatch(/\| load \(k6\) \| not applicable: the part does not bring web\/Dockerfile with web\/nginx\.conf/);
   });
 
   it('lists the e2e of each app and says pending for a result that is not there yet', () => {
@@ -596,6 +632,50 @@ describe('the JUnit report of k6', () => {
     const idle = await report(data({ metrics: { http_reqs: { values: { count: 0 } } } }));
     expect(idle.status).toBe(1);
     expect(idle.stdout).toContain('1 tests failed');
+  });
+});
+
+describe('check-web-image.sh', () => {
+  const checker = join(root, 'scripts', 'check-web-image.sh');
+
+  it('has a bound on every curl', () => {
+    const lines = readFileSync(checker, 'utf8').split('\n').filter((line) => /\bcurl\b/.test(line) && !line.trimStart().startsWith('#'));
+    // The only direct call is inside curl_, which adds the two bounds; every other request goes through curl_.
+    expect(lines).toEqual([expect.stringContaining('--connect-timeout 3 --max-time 20')]);
+    expect(readFileSync(checker, 'utf8')).toContain('curl_ -s');
+  });
+
+  it('writes its expectations as JUnit, and a failed one fails require-tests', () => {
+    const file = join(dir, 'web-image.xml');
+    // Nothing listens on port 1: the page cannot be read, which is one failed expectation.
+    const run = spawnSync('bash', [checker, 'http://127.0.0.1:1'], { encoding: 'utf8', env: { ...process.env, JUNIT_FILE: file } });
+    expect(run.status).toBe(1);
+    const xml = readFileSync(file, 'utf8');
+    expect(xml).toMatch(/<testsuite name="web image \(headers\)" tests="1" failures="1" errors="0" skipped="0">/);
+    expect(xml).toContain('<failure message=');
+    const report = spawnSync('bash', [join(scripts, 'require-tests.sh'), file, 'load (k6)'], { encoding: 'utf8' });
+    expect(report.status).toBe(1);
+    expect(report.stdout).toContain('load (k6): 1 tests, 1 failed');
+  });
+});
+
+describe('web/nginx.conf', () => {
+  const conf = readFileSync(join(root, 'web', 'nginx.conf'), 'utf8');
+
+  it('sends the security headers from the server too, keeps them in every location and hides the .gz files', () => {
+    const server = conf.replace(/^ {2}location [^\n]*\{[^}]*\}/gm, '');
+    expect(server).toMatch(/^ {2}include \/etc\/nginx\/yawar-security-headers\.inc;$/m);
+    for (const name of ['= /config.js', '/assets/', '/']) {
+      const block = conf.split('\n  location ').find((part) => part.startsWith(`${name} {`)) ?? '';
+      expect(block, name).toContain('include /etc/nginx/yawar-security-headers.inc;');
+    }
+    expect(conf).toMatch(/location ~ \\\.gz\$ \{\s*return 404;/);
+  });
+
+  it('redirects without the port of the container and does not claim that /config.js is compressed', () => {
+    expect(conf).toMatch(/^ {2}absolute_redirect off;$/m);
+    expect(conf).toContain('gzip_static on;');
+    expect(conf).not.toMatch(/runtime \/config\.js\) is compressed on the fly/);
   });
 });
 
@@ -667,6 +747,8 @@ describe('workflows', () => {
     ['unit', 'vitest run', 'test-results/unit.xml'],
     ['functional', 'vitest run', 'test-results/functional.xml'],
     ['e2e-web', '@yawar/web', 'e2e-web.xml'],
+    ['visual-web', 'VISUAL=1', 'test-results/visual-web.xml'],
+    ['lighthouse-web', 'npm run lighthouse', 'npm run size'],
     ['e2e-desktop', 'xvfb-run', 'e2e-desktop.xml'],
     ['e2e-mobile', '@yawar/mobile', 'e2e-mobile.xml'],
     ['load', 'grafana/k6', 'test-results/load.xml'],
@@ -679,15 +761,29 @@ describe('workflows', () => {
     expect(script).toMatch(/^set -euo pipefail$/m);
   });
 
-  it('load (k6) builds the web image and runs 50 users against it, with a p95 threshold and no failed request', () => {
+  it('load (k6) builds the web image, checks what it sends and runs load, stress and spike against it with a pinned k6', () => {
     const load = readFileSync(join(root, '.github', 'suites', 'load.sh'), 'utf8');
     expect(load).toContain('docker build -f web/Dockerfile');
-    expect(load).toMatch(/grafana\/k6:\d+\.\d+\.\d+ run \/scripts\/web\.js/);
+    expect(load).toMatch(/k6_image=\$\{K6_IMAGE:-grafana\/k6:\d+\.\d+\.\d+@sha256:[0-9a-f]{64}\}/);
+    expect(load).toContain('run /scripts/web.js');
+    expect(load).toContain('scripts/check-web-image.sh');
+    // Every curl of the suite has a bound, and the header check is merged into the same JUnit report as k6.
+    for (const line of load.split('\n').filter((text) => /\bcurl\b/.test(text) && !text.trimStart().startsWith('#'))) {
+      expect(line).toMatch(/--max-time/);
+      expect(line).toMatch(/--connect-timeout/);
+    }
+    expect(load).toContain('JUNIT_FILE=load-results/web-image.xml');
+    expect(load).toContain('WEB_CONTAINER=$name');
+    expect(load).toContain('--cpus');
     expect(load).not.toContain('docker push');
     const script = readFileSync(join(root, 'load-tests', 'web.js'), 'utf8');
+    for (const scenario of ['load', 'stress', 'spike']) {
+      expect(script).toContain(`http_req_duration{scenario:\${name}}`);
+      expect(script).toContain(`${scenario}: {`);
+    }
     expect(script).toContain('vus: 50');
-    expect(script).toContain("http_req_duration: ['p(95)<500']");
-    expect(script).toContain("http_req_failed: ['rate==0']");
+    expect(script).toContain('`http_req_failed{scenario:${name}}`');
+    expect(script).toContain("'Accept-Encoding': 'gzip'");
   });
 
   it('qa.yml runs only on a push to qa and holds publish, app-target and the apps that point at qa', () => {
