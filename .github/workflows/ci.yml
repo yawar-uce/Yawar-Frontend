@@ -69,15 +69,6 @@ jobs:
           curl -sSL https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz | tar -xz gitleaks
           ./gitleaks git . --redact --no-banner --verbose
 
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-
-      - name: ESLint
-        run: |
-          npm ci
-          npm run lint
-
       - name: Trivy filesystem scan (V-03)
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25  # v0.36.0
         with:
@@ -86,13 +77,24 @@ jobs:
           exit-code: '1'
           ignore-unfixed: true
 
-      # Turborepo builds only the workspaces touched since the base (YAW-224); a part builds its own, from qa.
+      # ESLint and Turborepo work on the commit of qa for a part (YAW-224): the merge commit of a part is production
+      # with one app of qa, so the other apps are the old ones and do not pass the rules of the new configuration.
       - name: Check out the commit of qa for the part
         if: ${{ needs.plan.outputs.ref != '' }}
         uses: actions/checkout@v4
         with:
           ref: ${{ needs.plan.outputs.ref }}
           path: qa-src
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: ESLint
+        working-directory: ${{ needs.plan.outputs.ref != '' && 'qa-src' || '.' }}
+        run: |
+          npm ci
+          npm run lint
 
       - name: Build the workspaces (Turborepo)
         working-directory: ${{ needs.plan.outputs.ref != '' && 'qa-src' || '.' }}
