@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { useLocation } from 'react-router';
 import { Alert, Button } from '../ui';
 import { useAuth } from './context';
@@ -49,9 +49,17 @@ export function AuthNotice() {
   const shown = state.status === 'anonymous' && Boolean(state.unavailable) && !dismissed && pathname !== CALLBACK_PATH;
   useReservedRoom(container, shown);
 
-  const closeOnEscape = (event: KeyboardEvent) => {
-    if (event.key === 'Escape') setDismissed(true);
-  };
+  // Escape is heard on the document while the notice is visible, so the container needs no key handler of its own. It
+  // still closes only while the focus is inside the notice.
+  useEffect(() => {
+    if (!shown) return;
+    const closeOnEscape = (event: KeyboardEvent) => {
+      const inside = event.target instanceof Node && container.current?.contains(event.target);
+      if (event.key === 'Escape' && inside) setDismissed(true);
+    };
+    document.addEventListener('keydown', closeOnEscape);
+    return () => document.removeEventListener('keydown', closeOnEscape);
+  }, [shown]);
 
   return (
     <>
@@ -59,7 +67,7 @@ export function AuthNotice() {
         {shown ? MESSAGE : ''}
       </div>
       {shown && (
-        <div ref={container} className="auth-notice" onKeyDown={closeOnEscape}>
+        <div ref={container} className="auth-notice">
           <Alert live={false} tone="warning" title={MESSAGE} onDismiss={() => setDismissed(true)}>
             <Button variant="secondary" onClick={() => window.location.reload()}>
               Reintentar
