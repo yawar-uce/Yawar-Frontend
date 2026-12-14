@@ -78,6 +78,28 @@ function retryAfterOf(header: string | null): number | undefined {
   return Number(header);
 }
 
+const EXTENDED_PARAMETER = 'FILENAME*';
+
+/**
+ * The still encoded value of the RFC 5987 form, `filename*=charset'language'value`: what follows the second quote, up to the
+ * next `;`. Read with index searches instead of a regular expression, so a long hostile header costs linear time.
+ */
+function extendedFileName(header: string): string | undefined {
+  for (let at = 0; at + EXTENDED_PARAMETER.length <= header.length; at += 1) {
+    if (header.slice(at, at + EXTENDED_PARAMETER.length).toUpperCase() !== EXTENDED_PARAMETER) continue;
+    let equals = at + EXTENDED_PARAMETER.length;
+    while (equals < header.length && header[equals].trim() === '') equals += 1;
+    if (header[equals] !== '=') continue;
+    const charsetEnd = header.indexOf("'", equals + 1);
+    const languageEnd = charsetEnd < 0 ? -1 : header.indexOf("'", charsetEnd + 1);
+    if (languageEnd < 0) return undefined;
+    const end = header.indexOf(';', languageEnd + 1);
+    const value = header.slice(languageEnd + 1, end < 0 ? header.length : end);
+    if (value !== '') return value;
+  }
+  return undefined;
+}
+
 /**
  * File name from a Content-Disposition header (RFC 6266), reduced to a safe base name: no directories,
  * no control characters. Returns undefined when the header gives nothing usable.
@@ -85,10 +107,10 @@ function retryAfterOf(header: string | null): number | undefined {
 export function fileNameFromContentDisposition(header: string | null): string | undefined {
   if (!header) return undefined;
   let raw: string | undefined;
-  const extended = /filename\*\s*=\s*[^']*'[^']*'([^;]+)/i.exec(header);
-  if (extended) {
+  const extended = extendedFileName(header);
+  if (extended !== undefined) {
     try {
-      raw = decodeURIComponent(extended[1].trim());
+      raw = decodeURIComponent(extended.trim());
     } catch {
       raw = undefined;
     }
@@ -126,13 +148,20 @@ export function requestSignal(timeoutMs: number, signal?: AbortSignal): AbortSig
   return controller.signal;
 }
 
+/** `text` without the slashes at its end. A loop, not a regular expression: linear on any input. */
+function withoutTrailingSlashes(text: string): string {
+  let end = text.length;
+  while (end > 0 && text[end - 1] === '/') end -= 1;
+  return text.slice(0, end);
+}
+
 export function createApiClient({
   baseUrl,
   getToken,
   fetch: doFetch = (input, init) => fetch(input, init),
   timeoutMs = 10_000,
 }: ApiClientOptions) {
-  const root = baseUrl.replace(/\/+$/, '');
+  const root = withoutTrailingSlashes(baseUrl);
 
   /** Sends the request and returns the response, or throws ApiError for a failure. */
   async function send(
