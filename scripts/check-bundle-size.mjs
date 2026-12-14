@@ -63,8 +63,8 @@ export function initialAssets(indexHtml) {
 function coversSpanish(unicodeRange) {
   const ranges = [...unicodeRange.matchAll(/U\+([0-9A-Fa-f?]+)(?:-([0-9A-Fa-f]+))?/gi)].map(([, from, to]) =>
     from.includes('?')
-      ? [parseInt(from.replaceAll('?', '0'), 16), parseInt(from.replaceAll('?', 'F'), 16)]
-      : [parseInt(from, 16), parseInt(to ?? from, 16)],
+      ? [Number.parseInt(from.replaceAll('?', '0'), 16), Number.parseInt(from.replaceAll('?', 'F'), 16)]
+      : [Number.parseInt(from, 16), Number.parseInt(to ?? from, 16)],
   );
   const covers = (codePoint) => ranges.some(([first, last]) => codePoint >= first && codePoint <= last);
   return covers(0x41) && covers(0xf1);
