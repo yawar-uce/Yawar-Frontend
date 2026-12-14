@@ -51,8 +51,11 @@ export function loadWindowState(file, read = readFileSync) {
   }
 }
 
+/** The real file system: the default of `saveWindowState`, which the tests replace with a fake one. */
+const REAL_FS = { mkdirSync, writeFileSync, renameSync };
+
 /** Writes `state` (only its geometry) to `file` through a temporary file; returns whether it did. Never throws. */
-export function saveWindowState(file, state, fs = { mkdirSync, writeFileSync, renameSync }) {
+export function saveWindowState(file, state, fs = REAL_FS) {
   const clean = sanitize(state);
   if (!clean) return false;
   try {
