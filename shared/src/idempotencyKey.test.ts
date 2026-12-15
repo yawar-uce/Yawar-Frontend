@@ -53,14 +53,15 @@ describe('idempotencyKey', () => {
     expect(key).toMatch(UUID_V4);
   });
 
-  it('still gives an acceptable, different key with no Web Crypto at all', () => {
+  it('throws a clear error with no Web Crypto at all', () => {
     vi.stubGlobal('crypto', undefined);
 
-    const first = idempotencyKey();
-    const second = idempotencyKey();
+    expect(() => idempotencyKey()).toThrow('Web Crypto is not available');
+  });
 
-    expect(first).toMatch(UUID_V4);
-    expect(isIdempotencyKey(first)).toBe(true);
-    expect(second).not.toBe(first);
+  it('throws when Web Crypto has neither randomUUID nor getRandomValues', () => {
+    vi.stubGlobal('crypto', {});
+
+    expect(() => idempotencyKey()).toThrow('Web Crypto is not available');
   });
 });

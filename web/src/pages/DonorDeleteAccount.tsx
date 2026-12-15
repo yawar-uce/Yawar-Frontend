@@ -60,7 +60,7 @@ export function DonorDeleteAccount() {
     } catch {
       // The identity account no longer exists, so a failed sign-out changes nothing here.
     }
-    navigate('/', { replace: true });
+    void navigate('/', { replace: true });
   }
 
   return (

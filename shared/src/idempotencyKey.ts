@@ -11,24 +11,18 @@ const hex = (byte: number) => byte.toString(16).padStart(2, '0');
 /**
  * A new Idempotency-Key, one per user intent: it is made when the user confirms something and reused by every retry of that
  * same confirmation, never by another one. A UUID v4: `crypto.randomUUID()` where it exists (it needs a secure context, and
- * `localhost` is one), otherwise the same layout from `crypto.getRandomValues`. The last resort, a browser with no Web
- * Crypto at all, mixes the clock and `Math.random`: a key is not a secret, it only has to differ from the keys of the
- * other intents of the same donor.
+ * `localhost` is one), otherwise the same layout from `crypto.getRandomValues`. Every supported client (browsers,
+ * Electron, the Android WebView) has Web Crypto; without it this throws instead of falling back to a weak generator.
  */
 export function idempotencyKey(): string {
   const webCrypto = globalThis.crypto as Crypto | undefined;
   if (typeof webCrypto?.randomUUID === 'function') return webCrypto.randomUUID();
 
-  const bytes = new Uint8Array(16);
-  if (typeof webCrypto?.getRandomValues === 'function') {
-    webCrypto.getRandomValues(bytes);
-  } else {
-    let seed = Date.now();
-    for (let index = 0; index < bytes.length; index += 1) {
-      seed = (seed * 1103515245 + 12345) % 2 ** 31;
-      bytes[index] = Math.floor(Math.random() * 256) ^ (seed & 0xff);
-    }
+  if (typeof webCrypto?.getRandomValues !== 'function') {
+    throw new Error('Web Crypto is not available: cannot create an Idempotency-Key');
   }
+  const bytes = new Uint8Array(16);
+  webCrypto.getRandomValues(bytes);
   // Version 4, variant 10.
   bytes[6] = (bytes[6] & 0x0f) | 0x40;
   bytes[8] = (bytes[8] & 0x3f) | 0x80;
