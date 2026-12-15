@@ -9,9 +9,16 @@ export const CLOSE_DIALOG = 'close-dialog';
 export const HISTORY_BACK = 'history-back';
 export const MINIMIZE = 'minimize';
 
+/** `text` without the slashes at its end. A loop, not a regular expression: linear on any input. */
+function withoutTrailingSlashes(text) {
+  let end = text.length;
+  while (end > 0 && text[end - 1] === '/') end -= 1;
+  return text.slice(0, end);
+}
+
 /** Whether the path is a starting point; a trailing slash does not matter. */
 export function isRootPath(pathname) {
-  const path = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname;
+  const path = pathname.length > 1 ? withoutTrailingSlashes(pathname) : pathname;
   return ROOT_PATHS.includes(path || '/');
 }
 
