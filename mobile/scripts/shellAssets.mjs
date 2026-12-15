@@ -25,7 +25,7 @@ export function withShellEntry(html) {
 
 /** The files of the shell folder that go into the app: scripts and styles, not the tests. */
 export async function shellFiles(shell) {
-  return (await readdir(shell)).filter((name) => SHIPPED.test(name) && !TEST.test(name)).sort();
+  return (await readdir(shell)).filter((name) => SHIPPED.test(name) && !TEST.test(name)).sort((a, b) => a.localeCompare(b));
 }
 
 /** Copies the shell to `<outDir>/_shell` and adds its script and style to the pages of the bundle. Returns the files copied. */
