@@ -1,10 +1,13 @@
 import type { ApiResponse } from '@yawar/shared';
-import { etagOf, quarantineUnit, type Unit } from '@yawar/shared/inventory';
-import { shortId } from '@yawar/shared/inventoryView';
+import { discardUnit, etagOf, quarantineUnit, STAFF_DISCARD_REASONS, type Unit } from '@yawar/shared/inventory';
+import { discardOf, EMPTY_DISCARD_DRAFT, validateDiscard, type DiscardDraft, type DiscardErrors } from '@yawar/shared/inventoryDraft';
+import { shortId, staffDiscardReasonOptions } from '@yawar/shared/inventoryView';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useApi } from '../../api/context';
-import { Button, Modal } from '../../ui';
+import { Button, Modal, Select, TextInput } from '../../ui';
 import { ACTION_DESCRIPTION, ACTION_LABEL, ACTION_PENDING_LABEL, type UnitAction } from './inventoryText';
+
+const REASON_OPTIONS = staffDiscardReasonOptions(STAFF_DISCARD_REASONS);
 
 export interface UnitActionDialogProps {
   action: UnitAction;
@@ -16,12 +19,15 @@ export interface UnitActionDialogProps {
 }
 
 /**
- * The writes of a unit, for logistics staff only. The dialog is the confirmation: nothing is sent before its button. While the
+ * The writes of a unit, for logistics staff only: quarantine, and discard with its mandatory reason and an optional note. The
+ * dialog is the confirmation: nothing is sent before its button. While the
  * request is out the dialog cannot be dismissed and the button ignores a second press.
  */
 export function UnitActionDialog({ action, response, onClose, onDone }: UnitActionDialogProps) {
   const api = useApi();
   const unit = response.data;
+  const [discard, setDiscard] = useState<DiscardDraft>(EMPTY_DISCARD_DRAFT);
+  const [discardErrors, setDiscardErrors] = useState<DiscardErrors>({});
   const [pending, setPending] = useState(false);
   const sending = useRef(false);
   const cancelButton = useRef<HTMLButtonElement>(null);
@@ -31,13 +37,29 @@ export function UnitActionDialog({ action, response, onClose, onDone }: UnitActi
     cancelButton.current?.focus();
   }, []);
 
+  const validate = (): boolean => {
+    if (action !== 'discard') return true;
+    const errors = validateDiscard(discard);
+    setDiscardErrors(errors);
+    return Object.keys(errors).length === 0;
+  };
+
+  const send = (): Promise<ApiResponse<Unit>> => {
+    const etag = etagOf(response);
+    if (action === 'discard') {
+      const { reason, note } = discardOf(discard);
+      return discardUnit(api, unit.id, reason, note, etag);
+    }
+    return quarantineUnit(api, unit.id, etag);
+  };
+
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    if (sending.current) return;
+    if (sending.current || !validate()) return;
     sending.current = true;
     setPending(true);
     try {
-      onDone(action, await quarantineUnit(api, unit.id, etagOf(response)));
+      onDone(action, await send());
     } finally {
       sending.current = false;
       setPending(false);
@@ -69,7 +91,35 @@ export function UnitActionDialog({ action, response, onClose, onDone }: UnitActi
         </>
       }
     >
-      <form id={formId} className="inv-form" noValidate onSubmit={(event) => void submit(event)} />
+      <form id={formId} className="inv-form" noValidate onSubmit={(event) => void submit(event)}>
+        {action === 'discard' && (
+          <>
+            <Select
+              label="Motivo del descarte"
+              required
+              value={discard.reason}
+              error={discardErrors.reason}
+              disabled={pending}
+              onChange={(event) => setDiscard({ ...discard, reason: event.target.value })}
+            >
+              <option value="">Elige un motivo</option>
+              {REASON_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </Select>
+            <TextInput
+              label="Nota"
+              hint="Opcional, máximo 200 caracteres. No escribas datos personales."
+              value={discard.note}
+              error={discardErrors.note}
+              disabled={pending}
+              onChange={(event) => setDiscard({ ...discard, note: event.target.value })}
+            />
+          </>
+        )}
+      </form>
     </Modal>
   );
 }

@@ -250,3 +250,85 @@ describe('StaffUnitDetail: quarantine', () => {
     expect(writes()).toHaveLength(1);
   });
 });
+
+describe('StaffUnitDetail: discard', () => {
+  const openDiscard = async (serve: Serve = {}) => {
+    const backend = open(UNIT_AVAILABLE, serve);
+    await ready(UNIT_AVAILABLE);
+    pressAction('Descartar unidad');
+    return { ...backend, box: await dialog() };
+  };
+
+  it('warns that it cannot be undone and offers the five reasons in Spanish, never «Caducada»', async () => {
+    const { box } = await openDiscard();
+
+    expect(within(box).getByText('Descartar una unidad es definitivo: no se puede deshacer.')).toBeDefined();
+    const options = within(within(box).getByLabelText(/^Motivo del descarte/)).getAllByRole('option').map((option) => option.textContent);
+    expect(options).toEqual(['Elige un motivo', 'Ruptura de la cadena de frío', 'Bolsa dañada', 'Contaminada', 'No superó el tamizaje', 'Otro motivo']);
+    expect(within(box).getByLabelText('Nota')).toBeDefined();
+  });
+
+  it('requires the reason: without one it says so and sends nothing', async () => {
+    const { box, writes } = await openDiscard();
+
+    confirmIn(box, 'Descartar unidad');
+
+    expect(await within(box).findByText('Elige el motivo del descarte.')).toBeDefined();
+    expect(within(box).getByLabelText(/^Motivo del descarte/).getAttribute('aria-invalid')).toBe('true');
+    expect(writes()).toEqual([]);
+  });
+
+  it('refuses a note longer than 200 characters without sending it', async () => {
+    const { box, writes } = await openDiscard();
+    fireEvent.change(within(box).getByLabelText(/^Motivo del descarte/), { target: { value: 'OTHER' } });
+    fireEvent.change(within(box).getByLabelText('Nota'), { target: { value: 'x'.repeat(201) } });
+
+    confirmIn(box, 'Descartar unidad');
+
+    expect(await within(box).findByText('La nota admite como máximo 200 caracteres.')).toBeDefined();
+    expect(writes()).toEqual([]);
+  });
+
+  it('sends the reason and the note with If-Match, then shows the unit discarded with no action left', async () => {
+    const { box, writes } = await openDiscard();
+    fireEvent.change(within(box).getByLabelText(/^Motivo del descarte/), { target: { value: 'DAMAGED' } });
+    fireEvent.change(within(box).getByLabelText('Nota'), { target: { value: '  Bolsa rota  ' } });
+
+    confirmIn(box, 'Descartar unidad');
+
+    expect(await screen.findByText('Unidad descartada.')).toBeDefined();
+    expect(writes()).toEqual([
+      expect.objectContaining({ method: 'PATCH', path: `/api/v1/units/${UNIT_AVAILABLE.id}/state`, body: { status: 'DISCARDED', reason: 'DAMAGED', note: 'Bolsa rota' }, ifMatch: '"3"' }),
+    ]);
+    expect(value('Estado').textContent).toBe('Descartada');
+    expect(value('Motivo del descarte').textContent).toBe('Bolsa dañada');
+    expect(value('Nota del descarte').textContent).toBe('Bolsa rota');
+    expect(actionButtons()).toEqual([]);
+  });
+
+  it('leaves an empty note out of the request', async () => {
+    const { box, writes } = await openDiscard();
+    fireEvent.change(within(box).getByLabelText(/^Motivo del descarte/), { target: { value: 'CONTAMINATED' } });
+
+    confirmIn(box, 'Descartar unidad');
+
+    await screen.findByText('Unidad descartada.');
+    expect(writes()[0].body).toEqual({ status: 'DISCARDED', reason: 'CONTAMINATED' });
+  });
+
+  it('uses the NEW ETag of the last write: quarantine first ("3"), then discard with "4"', async () => {
+    const { writes } = open(UNIT_AVAILABLE);
+    await ready(UNIT_AVAILABLE);
+    pressAction('Poner en cuarentena');
+    confirmIn(await dialog(), 'Poner en cuarentena');
+    await screen.findByText('Unidad puesta en cuarentena.');
+
+    pressAction('Descartar unidad');
+    const box = await dialog();
+    fireEvent.change(within(box).getByLabelText(/^Motivo del descarte/), { target: { value: 'COLD_CHAIN_BREACH' } });
+    confirmIn(box, 'Descartar unidad');
+
+    await screen.findByText('Unidad descartada.');
+    expect(writes().map((write) => write.ifMatch)).toEqual(['"3"', '"4"']);
+  });
+});
