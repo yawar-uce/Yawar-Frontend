@@ -42,8 +42,10 @@ import {
 import { INVENTORY_READ_ROLES, STOCK_ROLES, THRESHOLD_WRITE_ROLES, UNIT_WRITE_ROLES } from './inventoryAccess';
 import { toThresholdsRequest, draftOfThresholds } from './inventoryDraft';
 import {
+  BANK_ESPEJO,
   BANK_QUITO,
   FRIDGE_ID,
+  INVENTORY_NOW,
   INVENTORY_PROBLEMS,
   INVENTORY_STOCK,
   INVENTORY_SUMMARY,
@@ -128,6 +130,7 @@ const STOCK = '/api/v1/stock';
 const SUMMARY = '/api/v1/stock/summary';
 const UNITS = '/api/v1/units';
 const UNIT = '/api/v1/units/{id}';
+const HISTORY = '/api/v1/units/{id}/history';
 const STATE = '/api/v1/units/{id}/state';
 const RELEASE = '/api/v1/units/{id}/release';
 const THRESHOLDS = '/api/v1/thresholds';
@@ -153,7 +156,7 @@ const MODELED = {
   ChangeUnitStateRequest: { status: true, reason: true, note: true } satisfies Record<keyof ChangeUnitStateRequest, true>,
   ReleaseUnitRequest: { bloodType: true, fridgeId: true } satisfies Record<keyof ReleaseUnitRequest, true>,
   Stock: { generatedAt: true, items: true } satisfies Record<keyof Stock, true>,
-  StockItem: { bankId: true, bloodType: true, component: true, available: true, earliestExpiry: true } satisfies Record<keyof StockItem, true>,
+  StockItem: { bankId: true, bloodType: true, component: true, available: true, earliestExpiry: true, critical: true } satisfies Record<keyof StockItem, true>,
   StockSummary: {
     generatedAt: true, byBloodType: true, available: true, quarantined: true, reserved: true, inTransit: true, expiringSoon: true, expiringWithinDays: true, critical: true,
   } satisfies Record<keyof StockSummary, true>,
@@ -178,7 +181,8 @@ describe('the snapshot', () => {
   });
 
   it('documents exactly the eight operations the client uses, each with its operation id', () => {
-    expect(Object.keys(spec.paths ?? {}).sort()).toEqual([STOCK, SUMMARY, UNITS, UNIT, STATE, RELEASE, THRESHOLDS].sort());
+    // The history of a unit is documented too; its own tests are further down.
+    expect(Object.keys(spec.paths ?? {}).sort()).toEqual([STOCK, SUMMARY, UNITS, UNIT, HISTORY, STATE, RELEASE, THRESHOLDS].sort());
     expect(Object.keys(spec.paths?.[THRESHOLDS] ?? {}).sort()).toEqual(['get', 'put']);
     expect(Object.keys(spec.paths?.[STATE] ?? {})).toEqual(['patch']);
     expect(Object.keys(spec.paths?.[RELEASE] ?? {})).toEqual(['post']);
@@ -453,9 +457,50 @@ describe('the fixtures satisfy the contract', () => {
     expect(INVENTORY_SUMMARY.byBloodType.reduce((sum, line) => sum + line.available, 0)).toBe(INVENTORY_SUMMARY.available);
     expect(INVENTORY_SUMMARY.quarantined).toBe(INVENTORY_UNITS.filter((entry) => entry.status === 'QUARANTINE').length);
     expect(INVENTORY_STOCK.items.reduce((sum, line) => sum + line.available, 0)).toBe(INVENTORY_SUMMARY.available);
-    // An expired unit and one without a blood type never count as stock.
-    expect(INVENTORY_STOCK.items.some((line) => line.bloodType === 'O_POS')).toBe(false);
+    // An expired unit never counts as stock: its combination is listed as run out.
+    expect(INVENTORY_STOCK.items.find((line) => line.bloodType === 'O_POS')).toMatchObject({ available: 0 });
     expect(INVENTORY_SUMMARY.critical.length).toBeGreaterThan(0);
+  });
+});
+
+describe('the lines of the stock', () => {
+  const lineOf = (stock: Stock, bloodType: string, component: string) => stock.items.find((item) => item.bloodType === bloodType && item.component === component);
+
+  it('marks a line below the minimum of its bank and blood type as critical, and one at its minimum as not', () => {
+    // One unit of O- red cells in Quito, where the rule of the bank asks for 15.
+    expect(lineOf(INVENTORY_STOCK, 'O_NEG', 'RBC')).toEqual({
+      bankId: BANK_QUITO, bloodType: 'O_NEG', component: 'RBC', available: 1, earliestExpiry: UNIT_AVAILABLE.expiresAt, critical: true,
+    });
+    const atMinimum = stockOf(INVENTORY_UNITS, {}, INVENTORY_NOW, { defaultMinimum: 1, rules: [] });
+    expect(lineOf(atMinimum, 'O_NEG', 'RBC')).toMatchObject({ available: 1, critical: false });
+  });
+
+  it('lists a combination that ran out with 0 available, critical and no expiry, while its minimum is above 0', () => {
+    // The only A+ plasma of Espejo is reserved: nothing is available and the general minimum is 5.
+    expect(lineOf(INVENTORY_STOCK, 'A_POS', 'PLASMA')).toEqual({
+      bankId: BANK_ESPEJO, bloodType: 'A_POS', component: 'PLASMA', available: 0, earliestExpiry: null, critical: true,
+    });
+    expect(validateAgainstSchema(spec, 'StockItem', lineOf(INVENTORY_STOCK, 'A_POS', 'PLASMA'))).toEqual([]);
+  });
+
+  it('leaves out a combination that ran out when it has no minimum, and one never held with a blood type', () => {
+    const noMinimum = stockOf(INVENTORY_UNITS, {}, INVENTORY_NOW, { defaultMinimum: 0, rules: [] });
+
+    expect(noMinimum.items.map((item) => [item.bloodType, item.available, item.critical])).toEqual([['O_NEG', 1, false]]);
+    // The untyped unit of Quito is whole blood: no line of whole blood there.
+    expect(INVENTORY_STOCK.items.some((item) => item.bankId === BANK_QUITO && item.component === 'WHOLE_BLOOD')).toBe(false);
+  });
+
+  it('sorts the lines by bank, blood type and component, and filters the ones that ran out like the others', () => {
+    expect(INVENTORY_STOCK.items.map((item) => `${item.bloodType} ${item.component} ${item.available}`)).toEqual([
+      'O_NEG RBC 1', 'AB_NEG RBC 0', 'A_NEG WHOLE_BLOOD 0', 'A_POS PLASMA 0', 'B_POS PLATELETS 0', 'O_POS PLATELETS 0',
+    ]);
+    expect(stockOf(INVENTORY_UNITS, { bankId: BANK_ESPEJO, component: 'PLASMA' }).items.map((item) => `${item.bloodType} ${item.available}`)).toEqual(['A_POS 0']);
+  });
+
+  it('declares the flag as a boolean and the earliest expiry as a date-time or null', () => {
+    expect(propertiesOf('StockItem')).toMatchObject({ critical: { type: 'boolean' }, earliestExpiry: { type: ['string', 'null'], format: 'date-time' } });
+    expect(validateAgainstSchema(spec, 'StockItem', { ...INVENTORY_STOCK.items[0], critical: undefined })).not.toEqual([]);
   });
 });
 
@@ -469,7 +514,7 @@ describe('what the client models', () => {
       id: { format: 'uuid' }, donationId: { format: 'uuid' }, bankId: { format: 'uuid' }, collectedAt: { format: 'date-time' }, expiresAt: { format: 'date-time' },
       expired: { type: 'boolean' }, version: { type: 'integer' },
     });
-    expect(propertiesOf('StockItem')).toMatchObject({ available: { type: 'integer' }, earliestExpiry: { format: 'date-time' } });
+    expect(propertiesOf('StockItem')).toMatchObject({ available: { type: 'integer' }, earliestExpiry: { format: 'date-time' }, critical: { type: 'boolean' } });
     expect(propertiesOf('Thresholds')).toMatchObject({ version: { type: 'integer' }, rules: { type: 'array' } });
   });
 
