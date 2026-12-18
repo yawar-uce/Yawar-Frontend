@@ -19,7 +19,7 @@ the stylesheets of all of them, without the files the initial load already has. 
 two routes import counts for both. The total CSS is only reported: splitting it is what keeps a page light, and a limit
 on the sum would punish adding a page.
 
-| Budget | Limit | Measured 2026-12-11, before the staff points screens | With the staff points screens (YAW-238) | With the appointments (YAW-239) | With the reception of donors (YAW-240) | With the cold chain (YAW-249) | With the inventory (YAW-XXX) |
+| Budget | Limit | Measured 2026-12-11, before the staff points screens | With the staff points screens (YAW-238) | With the appointments (YAW-239) | With the reception of donors (YAW-240) | With the cold chain (YAW-249) | With the inventory (YAW-275) |
 |---|---|---|---|---|---|---|---|
 | Entry JS (`index-*.js`) | 130 kB | 110.1 kB | 110.3 kB | 110.6 kB | 110.8 kB | 111.4 kB | 112.4 kB |
 | CSS of `index.html` | 7 kB | 5.9 kB | 5.9 kB | 5.9 kB | 5.9 kB | 6.0 kB | 6.3 kB |
@@ -32,7 +32,7 @@ on the sum would punish adding a page.
 | All lazy JS together | 120 kB | 37.0 kB (20 chunks) | 49.0 kB (25 chunks) | 62.6 kB (34 chunks) | 72.6 kB (39 chunks) | 90.3 kB (45 chunks) | 114.5 kB (59 chunks) |
 | All CSS | reported only | 8.9 kB | 9.8 kB | 10.7 kB | 11.9 kB | 14.0 kB | 15.2 kB |
 
-The inventory (ms-inventory, YAW-XXX) adds five routes that share one chunk (`InventoryFrame`, 6.7 kB: the frame, the hooks, the
+The inventory (ms-inventory, YAW-275) adds five routes that share one chunk (`InventoryFrame`, 6.7 kB: the frame, the hooks, the
 texts and the failure handling), so each route stays under 19 kB of the 20 kB limit. The dialogs of the unit writes and the form
 of the thresholds are chunks of their own that only logistics staff or an administrator download, when they start a write.
 **All lazy JS together is at 114.5 kB of 120 kB**: the next staff feature will need either a higher limit or a smaller shared

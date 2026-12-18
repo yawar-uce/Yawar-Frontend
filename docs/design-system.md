@@ -951,7 +951,7 @@ Ecuador time. Four visual baselines (`cold-chain-{mobile,desktop}.png`, `cold-ch
 clock and fixed data. **Looked at:** the empty assertive region drew a red empty box (the global `[role=alert]` style), so while it
 is empty it is visually hidden but stays in the page for assistive technology.
 
-### Inventory (`/staff/stock`, `/staff/inventory`, ms-inventory, YAW-XXX)
+### Inventory (`/staff/stock`, `/staff/inventory`, ms-inventory, YAW-275)
 
 Five screens over the eight operations of `contracts/ms-inventory.openapi.yaml` (a byte-equal copy of the backend's file; the
 service is **not on the backend's `dev` yet**, see `contracts/README.md`). The logic is in `shared` (`inventory`, `inventoryAccess`,
