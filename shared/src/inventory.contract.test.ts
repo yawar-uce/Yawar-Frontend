@@ -13,15 +13,18 @@ import {
   getStockSummary,
   getThresholds,
   getUnit,
+  getUnitHistory,
   listUnits,
   quarantineUnit,
   releaseUnit,
   replaceThresholds,
   SETTABLE_UNIT_STATUSES,
   STAFF_DISCARD_REASONS,
+  STATUS_CHANGE_REASONS,
   THRESHOLD_MINIMUM_MAX,
   THRESHOLD_RULES_MAX,
   UNIT_COMPONENTS,
+  UNIT_HISTORY_PAGE_SIZE,
   UNIT_PAGE_MAX,
   UNIT_PAGE_SIZE_DEFAULT,
   UNIT_PAGE_SIZE_MAX,
@@ -37,7 +40,9 @@ import {
   type Thresholds,
   type ThresholdsRequest,
   type Unit,
+  type UnitHistoryPage,
   type UnitPage,
+  type UnitStatusChange,
 } from './inventory';
 import { INVENTORY_READ_ROLES, STOCK_ROLES, THRESHOLD_WRITE_ROLES, UNIT_WRITE_ROLES } from './inventoryAccess';
 import { toThresholdsRequest, draftOfThresholds } from './inventoryDraft';
@@ -45,6 +50,9 @@ import {
   BANK_ESPEJO,
   BANK_QUITO,
   FRIDGE_ID,
+  HISTORY_EXCURSION,
+  historyOf,
+  historyPageOf,
   INVENTORY_NOW,
   INVENTORY_PROBLEMS,
   INVENTORY_STOCK,
@@ -56,6 +64,7 @@ import {
   summaryOf,
   THRESHOLDS_EMPTY,
   UNIT_AVAILABLE,
+  UNIT_DISCARDED,
   UNIT_PAGE,
   UNIT_PAGE_EMPTY,
   UNIT_UNTYPED,
@@ -139,11 +148,12 @@ const stock = operationOf(spec, 'get', STOCK);
 const summary = operationOf(spec, 'get', SUMMARY);
 const units = operationOf(spec, 'get', UNITS);
 const unit = operationOf(spec, 'get', UNIT);
+const history = operationOf(spec, 'get', HISTORY);
 const state = operationOf(spec, 'patch', STATE);
 const release = operationOf(spec, 'post', RELEASE);
 const thresholds = operationOf(spec, 'get', THRESHOLDS);
 const replace = operationOf(spec, 'put', THRESHOLDS);
-const ALL = [stock, summary, units, unit, state, release, thresholds, replace];
+const ALL = [stock, summary, units, unit, history, state, release, thresholds, replace];
 const WRITES = [state, release, replace];
 
 /** Every member of the types the client declares, as the compiler sees them: the contract must declare exactly these. */
@@ -153,6 +163,8 @@ const MODELED = {
     fridgeId: true, reservationId: true, discardReason: true, discardNote: true, version: true,
   } satisfies Record<keyof Unit, true>,
   UnitPage: { items: true, page: true, size: true, totalItems: true, totalPages: true } satisfies Record<keyof UnitPage, true>,
+  UnitHistoryPage: { unitId: true, items: true, page: true, size: true, totalItems: true, totalPages: true } satisfies Record<keyof UnitHistoryPage, true>,
+  UnitStatusChange: { from: true, to: true, reason: true, note: true, excursionId: true, actor: true, at: true } satisfies Record<keyof UnitStatusChange, true>,
   ChangeUnitStateRequest: { status: true, reason: true, note: true } satisfies Record<keyof ChangeUnitStateRequest, true>,
   ReleaseUnitRequest: { bloodType: true, fridgeId: true } satisfies Record<keyof ReleaseUnitRequest, true>,
   Stock: { generatedAt: true, items: true } satisfies Record<keyof Stock, true>,
@@ -170,6 +182,7 @@ const MODELED = {
 /** The members a schema declares without requiring them (the nullable ones of a unit, the optional ones of a request). */
 const OPTIONAL: Readonly<Record<string, readonly string[]>> = {
   Unit: ['bloodType', 'fridgeId', 'reservationId', 'discardReason', 'discardNote'],
+  UnitStatusChange: ['from', 'reason', 'note', 'excursionId'],
   ChangeUnitStateRequest: ['reason', 'note'],
   ReleaseUnitRequest: ['bloodType', 'fridgeId'],
   ThresholdRule: ['bankId'],
@@ -180,15 +193,14 @@ describe('the snapshot', () => {
     expect(() => assertSupportedDocument(spec)).not.toThrow();
   });
 
-  it('documents exactly the eight operations the client uses, each with its operation id', () => {
-    // The history of a unit is documented too; its own tests are further down.
+  it('documents exactly the nine operations the client uses, each with its operation id', () => {
     expect(Object.keys(spec.paths ?? {}).sort()).toEqual([STOCK, SUMMARY, UNITS, UNIT, HISTORY, STATE, RELEASE, THRESHOLDS].sort());
     expect(Object.keys(spec.paths?.[THRESHOLDS] ?? {}).sort()).toEqual(['get', 'put']);
     expect(Object.keys(spec.paths?.[STATE] ?? {})).toEqual(['patch']);
     expect(Object.keys(spec.paths?.[RELEASE] ?? {})).toEqual(['post']);
-    for (const path of [STOCK, SUMMARY, UNITS, UNIT]) expect(Object.keys(spec.paths?.[path] ?? {})).toEqual(['get']);
+    for (const path of [STOCK, SUMMARY, UNITS, UNIT, HISTORY]) expect(Object.keys(spec.paths?.[path] ?? {})).toEqual(['get']);
     expect(ALL.map((operation) => operation.operationId)).toEqual([
-      'getStock', 'getStockSummary', 'listUnits', 'getUnit', 'changeUnitState', 'releaseUnit', 'getThresholds', 'replaceThresholds',
+      'getStock', 'getStockSummary', 'listUnits', 'getUnit', 'getUnitHistory', 'changeUnitState', 'releaseUnit', 'getThresholds', 'replaceThresholds',
     ]);
   });
 
@@ -197,6 +209,7 @@ describe('the snapshot', () => {
     expect(statusesOf(summary)).toEqual(['200', '400', '401', '403']);
     expect(statusesOf(units)).toEqual(['200', '400', '401', '403']);
     expect(statusesOf(unit)).toEqual(['200', '400', '401', '403', '404']);
+    expect(statusesOf(history)).toEqual(['200', '400', '401', '403', '404']);
     expect(statusesOf(state)).toEqual(['200', '400', '401', '403', '404', '409', '412', '422', '428']);
     expect(statusesOf(release)).toEqual(['200', '400', '401', '403', '404', '409', '412', '422', '428']);
     expect(statusesOf(thresholds)).toEqual(['200', '401', '403']);
@@ -209,6 +222,7 @@ describe('the snapshot', () => {
     expect(ok(stock)).toBe(schemas.Stock);
     expect(ok(summary)).toBe(schemas.StockSummary);
     expect(ok(units)).toBe(schemas.UnitPage);
+    expect(ok(history)).toBe(schemas.UnitHistoryPage);
     for (const operation of [unit, state, release]) expect(ok(operation)).toBe(schemas.Unit);
     for (const operation of [thresholds, replace]) expect(ok(operation)).toBe(schemas.Thresholds);
     for (const operation of ALL) {
@@ -230,8 +244,8 @@ describe('the snapshot', () => {
   it('names every problem code the client branches on (the last segment of `type`, never the text)', () => {
     const text = (operation: OpenApiOperation, status: string) => descriptionOf(response(operation, status));
 
-    for (const operation of [stock, summary, units, unit, state, release, replace]) expect(text(operation, '400')).toContain('`invalid-request`');
-    for (const operation of [unit, state, release]) expect(text(operation, '404')).toContain('`unit-not-found`');
+    for (const operation of [stock, summary, units, unit, history, state, release, replace]) expect(text(operation, '400')).toContain('`invalid-request`');
+    for (const operation of [unit, history, state, release]) expect(text(operation, '404')).toContain('`unit-not-found`');
     for (const operation of [state, release]) {
       expect(text(operation, '409')).toContain('`invalid-unit-transition`');
       expect(text(operation, '409')).toContain('`concurrent-change`');
@@ -265,7 +279,7 @@ describe('the roles', () => {
 
   it('lets a hospital read the aggregated stock and nothing else', () => {
     expect(rolesIn(rowOf('GET /api/v1/stock`'))).toEqual([...STOCK_ROLES].sort());
-    for (const operation of ['GET /api/v1/stock/summary', 'GET /api/v1/units`', 'GET /api/v1/units/{id}`', 'GET /api/v1/thresholds']) {
+    for (const operation of ['GET /api/v1/stock/summary', 'GET /api/v1/units`', 'GET /api/v1/units/{id}`', 'GET /api/v1/units/{id}/history', 'GET /api/v1/thresholds']) {
       expect(rolesIn(rowOf(operation)), operation).toEqual([...INVENTORY_READ_ROLES].sort());
     }
   });
@@ -292,6 +306,13 @@ describe('the enums', () => {
     expect(STAFF_DISCARD_REASONS).not.toContain('EXPIRED');
   });
 
+  it('lists the reasons of a change of state: the six of a discard, a cold-chain excursion and a manual quarantine', () => {
+    expect(propertiesOf('UnitStatusChange').reason.enum).toEqual([...STATUS_CHANGE_REASONS, null]);
+    expect(STATUS_CHANGE_REASONS).toEqual([...DISCARD_REASONS, 'COLD_CHAIN_EXCURSION', 'MANUAL']);
+    expect(propertiesOf('UnitStatusChange').from.enum).toEqual([...UNIT_STATUSES, null]);
+    expect(resolveSchema(spec, propertiesOf('UnitStatusChange').to)).toBe(schemas.UnitStatus);
+  });
+
   it('lets staff set only QUARANTINE and DISCARDED', () => {
     expect(propertiesOf('ChangeUnitStateRequest').status.enum).toEqual([...SETTABLE_UNIT_STATUSES]);
   });
@@ -313,9 +334,15 @@ describe('the parameters and the headers', () => {
     expect(UNIT_PAGE_SIZE_DEFAULT).toBe(20);
   });
 
+  it('pages the history of a unit from 0, 1 to 50 changes per page and 50 by default', () => {
+    expect(parameter(history, 'query', 'page').schema).toMatchObject({ type: 'integer', minimum: 0, maximum: UNIT_PAGE_MAX, default: 0 });
+    expect(parameter(history, 'query', 'size').schema).toMatchObject({ type: 'integer', minimum: 1, maximum: UNIT_HISTORY_PAGE_SIZE, default: UNIT_HISTORY_PAGE_SIZE });
+    expect(parametersOf(history).map((entry) => entry.name).sort()).toEqual(['id', 'page', 'size']);
+  });
+
   it('takes the bank as an optional uuid in the stock, the summary and the units, and the unit as a uuid in the path', () => {
     for (const operation of [stock, summary, units]) expect(parameter(operation, 'query', 'bankId')).toMatchObject({ required: false, schema: { format: 'uuid' } });
-    for (const operation of [unit, state, release]) expect(parameter(operation, 'path', 'id')).toMatchObject({ required: true, schema: { format: 'uuid' } });
+    for (const operation of [unit, history, state, release]) expect(parameter(operation, 'path', 'id')).toMatchObject({ required: true, schema: { format: 'uuid' } });
     expect(parametersOf(summary).map((entry) => entry.name)).toEqual(['bankId']);
     expect(parametersOf(stock).map((entry) => entry.name).sort()).toEqual(['bankId', 'bloodType', 'component']);
     expect(parametersOf(units).map((entry) => entry.name).sort()).toEqual(['bankId', 'bloodType', 'component', 'expiringWithinDays', 'page', 'size', 'status']);
@@ -323,14 +350,14 @@ describe('the parameters and the headers', () => {
 
   it('requires If-Match on the three writes and on no read', () => {
     for (const operation of WRITES) expect(parameter(operation, 'header', 'If-Match')).toMatchObject({ required: true, schema: { type: 'string' } });
-    for (const operation of [stock, summary, units, unit, thresholds]) expect(parametersOf(operation).some((entry) => entry.in === 'header')).toBe(false);
+    for (const operation of [stock, summary, units, unit, history, thresholds]) expect(parametersOf(operation).some((entry) => entry.in === 'header')).toBe(false);
   });
 
   it('answers an ETag with the unit, with the thresholds and with every write, and with nothing else', () => {
     const headers = (operation: OpenApiOperation) => Object.keys(response(operation, '200').headers ?? {});
 
     for (const operation of [unit, state, release, thresholds, replace]) expect(headers(operation), operation.operationId).toEqual(['ETag']);
-    for (const operation of [stock, summary, units]) expect(headers(operation), operation.operationId).toEqual([]);
+    for (const operation of [stock, summary, units, history]) expect(headers(operation), operation.operationId).toEqual([]);
     expect(components.headers?.ETag?.schema).toMatchObject({ type: 'string' });
   });
 
@@ -366,9 +393,14 @@ describe('the requests the client builds', () => {
     await listUnits(api, { bloodType: 'A_POS', component: 'PLASMA', status: 'RESERVED', bankId: BANK_QUITO, expiringWithinDays: 7, page: 1, size: 20 });
     await getUnit(api, UNIT_AVAILABLE.id);
     await getThresholds(api);
+    await getUnitHistory(api, UNIT_AVAILABLE.id, { page: 1, size: 10 });
 
     const urls = request.mock.calls.map(([path]) => new URL(path, 'http://gateway'));
-    expect(urls.map((url) => url.pathname)).toEqual([STOCK, SUMMARY, UNITS, UNIT.replace('{id}', UNIT_AVAILABLE.id), THRESHOLDS]);
+    expect(urls.map((url) => url.pathname)).toEqual([
+      STOCK, SUMMARY, UNITS, UNIT.replace('{id}', UNIT_AVAILABLE.id), THRESHOLDS, HISTORY.replace('{id}', UNIT_AVAILABLE.id),
+    ]);
+    for (const name of ['page', 'size']) check(urls[5], history, name);
+    expect([...urls[5].searchParams.keys()]).toEqual(['page', 'size']);
     for (const name of ['bankId', 'bloodType', 'component']) check(urls[0], stock, name);
     check(urls[1], summary, 'bankId');
     for (const name of [...urls[2].searchParams.keys()]) check(urls[2], units, name);
@@ -432,6 +464,10 @@ describe('the fixtures satisfy the contract', () => {
     ['a second page of two', 'UnitPage', unitPageOf(INVENTORY_UNITS, 1, 2)],
     ['the units in quarantine', 'UnitPage', unitPageOf(INVENTORY_UNITS, 0, 20, { status: 'QUARANTINE' })],
     ['the units that expire within 7 days', 'UnitPage', unitPageOf(INVENTORY_UNITS, 0, 20, { expiringWithinDays: 7 })],
+    ['the history of a discarded unit', 'UnitHistoryPage', historyPageOf(UNIT_DISCARDED.id, historyOf(UNIT_DISCARDED))],
+    ['the history of a unit an excursion discarded', 'UnitHistoryPage', historyPageOf(UNIT_AVAILABLE.id, HISTORY_EXCURSION)],
+    ['a second page of the history, of two', 'UnitHistoryPage', historyPageOf(UNIT_AVAILABLE.id, HISTORY_EXCURSION, 1, 2)],
+    ['an empty history', 'UnitHistoryPage', historyPageOf(UNIT_AVAILABLE.id, [])],
     ['INVENTORY_THRESHOLDS', 'Thresholds', INVENTORY_THRESHOLDS],
     ['THRESHOLDS_EMPTY', 'Thresholds', THRESHOLDS_EMPTY],
     ...INVENTORY_PROBLEMS.map(([label, payload]) => [label, 'Problem', payload] as [string, string, unknown]),
@@ -501,6 +537,44 @@ describe('the lines of the stock', () => {
   it('declares the flag as a boolean and the earliest expiry as a date-time or null', () => {
     expect(propertiesOf('StockItem')).toMatchObject({ critical: { type: 'boolean' }, earliestExpiry: { type: ['string', 'null'], format: 'date-time' } });
     expect(validateAgainstSchema(spec, 'StockItem', { ...INVENTORY_STOCK.items[0], critical: undefined })).not.toEqual([]);
+  });
+});
+
+describe('the history of a unit', () => {
+  it.each(INVENTORY_UNITS.map((entry) => [`${entry.status} ${entry.bloodType ?? 'untyped'}`, entry] as const))('the history of the unit «%s» is valid, oldest first, and ends in its status', (_label, entry) => {
+    const changes = historyOf(entry);
+
+    expect(validateAgainstSchema(spec, 'UnitHistoryPage', historyPageOf(entry.id, changes))).toEqual([]);
+    expect(changes[0]).toMatchObject({ from: null, to: 'QUARANTINE', actor: 'system', at: entry.collectedAt });
+    expect(changes.at(-1)?.to).toBe(entry.status);
+    const instants = changes.map((change) => Date.parse(change.at));
+    expect(instants).toEqual([...instants].sort((a, b) => a - b));
+    // Every change starts where the one before ended.
+    changes.slice(1).forEach((change, index) => expect(change.from).toBe(changes[index].to));
+  });
+
+  it('carries the reason and the note of a discard, and the excursion that quarantined and discarded a unit', () => {
+    expect(historyOf(UNIT_DISCARDED).at(-1)).toMatchObject({ to: 'DISCARDED', reason: 'DAMAGED', note: UNIT_DISCARDED.discardNote });
+    expect(HISTORY_EXCURSION.map((change) => [change.to, change.reason, change.actor === 'system', change.excursionId !== null])).toEqual([
+      ['QUARANTINE', null, true, false],
+      ['AVAILABLE', null, false, false],
+      ['QUARANTINE', 'COLD_CHAIN_EXCURSION', true, true],
+      ['DISCARDED', 'COLD_CHAIN_BREACH', true, true],
+    ]);
+  });
+
+  it('pages the changes as the API does: the page asked for, the size and the totals', () => {
+    expect(historyPageOf(UNIT_AVAILABLE.id, HISTORY_EXCURSION, 1, 3)).toEqual({
+      unitId: UNIT_AVAILABLE.id, items: [HISTORY_EXCURSION[3]], page: 1, size: 3, totalItems: 4, totalPages: 2,
+    });
+  });
+
+  it('refuses a reason and a status the contract does not list, and an actor that is missing', () => {
+    const [first] = HISTORY_EXCURSION;
+
+    expect(validateAgainstSchema(spec, 'UnitStatusChange', { ...first, reason: 'LOST' })).toEqual([expect.stringContaining('$.reason')]);
+    expect(validateAgainstSchema(spec, 'UnitStatusChange', { ...first, to: 'EXPIRED' })).toEqual([expect.stringContaining('$.to')]);
+    expect(validateAgainstSchema(spec, 'UnitStatusChange', { ...first, actor: undefined })).toEqual(['$.actor: required but missing']);
   });
 });
 
