@@ -51,6 +51,31 @@ describe('HospitalStock', () => {
     expect(screen.getAllByRole('region')).toHaveLength(2);
   });
 
+  it('marks a line below its minimum with «Stock crítico», an icon and the words, and leaves one at its minimum unmarked', async () => {
+    // Two O- units where the minimum is 3; one A+ unit where it is 1.
+    open({ units: UNITS, thresholds: { defaultMinimum: 1, rules: [{ bankId: null, bloodType: 'O_NEG', minimum: 3 }], version: 1 } });
+
+    const negative = await screen.findByRole('region', { name: 'Tipo O-' });
+    const mark = within(negative).getByText('Stock crítico');
+    // Never colour alone: a decorative icon next to the words.
+    expect(mark.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+    expect(within(screen.getByRole('region', { name: 'Tipo A+' })).queryByText('Stock crítico')).toBeNull();
+  });
+
+  it('shows a line that ran out as «Agotado», critical and with no expiry date', async () => {
+    // The only A+ plasma of Espejo is reserved: the service lists the line with 0 available and a null earliest expiry.
+    open();
+
+    const card = await screen.findByRole('region', { name: 'Tipo A+' });
+    const line = (await within(card).findByText('Plasma · Hospital Eugenio Espejo')).closest('li') as HTMLElement;
+    expect(within(line).getByText('Agotado')).toBeDefined();
+    expect(within(line).getByText('Stock crítico')).toBeDefined();
+    expect(within(line).queryByText(/caduca/i)).toBeNull();
+    expect(screen.queryByText(/1969|Invalid|null/)).toBeNull();
+    // The lines that ran out add nothing to the count.
+    expect(screen.getByRole('status').textContent).toBe('1 unidad disponible con estos filtros.');
+  });
+
   it('reads only the aggregated stock: no unit is requested and no link leads to one', async () => {
     const { requests } = open({ units: UNITS });
     await screen.findByRole('region', { name: 'Tipo O-' });
