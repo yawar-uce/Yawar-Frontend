@@ -104,3 +104,18 @@ export function rangeText(page: number, size: number, shown: number, total: numb
   const first = page * size + 1;
   return `Mostrando ${first}–${first + shown - 1} de ${total === 1 ? '1 unidad' : `${total} unidades`}`;
 }
+
+export const NOTE_READ_ONLY = 'Tu rol solo permite consultar: no puedes cambiar el estado de las unidades.';
+export const NO_ACTIONS = 'Esta unidad ya no admite cambios de estado.';
+export const EXPIRED_NOT_RELEASABLE = 'Una unidad caducada no se puede liberar.';
+
+export type UnitAction = 'release' | 'quarantine' | 'discard';
+
+/** The actions in the order the screen offers them. */
+export const UNIT_ACTIONS: readonly UnitAction[] = ['release', 'quarantine', 'discard'];
+
+export const ACTION_LABEL: Readonly<Record<UnitAction, string>> = {
+  release: 'Liberar unidad',
+  quarantine: 'Poner en cuarentena',
+  discard: 'Descartar unidad',
+};

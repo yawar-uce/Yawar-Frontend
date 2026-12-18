@@ -1,10 +1,11 @@
-import { bankText, bloodTypeText, discardReasonText, expiryLevel, formatUnitDateTime, shortId, unitComponentText } from '@yawar/shared/inventoryView';
+import { canWriteUnits } from '@yawar/shared/inventoryAccess';
+import { bankText, bloodTypeText, discardReasonText, expiryLevel, formatUnitDateTime, shortId, unitActionsOf, unitComponentText } from '@yawar/shared/inventoryView';
 import { useParams } from 'react-router';
-import { Alert } from '../ui';
+import { Alert, Button } from '../ui';
 import { InventoryFrame, ReadError } from './inventory/InventoryFrame';
-import { NOTE_TIME, TITLE_UNIT, unitPath, UNITS_PATH } from './inventory/inventoryText';
+import { ACTION_LABEL, EXPIRED_NOT_RELEASABLE, NO_ACTIONS, NOTE_READ_ONLY, NOTE_TIME, TITLE_UNIT, UNIT_ACTIONS, unitPath, UNITS_PATH } from './inventory/inventoryText';
 import { Expiry, StatusBadge } from './inventory/UnitBits';
-import { asOfOf, useBankNames, useInventoryCache, useReadFailure, useUnit } from './inventory/useInventory';
+import { asOfOf, useBankNames, useInventoryCache, useReadFailure, useRoles, useUnit } from './inventory/useInventory';
 
 /**
  * «Detalle de unidad» (GET /units/{id}) for logistics, administration and audit: the data of one unit, its status and its
@@ -20,6 +21,9 @@ export function StaffUnitDetail() {
   const now = asOfOf(query.data, query.dataUpdatedAt);
   const loading = query.isPending;
   const level = unit ? expiryLevel(unit, now) : 'ok';
+  const canWrite = canWriteUnits(useRoles());
+  const allowed = unit ? unitActionsOf(unit) : undefined;
+  const offered = allowed ? UNIT_ACTIONS.filter((action) => allowed[action]) : [];
 
   return (
     <InventoryFrame
@@ -116,6 +120,23 @@ export function StaffUnitDetail() {
               </div>
             )}
           </dl>
+
+          {canWrite ? (
+            <section className="inv-section" aria-labelledby="inv-actions">
+              <h2 id="inv-actions">Acciones</h2>
+              {offered.length === 0 && <p>{NO_ACTIONS}</p>}
+              {unit.status === 'QUARANTINE' && unit.expired && <p>{EXPIRED_NOT_RELEASABLE}</p>}
+              <div className="donor-actions">
+                {offered.map((action) => (
+                  <Button key={action} variant={action === 'release' ? 'primary' : action === 'discard' ? 'danger' : 'secondary'}>
+                    {ACTION_LABEL[action]}
+                  </Button>
+                ))}
+              </div>
+            </section>
+          ) : (
+            <p className="donor-note">{NOTE_READ_ONLY}</p>
+          )}
         </>
       )}
     </InventoryFrame>

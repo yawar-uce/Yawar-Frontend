@@ -4,6 +4,7 @@ import { getStock, getStockSummary, getUnit, listUnits, UNIT_PAGE_SIZE_DEFAULT, 
 import { inventoryFailure, type InventoryFailure } from '@yawar/shared/inventoryFailure';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useApi } from '../../api/context';
+import { useAuth } from '../../auth/context';
 import { READ_RETRY } from '../readRetry';
 import { usePointCatalog } from '../usePointCatalog';
 import { INVENTORY_QUERY_KEY, INVENTORY_STALE_TIME_MS, unitQueryKey, type UnitFilterValues } from './inventoryText';
@@ -13,6 +14,12 @@ import { INVENTORY_QUERY_KEY, INVENTORY_STALE_TIME_MS, unitQueryKey, type UnitFi
  * foreground (the default of the query client, once the data is older than INVENTORY_STALE_TIME_MS) and on «Actualizar».
  */
 const READ = { staleTime: INVENTORY_STALE_TIME_MS, ...READ_RETRY } as const;
+
+/** The roles of the signed-in account ([] while there is none). */
+export function useRoles(): readonly string[] {
+  const { state } = useAuth();
+  return state.status === 'authenticated' ? state.session.roles : [];
+}
 
 export interface StockFilterValues {
   bankId?: string;

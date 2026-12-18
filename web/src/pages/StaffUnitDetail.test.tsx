@@ -128,3 +128,54 @@ describe('StaffUnitDetail: reading a unit', () => {
     await waitFor(() => expect(value('Estado').textContent).toBe('Reservada'));
   });
 });
+
+/** The names of the buttons of the actions section (the ones that write). */
+const actionButtons = () => within(screen.getByRole('region', { name: 'Acciones' })).queryAllByRole('button').map((button) => button.textContent);
+
+describe('StaffUnitDetail: who may change a unit', () => {
+  it('offers logistics to quarantine or discard an available unit, not to release it', async () => {
+    open(UNIT_AVAILABLE);
+    await ready(UNIT_AVAILABLE);
+
+    expect(actionButtons()).toEqual(['Poner en cuarentena', 'Descartar unidad']);
+  });
+
+  it('offers logistics to release or discard a unit in quarantine', async () => {
+    open(UNIT_UNTYPED);
+    await ready(UNIT_UNTYPED);
+
+    expect(actionButtons()).toEqual(['Liberar unidad', 'Descartar unidad']);
+  });
+
+  it('does not offer to release a unit in quarantine that is past its expiry', async () => {
+    open(UNIT_EXPIRED, { units: [{ ...UNIT_EXPIRED, status: 'QUARANTINE' }] });
+    await ready(UNIT_EXPIRED);
+
+    expect(actionButtons()).toEqual(['Descartar unidad']);
+    expect(screen.getByText('Una unidad caducada no se puede liberar.')).toBeDefined();
+  });
+
+  it('offers nothing for a unit that left the stock, and says why', async () => {
+    open(UNIT_DISCARDED);
+    await ready(UNIT_DISCARDED);
+
+    expect(actionButtons()).toEqual([]);
+    expect(screen.getByText('Esta unidad ya no admite cambios de estado.')).toBeDefined();
+  });
+
+  it.each([['administrator'], ['auditor']] as const)('hides every write from %s and says the role only reads', async (role) => {
+    open(UNIT_UNTYPED, {}, [role]);
+    await ready(UNIT_UNTYPED);
+
+    expect(screen.queryByRole('region', { name: 'Acciones' })).toBeNull();
+    expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual(['Actualizar']);
+    expect(screen.getByText('Tu rol solo permite consultar: no puedes cambiar el estado de las unidades.')).toBeDefined();
+  });
+
+  it('shows the actions to an account that is both auditor and logistics', async () => {
+    open(UNIT_AVAILABLE, {}, ['auditor', 'logistics']);
+    await ready(UNIT_AVAILABLE);
+
+    expect(actionButtons()).toEqual(['Poner en cuarentena', 'Descartar unidad']);
+  });
+});
