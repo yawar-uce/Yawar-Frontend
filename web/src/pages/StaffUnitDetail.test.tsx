@@ -1,6 +1,7 @@
 import type { Role } from '@yawar/shared';
 import type { Unit } from '@yawar/shared/inventory';
-import { INVENTORY_NOW, UNIT_AVAILABLE, UNIT_DISCARDED, UNIT_EXPIRED, UNIT_RESERVED, UNIT_UNTYPED } from '@yawar/shared/testing/inventory';
+import { FRIDGE_RED } from '@yawar/shared/testing/coldChain';
+import { INVENTORY_NOW, UNIT_AVAILABLE, UNIT_DISCARDED, UNIT_EXPIRED, UNIT_QUARANTINE_TYPED, UNIT_RESERVED, UNIT_UNTYPED } from '@yawar/shared/testing/inventory';
 import { createInventoryBackend, gateway, type Serve } from '@yawar/shared/testing/inventoryBackend';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -330,5 +331,73 @@ describe('StaffUnitDetail: discard', () => {
 
     await screen.findByText('Unidad descartada.');
     expect(writes().map((write) => write.ifMatch)).toEqual(['"3"', '"4"']);
+  });
+});
+
+describe('StaffUnitDetail: release', () => {
+  const openRelease = async (unit: Unit, serve: Serve = {}) => {
+    const backend = open(unit, serve);
+    await ready(unit);
+    pressAction('Liberar unidad');
+    return { ...backend, box: await dialog() };
+  };
+
+  it('asks for the blood type of a unit that has none, and offers the fridges of the cold chain', async () => {
+    const { box } = await openRelease(UNIT_UNTYPED);
+
+    const type = within(box).getByLabelText(/^Tipo de sangre/);
+    expect(type.hasAttribute('required')).toBe(true);
+    expect(within(type).getAllByRole('option').map((option) => option.textContent)).toEqual(['Elige el tipo de sangre', 'O-', 'O+', 'A-', 'A+', 'B-', 'B+', 'AB-', 'AB+']);
+    expect(await within(box).findByRole('option', { name: FRIDGE_RED.label })).toBeDefined();
+    expect(within(box).getByText('La unidad saldrá de cuarentena y contará como disponible.')).toBeDefined();
+  });
+
+  it('requires the blood type the first time: without it nothing is sent', async () => {
+    const { box, writes } = await openRelease(UNIT_UNTYPED);
+
+    confirmIn(box, 'Liberar unidad');
+
+    expect(await within(box).findByText('Confirma el tipo de sangre: la unidad aún no lo tiene.')).toBeDefined();
+    expect(writes()).toEqual([]);
+  });
+
+  it('sends the blood type and the fridge with If-Match, then shows the unit available and typed', async () => {
+    const { box, writes } = await openRelease(UNIT_UNTYPED);
+    await within(box).findByRole('option', { name: FRIDGE_RED.label });
+    fireEvent.change(within(box).getByLabelText(/^Tipo de sangre/), { target: { value: 'O_NEG' } });
+    fireEvent.change(within(box).getByLabelText('Refrigerador'), { target: { value: FRIDGE_RED.id } });
+
+    confirmIn(box, 'Liberar unidad');
+
+    expect(await screen.findByText('Unidad liberada: ya está disponible.')).toBeDefined();
+    expect(writes()).toEqual([
+      expect.objectContaining({ method: 'POST', path: `/api/v1/units/${UNIT_UNTYPED.id}/release`, body: { bloodType: 'O_NEG', fridgeId: FRIDGE_RED.id }, ifMatch: '"1"' }),
+    ]);
+    expect(value('Estado').textContent).toBe('Disponible');
+    expect(value('Tipo de sangre').textContent).toBe('O-');
+    expect(actionButtons()).toEqual(['Poner en cuarentena', 'Descartar unidad']);
+  });
+
+  it('sends {} for a unit that already has its blood type when nothing is changed', async () => {
+    const { box, writes } = await openRelease(UNIT_QUARANTINE_TYPED);
+
+    expect(within(box).getByLabelText(/^Tipo de sangre/).hasAttribute('required')).toBe(false);
+    expect(within(box).getByText('Tipo actual: B+. Déjalo así para mantenerlo.')).toBeDefined();
+    confirmIn(box, 'Liberar unidad');
+
+    await screen.findByText('Unidad liberada: ya está disponible.');
+    expect(writes()[0]).toMatchObject({ method: 'POST', body: {}, ifMatch: '"2"' });
+    expect(value('Tipo de sangre').textContent).toBe('B+');
+  });
+
+  it('still releases when the fridges cannot be read: the fridge is optional', async () => {
+    const { box, writes } = await openRelease(UNIT_UNTYPED, { intercept: (sent) => (sent.path === '/api/v1/fridges' ? gateway(403) : undefined) });
+
+    expect(await within(box).findByText('No pudimos leer los refrigeradores. Puedes liberar la unidad sin indicar uno.')).toBeDefined();
+    fireEvent.change(within(box).getByLabelText(/^Tipo de sangre/), { target: { value: 'A_POS' } });
+    confirmIn(box, 'Liberar unidad');
+
+    await screen.findByText('Unidad liberada: ya está disponible.');
+    expect(writes()[0].body).toEqual({ bloodType: 'A_POS' });
   });
 });
