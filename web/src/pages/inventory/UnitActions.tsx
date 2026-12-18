@@ -15,13 +15,20 @@ import {
   type ReleaseDraft,
   type ReleaseErrors,
 } from '@yawar/shared/inventoryDraft';
-import { inventoryFailure, inventoryFailureText, needsReload, type InventoryFailure } from '@yawar/shared/inventoryFailure';
+import { inventoryFailure, inventoryFailureText, logClientBug, needsReload, type InventoryFailure } from '@yawar/shared/inventoryFailure';
 import { bloodTypeText, shortId, staffDiscardReasonOptions, unitActionsOf } from '@yawar/shared/inventoryView';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useApi } from '../../api/context';
 import { Alert, Button, Modal, Select, TextInput } from '../../ui';
 import { READ_RETRY } from '../readRetry';
 import { ACTION_DESCRIPTION, ACTION_LABEL, ACTION_PENDING_LABEL, BLOOD_TYPE_OPTIONS, type UnitAction } from './inventoryText';
+
+/** How each write is named in the log of a client bug (428: the request went without If-Match). */
+const OPERATION: Readonly<Record<UnitAction, string>> = {
+  release: 'POST /units/{id}/release',
+  quarantine: 'PATCH /units/{id}/state (QUARANTINE)',
+  discard: 'PATCH /units/{id}/state (DISCARDED)',
+};
 
 const REASON_OPTIONS = staffDiscardReasonOptions(STAFF_DISCARD_REASONS);
 
@@ -106,6 +113,7 @@ export function UnitActionDialog({ action, response, onClose, onDone, onReload, 
       onDone(action, await send());
     } catch (error) {
       const failed = inventoryFailure(error, { write: true });
+      logClientBug(failed, OPERATION[action]);
       if (needsReload(failed)) {
         const fresh = await onReload();
         if (fresh && !unitActionsOf(fresh)[action]) {

@@ -3,7 +3,9 @@ import type { Unit } from '@yawar/shared/inventory';
 import { FRIDGE_RED } from '@yawar/shared/testing/coldChain';
 import {
   INVENTORY_NOW,
+  PROBLEM_IF_MATCH_REQUIRED_UNIT,
   PROBLEM_INVALID_TRANSITION,
+  PROBLEM_INVENTORY_CONCURRENT_CHANGE,
   PROBLEM_UNIT_EXPIRED,
   UNIT_AVAILABLE, UNIT_DISCARDED, UNIT_EXPIRED, UNIT_QUARANTINE_TYPED, UNIT_RESERVED,
   UNIT_UNTYPED,
@@ -540,5 +542,89 @@ describe('StaffUnitDetail: null or missing fields never break the screen', () =>
 
     await screen.findByText('Unidad puesta en cuarentena.');
     expect(writes()[0].ifMatch).toBe('"3"');
+  });
+});
+
+describe('StaffUnitDetail: concurrency', () => {
+  const unitReads = (requests: () => string[]) => requests().filter((line) => line === `GET /units/${UNIT_AVAILABLE.id}`).length;
+
+  it('after a 412 says «La unidad cambió, se recargaron los datos.», reads the unit again and lets the action be repeated with the new ETag', async () => {
+    const backend = open(UNIT_AVAILABLE);
+    await ready(UNIT_AVAILABLE);
+    pressAction('Poner en cuarentena');
+    const box = await dialog();
+    // Somebody else moved the unit to another fridge: its version is 4 now, the screen still holds "3".
+    backend.change(UNIT_AVAILABLE.id, { fridgeId: null });
+
+    confirmIn(box, 'Poner en cuarentena');
+
+    const alert = await within(box).findByRole('alert');
+    expect(within(alert).getByText('La unidad cambió, se recargaron los datos.')).toBeDefined();
+    expect(unitReads(backend.requests)).toBe(2);
+    expect(value('Refrigerador').textContent).toBe('Sin asignar');
+    expect(value('Estado').textContent).toBe('Disponible');
+
+    confirmIn(box, 'Poner en cuarentena');
+
+    await screen.findByText('Unidad puesta en cuarentena.');
+    expect(backend.writes().map((write) => write.ifMatch)).toEqual(['"3"', '"4"']);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('after a 412 closes the dialog and says so on the page when the fresh unit no longer admits the action', async () => {
+    const backend = open(UNIT_AVAILABLE);
+    await ready(UNIT_AVAILABLE);
+    pressAction('Poner en cuarentena');
+    const box = await dialog();
+    backend.change(UNIT_AVAILABLE.id, { status: 'DISCARDED', discardReason: 'DAMAGED' });
+
+    confirmIn(box, 'Poner en cuarentena');
+
+    const alert = await screen.findByRole('alert');
+    expect(within(alert).getByText('La unidad cambió, se recargaron los datos.')).toBeDefined();
+    expect(within(alert).getByText(/La acción ya no está disponible para esta unidad\./)).toBeDefined();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(value('Estado').textContent).toBe('Descartada');
+    expect(backend.writes()).toHaveLength(1);
+  });
+
+  it('after a 409 concurrent-change shows the text of the service and repeats the same request, without reading again', async () => {
+    let first = true;
+    const backend = open(UNIT_AVAILABLE, {
+      intercept: (sent) => {
+        if (sent.method === 'GET' || !first) return undefined;
+        first = false;
+        return problem(PROBLEM_INVENTORY_CONCURRENT_CHANGE);
+      },
+    });
+    await ready(UNIT_AVAILABLE);
+    pressAction('Poner en cuarentena');
+    const box = await dialog();
+
+    confirmIn(box, 'Poner en cuarentena');
+    const alert = await within(box).findByRole('alert');
+    expect(within(alert).getByText('Cambio simultáneo')).toBeDefined();
+    expect(within(alert).getByText('No se guardó nada. Repite la solicitud.')).toBeDefined();
+    confirmIn(box, 'Poner en cuarentena');
+
+    await screen.findByText('Unidad puesta en cuarentena.');
+    expect(backend.writes().map((write) => write.ifMatch)).toEqual(['"3"', '"3"']);
+    expect(unitReads(backend.requests)).toBe(1);
+  });
+
+  it('treats a 428 as a bug of the client: it is logged for developers and the person gets a plain text', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    open(UNIT_AVAILABLE, rejectWrites(() => problem(PROBLEM_IF_MATCH_REQUIRED_UNIT)));
+    await ready(UNIT_AVAILABLE);
+    pressAction('Poner en cuarentena');
+    const box = await dialog();
+
+    confirmIn(box, 'Poner en cuarentena');
+
+    const alert = await within(box).findByRole('alert');
+    expect(within(alert).getByText('No pudimos enviar la solicitud.')).toBeDefined();
+    expect(within(alert).queryByText(/If-Match|versión/)).toBeNull();
+    expect(log).toHaveBeenCalledWith('[inventory] client bug in PATCH /units/{id}/state (QUARANTINE): status 428, code if-match-required');
+    log.mockRestore();
   });
 });
