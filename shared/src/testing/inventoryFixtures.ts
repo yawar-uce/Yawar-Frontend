@@ -1,6 +1,7 @@
 import type { ProblemDetail } from '../api';
 import {
   BLOOD_TYPES,
+  UNIT_COMPONENTS,
   type BloodType,
   type CriticalStock,
   type Stock,
@@ -179,23 +180,6 @@ export function unitPageOf(units: readonly Unit[], page = 0, size = 20, filters:
 export const UNIT_PAGE: UnitPage = unitPageOf(INVENTORY_UNITS);
 export const UNIT_PAGE_EMPTY: UnitPage = { items: [], page: 0, size: 20, totalItems: 0, totalPages: 0 };
 
-/** The aggregated stock of some units: AVAILABLE, not expired, with a blood type; a combination without stock is absent. */
-export function stockOf(units: readonly Unit[], filters: Pick<UnitFilters, 'bankId' | 'bloodType' | 'component'> = {}, now: string = INVENTORY_NOW): Stock {
-  const lines = new Map<string, StockItem>();
-  for (const entry of filterUnits(units, { ...filters, status: 'AVAILABLE' }, now)) {
-    if (entry.expired || !entry.bloodType) continue;
-    const key = `${entry.bankId}|${entry.bloodType}|${entry.component}`;
-    const line = lines.get(key);
-    if (line) {
-      line.available += 1;
-      if (Date.parse(entry.expiresAt) < Date.parse(line.earliestExpiry)) line.earliestExpiry = entry.expiresAt;
-    } else {
-      lines.set(key, { bankId: entry.bankId, bloodType: entry.bloodType, component: entry.component, available: 1, earliestExpiry: entry.expiresAt });
-    }
-  }
-  return { generatedAt: now, items: [...lines.values()] };
-}
-
 export const INVENTORY_THRESHOLDS: Thresholds = {
   defaultMinimum: 5,
   rules: [
@@ -215,17 +199,52 @@ export function minimumFor(thresholds: Pick<Thresholds, 'defaultMinimum' | 'rule
 }
 
 /**
- * The summary of some units. `critical` is a simplification of the fixtures: the lines of the stock that are below their
- * minimum (the service also knows the combinations with no unit at all).
+ * The aggregated stock of some units, as the service answers it: one line per bank, blood type and component with AVAILABLE
+ * units that have not expired, plus a line with `available` 0 and no expiry for every combination that ran out (the units held
+ * a typed unit of it and none is available) while its minimum is above 0. `critical` is «below the minimum of its bank and blood
+ * type». Sorted by bank, blood type and component.
+ */
+export function stockOf(
+  units: readonly Unit[],
+  filters: Pick<UnitFilters, 'bankId' | 'bloodType' | 'component'> = {},
+  now: string = INVENTORY_NOW,
+  thresholds: Pick<Thresholds, 'defaultMinimum' | 'rules'> = INVENTORY_THRESHOLDS,
+): Stock {
+  const lines = new Map<string, StockItem>();
+  for (const entry of filterUnits(units, filters, now)) {
+    if (!entry.bloodType) continue;
+    const key = `${entry.bankId}|${entry.bloodType}|${entry.component}`;
+    const line = lines.get(key) ?? { bankId: entry.bankId, bloodType: entry.bloodType, component: entry.component, available: 0, earliestExpiry: null, critical: false };
+    lines.set(key, line);
+    if (entry.status !== 'AVAILABLE' || entry.expired) continue;
+    line.available += 1;
+    if (line.earliestExpiry === null || Date.parse(entry.expiresAt) < Date.parse(line.earliestExpiry)) line.earliestExpiry = entry.expiresAt;
+  }
+  const items = [...lines.values()]
+    .map((line) => ({ line, minimum: minimumFor(thresholds, line.bankId, line.bloodType) }))
+    .filter(({ line, minimum }) => line.available > 0 || minimum > 0)
+    .map(({ line, minimum }) => ({ ...line, critical: line.available < minimum }))
+    .sort(
+      (a, b) =>
+        a.bankId.localeCompare(b.bankId) ||
+        BLOOD_TYPES.indexOf(a.bloodType) - BLOOD_TYPES.indexOf(b.bloodType) ||
+        UNIT_COMPONENTS.indexOf(a.component) - UNIT_COMPONENTS.indexOf(b.component),
+    );
+  return { generatedAt: now, items };
+}
+
+/**
+ * The summary of some units. `critical` is a simplification of the fixtures: the lines of the stock that still have units and
+ * are below their minimum.
  */
 export function summaryOf(units: readonly Unit[], thresholds: Pick<Thresholds, 'defaultMinimum' | 'rules'> = INVENTORY_THRESHOLDS, bankId?: string, now: string = INVENTORY_NOW): StockSummary {
   const scoped = bankId === undefined ? units : units.filter((entry) => entry.bankId === bankId);
-  const stock = stockOf(scoped, {}, now);
+  const stock = stockOf(scoped, {}, now, thresholds);
   const count = (status: UnitStatus) => scoped.filter((entry) => entry.status === status).length;
   const soonLimit = Date.parse(now) + 7 * 86_400_000;
   const available = scoped.filter((entry) => entry.status === 'AVAILABLE' && !entry.expired);
   const critical: CriticalStock[] = stock.items
-    .filter((line) => line.available < minimumFor(thresholds, line.bankId, line.bloodType))
+    .filter((line) => line.critical && line.available > 0)
     .map(({ bankId: bank, bloodType, component }) => ({ bankId: bank, bloodType, component }));
   return {
     generatedAt: now,

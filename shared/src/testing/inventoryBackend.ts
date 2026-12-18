@@ -69,7 +69,7 @@ export function createInventoryBackend(serve: Serve = {}) {
     const all = [...units.values()];
     if (request.path === '/api/v1/donation-points') return json(POINTS_PAGE_ONLY);
     if (request.path === '/api/v1/fridges') return json(fridgePageOf(COLD_FRIDGES, 0, 50));
-    if (request.path === '/api/v1/stock') return json(stockOf(all, filtersOfQuery(url.searchParams)));
+    if (request.path === '/api/v1/stock') return json(stockOf(all, filtersOfQuery(url.searchParams), undefined, thresholds));
     if (request.path === '/api/v1/stock/summary') return json(summaryOf(all, thresholds, url.searchParams.get('bankId') ?? undefined));
     if (request.path === '/api/v1/units') return json(unitPageOf(all, Number(url.searchParams.get('page')), Number(url.searchParams.get('size')), filtersOfQuery(url.searchParams)));
     if (request.path === '/api/v1/thresholds') {

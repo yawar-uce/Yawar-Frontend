@@ -80,11 +80,16 @@ export interface StockItem {
   component: UnitComponent;
   /** AVAILABLE units that have not expired. */
   available: number;
-  /** Expiry of the available unit that expires first (UTC). */
-  earliestExpiry: string;
+  /** Expiry of the available unit that expires first (UTC); null when `available` is 0. */
+  earliestExpiry: string | null;
+  /** True when `available` is below the minimum of its bank and blood type: the server decides it. A line with 0 is always critical. */
+  critical: boolean;
 }
 
-/** The aggregated stock (schema Stock). A combination without stock is absent from `items`. */
+/**
+ * The aggregated stock (schema Stock), sorted by bank, blood type and component. A combination that ran out is listed with
+ * `available` 0 while its minimum is above 0; one without a minimum, or never held, is absent from `items`.
+ */
 export interface Stock {
   /** Instant the counts were taken (UTC): the server's "now". */
   generatedAt: string;
