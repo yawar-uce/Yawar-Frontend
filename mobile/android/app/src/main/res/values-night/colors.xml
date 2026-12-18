@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Dark theme: the bg token of tokens.css and the lighter mark of the dark screens. -->
+    <color name="yawar_bg">#14101c</color>
+    <color name="yawar_mark">#ff8d9b</color>
+</resources>

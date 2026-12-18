@@ -1,0 +1,70 @@
+apply plugin: 'com.android.application'
+
+// The version of the app is the one of mobile/package.json, the same one the rest of the repository reads; the rules are in
+// mobile/scripts/androidVersion.mjs and a test keeps this arithmetic equal to theirs. A suffix (-rc.1, +build) is not part of
+// the number: a pre-release has the code of its release.
+def appVersion = new groovy.json.JsonSlurper().parse(file('../../package.json')).version
+// The same rules as parseVersion() of androidVersion.mjs: a malformed version, a minor or patch above 99 or a major above 209999
+// stop the build with a clear message instead of giving a version code lower than an earlier release.
+def versionMatch = ("${appVersion}" =~ /^(\d+)\.(\d+)\.(\d+)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/)
+if (!versionMatch.matches()) {
+    throw new GradleException("\"${appVersion}\" is not a version like 1.2.3.")
+}
+def (bigMajor, bigMinor, bigPatch) = [1, 2, 3].collect { new BigInteger(versionMatch.group(it)) }
+if (!(bigMinor <= 99 && bigPatch <= 99 && bigMajor <= 209999)) {
+    throw new GradleException("\"${appVersion}\" does not fit versionCode: minor and patch go up to 99 and major up to 209999.")
+}
+def (major, minor, patch) = [bigMajor.intValue(), bigMinor.intValue(), bigPatch.intValue()]
+
+android {
+    namespace = "ec.yawar.mobile"
+    compileSdk = rootProject.ext.compileSdkVersion
+    defaultConfig {
+        applicationId "ec.yawar.mobile"
+        minSdkVersion rootProject.ext.minSdkVersion
+        targetSdkVersion rootProject.ext.targetSdkVersion
+        versionCode major * 10000 + minor * 100 + patch
+        versionName appVersion
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        aaptOptions {
+             // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
+             // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
+            ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+        }
+    }
+}
+
+repositories {
+    flatDir{
+        dirs '../capacitor-cordova-android-plugins/src/main/libs', 'libs'
+    }
+}
+
+dependencies {
+    implementation fileTree(include: ['*.jar'], dir: 'libs')
+    implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
+    implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
+    implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
+    implementation project(':capacitor-android')
+    testImplementation "junit:junit:$junitVersion"
+    androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
+    androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
+    implementation project(':capacitor-cordova-android-plugins')
+}
+
+apply from: 'capacitor.build.gradle'
+
+try {
+    def servicesJSON = file('google-services.json')
+    if (servicesJSON.text) {
+        apply plugin: 'com.google.gms.google-services'
+    }
+} catch(Exception e) {
+    logger.info("google-services.json not found, google-services plugin not applied. Push Notifications won't work")
+}
