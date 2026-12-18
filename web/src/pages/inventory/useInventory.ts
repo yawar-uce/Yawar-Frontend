@@ -1,6 +1,6 @@
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ApiResponse } from '@yawar/shared';
-import { getStock, getStockSummary, getThresholds, getUnit, listUnits, UNIT_PAGE_SIZE_DEFAULT, type BloodType, type Unit, type UnitComponent } from '@yawar/shared/inventory';
+import { getStock, getStockSummary, getThresholds, getUnit, listUnits, UNIT_PAGE_SIZE_DEFAULT, type BloodType, type Thresholds, type Unit, type UnitComponent } from '@yawar/shared/inventory';
 import { inventoryFailure, type InventoryFailure } from '@yawar/shared/inventoryFailure';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useApi } from '../../api/context';
@@ -97,7 +97,15 @@ export function useInventoryCache() {
     },
     [client],
   );
-  return { refresh, storeUnit };
+  /** The same for the thresholds: the answer of the PUT is the stored configuration; the summary (critical stocks) is stale. */
+  const storeThresholds = useCallback(
+    (response: ApiResponse<Thresholds>) => {
+      client.setQueryData(THRESHOLDS_QUERY_KEY, response);
+      void client.invalidateQueries({ queryKey: INVENTORY_QUERY_KEY, predicate: (query) => query.queryKey[1] !== 'thresholds' });
+    },
+    [client],
+  );
+  return { refresh, storeUnit, storeThresholds };
 }
 
 export interface BankNames {

@@ -1,6 +1,6 @@
 import type { Role } from '@yawar/shared';
-import { INVENTORY_NOW, THRESHOLDS_EMPTY } from '@yawar/shared/testing/inventory';
-import { createInventoryBackend, gateway, type Serve } from '@yawar/shared/testing/inventoryBackend';
+import { BANK_QUITO, BANK_UNNAMED, INVENTORY_NOW, PROBLEM_INVALID_THRESHOLDS, THRESHOLDS_EMPTY } from '@yawar/shared/testing/inventory';
+import { createInventoryBackend, gateway, problem, type Sent, type Serve } from '@yawar/shared/testing/inventoryBackend';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderScreens } from './inventory/inventoryHarness';
@@ -113,5 +113,211 @@ describe('StaffThresholds: reading the thresholds', () => {
     const alert = await screen.findByRole('alert');
     expect(within(alert).getByText(/Sin permiso/)).toBeDefined();
     expect(within(alert).queryByRole('button', { name: 'Reintentar' })).toBeNull();
+  });
+});
+
+const edit = async (serve: Serve = {}) => {
+  const backend = open(serve, ['administrator']);
+  await ready();
+  fireEvent.click(screen.getByRole('button', { name: 'Editar umbrales' }));
+  await screen.findByLabelText(/^Mínimo general/);
+  return backend;
+};
+const rule = (number: number) => within(screen.getByRole('group', { name: `Regla ${number}` }));
+const type = (field: HTMLElement, text: string) => fireEvent.change(field, { target: { value: text } });
+const save = () => fireEvent.click(screen.getByRole('button', { name: 'Guardar umbrales' }));
+const confirm = async () => {
+  const box = await screen.findByRole('dialog');
+  fireEvent.click(within(box).getByRole('button', { name: 'Reemplazar umbrales' }));
+};
+const field = (element: HTMLElement) => element as HTMLInputElement | HTMLSelectElement;
+
+describe('StaffThresholds: an administrator replaces the thresholds', () => {
+  it('offers «Editar umbrales» to an administrator only, and sends nothing by opening the form', async () => {
+    const { writes } = open({}, ['administrator']);
+    await ready();
+
+    expect(screen.queryByText('Tu rol solo permite consultar los umbrales: los cambia la administración.')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Editar umbrales' }));
+
+    expect(await screen.findByLabelText(/^Mínimo general/)).toBeDefined();
+    expect(writes()).toEqual([]);
+  });
+
+  it('opens the form with the stored configuration', async () => {
+    await edit();
+    await rule(2).findByRole('option', { name: 'Cruz Roja Quito' });
+
+    expect(field(screen.getByLabelText(/^Mínimo general/)).value).toBe('5');
+    expect(field(rule(1).getByLabelText('Banco')).value).toBe('');
+    expect(field(rule(1).getByLabelText(/^Tipo de sangre/)).value).toBe('O_NEG');
+    expect(field(rule(1).getByLabelText(/^Mínimo/)).value).toBe('10');
+    expect(field(rule(2).getByLabelText('Banco')).value).toBe(BANK_QUITO);
+    expect(field(rule(2).getByLabelText(/^Mínimo/)).value).toBe('15');
+    expect(screen.queryByRole('group', { name: 'Regla 3' })).toBeNull();
+  });
+
+  it('asks for confirmation, then sends the WHOLE configuration with If-Match and shows what the service stored', async () => {
+    const { writes, requests } = await edit();
+    type(screen.getByLabelText(/^Mínimo general/), '8');
+    type(rule(2).getByLabelText(/^Mínimo/), '20');
+    fireEvent.click(screen.getByRole('button', { name: 'Agregar regla' }));
+    type(rule(3).getByLabelText(/^Tipo de sangre/), 'A_POS');
+    type(rule(3).getByLabelText(/^Mínimo/), '4');
+
+    save();
+
+    const box = await screen.findByRole('dialog');
+    expect(within(box).getByText('Se reemplazará toda la configuración: mínimo general 8 y 3 reglas.')).toBeDefined();
+    expect(writes()).toEqual([]);
+    await confirm();
+
+    expect(await screen.findByText('Umbrales guardados.')).toBeDefined();
+    expect(writes()).toEqual([
+      expect.objectContaining({
+        method: 'PUT',
+        path: '/api/v1/thresholds',
+        ifMatch: '"2"',
+        body: {
+          defaultMinimum: 8,
+          rules: [
+            { bloodType: 'O_NEG', minimum: 10 },
+            { bankId: BANK_QUITO, bloodType: 'O_NEG', minimum: 20 },
+            { bloodType: 'A_POS', minimum: 4 },
+          ],
+        },
+      }),
+    ]);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(value('Mínimo general').textContent).toBe('8');
+    expect(within(rules()).getAllByRole('row')).toHaveLength(4);
+    // The answer of the PUT is the new configuration: it is not read again.
+    expect(thresholdReads(requests)).toBe(1);
+  });
+
+  it('removes a rule: the request carries only the ones left', async () => {
+    const { writes } = await edit();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Quitar regla 1' }));
+    save();
+    await confirm();
+
+    await screen.findByText('Umbrales guardados.');
+    expect(writes()[0].body).toEqual({ defaultMinimum: 5, rules: [{ bankId: BANK_QUITO, bloodType: 'O_NEG', minimum: 15 }] });
+  });
+
+  it('keeps the rule of a bank the catalogue does not list: replacing everything must not drop it', async () => {
+    const { writes } = await edit({ thresholds: { defaultMinimum: 3, rules: [{ bankId: BANK_UNNAMED, bloodType: 'B_POS', minimum: 2 }], version: 7 } });
+
+    expect(field(rule(1).getByLabelText('Banco')).value).toBe(BANK_UNNAMED);
+    type(screen.getByLabelText(/^Mínimo general/), '4');
+    save();
+    await confirm();
+
+    await screen.findByText('Umbrales guardados.');
+    expect(writes()[0]).toMatchObject({ ifMatch: '"7"', body: { defaultMinimum: 4, rules: [{ bankId: BANK_UNNAMED, bloodType: 'B_POS', minimum: 2 }] } });
+  });
+
+  it.each([[''], ['-1'], ['2.5'], ['10001'], ['diez']])('refuses the minimum «%s» without asking to confirm or sending', async (text) => {
+    const { writes } = await edit();
+    type(screen.getByLabelText(/^Mínimo general/), text);
+
+    save();
+
+    expect(await screen.findByText('Escribe un número entero de 0 a 10000.')).toBeDefined();
+    expect(screen.getByLabelText(/^Mínimo general/).getAttribute('aria-invalid')).toBe('true');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(writes()).toEqual([]);
+  });
+
+  it('refuses two rules for the same bank and blood type, and a rule without blood type', async () => {
+    const { writes } = await edit();
+    fireEvent.click(screen.getByRole('button', { name: 'Agregar regla' }));
+    type(rule(3).getByLabelText(/^Tipo de sangre/), 'O_NEG');
+    type(rule(3).getByLabelText(/^Mínimo/), '1');
+    fireEvent.click(screen.getByRole('button', { name: 'Agregar regla' }));
+    type(rule(4).getByLabelText(/^Mínimo/), '1');
+
+    save();
+
+    expect(await rule(1).findByText('Ya hay otra regla para este banco y tipo de sangre.')).toBeDefined();
+    expect(rule(3).getByText('Ya hay otra regla para este banco y tipo de sangre.')).toBeDefined();
+    expect(rule(2).queryByText('Ya hay otra regla para este banco y tipo de sangre.')).toBeNull();
+    expect(rule(4).getByText('Elige el tipo de sangre.')).toBeDefined();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(writes()).toEqual([]);
+  });
+
+  it('sends nothing when the confirmation is cancelled, and keeps what was typed', async () => {
+    const { writes } = await edit();
+    type(screen.getByLabelText(/^Mínimo general/), '9');
+    save();
+
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Cancelar' }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(field(screen.getByLabelText(/^Mínimo general/)).value).toBe('9');
+    expect(writes()).toEqual([]);
+  });
+
+  it('discards the edits with «Cancelar» and shows the stored configuration again', async () => {
+    const { writes } = await edit();
+    type(screen.getByLabelText(/^Mínimo general/), '9');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
+
+    expect(value('Mínimo general').textContent).toBe('5');
+    fireEvent.click(screen.getByRole('button', { name: 'Editar umbrales' }));
+    expect(field(await screen.findByLabelText(/^Mínimo general/)).value).toBe('5');
+    expect(writes()).toEqual([]);
+  });
+
+  it('ignores a second press while the request is out, and cannot be dismissed meanwhile', async () => {
+    let answer: (() => void) | undefined;
+    const held = new Promise<undefined>((resolve) => {
+      answer = () => resolve(undefined);
+    });
+    const { writes } = await edit({ intercept: (sent: Sent) => (sent.method === 'PUT' ? held : undefined) });
+    save();
+    const box = await screen.findByRole('dialog');
+
+    fireEvent.click(within(box).getByRole('button', { name: 'Reemplazar umbrales' }));
+    const busy = await within(box).findByRole('button', { name: 'Guardando…' });
+    fireEvent.click(busy);
+
+    expect((within(box).getByRole('button', { name: 'Cancelar' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((within(box).getByRole('button', { name: 'Cerrar diálogo' }) as HTMLButtonElement).disabled).toBe(true);
+    answer?.();
+    await screen.findByText('Umbrales guardados.');
+    expect(writes()).toHaveLength(1);
+  });
+
+  it('uses the NEW ETag of the last save on the next one', async () => {
+    const { writes } = await edit();
+    save();
+    await confirm();
+    await screen.findByText('Umbrales guardados.');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Editar umbrales' }));
+    type(await screen.findByLabelText(/^Mínimo general/), '6');
+    save();
+    await confirm();
+
+    await waitFor(() => expect(writes()).toHaveLength(2));
+    expect(writes().map((write) => write.ifMatch)).toEqual(['"2"', '"3"']);
+  });
+
+  it('shows a 422 invalid-thresholds with the text of the service and keeps the form', async () => {
+    const { writes } = await edit({ intercept: (sent: Sent) => (sent.method === 'PUT' ? problem(PROBLEM_INVALID_THRESHOLDS) : undefined) });
+    type(screen.getByLabelText(/^Mínimo general/), '6');
+    save();
+    await confirm();
+
+    const alert = await screen.findByRole('alert');
+    expect(within(alert).getByText('Umbrales no válidos')).toBeDefined();
+    expect(within(alert).getByText('Hay dos reglas para el mismo banco y tipo de sangre.')).toBeDefined();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(field(screen.getByLabelText(/^Mínimo general/)).value).toBe('6');
+    expect(writes()).toHaveLength(1);
   });
 });
