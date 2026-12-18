@@ -451,4 +451,20 @@ describe('StaffUnitDetail: a write the service rejects', () => {
     expect(actionButtons()).toEqual(['Descartar unidad']);
     expect(screen.queryByText('Unidad liberada: ya está disponible.')).toBeNull();
   });
+
+  it('shows a generic message for a code this version does not know, not the text it cannot vouch for', async () => {
+    const unknown = { type: 'https://yawar.ec/problems/unit-recalled', title: 'Unit recalled', status: 422, detail: 'Batch 7 was recalled.' };
+    open(UNIT_AVAILABLE, rejectWrites(() => problem(unknown)));
+    await ready(UNIT_AVAILABLE);
+    pressAction('Poner en cuarentena');
+    const box = await dialog();
+
+    confirmIn(box, 'Poner en cuarentena');
+
+    const alert = await within(box).findByRole('alert');
+    expect(within(alert).getByText('No se pudo completar la acción.')).toBeDefined();
+    expect(within(alert).getByText('El servicio respondió algo que esta versión de la aplicación no reconoce (código unit-recalled). Recarga la página e inténtalo de nuevo.')).toBeDefined();
+    expect(within(alert).queryByText(/recalled\./)).toBeNull();
+    expect(value('Estado').textContent).toBe('Disponible');
+  });
 });
