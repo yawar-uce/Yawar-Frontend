@@ -4,6 +4,7 @@ import { FRIDGE_RED } from '@yawar/shared/testing/coldChain';
 import {
   INVENTORY_NOW,
   PROBLEM_IF_MATCH_REQUIRED_UNIT,
+  PROBLEM_INVALID_NOTE,
   PROBLEM_INVALID_TRANSITION,
   PROBLEM_INVENTORY_CONCURRENT_CHANGE,
   PROBLEM_UNIT_EXPIRED,
@@ -626,5 +627,121 @@ describe('StaffUnitDetail: concurrency', () => {
     expect(within(alert).queryByText(/If-Match|versión/)).toBeNull();
     expect(log).toHaveBeenCalledWith('[inventory] client bug in PATCH /units/{id}/state (QUARANTINE): status 428, code if-match-required');
     log.mockRestore();
+  });
+});
+
+describe('StaffUnitDetail: the gateway refuses or loses a write', () => {
+  /** Opens the quarantine dialog over an API whose FIRST write gets `response`; later writes reach the simulated API. */
+  const failOnce = async (response: () => Response, before?: (backend: ReturnType<typeof open>) => void) => {
+    let first = true;
+    const backend = open(UNIT_AVAILABLE, {
+      intercept: (sent) => {
+        if (sent.method === 'GET' || !first) return undefined;
+        first = false;
+        return response();
+      },
+    });
+    await ready(UNIT_AVAILABLE);
+    pressAction('Poner en cuarentena');
+    const box = await dialog();
+    before?.(backend);
+    confirmIn(box, 'Poner en cuarentena');
+    return { ...backend, box };
+  };
+  const unitReads = (requests: () => string[]) => requests().filter((line) => line === `GET /units/${UNIT_AVAILABLE.id}`).length;
+
+  it('401: says the session expired and offers to sign in again, coming back to this unit', async () => {
+    const { box, auth } = await failOnce(() => gateway(401));
+
+    const alert = await within(box).findByRole('alert');
+    expect(within(alert).getByText('Tu sesión expiró.')).toBeDefined();
+    fireEvent.click(within(box).getByRole('button', { name: 'Ingresar de nuevo' }));
+
+    expect(auth.login).toHaveBeenCalledWith(`/staff/inventory/units/${UNIT_AVAILABLE.id}`);
+    expect(within(box).queryByRole('button', { name: 'Poner en cuarentena' })).toBeNull();
+  });
+
+  it('403: says there is no permission and offers no way to repeat', async () => {
+    const { box, writes } = await failOnce(() => gateway(403));
+
+    const alert = await within(box).findByRole('alert');
+    expect(within(alert).getByText('Sin permiso')).toBeDefined();
+    expect(within(box).queryByRole('button', { name: 'Poner en cuarentena' })).toBeNull();
+    expect(within(box).getByRole('button', { name: 'Cerrar' })).toBeDefined();
+    expect(writes()).toHaveLength(1);
+  });
+
+  it('429: respects Retry-After: the button is disabled and counts down until the wait is over', async () => {
+    const { box, writes } = await failOnce(() => gateway(429, { 'Retry-After': '2' }));
+
+    const alert = await within(box).findByRole('alert');
+    expect(within(alert).getByText('Demasiadas solicitudes en poco tiempo.')).toBeDefined();
+    const waiting = within(box).getByRole('button', { name: 'Reintentar en 2 s' }) as HTMLButtonElement;
+    expect(waiting.disabled).toBe(true);
+    fireEvent.click(waiting);
+    expect(writes()).toHaveLength(1);
+
+    const again = await within(box).findByRole('button', { name: 'Poner en cuarentena' }, { timeout: 4000 });
+    fireEvent.click(again);
+    await screen.findByText('Unidad puesta en cuarentena.');
+    expect(writes()).toHaveLength(2);
+  });
+
+  it('503: says the service is unavailable and nothing changed, and the same button retries', async () => {
+    const { box, writes, requests } = await failOnce(() => gateway(503));
+
+    const alert = await within(box).findByRole('alert');
+    expect(within(alert).getByText('El servicio no está disponible.')).toBeDefined();
+    expect(within(alert).getByText('No se hizo ningún cambio. Inténtalo de nuevo.')).toBeDefined();
+    expect(unitReads(requests)).toBe(1);
+    confirmIn(box, 'Poner en cuarentena');
+
+    await screen.findByText('Unidad puesta en cuarentena.');
+    expect(writes().map((write) => write.ifMatch)).toEqual(['"3"', '"3"']);
+  });
+
+  it('504: reads the unit again before letting the action be repeated; unchanged, the dialog stays', async () => {
+    const { box, writes, requests } = await failOnce(() => gateway(504));
+
+    const alert = await within(box).findByRole('alert');
+    expect(within(alert).getByText('No sabemos si el cambio se guardó.')).toBeDefined();
+    expect(unitReads(requests)).toBe(2);
+    expect(value('Estado').textContent).toBe('Disponible');
+    confirmIn(box, 'Poner en cuarentena');
+
+    await screen.findByText('Unidad puesta en cuarentena.');
+    expect(writes()).toHaveLength(2);
+  });
+
+  it('504 after the service DID apply the change: the reload shows it and the action is withdrawn, not repeated', async () => {
+    const { writes } = await failOnce(
+      () => gateway(504),
+      (backend) => backend.change(UNIT_AVAILABLE.id, { status: 'QUARANTINE' }),
+    );
+
+    const alert = await screen.findByRole('alert');
+    expect(within(alert).getByText('No sabemos si el cambio se guardó.')).toBeDefined();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(value('Estado').textContent).toBe('En cuarentena');
+    expect(actionButtons()).toEqual(['Liberar unidad', 'Descartar unidad']);
+    expect(writes()).toHaveLength(1);
+  });
+
+  it('marks the field an invalid-request names (fields[]) and shows the text of the service', async () => {
+    open(UNIT_AVAILABLE, rejectWrites(() => problem(PROBLEM_INVALID_NOTE)));
+    await ready(UNIT_AVAILABLE);
+    pressAction('Descartar unidad');
+    const box = await dialog();
+    fireEvent.change(within(box).getByLabelText(/^Motivo del descarte/), { target: { value: 'OTHER' } });
+    fireEvent.change(within(box).getByLabelText('Nota'), { target: { value: 'Nota' } });
+
+    confirmIn(box, 'Descartar unidad');
+
+    // Two alerts now: the summary of the rejection and the message under the field.
+    expect(await within(box).findByText('Datos no válidos')).toBeDefined();
+    expect(within(box).getByText('Revisa los datos enviados.')).toBeDefined();
+    expect(within(box).getByLabelText('Nota').getAttribute('aria-invalid')).toBe('true');
+    expect(within(box).getByText('El servicio no aceptó este dato. Revísalo.')).toBeDefined();
+    expect(within(box).getByLabelText(/^Motivo del descarte/).getAttribute('aria-invalid')).not.toBe('true');
   });
 });
