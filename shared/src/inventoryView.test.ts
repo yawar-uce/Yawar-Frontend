@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { BLOOD_TYPES, DISCARD_REASONS, STAFF_DISCARD_REASONS, UNIT_COMPONENTS, UNIT_STATUSES } from './inventory';
+import { BLOOD_TYPES, DISCARD_REASONS, STAFF_DISCARD_REASONS, STATUS_CHANGE_REASONS, UNIT_COMPONENTS, UNIT_STATUSES } from './inventory';
 import {
   bankText,
   bloodTypeText,
+  changeActorText,
   daysUntilExpiry,
   DISCARD_REASON_TEXT,
   discardReasonText,
@@ -14,6 +15,7 @@ import {
   pageText,
   shortId,
   staffDiscardReasonOptions,
+  statusChangeReasonText,
   UNIT_STATUS_TEXT,
   unitActionsOf,
   unitComponentText,
@@ -25,6 +27,7 @@ import {
 import {
   BANK_QUITO,
   INVENTORY_NOW,
+  STAFF_ACTOR,
   UNIT_AVAILABLE,
   UNIT_DELIVERED,
   UNIT_DISCARDED,
@@ -33,6 +36,34 @@ import {
   UNIT_RESERVED,
   UNIT_UNTYPED,
 } from './testing/inventoryFixtures';
+
+describe('the history of a unit', () => {
+  it('names the reason of a change: the six of a discard, «Excursión de cadena de frío» and «Manual»', () => {
+    expect(STATUS_CHANGE_REASONS.map(statusChangeReasonText)).toEqual([
+      'Caducada',
+      'Ruptura de la cadena de frío',
+      'Bolsa dañada',
+      'Contaminada',
+      'No superó el tamizaje',
+      'Otro motivo',
+      'Excursión de cadena de frío',
+      'Manual',
+    ]);
+  });
+
+  it('shows a reason it does not know as it came, also one named like a member of Object', () => {
+    expect(statusChangeReasonText('RECALLED')).toBe('RECALLED');
+    expect(statusChangeReasonText('constructor')).toBe('constructor');
+  });
+
+  it('names who made a change: «Sistema», «Migración» or «Personal» with the first eight characters of the id', () => {
+    expect(changeActorText('system')).toBe('Sistema');
+    expect(changeActorText('migration')).toBe('Migración');
+    expect(changeActorText(STAFF_ACTOR)).toBe('Personal · 0b7f6a3e');
+    // A staff member is never named: the id is all the service gives.
+    expect(changeActorText('System')).toBe('Personal · System');
+  });
+});
 
 describe('the labels of the enums', () => {
   it('writes the eight blood types as people say them', () => {
