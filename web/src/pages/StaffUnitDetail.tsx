@@ -1,20 +1,23 @@
-import { canWriteUnits } from '@yawar/shared/inventoryAccess';
+import { canReadInventory, canWriteUnits } from '@yawar/shared/inventoryAccess';
 import { inventoryFailureText, type InventoryFailure } from '@yawar/shared/inventoryFailure';
 import { bankText, bloodTypeText, discardReasonText, expiryLevel, formatUnitDateTime, shortId, unitActionsOf, unitComponentText } from '@yawar/shared/inventoryView';
 import { lazy, Suspense, useState } from 'react';
 import { useParams } from 'react-router';
 import { Alert, Button } from '../ui';
 import { InventoryFrame, ReadError } from './inventory/InventoryFrame';
-import { ACTION_GONE, ACTION_LABEL, DONE_TEXT, EXPIRED_NOT_RELEASABLE, NO_ACTIONS, NOTE_READ_ONLY, NOTE_TIME, TITLE_UNIT, UNIT_ACTIONS, unitPath, UNITS_PATH, type UnitAction } from './inventory/inventoryText';
+import { ACTION_GONE, ACTION_LABEL, coldChainUnitPath, DONE_TEXT, EXPIRED_NOT_RELEASABLE, NO_ACTIONS, NOTE_READ_ONLY, NOTE_TIME, TITLE_UNIT, UNIT_ACTIONS, unitPath, UNITS_PATH, type UnitAction } from './inventory/inventoryText';
 import { Expiry, StatusBadge } from './inventory/UnitBits';
 import { asOfOf, useBankNames, useInventoryCache, useReadFailure, useRoles, useUnit } from './inventory/useInventory';
 
 // The dialogs of the writes are a chunk of their own: only logistics staff who press an action download them.
 const UnitActionDialog = lazy(() => import('./inventory/UnitActions').then((module) => ({ default: module.UnitActionDialog })));
+// The history is a chunk of its own too, and a read of its own: it loads once the unit is on screen.
+const UnitHistory = lazy(() => import('./inventory/UnitHistory').then((module) => ({ default: module.UnitHistory })));
 
 /**
  * «Detalle de unidad» (GET /units/{id}) for logistics, administration and audit: the data of one unit, its status and its
- * expiry, highlighted when it is close. The donor never appears: the donation id is the traceability link.
+ * expiry, highlighted when it is close, and its history (GET /units/{id}/history). The donor never appears: the donation id is
+ * the traceability link.
  */
 export function StaffUnitDetail() {
   const { id = '' } = useParams();
@@ -32,7 +35,10 @@ export function StaffUnitDetail() {
   const now = asOfOf(query.data, query.dataUpdatedAt);
   const loading = query.isPending;
   const level = unit ? expiryLevel(unit, now) : 'ok';
-  const canWrite = canWriteUnits(useRoles());
+  const roles = useRoles();
+  const canWrite = canWriteUnits(roles);
+  // The cold-chain screen is for logistics staff only (App.tsx): only they get the link from an excursion of the history.
+  const coldChainTo = unit?.fridgeId && roles.includes('logistics') ? coldChainUnitPath(unit.fridgeId) : undefined;
   const allowed = unit ? unitActionsOf(unit) : undefined;
   const offered = allowed ? UNIT_ACTIONS.filter((action) => allowed[action]) : [];
 
@@ -161,6 +167,12 @@ export function StaffUnitDetail() {
             </section>
           ) : (
             <p className="donor-note">{NOTE_READ_ONLY}</p>
+          )}
+
+          {canReadInventory(roles) && (
+            <Suspense fallback={null}>
+              <UnitHistory unitId={unit.id} coldChainTo={coldChainTo} />
+            </Suspense>
           )}
 
           {canWrite && action && query.data && (
