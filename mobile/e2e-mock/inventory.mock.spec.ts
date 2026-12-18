@@ -32,6 +32,9 @@ test('the hospital reads the available blood on the phone: cards by blood type, 
   await expect(page.getByRole('heading', { level: 1, name: 'Disponibilidad de sangre' })).toBeVisible();
   await expect(page.getByText('1 unidad disponible con estos filtros.')).toBeVisible();
   await expect(page.getByRole('region', { name: 'Tipo O-' })).toContainText('Glóbulos rojos');
+  // The critical line is marked with words, and the combination that ran out is listed as «Agotado».
+  await expect(page.getByRole('region', { name: 'Tipo O-' }).getByRole('listitem')).toContainText('Stock crítico');
+  await expect(page.getByRole('region', { name: 'Tipo AB-' }).getByRole('listitem')).toContainText('Agotado');
   expect(await fits(page)).toBe(true);
   expect(api.calls.every((call) => call.path === '/api/v1/stock')).toBe(true);
   expect(api.violations()).toEqual([]);
@@ -60,6 +63,11 @@ test('logistics: the units are cards on the phone; opens one, sees its expiry an
 
   await expect(page.getByText('Unidad descartada.')).toBeVisible();
   await expect(value(page, 'Estado')).toHaveText('Descartada');
+  // The discard is the newest entry of the history, and the section fits the phone.
+  const history = page.getByRole('region', { name: 'Historial' }).getByRole('listitem');
+  await expect(history).toHaveCount(3);
+  await expect(history.last()).toContainText('Motivo: Bolsa dañada');
+  expect(await fits(page)).toBe(true);
   expect(api.writes()).toEqual([
     expect.objectContaining({ method: 'PATCH', path: `/api/v1/units/${UNIT_AVAILABLE.id}/state`, body: { status: 'DISCARDED', reason: 'DAMAGED' }, ifMatch: '"3"' }),
   ]);
