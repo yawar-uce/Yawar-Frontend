@@ -24,3 +24,6 @@ kubeconfig
 secrets.auto.tfvars
 *.secret.*
 .turbo/
+*.tsbuildinfo
+lighthouse-results/
+.lighthouseci/

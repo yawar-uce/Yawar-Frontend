@@ -17,8 +17,9 @@ export function isRole(value: string): value is Role {
 export const STAFF_ROLES: readonly Role[] = ROLES.filter((role) => role !== 'donor');
 
 /**
- * Roles the UI acts on. Keycloak also grants `donor` to staff accounts, but donor endpoints reject
- * any token with a staff role, so a staff member is never treated as a donor.
+ * Roles the UI acts on. Keycloak also grants `donor` to staff accounts, and the donor endpoints accept such a token
+ * (only `DELETE /donors/me` refuses it: staff accounts are never deleted). The UI still treats a staff member as
+ * staff only, so a staff session never lands on the donor portal.
  */
 export function effectiveRoles(realmRoles: readonly string[]): Role[] {
   const roles = realmRoles.filter(isRole);

@@ -18,10 +18,12 @@
     "e2e": "npm run e2e --workspace @yawar/web",
     "test": "vitest run --coverage",
     "build": "turbo run build",
-    "build:affected": "turbo run build --affected"
+    "build:affected": "turbo run build --affected",
+    "contracts:check": "node scripts/check-contracts.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@resvg/resvg-js": "2.6.2",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "^16.3.3",
     "@types/react": "^19.3.3",
@@ -30,6 +32,7 @@
     "eslint": "^10.15.0",
     "eslint-plugin-react-hooks": "^7.1.1",
     "globals": "^17.14.0",
+    "js-yaml": "^4.3.2",
     "jsdom": "^31.0.1",
     "turbo": "2.11.14",
     "typescript": "~6.0",

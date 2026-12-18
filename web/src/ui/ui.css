@@ -1,0 +1,688 @@
+/*
+ * Base component styles. Semantic tokens only (see ../tokens.css); no literal colours or durations.
+ * Loaded from main.tsx after styles.css, so equal-specificity rules here win over the legacy
+ * element rules (`button`, `label`, `input[type='email']`) without !important. Where a legacy
+ * rule is more specific (`input[type='text']`, `button:hover`) the selectors below raise theirs.
+ */
+
+/* ---------- Button ---------- */
+
+.ui-button {
+  --button-bg: var(--accent);
+  --button-fg: var(--on-accent);
+  --button-border: var(--accent);
+  display: inline-flex;
+  gap: var(--space-2);
+  align-items: center;
+  justify-content: center;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  padding: var(--space-2) var(--space-4);
+  font: inherit;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--button-fg);
+  text-align: center;
+  text-decoration: none;
+  background: var(--button-bg);
+  border: 2px solid var(--button-border);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    border-color var(--duration-fast) var(--ease-standard);
+}
+
+.ui-button--lg {
+  min-height: 3.25rem;
+  padding: var(--space-3) var(--space-5);
+  font-size: var(--step-1);
+}
+
+.ui-button--secondary {
+  --button-bg: var(--surface);
+  --button-fg: var(--text);
+  --button-border: var(--border-strong);
+}
+
+.ui-button--ghost {
+  --button-bg: transparent;
+  --button-fg: var(--accent-text);
+  --button-border: transparent;
+}
+
+.ui-button--danger {
+  --button-bg: var(--surface);
+  --button-fg: var(--danger-fg);
+  --button-border: var(--danger-fg);
+}
+
+.ui-button:hover:not(:disabled, [aria-disabled='true']) {
+  --button-bg: var(--accent-hover);
+  --button-border: var(--accent-hover);
+  --button-fg: var(--on-accent);
+
+  /* Re-state the properties so the legacy `button:hover` / `a:hover` rules never win. */
+  color: var(--button-fg);
+  background: var(--button-bg);
+  border-color: var(--button-border);
+}
+
+.ui-button--secondary:hover:not(:disabled, [aria-disabled='true']) {
+  --button-bg: var(--bg);
+  --button-fg: var(--text);
+  --button-border: var(--text);
+}
+
+.ui-button--ghost:hover:not(:disabled, [aria-disabled='true']) {
+  --button-bg: var(--bg);
+  --button-fg: var(--accent-text-hover);
+  --button-border: transparent;
+}
+
+.ui-button--danger:hover:not(:disabled, [aria-disabled='true']) {
+  --button-bg: var(--danger-bg);
+  --button-fg: var(--danger-fg);
+  --button-border: var(--danger-fg);
+}
+
+.ui-button:disabled,
+.ui-button[aria-disabled='true'] {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.ui-button[aria-busy='true'] {
+  cursor: progress;
+}
+
+.ui-button__icon {
+  display: inline-flex;
+  flex: none;
+}
+
+/* Lucide icons (.ui-icon) are strokes with their own size; only a plain glyph svg gets the fill and em size. */
+.ui-button__icon svg:not(.ui-icon) {
+  width: 1.25em;
+  height: 1.25em;
+  fill: currentColor;
+}
+
+.ui-button__spinner {
+  flex: none;
+  width: 1.1em;
+  height: 1.1em;
+  border: 2px solid currentColor;
+  border-top-color: transparent;
+  border-radius: var(--radius-full);
+  animation: ui-spin calc(var(--duration-slow) * 2) linear infinite;
+}
+
+@keyframes ui-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+/* ---------- Field, TextInput, Select ---------- */
+
+.ui-field {
+  margin-bottom: var(--space-4);
+}
+
+.ui-field__label {
+  display: block;
+  margin-bottom: var(--space-1);
+  font-weight: 700;
+}
+
+.ui-field__required {
+  font-weight: 400;
+  color: var(--text-muted);
+}
+
+.ui-field__hint {
+  margin: 0 0 var(--space-2);
+  font-size: var(--step--1);
+  color: var(--text-muted);
+}
+
+.ui-field__error {
+  margin: var(--space-2) 0 0;
+  font-size: var(--step--1);
+  font-weight: 700;
+  color: var(--danger-fg);
+}
+
+input.ui-input,
+select.ui-input {
+  display: block;
+  width: 100%;
+  min-height: 2.75rem;
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  font: inherit;
+  color: var(--text);
+  background: var(--surface);
+  border: 2px solid var(--border-strong);
+  border-radius: var(--radius-md);
+}
+
+input.ui-input:hover,
+select.ui-input:hover {
+  border-color: var(--text);
+}
+
+input.ui-input[aria-invalid='true'],
+select.ui-input[aria-invalid='true'] {
+  border-color: var(--danger-fg);
+}
+
+input.ui-input:disabled,
+select.ui-input:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.ui-select {
+  position: relative;
+  display: block;
+}
+
+.ui-select select.ui-input {
+  padding-right: var(--space-6);
+  appearance: none;
+}
+
+/* Chevron drawn with borders so it follows the theme through currentColor. */
+.ui-select::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  right: var(--space-4);
+  width: 0.5rem;
+  height: 0.5rem;
+  color: var(--text);
+  pointer-events: none;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: translateY(-70%) rotate(45deg);
+}
+
+/* Dim the chevron with its disabled select. */
+.ui-select:has(select:disabled)::after {
+  opacity: 0.6;
+}
+
+/* ---------- Card ---------- */
+
+.ui-card {
+  padding: var(--space-5);
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-1);
+}
+
+.ui-card__heading {
+  margin: 0 0 var(--space-3);
+  font-family: var(--font-display);
+  font-size: var(--step-1);
+  font-weight: 650;
+  line-height: 1.1;
+}
+
+.ui-card__body > :last-child {
+  margin-bottom: 0;
+}
+
+.ui-card__footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  align-items: center;
+  margin-top: var(--space-4);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border);
+}
+
+/* ---------- Alert ---------- */
+
+.ui-alert {
+  --alert-bg: var(--info-bg);
+  --alert-fg: var(--info-fg);
+  --alert-accent: var(--info);
+  display: flex;
+  gap: var(--space-3);
+  align-items: flex-start;
+  padding: var(--space-3) var(--space-4);
+  color: var(--alert-fg);
+  background: var(--alert-bg);
+  border: 1px solid var(--alert-accent);
+  border-left-width: 4px;
+  border-radius: var(--radius-md);
+}
+
+.ui-alert--success {
+  --alert-bg: var(--success-bg);
+  --alert-fg: var(--success-fg);
+  --alert-accent: var(--success);
+}
+
+.ui-alert--warning {
+  --alert-bg: var(--warning-bg);
+  --alert-fg: var(--warning-fg);
+  --alert-accent: var(--warning);
+}
+
+.ui-alert--danger {
+  --alert-bg: var(--danger-bg);
+  --alert-fg: var(--danger-fg);
+  --alert-accent: var(--danger);
+}
+
+.ui-icon {
+  flex: none;
+}
+
+.ui-state__icon {
+  color: var(--text-muted);
+}
+
+.ui-error .ui-state__icon {
+  color: var(--danger);
+}
+
+.ui-alert__content {
+  flex: 1;
+  min-width: 0;
+}
+
+.ui-alert__title {
+  margin: 0;
+  font-weight: 700;
+}
+
+.ui-alert__title + .ui-alert__message {
+  margin-top: var(--space-1);
+}
+
+.ui-alert__message > :last-child {
+  margin-bottom: 0;
+}
+
+.ui-alert .ui-alert__dismiss {
+  flex: none;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  margin: calc(var(--space-3) * -1) calc(var(--space-4) * -1) calc(var(--space-3) * -1) 0;
+  padding: 0;
+  color: inherit;
+  background: transparent;
+  border: 0;
+}
+
+.ui-alert .ui-alert__dismiss:hover {
+  color: inherit;
+  background: transparent;
+  opacity: 0.75;
+}
+
+/* ---------- ThemeToggle ---------- */
+
+/*
+ * A round icon button: a sun that turns into a moon (after web.dev "Building a theme switch component"). The state comes
+ * from data-mode on the button, set by ThemeToggle.tsx, so the icon is right whether the theme was chosen or is the
+ * system's. The selectors carry "button" to win over the legacy button rules of styles.css.
+ */
+button.ui-theme-toggle {
+  /* Overshoots a little, so the sun "pops" back; the tokens have no bouncing curve. */
+  --_ease-bounce: cubic-bezier(0.5, 1.25, 0.75, 1.25);
+
+  flex: none;
+  inline-size: 2.75rem;
+  block-size: 2.75rem;
+  min-height: 0;
+  padding: 0;
+  color: var(--text);
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-full);
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button.ui-theme-toggle:hover {
+  color: var(--accent-text);
+  background: transparent;
+}
+
+.ui-theme-toggle__icon {
+  inline-size: 1.5rem;
+  block-size: 1.5rem;
+  stroke-linecap: round;
+}
+
+.ui-theme-toggle__sun,
+.ui-theme-toggle__beams,
+.ui-theme-toggle__moon > circle {
+  transform-origin: center;
+}
+
+.ui-theme-toggle__beams {
+  stroke-width: 2px;
+}
+
+/* Dark: the sun grows into the moon's disc, the beams leave and the mask slides in to cut the crescent. */
+.ui-theme-toggle[data-mode='dark'] .ui-theme-toggle__sun {
+  transform: scale(1.75);
+}
+
+.ui-theme-toggle[data-mode='dark'] .ui-theme-toggle__beams {
+  opacity: 0;
+}
+
+.ui-theme-toggle[data-mode='dark'] .ui-theme-toggle__moon > circle {
+  transform: translateX(-7px);
+}
+
+/* Where cx is a CSS property it is moved instead: Safari does not animate a transform inside a mask. */
+@supports (cx: 1px) {
+  .ui-theme-toggle[data-mode='dark'] .ui-theme-toggle__moon > circle {
+    cx: 17px;
+    transform: translateX(0);
+  }
+}
+
+/* Without motion the icon changes at once. */
+@media (prefers-reduced-motion: no-preference) {
+  .ui-theme-toggle__sun {
+    transition: transform var(--duration-slow) var(--_ease-bounce);
+  }
+
+  .ui-theme-toggle__beams {
+    transition:
+      transform var(--duration-slow) var(--_ease-bounce),
+      opacity var(--duration-slow) var(--ease-standard);
+  }
+
+  .ui-theme-toggle__moon > circle {
+    transition:
+      transform var(--duration-base) var(--ease-standard),
+      cx var(--duration-base) var(--ease-standard);
+  }
+
+  .ui-theme-toggle[data-mode='dark'] .ui-theme-toggle__sun {
+    transition-duration: var(--duration-base);
+    transition-timing-function: var(--ease-standard);
+  }
+
+  .ui-theme-toggle[data-mode='dark'] .ui-theme-toggle__beams {
+    transform: rotate(-25deg);
+    transition-duration: var(--duration-fast);
+  }
+
+  .ui-theme-toggle[data-mode='dark'] .ui-theme-toggle__moon > circle {
+    transition-delay: var(--duration-base);
+    transition-duration: var(--duration-slow);
+  }
+}
+
+/* ---------- Table ---------- */
+
+/* The wrapper scrolls horizontally so the page never does (reflow at 360 px, WCAG 1.4.10). */
+.ui-table-wrap {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.ui-table {
+  width: 100%;
+  color: var(--text);
+  font-size: var(--step--1);
+  border-collapse: collapse;
+}
+
+.ui-table__caption {
+  padding: var(--space-3) var(--space-4);
+  font-family: var(--font-display);
+  font-size: var(--step-0);
+  font-weight: 650;
+  text-align: start;
+}
+
+.ui-table th,
+.ui-table td {
+  padding: var(--space-3) var(--space-4);
+  text-align: start;
+  vertical-align: top;
+  border-bottom: 1px solid var(--border);
+}
+
+.ui-table thead th {
+  font-weight: 700;
+  white-space: nowrap;
+  background: var(--surface-raised);
+  border-bottom: 2px solid var(--border-strong);
+}
+
+.ui-table tbody th {
+  font-weight: 700;
+}
+
+.ui-table tbody tr:last-child > * {
+  border-bottom: 0;
+}
+
+.ui-table .ui-table__cell--center {
+  text-align: center;
+}
+
+.ui-table .ui-table__cell--end {
+  text-align: end;
+}
+
+.ui-table .ui-table__cell--numeric {
+  font-variant-numeric: tabular-nums;
+}
+
+.ui-table .ui-table__empty {
+  padding: var(--space-6) var(--space-4);
+  color: var(--text-muted);
+  text-align: center;
+}
+
+/* ---------- Modal ---------- */
+
+body.ui-modal-open {
+  overflow: hidden;
+}
+
+.ui-modal {
+  width: min(100% - 2 * var(--space-4), 32rem);
+  max-height: calc(100dvh - 2 * var(--space-4));
+  padding: 0;
+  margin: auto;
+  overflow: auto;
+  color: var(--text);
+  background: var(--surface-raised);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-3);
+}
+
+.ui-modal::backdrop {
+  background: var(--scrim);
+}
+
+.ui-modal__panel {
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-5);
+}
+
+.ui-modal__header {
+  display: flex;
+  gap: var(--space-3);
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.ui-modal__title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--step-1);
+  font-weight: 650;
+  line-height: 1.15;
+}
+
+.ui-modal__description {
+  margin: 0;
+  color: var(--text-muted);
+}
+
+.ui-modal__body > :last-child {
+  margin-bottom: 0;
+}
+
+.ui-modal__footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  justify-content: flex-end;
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border);
+}
+
+.ui-modal__close {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  margin: calc(-1 * var(--space-2)) calc(-1 * var(--space-2)) 0 0;
+  padding: 0;
+  color: var(--text);
+  background: transparent;
+  border: 2px solid transparent;
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+
+/* `color` is re-stated so the legacy `button:hover` rule (white on accent) never wins. */
+.ui-modal__close:hover:not(:disabled) {
+  color: var(--text);
+  background: var(--bg);
+  border-color: var(--border-strong);
+}
+
+.ui-modal__close:disabled {
+  color: var(--text-muted);
+  cursor: not-allowed;
+}
+
+/* ---------- Empty, loading and error states ---------- */
+
+.ui-state {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  align-items: center;
+  padding: var(--space-6) var(--space-4);
+  color: var(--text);
+  text-align: center;
+}
+
+.ui-state__title {
+  max-width: var(--measure);
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--step-1);
+  font-weight: 650;
+  line-height: 1.15;
+}
+
+.ui-state__detail {
+  max-width: var(--measure);
+  margin: 0;
+  color: var(--text-muted);
+}
+
+.ui-state__illustration {
+  color: var(--text-muted);
+}
+
+.ui-state__illustration svg {
+  max-width: 100%;
+  height: auto;
+}
+
+.ui-state__action {
+  margin-top: var(--space-2);
+}
+
+.ui-error {
+  background: var(--danger-bg);
+  border: 1px solid var(--danger);
+  border-radius: var(--radius-md);
+}
+
+.ui-error .ui-state__title {
+  color: var(--danger-fg);
+}
+
+.ui-error .ui-state__detail {
+  color: var(--danger-fg);
+}
+
+.ui-loading {
+  flex-direction: row;
+  justify-content: center;
+}
+
+.ui-loading__spinner {
+  flex: none;
+  width: 1.5rem;
+  height: 1.5rem;
+  border: 3px solid var(--border-strong);
+  border-top-color: var(--accent-text);
+  border-radius: var(--radius-full);
+  animation: ui-spin calc(var(--duration-slow) * 2) linear infinite;
+}
+
+.ui-loading__label {
+  color: var(--text-muted);
+}
+
+.ui-skeleton {
+  display: block;
+  width: 100%;
+  height: 1em;
+  background: var(--border);
+  border-radius: var(--radius-sm);
+  animation: ui-pulse calc(var(--duration-slow) * 4) var(--ease-standard) infinite alternate;
+}
+
+@keyframes ui-pulse {
+  from {
+    opacity: 1;
+  }
+
+  to {
+    opacity: 0.45;
+  }
+}
+
+/* Keep a static, still-visible indicator when motion is reduced. */
+@media (prefers-reduced-motion: reduce) {
+  .ui-loading__spinner,
+  .ui-skeleton {
+    animation: none;
+  }
+}

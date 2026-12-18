@@ -1,6 +1,7 @@
 import type { DonorResponse } from '@yawar/shared';
 import { describe, expect, it } from 'vitest';
 import {
+  editedFields,
   isoDate,
   parseWeight,
   toRequest,
@@ -18,6 +19,7 @@ const valid: ProfileFormValues = {
   phone: '',
   telegramUsername: '',
   preferredChannel: '',
+  preferredPointId: '',
 };
 
 const profile: DonorResponse = {
@@ -33,23 +35,32 @@ const profile: DonorResponse = {
   bloodTypeConfirmed: true,
   profileComplete: false,
   missingFields: ['birthDate', 'sex'],
+  nextEligibleDate: null,
   consents: [],
 };
 
 describe('validate', () => {
-  it('accepts the mandatory fields alone: weight, phone, Telegram and channel are optional', () => {
+  it('accepts birth date and sex alone: weight, phone, Telegram and channel are optional', () => {
     expect(validate(valid, today)).toEqual({});
   });
 
-  it('requires birth date and sex', () => {
-    const errors = validate({ ...valid, birthDate: '', sex: '' }, today);
+  it('does not require birth date or sex to save (RF-03, RN-11): they are needed only for the first donation', () => {
+    expect(validate({ ...valid, birthDate: '', sex: '' }, today)).toEqual({});
+    expect(validate({ ...valid, birthDate: '1995-03-07', sex: '' }, today)).toEqual({});
+    expect(validate({ ...valid, birthDate: '', sex: 'FEMALE' }, today)).toEqual({});
+  });
 
-    expect(errors.birthDate).toBe('Indica tu fecha de nacimiento.');
-    expect(errors.sex).toBe('Elige una opción.');
+  it('accepts a form that is completely empty', () => {
+    expect(validate(valuesFromProfile(profile), today)).toEqual({});
   });
 
   it.each(['1995-13-01', '1995-02-30', '07/03/1995', 'abc'])('rejects the date %s', (birthDate) => {
     expect(validate({ ...valid, birthDate }, today).birthDate).toBe('Escribe una fecha válida.');
+  });
+
+  it('reports a partial entry of the date control as invalid instead of an empty date', () => {
+    expect(validate({ ...valid, birthDate: '' }, today, { birthDateBadInput: true }).birthDate).toBe('Escribe una fecha válida.');
+    expect(validate({ ...valid, birthDate: '' }, today, { birthDateBadInput: false })).toEqual({});
   });
 
   it('rejects a birth date in the future but accepts today, by the local calendar', () => {
@@ -110,7 +121,7 @@ describe('isoDate', () => {
 });
 
 describe('valuesFromProfile', () => {
-  it('turns nulls into empty text', () => {
+  it('turns nulls into empty text and keeps the saved point', () => {
     expect(valuesFromProfile(profile)).toEqual({
       birthDate: '',
       sex: '',
@@ -118,12 +129,35 @@ describe('valuesFromProfile', () => {
       phone: '',
       telegramUsername: '',
       preferredChannel: '',
+      preferredPointId: '7d444840-9dc0-11d1-b245-5ffdce74fad2',
     });
+  });
+
+  it('has no point for a profile without one', () => {
+    expect(valuesFromProfile({ ...profile, preferredPointId: null }).preferredPointId).toBe('');
+  });
+});
+
+describe('editedFields', () => {
+  it('lists only what differs from the loaded profile, the point included', () => {
+    const base = valuesFromProfile(profile);
+
+    expect(editedFields(profile, base)).toEqual({});
+    expect(editedFields(profile, { ...base, phone: '+593990000000', preferredPointId: '11111111-2222-4333-8444-555555555555' })).toEqual({
+      phone: '+593990000000',
+      preferredPointId: '11111111-2222-4333-8444-555555555555',
+    });
+  });
+
+  it('includes a field the donor emptied', () => {
+    const loaded = { ...profile, phone: '+593990000000' };
+
+    expect(editedFields(loaded, { ...valuesFromProfile(loaded), phone: '' })).toEqual({ phone: '' });
   });
 });
 
 describe('toRequest', () => {
-  it('replaces the edited fields and keeps blood type and preferred point', () => {
+  it('replaces the edited fields and keeps the blood type and the point of the form', () => {
     const body = toRequest(profile, {
       birthDate: '1995-03-07',
       sex: 'FEMALE',
@@ -131,6 +165,7 @@ describe('toRequest', () => {
       phone: ' +593990000000 ',
       telegramUsername: '@yawar_donor',
       preferredChannel: 'PUSH',
+      preferredPointId: '7d444840-9dc0-11d1-b245-5ffdce74fad2',
     });
 
     expect(body).toEqual({
@@ -145,12 +180,29 @@ describe('toRequest', () => {
     });
   });
 
+  it('sends null, never an empty string, for a birth date and sex left empty', () => {
+    expect(toRequest(profile, { ...valid, birthDate: '', sex: '' })).toMatchObject({ birthDate: null, sex: null });
+  });
+
   it('sends null for the optional fields left empty so the API clears them', () => {
     expect(toRequest(profile, valid)).toMatchObject({
       weightKg: null,
       phone: null,
       telegramUsername: null,
       preferredChannel: null,
+      preferredPointId: null,
     });
+  });
+
+  it('sends the chosen point, another one, or null to clear it, whatever the profile had', () => {
+    const other = 'a0000000-0000-4000-8000-000000000002';
+
+    expect(toRequest(profile, { ...valid, preferredPointId: other }).preferredPointId).toBe(other);
+    expect(toRequest({ ...profile, preferredPointId: null }, { ...valid, preferredPointId: other }).preferredPointId).toBe(other);
+    expect(toRequest(profile, { ...valid, preferredPointId: '' }).preferredPointId).toBeNull();
+  });
+
+  it('never asks for the point: an empty selector is a valid profile', () => {
+    expect(validate({ ...valid, preferredPointId: '' }, today)).toEqual({});
   });
 });

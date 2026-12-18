@@ -1,0 +1,223 @@
+import type { Role } from '@yawar/shared';
+import {
+  Boxes,
+  Building2,
+  CalendarCheck,
+  ClipboardCheck,
+  ClipboardList,
+  Download,
+  History,
+  MapPin,
+  Megaphone,
+  ScrollText,
+  ShieldCheck,
+  SlidersHorizontal,
+  Snowflake,
+  Trash2,
+  Truck,
+  UserRound,
+  UserSearch,
+  UsersRound,
+  type LucideIcon,
+} from 'lucide-react';
+
+/** One task of a role's dashboard. */
+export interface DashboardCard {
+  /** Stable key, unique within a role. */
+  id: string;
+  title: string;
+  /** One line, in Spanish. */
+  description: string;
+  icon: LucideIcon;
+  /**
+   * The route that opens the task. Only routes registered in App.tsx are allowed (a test renders each one). A card
+   * without `to` is shown as "Próximamente": its screen is not built yet, so it is not a link or a button.
+   */
+  to?: string;
+}
+
+/** The h1 of each role's dashboard. The donor keeps "Portal del donante": the tests of every client rely on it. */
+export const DASHBOARD_TITLES: Readonly<Record<Role, string>> = {
+  donor: 'Portal del donante',
+  recruitment: 'Panel de reclutamiento',
+  logistics: 'Panel de logística',
+  hospital: 'Panel del hospital',
+  administrator: 'Panel de administración',
+  auditor: 'Panel de auditoría',
+};
+
+/**
+ * Role -> tasks, taken from the user stories (HU-xx in the comments). A task becomes a link when its screen exists;
+ * until then it stays a "Próximamente" card. Nothing here is data: no counts, no statistics.
+ */
+export const DASHBOARD_CARDS: Readonly<Record<Role, readonly DashboardCard[]>> = {
+  donor: [
+    // HU-03, HU-04
+    {
+      id: 'profile',
+      title: 'Mi perfil',
+      description: 'Revisa y completa tus datos cuando quieras.',
+      icon: UserRound,
+      to: '/donor/profile',
+    },
+    // HU-05
+    {
+      id: 'consents',
+      title: 'Mis consentimientos',
+      description: 'Consulta qué aceptaste y decide si quieres recibir campañas.',
+      icon: ShieldCheck,
+      to: '/donor/consents',
+    },
+    // HU-05
+    {
+      id: 'export',
+      title: 'Descargar mis datos',
+      description: 'Obtén una copia de tus datos en un archivo.',
+      icon: Download,
+      to: '/donor/export',
+    },
+    // HU-05
+    {
+      id: 'delete-account',
+      title: 'Eliminar mi cuenta',
+      description: 'Borra tu cuenta y tus datos personales de forma definitiva.',
+      icon: Trash2,
+      to: '/donor/delete-account',
+    },
+    // HU-06
+    {
+      id: 'points',
+      title: 'Puntos de donación',
+      description: 'Mira los puntos fijos y temporales con sus horarios y cupos.',
+      icon: MapPin,
+      to: '/donor/points',
+    },
+    // HU-07, HU-08
+    {
+      id: 'appointments',
+      title: 'Mis citas',
+      description: 'Consulta, reprograma o cancela tus citas.',
+      icon: CalendarCheck,
+      to: '/donor/appointments',
+    },
+  ],
+  recruitment: [
+    // HU-10
+    {
+      id: 'points',
+      title: 'Puntos de donación',
+      description: 'Crea y gestiona puntos fijos y jornadas temporales.',
+      icon: MapPin,
+      to: '/staff/points',
+    },
+    // HU-11
+    {
+      id: 'record-donation',
+      title: 'Registrar donación',
+      description: 'Confirma la donación real de quien acudió a su cita.',
+      icon: ClipboardCheck,
+      to: '/staff/intake',
+    },
+    // HU-23: campaigns launch automatically on an actual or forecast shortage; staff follow them, they do not trigger them.
+    {
+      id: 'campaigns',
+      title: 'Campañas',
+      description: 'Sigue las campañas que se lanzan ante una escasez real o prevista.',
+      icon: Megaphone,
+    },
+  ],
+  logistics: [
+    // HU-13, HU-14, HU-15
+    {
+      id: 'cold-chain',
+      title: 'Cadena de frío',
+      description: 'Vigila la temperatura de cada refrigerador y sus excursiones.',
+      icon: Snowflake,
+      to: '/staff/cold-chain',
+    },
+    // HU-18
+    {
+      id: 'record-units',
+      title: 'Registrar unidades',
+      description: 'Registra las unidades obtenidas de una donación.',
+      icon: ClipboardList,
+    },
+    // HU-19, HU-20
+    {
+      id: 'inventory',
+      title: 'Inventario',
+      description: 'Consulta las existencias y cambia el estado de una unidad.',
+      icon: Boxes,
+    },
+    // HU-38 (a logistics story: "As logistics staff, I want to see the complete history of a unit")
+    {
+      id: 'unit-history',
+      title: 'Historial de una unidad',
+      description: 'Sigue una unidad de sangre desde la donación hasta su destino.',
+      icon: History,
+    },
+    // HU-21
+    {
+      id: 'dispatch',
+      title: 'Despacho de solicitudes',
+      description: 'Atiende las solicitudes de los hospitales y despacha primero las unidades que vencen antes.',
+      icon: Truck,
+    },
+  ],
+  hospital: [
+    // HU-40
+    {
+      id: 'requests',
+      title: 'Solicitudes de sangre',
+      description: 'Pide unidades y sigue el estado de cada despacho.',
+      icon: ClipboardList,
+    },
+  ],
+  administrator: [
+    // HU-32
+    {
+      id: 'staff-accounts',
+      title: 'Cuentas del personal',
+      description: 'Crea y desactiva cuentas con su rol y su sede.',
+      icon: UsersRound,
+    },
+    // HU-33
+    {
+      id: 'sites',
+      title: 'Bancos de sangre y sedes',
+      description: 'Mantén al día la red de bancos de sangre y sedes.',
+      icon: Building2,
+    },
+    // HU-22
+    {
+      id: 'thresholds',
+      title: 'Umbrales de existencias',
+      description: 'Define el mínimo de unidades por tipo de sangre y sede.',
+      icon: SlidersHorizontal,
+    },
+    // HU-10: the API lets the administrator create, edit and close the donation points too.
+    {
+      id: 'points',
+      title: 'Puntos de donación',
+      description: 'Crea y gestiona puntos fijos y jornadas temporales.',
+      icon: MapPin,
+      to: '/staff/points',
+    },
+  ],
+  auditor: [
+    // HU-34
+    {
+      id: 'audit-log',
+      title: 'Registro de auditoría',
+      description: 'Revisa las acciones del personal y del asistente de IA.',
+      icon: ScrollText,
+    },
+    // HU-39
+    {
+      id: 'data-access',
+      title: 'Accesos a datos personales',
+      description: 'Consulta quién vio los datos de un donante y cuándo.',
+      icon: UserSearch,
+    },
+  ],
+};

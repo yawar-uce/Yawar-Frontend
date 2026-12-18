@@ -73,6 +73,16 @@ function renderPage(options: Options = {}) {
 }
 
 const button = () => screen.getByRole('button', { name: 'Eliminar mi cuenta definitivamente' });
+/** The failure notice takes the focus and has no live role: it is announced once, by the focus. */
+const findFailure = async () => {
+  const notice = await waitFor(() => {
+    const found = document.querySelector<HTMLElement>('.ui-alert--danger[tabindex="-1"]');
+    if (!found) throw new Error('no failure notice yet');
+    return found;
+  });
+  expect(notice.hasAttribute('role')).toBe(false);
+  return notice;
+};
 const emailInput = () => screen.getByLabelText(/escribe el correo de tu cuenta/i) as HTMLInputElement;
 const checkbox = () => screen.getByLabelText('Entiendo que es irreversible') as HTMLInputElement;
 
@@ -92,6 +102,25 @@ describe('DonorDeleteAccount', () => {
     expect(screen.getByText('Qué se conserva')).toBeDefined();
     const download = screen.getByRole('link', { name: /descargar una copia de tus datos/i });
     expect(download.getAttribute('href')).toBe('/donor/export');
+  });
+
+  it('shows the irreversible warning as a static danger notice that describes the form', () => {
+    renderPage();
+
+    const notice = screen.getByText('Esta acción es inmediata e irreversible').closest('.ui-alert') as HTMLElement;
+    expect(notice.classList.contains('ui-alert--danger')).toBe(true);
+    expect(notice.hasAttribute('role')).toBe(false);
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByRole('heading', { level: 2, name: 'Esta acción es inmediata e irreversible' })).toBeDefined();
+    const form = button().closest('form') as HTMLFormElement;
+    expect(form.getAttribute('aria-describedby')).toBe('delete-warning');
+  });
+
+  it('uses a danger button, disabled until the confirmation is complete', () => {
+    renderPage();
+
+    expect(button().classList.contains('ui-button--danger')).toBe(true);
+    expect((button() as HTMLButtonElement).disabled).toBe(true);
   });
 
   it('moves the focus to the heading', () => {
@@ -212,7 +241,7 @@ describe('DonorDeleteAccount', () => {
     fillConfirmation();
     fireEvent.click(button());
 
-    const alert = await screen.findByRole('alert');
+    const alert = await findFailure();
     expect(alert.textContent).toContain('No pudimos confirmar el correo');
     expect(alert.textContent).not.toContain(EMAIL);
     expect(document.body.textContent).not.toContain(EMAIL);
@@ -227,7 +256,7 @@ describe('DonorDeleteAccount', () => {
     fillConfirmation();
     fireEvent.click(button());
 
-    const alert = await screen.findByRole('alert');
+    const alert = await findFailure();
     expect(alert.textContent).toContain('Esta cuenta no se puede eliminar desde Yawar');
   });
 
@@ -240,7 +269,7 @@ describe('DonorDeleteAccount', () => {
     fillConfirmation();
     fireEvent.click(button());
 
-    const alert = await screen.findByRole('alert');
+    const alert = await findFailure();
     expect(alert.textContent).toContain('Nada se eliminó');
     await waitFor(() => expect(document.activeElement).toBe(alert));
     expect(button().hasAttribute('disabled')).toBe(false);
@@ -258,7 +287,7 @@ describe('DonorDeleteAccount', () => {
     fillConfirmation();
     fireEvent.click(button());
 
-    await screen.findByRole('alert');
+    await findFailure();
     fireEvent.click(screen.getByRole('button', { name: 'Ingresar de nuevo' }));
     expect(login).toHaveBeenCalledWith('/donor');
   });
@@ -273,7 +302,7 @@ describe('DonorDeleteAccount', () => {
     fillConfirmation();
     fireEvent.click(button());
 
-    const alert = await screen.findByRole('alert');
+    const alert = await findFailure();
     expect(alert.textContent).toContain('No pudimos completar la eliminación');
     expect(button().hasAttribute('disabled')).toBe(false);
   });
