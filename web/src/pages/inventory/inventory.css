@@ -147,6 +147,20 @@
   font-size: var(--step--1);
 }
 
+/* A stock below its minimum: an icon and the words «Stock crítico». The colour only reinforces them. */
+.inv-critical {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--danger-fg);
+  font-size: var(--step--1);
+  font-weight: 650;
+}
+
+.inv-lines .inv-critical {
+  grid-column: 1 / -1;
+}
+
 /* The status: its words inside the colour family of the status. The words are always there. */
 .inv-badge {
   display: inline-block;

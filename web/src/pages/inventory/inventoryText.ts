@@ -26,6 +26,10 @@ export const NO_STOCK_DETAIL = 'Ninguna existencia coincide con los filtros eleg
 export const NO_UNITS = 'No hay unidades';
 export const NO_UNITS_DETAIL = 'Ninguna unidad coincide con los filtros elegidos.';
 export const NO_CRITICAL = 'Ninguna existencia está por debajo de su mínimo.';
+/** A stock below its minimum, as the server flags it; always next to an icon. */
+export const CRITICAL_STOCK = 'Stock crítico';
+/** A line of the stock with no available unit. */
+export const SOLD_OUT = 'Agotado';
 
 export const ALL_BANKS = 'Todos los bancos';
 

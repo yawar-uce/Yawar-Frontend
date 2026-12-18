@@ -3,8 +3,8 @@ import { bankText, bloodTypeText, formatUnitDate, unitComponentText, unitsText }
 import { useState } from 'react';
 import { Card, EmptyState } from '../ui';
 import { InventoryFrame, ReadError } from './inventory/InventoryFrame';
-import { BLOOD_TYPE_OPTIONS, COMPONENT_OPTIONS, NO_STOCK, NO_STOCK_DETAIL, NOTE_STOCK, STOCK_PATH, TITLE_STOCK } from './inventory/inventoryText';
-import { BankSelect, OptionSelect } from './inventory/UnitBits';
+import { BLOOD_TYPE_OPTIONS, COMPONENT_OPTIONS, NO_STOCK, NO_STOCK_DETAIL, NOTE_STOCK, SOLD_OUT, STOCK_PATH, TITLE_STOCK } from './inventory/inventoryText';
+import { BankSelect, CriticalMark, OptionSelect } from './inventory/UnitBits';
 import { useBankNames, useInventoryCache, useReadFailure, useStock } from './inventory/useInventory';
 
 /** The lines of one blood type, in the order of the server, with their total. */
@@ -17,7 +17,8 @@ function groupsOf(items: readonly StockItem[]): Array<{ bloodType: BloodType; to
 
 /**
  * «Disponibilidad de sangre» (GET /stock): how many units are available by blood type, component and bank. Counts only: a
- * hospital never sees a unit, and this screen has no link to one. The server filters and counts; nothing is derived here.
+ * hospital never sees a unit, and this screen has no link to one. The server filters, counts and says which lines are critical
+ * or ran out; nothing is derived here.
  */
 export function HospitalStock() {
   const [bankId, setBankId] = useState('');
@@ -66,8 +67,10 @@ export function HospitalStock() {
                       <span className="inv-lines__name">
                         {unitComponentText(line.component)} · {bankText(line.bankId, banks.names)}
                       </span>
-                      <span className="inv-lines__count">{unitsText(line.available)}</span>
-                      <span className="inv-lines__detail">La primera caduca el {formatUnitDate(line.earliestExpiry)}</span>
+                      <span className="inv-lines__count">{line.available === 0 ? SOLD_OUT : unitsText(line.available)}</span>
+                      {line.critical && <CriticalMark />}
+                      {/* A line that ran out has no unit left, so no expiry (the service sends null). */}
+                      {line.earliestExpiry && <span className="inv-lines__detail">La primera caduca el {formatUnitDate(line.earliestExpiry)}</span>}
                     </li>
                   ))}
                 </ul>

@@ -1,7 +1,18 @@
 import type { Unit } from '@yawar/shared/inventory';
 import { expiryLevel, expiryText, formatUnitDate, unitStatusText, unitStatusTone } from '@yawar/shared/inventoryView';
-import { Select } from '../../ui';
-import { ALL_BANKS } from './inventoryText';
+import { TriangleAlert } from 'lucide-react';
+import { Icon, Select } from '../../ui';
+import { ALL_BANKS, CRITICAL_STOCK } from './inventoryText';
+
+/** A stock below its minimum (the server says so): an icon AND the words «Stock crítico», never colour alone. */
+export function CriticalMark() {
+  return (
+    <span className="inv-critical">
+      <Icon icon={TriangleAlert} size={16} />
+      {CRITICAL_STOCK}
+    </span>
+  );
+}
 
 /** The status of a unit: always its words, with the colour family of the status around them (never colour alone). */
 export function StatusBadge({ status }: { status: string }) {
