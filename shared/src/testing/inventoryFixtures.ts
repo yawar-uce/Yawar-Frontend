@@ -36,7 +36,8 @@ export const BANK_UNNAMED = '9a000000-0000-4000-8000-000000000009';
 export const FRIDGE_ID = 'f1000000-0000-4000-8000-0000003f9a1c';
 
 const unit = (id: string, donation: string, fields: Omit<Unit, 'id' | 'donationId' | 'fridgeId' | 'reservationId' | 'discardReason' | 'discardNote'> & Partial<Unit>): Unit => ({
-  id: `c1000000-0000-4000-8000-0000000000${id}`,
+  // The first eight characters differ: the screens name a unit by them («Unidad c1000001»).
+  id: `c10000${id}-0000-4000-8000-0000000000${id}`,
   donationId: `d1000000-0000-4000-8000-0000000000${donation}`,
   fridgeId: null,
   reservationId: null,

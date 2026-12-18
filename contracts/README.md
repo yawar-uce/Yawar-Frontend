@@ -365,8 +365,8 @@ Questions for the backend:
    for one the catalogue does not list (a closed point). Could the stock, the summary and the units carry the name, or is
    there a catalogue of banks?
 2. **Names of the fridges.** `fridgeId` is an id of `ms-cold-chain`, whose reads are for the role logistics only, so an
-   administrator or an auditor cannot be shown a label. The detail shows the short id, and the release form takes the id as
-   text. Should the unit carry the label of its fridge?
+   administrator or an auditor cannot be shown a label. The detail shows the short id; the release form (logistics) offers the
+   first 50 fridges of `GET /api/v1/fridges`. Should the unit carry the label of its fridge?
 3. **The stock a hospital sees.** `GET /stock` answers the lines by bank; a line below its minimum is only known from
    `critical` of the summary, which a hospital may not read. The hospital screen therefore shows counts and the earliest
    expiry, and no «low stock» mark. Should `StockItem` carry a `critical` (or `minimum`) member?

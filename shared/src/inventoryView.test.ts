@@ -90,7 +90,7 @@ describe('banks and ids', () => {
     expect(bankText(BANK_QUITO, names)).toBe('Cruz Roja Quito');
     expect(bankText('9a000000-0000-4000-8000-000000000009', names)).toBe('Banco 9a000000');
     expect(bankText(BANK_QUITO, undefined)).toBe('Banco 3f1b6a52');
-    expect(shortId(UNIT_AVAILABLE.id)).toBe('c1000000');
+    expect(shortId(UNIT_AVAILABLE.id)).toBe('c1000002');
   });
 });
 
