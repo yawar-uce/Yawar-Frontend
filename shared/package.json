@@ -11,6 +11,11 @@
     "./coldChainReadings": "./src/coldChainReadings.ts",
     "./coldChainView": "./src/coldChainView.ts",
     "./intake": "./src/intake.ts",
+    "./inventory": "./src/inventory.ts",
+    "./inventoryAccess": "./src/inventoryAccess.ts",
+    "./inventoryDraft": "./src/inventoryDraft.ts",
+    "./inventoryFailure": "./src/inventoryFailure.ts",
+    "./inventoryView": "./src/inventoryView.ts",
     "./intakeDays": "./src/intakeDays.ts",
     "./intakeFailure": "./src/intakeFailure.ts",
     "./pointDraft": "./src/pointDraft.ts",
@@ -19,7 +24,8 @@
     "./testing/booking": "./src/testing/bookingFixtures.ts",
     "./testing/coldChain": "./src/testing/coldChainFixtures.ts",
     "./testing/donors": "./src/testing/donorsFixtures.ts",
-    "./testing/intake": "./src/testing/intakeFixtures.ts"
+    "./testing/intake": "./src/testing/intakeFixtures.ts",
+    "./testing/inventory": "./src/testing/inventoryFixtures.ts"
   },
   "scripts": {
     "build": "tsc -p tsconfig.json && tsc -p tsconfig.test.json"
