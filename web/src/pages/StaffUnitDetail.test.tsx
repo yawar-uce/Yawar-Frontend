@@ -2,12 +2,17 @@ import type { Role } from '@yawar/shared';
 import type { Unit } from '@yawar/shared/inventory';
 import { FRIDGE_RED } from '@yawar/shared/testing/coldChain';
 import {
+  EXCURSION_ID,
+  FRIDGE_ID,
+  HISTORY_EXCURSION,
   INVENTORY_NOW,
   PROBLEM_IF_MATCH_REQUIRED_UNIT,
   PROBLEM_INVALID_NOTE,
   PROBLEM_INVALID_TRANSITION,
   PROBLEM_INVENTORY_CONCURRENT_CHANGE,
   PROBLEM_UNIT_EXPIRED,
+  STAFF_ACTOR,
+  statusChange,
   UNIT_AVAILABLE, UNIT_DISCARDED, UNIT_EXPIRED, UNIT_QUARANTINE_TYPED, UNIT_RESERVED,
   UNIT_UNTYPED,
 } from '@yawar/shared/testing/inventory';
@@ -52,7 +57,8 @@ describe('StaffUnitDetail: reading a unit', () => {
     const { requests } = open(UNIT_AVAILABLE);
     await ready(UNIT_AVAILABLE);
 
-    expect(requests()).toEqual([`GET /units/${UNIT_AVAILABLE.id}`]);
+    // The unit first; its history is a read of its own, made once the unit is on screen.
+    await waitFor(() => expect(requests()).toEqual([`GET /units/${UNIT_AVAILABLE.id}`, `GET /units/${UNIT_AVAILABLE.id}/history?page=0&size=10`]));
     expect(value('Identificador').textContent).toBe(UNIT_AVAILABLE.id);
     expect(value('Tipo de sangre').textContent).toBe('O-');
     expect(value('Componente').textContent).toBe('Glóbulos rojos');
@@ -743,5 +749,101 @@ describe('StaffUnitDetail: the gateway refuses or loses a write', () => {
     expect(within(box).getByLabelText('Nota').getAttribute('aria-invalid')).toBe('true');
     expect(within(box).getByText('El servicio no aceptó este dato. Revísalo.')).toBeDefined();
     expect(within(box).getByLabelText(/^Motivo del descarte/).getAttribute('aria-invalid')).not.toBe('true');
+  });
+});
+
+/** The entries of the «Historial» section, once they are on screen. */
+const historyItems = async () => within(await screen.findByRole('region', { name: 'Historial' })).findAllByRole('listitem');
+
+describe('StaffUnitDetail: the history of a unit', () => {
+  it('lists the changes oldest first: from which status to which, when in Ecuador time and who', async () => {
+    open(UNIT_DISCARDED);
+    await ready(UNIT_DISCARDED);
+
+    const items = await historyItems();
+    expect(items).toHaveLength(3);
+    // The creation has no status before it.
+    expect(items[0].textContent).toMatch(/^Estado inicial: En cuarentena/);
+    expect(within(items[0]).getByText('25 de noviembre de 2026, 10:00').getAttribute('datetime')).toBe('2026-11-25T15:00:00Z');
+    expect(within(items[0]).getByText('Sistema')).toBeDefined();
+    // Never an arrow alone: the words «pasa a» are there for a screen reader.
+    expect(items[1].textContent).toMatch(/^En cuarentena.*pasa a.*Disponible/);
+    expect(within(items[1]).getByText('25 de noviembre de 2026, 12:00')).toBeDefined();
+    expect(within(items[1]).getByText(`Personal · ${STAFF_ACTOR.slice(0, 8)}`)).toBeDefined();
+    expect(items[2].textContent).toMatch(/^Disponible.*pasa a.*Descartada/);
+  });
+
+  it('shows the reason in Spanish and the note of a discard', async () => {
+    open(UNIT_DISCARDED);
+    await ready(UNIT_DISCARDED);
+
+    const discard = (await historyItems())[2];
+    expect(within(discard).getByText('Motivo: Bolsa dañada')).toBeDefined();
+    expect(within(discard).getByText('Nota: Bolsa rota durante el traslado')).toBeDefined();
+    // The changes without a reason or a note say nothing about them.
+    expect(within(screen.getByRole('region', { name: 'Historial' })).getAllByText(/^(Motivo|Nota):/)).toHaveLength(2);
+  });
+
+  it('names a manual quarantine «Manual», with its note', async () => {
+    open(UNIT_QUARANTINE_TYPED);
+    await ready(UNIT_QUARANTINE_TYPED);
+
+    const quarantine = (await historyItems())[2];
+    expect(within(quarantine).getByText('Motivo: Manual')).toBeDefined();
+    expect(within(quarantine).getByText('Nota: Revisión del etiquetado')).toBeDefined();
+  });
+
+  it('names a cold-chain excursion and links it to the refrigerator of the unit in the cold chain, for logistics', async () => {
+    open(UNIT_AVAILABLE, { histories: { [UNIT_AVAILABLE.id]: HISTORY_EXCURSION } });
+    await ready(UNIT_AVAILABLE);
+
+    const items = await historyItems();
+    expect(within(items[2]).getByText('Motivo: Excursión de cadena de frío')).toBeDefined();
+    expect(within(items[3]).getByText('Motivo: Ruptura de la cadena de frío')).toBeDefined();
+    expect(within(items[3]).getByText('Sistema')).toBeDefined();
+    const links = within(screen.getByRole('region', { name: 'Historial' })).getAllByRole('link');
+    expect(links.map((link) => link.textContent)).toEqual(Array(2).fill(`Excursión ${EXCURSION_ID.slice(0, 8)} (ver en la cadena de frío)`));
+    expect(links.map((link) => link.getAttribute('href'))).toEqual(Array(2).fill(`/staff/cold-chain?unidad=${FRIDGE_ID}`));
+  });
+
+  it.each([['administrator'], ['auditor']] as const)('names the excursion without a link for %s, who cannot open the cold chain', async (role) => {
+    open(UNIT_AVAILABLE, { histories: { [UNIT_AVAILABLE.id]: HISTORY_EXCURSION } }, [role]);
+    await ready(UNIT_AVAILABLE);
+
+    const items = await historyItems();
+    expect(within(items[3]).getByText(`Excursión ${EXCURSION_ID.slice(0, 8)}`)).toBeDefined();
+    expect(within(screen.getByRole('region', { name: 'Historial' })).queryAllByRole('link')).toEqual([]);
+  });
+
+  it('names the excursion without a link when the unit has no refrigerator', async () => {
+    open(UNIT_AVAILABLE, { units: [{ ...UNIT_AVAILABLE, fridgeId: null }], histories: { [UNIT_AVAILABLE.id]: HISTORY_EXCURSION } });
+    await ready(UNIT_AVAILABLE);
+
+    await historyItems();
+    expect(within(screen.getByRole('region', { name: 'Historial' })).queryAllByRole('link')).toEqual([]);
+  });
+
+  it('names the entry written when the history began «Migración», and shows a reason it does not know as it came', async () => {
+    const migrated = [
+      statusChange('AVAILABLE', '2026-12-01T15:00:00Z', { actor: 'migration' }),
+      statusChange('QUARANTINE', '2026-12-02T15:00:00Z', { from: 'AVAILABLE', reason: 'RECALLED' as never }),
+    ];
+    open(UNIT_AVAILABLE, { histories: { [UNIT_AVAILABLE.id]: migrated } });
+    await ready(UNIT_AVAILABLE);
+
+    const items = await historyItems();
+    expect(items[0].textContent).toMatch(/^Estado inicial: Disponible/);
+    expect(within(items[0]).getByText('Migración')).toBeDefined();
+    expect(within(items[1]).getByText('Motivo: RECALLED')).toBeDefined();
+  });
+
+  it.each([['hospital'], ['donor'], ['recruitment']] as const)('neither reads nor shows the history to %s', async (role) => {
+    const { requests } = open(UNIT_AVAILABLE, {}, [role]);
+    await ready(UNIT_AVAILABLE);
+
+    // Long enough for the section to have been loaded, had it been asked for.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.queryByRole('heading', { name: 'Historial' })).toBeNull();
+    expect(requests()).toEqual([`GET /units/${UNIT_AVAILABLE.id}`]);
   });
 });
