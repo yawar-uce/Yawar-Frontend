@@ -1,11 +1,15 @@
 import { canWriteUnits } from '@yawar/shared/inventoryAccess';
 import { bankText, bloodTypeText, discardReasonText, expiryLevel, formatUnitDateTime, shortId, unitActionsOf, unitComponentText } from '@yawar/shared/inventoryView';
+import { lazy, Suspense, useState } from 'react';
 import { useParams } from 'react-router';
 import { Alert, Button } from '../ui';
 import { InventoryFrame, ReadError } from './inventory/InventoryFrame';
-import { ACTION_LABEL, EXPIRED_NOT_RELEASABLE, NO_ACTIONS, NOTE_READ_ONLY, NOTE_TIME, TITLE_UNIT, UNIT_ACTIONS, unitPath, UNITS_PATH } from './inventory/inventoryText';
+import { ACTION_LABEL, DONE_TEXT, EXPIRED_NOT_RELEASABLE, NO_ACTIONS, NOTE_READ_ONLY, NOTE_TIME, TITLE_UNIT, UNIT_ACTIONS, unitPath, UNITS_PATH, type UnitAction } from './inventory/inventoryText';
 import { Expiry, StatusBadge } from './inventory/UnitBits';
 import { asOfOf, useBankNames, useInventoryCache, useReadFailure, useRoles, useUnit } from './inventory/useInventory';
+
+// The dialogs of the writes are a chunk of their own: only logistics staff who press an action download them.
+const UnitActionDialog = lazy(() => import('./inventory/UnitActions').then((module) => ({ default: module.UnitActionDialog })));
 
 /**
  * «Detalle de unidad» (GET /units/{id}) for logistics, administration and audit: the data of one unit, its status and its
@@ -14,7 +18,10 @@ import { asOfOf, useBankNames, useInventoryCache, useReadFailure, useRoles, useU
 export function StaffUnitDetail() {
   const { id = '' } = useParams();
   const banks = useBankNames();
-  const { refresh } = useInventoryCache();
+  const { refresh, storeUnit } = useInventoryCache();
+  const [action, setAction] = useState<UnitAction | null>(null);
+  // What the last write did, for the live region.
+  const [done, setDone] = useState('');
   const query = useUnit(id);
   const failure = useReadFailure(query.data ? null : query.error);
   const unit = query.data?.data;
@@ -30,7 +37,7 @@ export function StaffUnitDetail() {
       title={TITLE_UNIT}
       back={{ to: UNITS_PATH, label: 'Volver a las unidades' }}
       note={NOTE_TIME}
-      status={loading ? 'Cargando la unidad…' : ''}
+      status={loading ? 'Cargando la unidad…' : done}
       loading={loading}
       updatedAt={query.data ? query.dataUpdatedAt : 0}
       dataAgeSeconds={query.data?.dataAgeSeconds}
@@ -127,15 +134,31 @@ export function StaffUnitDetail() {
               {offered.length === 0 && <p>{NO_ACTIONS}</p>}
               {unit.status === 'QUARANTINE' && unit.expired && <p>{EXPIRED_NOT_RELEASABLE}</p>}
               <div className="donor-actions">
-                {offered.map((action) => (
-                  <Button key={action} variant={action === 'release' ? 'primary' : action === 'discard' ? 'danger' : 'secondary'}>
-                    {ACTION_LABEL[action]}
+                {offered.map((offer) => (
+                  <Button key={offer} onClick={() => setAction(offer)} variant={offer === 'release' ? 'primary' : offer === 'discard' ? 'danger' : 'secondary'}>
+                    {ACTION_LABEL[offer]}
                   </Button>
                 ))}
               </div>
             </section>
           ) : (
             <p className="donor-note">{NOTE_READ_ONLY}</p>
+          )}
+
+          {canWrite && action && query.data && (
+            <Suspense fallback={null}>
+              <UnitActionDialog
+                key={action}
+                action={action}
+                response={query.data}
+                onClose={() => setAction(null)}
+                onDone={(finished, response) => {
+                  storeUnit(response);
+                  setAction(null);
+                  setDone(DONE_TEXT[finished]);
+                }}
+              />
+            </Suspense>
           )}
         </>
       )}

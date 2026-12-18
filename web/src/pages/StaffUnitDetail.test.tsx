@@ -179,3 +179,74 @@ describe('StaffUnitDetail: who may change a unit', () => {
     expect(actionButtons()).toEqual(['Poner en cuarentena', 'Descartar unidad']);
   });
 });
+
+const pressAction = (name: string) => fireEvent.click(within(screen.getByRole('region', { name: 'Acciones' })).getByRole('button', { name }));
+/** The dialog of an action and its confirm button (the button of the dialog, not the one of the page). */
+const dialog = () => screen.findByRole('dialog');
+const confirmIn = (box: HTMLElement, name: string) => fireEvent.click(within(box).getByRole('button', { name }));
+
+describe('StaffUnitDetail: quarantine', () => {
+  it('asks for confirmation first: the dialog says what will happen and nothing is sent yet', async () => {
+    const { writes } = open(UNIT_AVAILABLE);
+    await ready(UNIT_AVAILABLE);
+
+    pressAction('Poner en cuarentena');
+
+    const box = await dialog();
+    expect(within(box).getByRole('heading', { name: 'Poner en cuarentena c1000002' })).toBeDefined();
+    expect(within(box).getByText('La unidad quedará bloqueada: no se podrá reservar ni despachar hasta que se libere.')).toBeDefined();
+    expect(writes()).toEqual([]);
+  });
+
+  it('sends nothing when the dialog is cancelled', async () => {
+    const { writes } = open(UNIT_AVAILABLE);
+    await ready(UNIT_AVAILABLE);
+    pressAction('Poner en cuarentena');
+
+    confirmIn(await dialog(), 'Cancelar');
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(writes()).toEqual([]);
+    expect(value('Estado').textContent).toBe('Disponible');
+  });
+
+  it('sends the PATCH with the ETag of the read in If-Match, then shows the new status and says it worked', async () => {
+    const { writes, requests } = open(UNIT_AVAILABLE);
+    await ready(UNIT_AVAILABLE);
+    pressAction('Poner en cuarentena');
+
+    confirmIn(await dialog(), 'Poner en cuarentena');
+
+    expect(await screen.findByText('Unidad puesta en cuarentena.')).toBeDefined();
+    expect(writes()).toEqual([expect.objectContaining({ method: 'PATCH', path: `/api/v1/units/${UNIT_AVAILABLE.id}/state`, body: { status: 'QUARANTINE' }, ifMatch: '"3"' })]);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(value('Estado').textContent).toBe('En cuarentena');
+    expect(actionButtons()).toEqual(['Liberar unidad', 'Descartar unidad']);
+    // The answer of the write is the new state of the unit: it is not read again.
+    expect(requests().filter((line) => line === `GET /units/${UNIT_AVAILABLE.id}`)).toHaveLength(1);
+  });
+
+  it('ignores a second press while the request is out, and cannot be dismissed meanwhile', async () => {
+    let answer: (() => void) | undefined;
+    const held = new Promise<undefined>((resolve) => {
+      answer = () => resolve(undefined);
+    });
+    const { writes } = open(UNIT_AVAILABLE, { intercept: (sent) => (sent.method === 'PATCH' ? held : undefined) });
+    await ready(UNIT_AVAILABLE);
+    pressAction('Poner en cuarentena');
+    const box = await dialog();
+
+    confirmIn(box, 'Poner en cuarentena');
+    const busy = await within(box).findByRole('button', { name: 'Guardando…' });
+    fireEvent.click(busy);
+    fireEvent.click(within(box).getByRole('button', { name: 'Cancelar' }));
+
+    expect(busy.getAttribute('aria-busy')).toBe('true');
+    expect((within(box).getByRole('button', { name: 'Cancelar' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((within(box).getByRole('button', { name: 'Cerrar diálogo' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByRole('dialog')).toBeDefined();
+    answer?.();
+    await screen.findByText('Unidad puesta en cuarentena.');
+    expect(writes()).toHaveLength(1);
+  });
+});

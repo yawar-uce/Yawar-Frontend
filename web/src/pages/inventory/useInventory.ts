@@ -1,6 +1,6 @@
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ApiResponse } from '@yawar/shared';
-import { getStock, getStockSummary, getUnit, listUnits, UNIT_PAGE_SIZE_DEFAULT, type BloodType, type UnitComponent } from '@yawar/shared/inventory';
+import { getStock, getStockSummary, getUnit, listUnits, UNIT_PAGE_SIZE_DEFAULT, type BloodType, type Unit, type UnitComponent } from '@yawar/shared/inventory';
 import { inventoryFailure, type InventoryFailure } from '@yawar/shared/inventoryFailure';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useApi } from '../../api/context';
@@ -72,11 +72,22 @@ export function useUnit(id: string) {
   });
 }
 
-/** «Actualizar»: reads again everything of the inventory that is on screen. */
+/** The cache of the inventory reads: «Actualizar» reads again everything that is on screen. */
 export function useInventoryCache() {
   const client = useQueryClient();
   const refresh = useCallback(() => client.invalidateQueries({ queryKey: INVENTORY_QUERY_KEY }), [client]);
-  return { refresh };
+  /**
+   * What a write of a unit leaves behind: its answer (the unit and its NEW ETag) replaces the cached read, so the next write
+   * sends the new version, and every other inventory read is marked stale because the counts changed.
+   */
+  const storeUnit = useCallback(
+    (response: ApiResponse<Unit>) => {
+      client.setQueryData(unitQueryKey(response.data.id), response);
+      void client.invalidateQueries({ queryKey: INVENTORY_QUERY_KEY, predicate: (query) => query.queryKey[1] !== 'unit' || query.queryKey[2] !== response.data.id });
+    },
+    [client],
+  );
+  return { refresh, storeUnit };
 }
 
 export interface BankNames {

@@ -119,3 +119,22 @@ export const ACTION_LABEL: Readonly<Record<UnitAction, string>> = {
   quarantine: 'Poner en cuarentena',
   discard: 'Descartar unidad',
 };
+
+export const ACTION_PENDING_LABEL: Readonly<Record<UnitAction, string>> = {
+  release: 'Liberando…',
+  quarantine: 'Guardando…',
+  discard: 'Descartando…',
+};
+
+export const ACTION_DESCRIPTION: Readonly<Record<UnitAction, string>> = {
+  release: 'La unidad saldrá de cuarentena y contará como disponible.',
+  quarantine: 'La unidad quedará bloqueada: no se podrá reservar ni despachar hasta que se libere.',
+  discard: 'Descartar una unidad es definitivo: no se puede deshacer.',
+};
+
+/** What each write says when it worked. */
+export const DONE_TEXT: Readonly<Record<UnitAction, string>> = {
+  release: 'Unidad liberada: ya está disponible.',
+  quarantine: 'Unidad puesta en cuarentena.',
+  discard: 'Unidad descartada.',
+};
