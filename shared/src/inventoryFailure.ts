@@ -167,9 +167,12 @@ export function inventoryFailureText(failure: InventoryFailure, subject: Invento
   }
 }
 
-/** True when the screen must read the resource again before anything else: its copy is old, or a write may have been applied. */
+/**
+ * True when the screen must read the resource again before anything else: its copy is old (412, a transition the unit can no
+ * longer make, a unit that expired since it was read), or a write may have been applied (504, no answer).
+ */
 export function needsReload(failure: InventoryFailure): boolean {
-  return failure.kind === 'stale' || failure.kind === 'unknown-outcome' || failure.code === 'invalid-unit-transition';
+  return failure.kind === 'stale' || failure.kind === 'unknown-outcome' || failure.code === 'invalid-unit-transition' || failure.code === 'unit-expired';
 }
 
 /** True when repeating the same action is a reasonable next step (after the reload, when `needsReload` says so). */

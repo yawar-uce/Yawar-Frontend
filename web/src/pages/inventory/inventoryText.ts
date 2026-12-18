@@ -132,6 +132,9 @@ export const ACTION_DESCRIPTION: Readonly<Record<UnitAction, string>> = {
   discard: 'Descartar una unidad es definitivo: no se puede deshacer.',
 };
 
+/** After a reload the unit no longer admits the action that failed (it changed since it was read). */
+export const ACTION_GONE = 'La acción ya no está disponible para esta unidad.';
+
 /** What each write says when it worked. */
 export const DONE_TEXT: Readonly<Record<UnitAction, string>> = {
   release: 'Unidad liberada: ya está disponible.',

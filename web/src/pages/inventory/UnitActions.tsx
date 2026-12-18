@@ -15,8 +15,8 @@ import {
   type ReleaseDraft,
   type ReleaseErrors,
 } from '@yawar/shared/inventoryDraft';
-import { inventoryFailure, inventoryFailureText, type InventoryFailure } from '@yawar/shared/inventoryFailure';
-import { bloodTypeText, shortId, staffDiscardReasonOptions } from '@yawar/shared/inventoryView';
+import { inventoryFailure, inventoryFailureText, needsReload, type InventoryFailure } from '@yawar/shared/inventoryFailure';
+import { bloodTypeText, shortId, staffDiscardReasonOptions, unitActionsOf } from '@yawar/shared/inventoryView';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useApi } from '../../api/context';
 import { Alert, Button, Modal, Select, TextInput } from '../../ui';
@@ -32,14 +32,21 @@ export interface UnitActionDialogProps {
   onClose: () => void;
   /** The write worked: the answer carries the unit and its NEW ETag. */
   onDone: (action: UnitAction, response: ApiResponse<Unit>) => void;
+  /** Reads the unit again; resolves with the fresh unit, or undefined when the read failed. */
+  onReload: () => Promise<Unit | undefined>;
+  /** After a reload the unit no longer admits the action: the dialog closes and the page says why. */
+  onGone: (failure: InventoryFailure) => void;
 }
 
 /**
  * The three writes of a unit, for logistics staff only: release (with the blood type the first time, and the fridge), quarantine
  * and discard (with its mandatory reason and an optional note). The dialog is the confirmation: nothing is sent before its
  * button. While the request is out the dialog cannot be dismissed and the button ignores a second press.
+ *
+ * A rejection that means the copy on screen is old makes the unit be read again before anything else; when the fresh unit no
+ * longer admits the action, the dialog closes and the page explains.
  */
-export function UnitActionDialog({ action, response, onClose, onDone }: UnitActionDialogProps) {
+export function UnitActionDialog({ action, response, onClose, onDone, onReload, onGone }: UnitActionDialogProps) {
   const api = useApi();
   const unit = response.data;
   const [release, setRelease] = useState<ReleaseDraft>(EMPTY_RELEASE_DRAFT);
@@ -98,7 +105,15 @@ export function UnitActionDialog({ action, response, onClose, onDone }: UnitActi
     try {
       onDone(action, await send());
     } catch (error) {
-      setFailure(inventoryFailure(error, { write: true }));
+      const failed = inventoryFailure(error, { write: true });
+      if (needsReload(failed)) {
+        const fresh = await onReload();
+        if (fresh && !unitActionsOf(fresh)[action]) {
+          onGone(failed);
+          return;
+        }
+      }
+      setFailure(failed);
     } finally {
       sending.current = false;
       setPending(false);

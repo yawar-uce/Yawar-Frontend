@@ -4,6 +4,7 @@ import { FRIDGE_RED } from '@yawar/shared/testing/coldChain';
 import {
   INVENTORY_NOW,
   PROBLEM_INVALID_TRANSITION,
+  PROBLEM_UNIT_EXPIRED,
   UNIT_AVAILABLE, UNIT_DISCARDED, UNIT_EXPIRED, UNIT_QUARANTINE_TYPED, UNIT_RESERVED,
   UNIT_UNTYPED,
 } from '@yawar/shared/testing/inventory';
@@ -427,5 +428,27 @@ describe('StaffUnitDetail: a write the service rejects', () => {
     // The button is back: the request is over.
     expect(within(box).getByRole('button', { name: 'Poner en cuarentena' }).getAttribute('aria-busy')).not.toBe('true');
     expect(value('Estado').textContent).toBe('Disponible');
+  });
+
+  it('shows a unit-expired rejection on the page, reads the unit again and withdraws the release', async () => {
+    const backend = open(UNIT_UNTYPED, rejectWrites(() => problem(PROBLEM_UNIT_EXPIRED)));
+    await ready(UNIT_UNTYPED);
+    pressAction('Liberar unidad');
+    const box = await dialog();
+    fireEvent.change(within(box).getByLabelText(/^Tipo de sangre/), { target: { value: 'O_NEG' } });
+    // The unit expired while the dialog was open: the server knows, the screen does not yet.
+    backend.change(UNIT_UNTYPED.id, { expired: true });
+
+    confirmIn(box, 'Liberar unidad');
+
+    const alert = await screen.findByRole('alert');
+    expect(within(alert).getByText('La unidad está caducada')).toBeDefined();
+    expect(within(alert).getByText(/Una unidad caducada no se puede liberar\./)).toBeDefined();
+    expect(within(alert).getByText(/La acción ya no está disponible para esta unidad\./)).toBeDefined();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(backend.requests().filter((line) => line === `GET /units/${UNIT_UNTYPED.id}`)).toHaveLength(2);
+    expect(screen.getByText('Esta unidad está caducada.')).toBeDefined();
+    expect(actionButtons()).toEqual(['Descartar unidad']);
+    expect(screen.queryByText('Unidad liberada: ya está disponible.')).toBeNull();
   });
 });

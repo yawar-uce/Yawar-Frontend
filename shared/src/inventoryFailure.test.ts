@@ -121,6 +121,8 @@ describe('what the screen does next', () => {
     expect(needsReload(inventoryFailure(failed(PROBLEM_INVALID_TRANSITION)))).toBe(true);
     expect(needsReload(inventoryFailure(failed(PROBLEM_INVENTORY_CONCURRENT_CHANGE)))).toBe(false);
     expect(needsReload(inventoryFailure(failed(PROBLEM_BLOOD_TYPE_REQUIRED)))).toBe(false);
+    // The unit expired since it was read: the screen must read it again to say so and withdraw the release.
+    expect(needsReload(inventoryFailure(failed(PROBLEM_UNIT_EXPIRED)))).toBe(true);
   });
 
   it('lets a 412 and a 409 concurrent-change be repeated, but not a business rule or a missing permission', () => {
