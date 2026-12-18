@@ -61,9 +61,24 @@ describe('StaffInventory', () => {
     await ready();
 
     const table = within(screen.getByRole('region', { name: 'Existencias bajo el mínimo' })).getByRole('table');
-    expect(within(table).getByRole('rowheader', { name: 'O-' })).toBeDefined();
-    expect(within(table).getByRole('cell', { name: 'Glóbulos rojos' })).toBeDefined();
-    expect(await within(table).findByRole('cell', { name: 'Cruz Roja Quito' })).toBeDefined();
+    const row = within(table).getByRole('rowheader', { name: 'O-' }).closest('tr') as HTMLElement;
+    expect(within(row).getByRole('cell', { name: 'Glóbulos rojos' })).toBeDefined();
+    expect(await within(row).findByRole('cell', { name: 'Cruz Roja Quito' })).toBeDefined();
+  });
+
+  it('marks every stock below its minimum with «Stock crítico», an icon and the words, the ones that ran out included', async () => {
+    open();
+    await ready();
+
+    const table = within(screen.getByRole('region', { name: 'Existencias bajo el mínimo' })).getByRole('table');
+    expect(within(table).getByRole('columnheader', { name: 'Estado' })).toBeDefined();
+    const rows = within(table).getAllByRole('row').slice(1);
+    // The O- red cells of Quito (1 of 15) and the five combinations that ran out.
+    expect(rows.map((line) => within(line).getByRole('rowheader').textContent)).toEqual(['O-', 'AB-', 'A-', 'A+', 'B+', 'O+']);
+    for (const line of rows) {
+      // Never colour alone: a decorative icon next to the words.
+      expect(within(line).getByText('Stock crítico').querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+    }
   });
 
   it('says so when no stock is below its minimum', async () => {
