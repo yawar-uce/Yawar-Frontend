@@ -1,13 +1,13 @@
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ApiResponse } from '@yawar/shared';
-import { getStock, getStockSummary, getUnit, listUnits, UNIT_PAGE_SIZE_DEFAULT, type BloodType, type Unit, type UnitComponent } from '@yawar/shared/inventory';
+import { getStock, getStockSummary, getThresholds, getUnit, listUnits, UNIT_PAGE_SIZE_DEFAULT, type BloodType, type Unit, type UnitComponent } from '@yawar/shared/inventory';
 import { inventoryFailure, type InventoryFailure } from '@yawar/shared/inventoryFailure';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useApi } from '../../api/context';
 import { useAuth } from '../../auth/context';
 import { READ_RETRY } from '../readRetry';
 import { usePointCatalog } from '../usePointCatalog';
-import { INVENTORY_QUERY_KEY, INVENTORY_STALE_TIME_MS, unitQueryKey, type UnitFilterValues } from './inventoryText';
+import { INVENTORY_QUERY_KEY, INVENTORY_STALE_TIME_MS, THRESHOLDS_QUERY_KEY, unitQueryKey, type UnitFilterValues } from './inventoryText';
 
 /**
  * The reads of the inventory screens. Nothing polls: a screen reads when it opens, when the window comes back to the
@@ -68,6 +68,16 @@ export function useUnit(id: string) {
   return useQuery({
     queryKey: unitQueryKey(id),
     queryFn: ({ signal }) => getUnit(api, id, signal),
+    ...READ,
+  });
+}
+
+/** GET /thresholds: the configuration and the ETag its replacement must send back. */
+export function useThresholds() {
+  const api = useApi();
+  return useQuery({
+    queryKey: THRESHOLDS_QUERY_KEY,
+    queryFn: ({ signal }) => getThresholds(api, signal),
     ...READ,
   });
 }

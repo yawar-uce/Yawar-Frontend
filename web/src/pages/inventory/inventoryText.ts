@@ -20,6 +20,7 @@ export const TITLE_STOCK = 'Disponibilidad de sangre';
 export const TITLE_SUMMARY = 'Resumen de inventario';
 export const TITLE_UNITS = 'Unidades';
 export const TITLE_UNIT = 'Detalle de unidad';
+export const TITLE_THRESHOLDS = 'Umbrales de existencias';
 
 export const NOTE_TIME = 'Las fechas son hora de Ecuador. Las existencias las cuenta el servicio; pulsa Actualizar para leerlas de nuevo.';
 export const NOTE_STOCK = 'Unidades disponibles y sin caducar, por tipo de sangre, componente y banco.';
@@ -104,6 +105,11 @@ export function rangeText(page: number, size: number, shown: number, total: numb
   const first = page * size + 1;
   return `Mostrando ${first}–${first + shown - 1} de ${total === 1 ? '1 unidad' : `${total} unidades`}`;
 }
+
+export const THRESHOLDS_QUERY_KEY = [...INVENTORY_QUERY_KEY, 'thresholds'] as const;
+export const NOTE_THRESHOLDS = 'Una existencia es crítica cuando sus unidades disponibles son menos que su mínimo.';
+export const NOTE_THRESHOLDS_READ_ONLY = 'Tu rol solo permite consultar los umbrales: los cambia la administración.';
+export const NO_RULES = 'No hay reglas: todas las existencias usan el mínimo general.';
 
 export const NOTE_READ_ONLY = 'Tu rol solo permite consultar: no puedes cambiar el estado de las unidades.';
 export const NO_ACTIONS = 'Esta unidad ya no admite cambios de estado.';
