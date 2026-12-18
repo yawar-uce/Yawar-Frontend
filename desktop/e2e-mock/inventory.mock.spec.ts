@@ -62,6 +62,10 @@ test('logistics: finds the untyped unit in the table, releases it with its blood
 
   await expect(page.getByText('Unidad liberada: ya está disponible.')).toBeVisible();
   await expect(value('Estado')).toHaveText('Disponible');
+  // The release is the second entry of the history.
+  const history = page.getByRole('region', { name: 'Historial' }).getByRole('listitem');
+  await expect(history).toHaveCount(2);
+  await expect(history.last()).toContainText(/En cuarentena.*pasa a.*Disponible/);
   await expect(value('Tipo de sangre')).toHaveText('A+');
   expect(api.writes()).toEqual([expect.objectContaining({ method: 'POST', path: `/api/v1/units/${UNIT_UNTYPED.id}/release`, body: { bloodType: 'A_POS' }, ifMatch: '"1"' })]);
   expect(api.violations()).toEqual([]);
@@ -87,6 +91,9 @@ test('the hospital reads the stock but cannot open the units: the not-authorised
   const api = await open('/staff/stock', ['hospital']);
   await expect(page.getByRole('heading', { level: 1, name: 'Disponibilidad de sangre' })).toBeFocused();
   await expect(page.getByText('1 unidad disponible con estos filtros.')).toBeVisible();
+  // The critical line is marked with words, and the combination that ran out is listed as «Agotado».
+  await expect(page.getByRole('region', { name: 'Tipo O-' }).getByRole('listitem')).toContainText('Stock crítico');
+  await expect(page.getByRole('region', { name: 'Tipo AB-' }).getByRole('listitem')).toContainText('Agotado');
 
   await page.goto(`${APP}/staff/inventory/units`);
 
@@ -94,11 +101,16 @@ test('the hospital reads the stock but cannot open the units: the not-authorised
   expect(api.calls.filter((call) => call.path !== '/api/v1/stock')).toEqual([]);
 });
 
-test('the auditor reads a unit and the thresholds with no button that writes', async () => {
+test('the auditor reads a unit, its history and the thresholds with no button that writes', async () => {
   const api = await open(`/staff/inventory/units/${UNIT_UNTYPED.id}`, ['auditor']);
   const writeButtons = page.getByRole('button', { name: /Liberar|cuarentena|Descartar|Editar|Guardar/ });
   await expect(page.getByText('Tu rol solo permite consultar: no puedes cambiar el estado de las unidades.')).toBeVisible();
   await expect(writeButtons).toHaveCount(0);
+  // A unit that was never released: its history is its creation, by the service.
+  const history = page.getByRole('region', { name: 'Historial' }).getByRole('listitem');
+  await expect(history).toHaveCount(1);
+  await expect(history).toContainText('Estado inicial: En cuarentena');
+  await expect(history).toContainText('Sistema');
 
   await page.goto(`${APP}/staff/inventory/thresholds`);
 
