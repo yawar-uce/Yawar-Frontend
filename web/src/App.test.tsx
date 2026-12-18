@@ -516,6 +516,53 @@ describe('App', () => {
     expect(client.login).toHaveBeenCalledWith('/staff/cold-chain');
   });
 
+  // ms-inventory (contracts/ms-inventory.openapi.yaml): the stock is for the hospital and the three inventory roles; the units, the
+  // summary and the thresholds are closed to the hospital.
+  it.each(['hospital', 'logistics', 'administrator', 'auditor'] as const)('opens the blood availability to the %s role', async (role) => {
+    renderApp('/staff/stock', signedIn(role));
+
+    expect(await heading('Disponibilidad de sangre')).toBeDefined();
+  });
+
+  it.each(['donor', 'recruitment'] as const)('denies /staff/stock to the %s role', async (role) => {
+    renderApp('/staff/stock', signedIn(role));
+
+    expect(await heading('Acceso no autorizado')).toBeDefined();
+    expect(screen.queryByRole('heading', { name: 'Disponibilidad de sangre' })).toBeNull();
+  });
+
+  const INVENTORY_SCREENS = [
+    ['/staff/inventory', 'Resumen de inventario'],
+    ['/staff/inventory/units', 'Unidades'],
+    ['/staff/inventory/units/c1000002-0000-4000-8000-000000000002', 'Detalle de unidad'],
+    ['/staff/inventory/thresholds', 'Umbrales de existencias'],
+  ] as const;
+
+  describe.each(INVENTORY_SCREENS)('%s', (path, title) => {
+    it.each(['logistics', 'administrator', 'auditor'] as const)('opens to the %s role', async (role) => {
+      renderApp(path, signedIn(role));
+
+      expect(await heading(title)).toBeDefined();
+    });
+
+    // The hospital sees the aggregated stock only: never a unit, the summary or the thresholds.
+    it.each(['donor', 'recruitment', 'hospital'] as const)('is denied to the %s role', async (role) => {
+      renderApp(path, signedIn(role));
+
+      expect(await heading('Acceso no autorizado')).toBeDefined();
+      expect(screen.queryByRole('heading', { name: title })).toBeNull();
+    });
+
+    it('asks a visitor to sign in first, and keeps the page they asked for', async () => {
+      const { client } = renderApp(path, anonymous);
+      await heading('Inicia sesión para continuar');
+
+      fireEvent.click(screen.getAllByRole('button', { name: 'Iniciar sesión' })[1]);
+
+      expect(client.login).toHaveBeenCalledWith(path);
+    });
+  });
+
   it.each([
     ['donor', 'Ir a mi portal de donante'],
     ['hospital', 'Ir al portal del personal'],

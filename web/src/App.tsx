@@ -1,4 +1,5 @@
 import { STAFF_ROLES, type Role } from '@yawar/shared';
+import { INVENTORY_READ_ROLES, STOCK_ROLES } from '@yawar/shared/inventoryAccess';
 import { lazy, Suspense, type ComponentType } from 'react';
 import { Link, Navigate, Route, Routes } from 'react-router';
 import { Logo } from './brand/Logo';
@@ -38,6 +39,11 @@ const StaffPoints = lazyRoute(() => import('./pages/StaffPoints'), 'StaffPoints'
 const StaffPointForm = lazyRoute(() => import('./pages/StaffPointForm'), 'StaffPointForm');
 const StaffIntake = lazyRoute(() => import('./pages/StaffIntake'), 'StaffIntake');
 const StaffColdChain = lazyRoute(() => import('./pages/StaffColdChain'), 'StaffColdChain');
+const HospitalStock = lazyRoute(() => import('./pages/HospitalStock'), 'HospitalStock');
+const StaffInventory = lazyRoute(() => import('./pages/StaffInventory'), 'StaffInventory');
+const StaffUnits = lazyRoute(() => import('./pages/StaffUnits'), 'StaffUnits');
+const StaffUnitDetail = lazyRoute(() => import('./pages/StaffUnitDetail'), 'StaffUnitDetail');
+const StaffThresholds = lazyRoute(() => import('./pages/StaffThresholds'), 'StaffThresholds');
 const DonorProfile = lazyRoute(() => import('./pages/DonorProfile'), 'DonorProfile');
 const DonorProfileEdit = lazyRoute(() => import('./pages/DonorProfileEdit'), 'DonorProfileEdit');
 const DonorConsents = lazyRoute(() => import('./pages/DonorConsents'), 'DonorConsents');
@@ -216,6 +222,47 @@ export function App() {
             element={
               <RequireRole allowed={COLD_CHAIN_ROLES}>
                 <StaffColdChain />
+              </RequireRole>
+            }
+          />
+          {/* ms-inventory: the aggregated stock is also for hospitals; units, summary and thresholds are not. */}
+          <Route
+            path="/staff/stock"
+            element={
+              <RequireRole allowed={STOCK_ROLES}>
+                <HospitalStock />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/staff/inventory"
+            element={
+              <RequireRole allowed={INVENTORY_READ_ROLES}>
+                <StaffInventory />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/staff/inventory/units"
+            element={
+              <RequireRole allowed={INVENTORY_READ_ROLES}>
+                <StaffUnits />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/staff/inventory/units/:id"
+            element={
+              <RequireRole allowed={INVENTORY_READ_ROLES}>
+                <StaffUnitDetail />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/staff/inventory/thresholds"
+            element={
+              <RequireRole allowed={INVENTORY_READ_ROLES}>
+                <StaffThresholds />
               </RequireRole>
             }
           />
