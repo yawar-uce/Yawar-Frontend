@@ -1,12 +1,17 @@
-import type { Thresholds, ThresholdsRequest, Unit } from '../inventory';
+import type { Thresholds, ThresholdsRequest, Unit, UnitStatusChange } from '../inventory';
 import { POINTS_PAGE_ONLY } from './appointmentsFixtures';
 import { COLD_FRIDGES, fridgePageOf } from './coldChainFixtures';
 import {
+  historyOf,
+  historyPageOf,
+  INVENTORY_NOW,
   INVENTORY_THRESHOLDS,
   INVENTORY_UNITS,
   PROBLEM_STALE_THRESHOLDS,
   PROBLEM_STALE_UNIT,
   PROBLEM_UNIT_NOT_FOUND,
+  STAFF_ACTOR,
+  statusChange,
   stockOf,
   summaryOf,
   unitPageOf,
@@ -14,9 +19,9 @@ import {
 } from './inventoryFixtures';
 
 /**
- * A simulated ms-inventory behind the API Gateway, as a `fetch`: it keeps units and thresholds in memory, answers the eight
- * operations with the fixtures and checks If-Match as the service does (412 for a version that is not current, a new ETag after
- * every write). The screen tests give it to the real API client. Test code only (subpath "./testing/inventoryBackend").
+ * A simulated ms-inventory behind the API Gateway, as a `fetch`: it keeps units, their histories and the thresholds in memory,
+ * answers the nine operations with the fixtures, checks If-Match as the service does (412 for a version that is not current, a
+ * new ETag after every write) and adds an entry to the history of a unit with every write of it. The screen tests give it to the real API client. Test code only (subpath "./testing/inventoryBackend").
  */
 export const json = (body: unknown, headers: Record<string, string> = {}, status = 200) => Response.json(body, { status, headers });
 export const problem = (body: { status?: number }, headers: Record<string, string> = {}) =>
@@ -36,6 +41,8 @@ export interface Sent {
 export interface Serve {
   units?: readonly Unit[];
   thresholds?: Thresholds;
+  /** The history of some units, by unit id; the others get the one of the fixtures (`historyOf`). */
+  histories?: Readonly<Record<string, readonly UnitStatusChange[]>>;
   /** Answers a request instead of the simulated API when it returns a response. */
   intercept?: (sent: Sent) => Response | undefined | Promise<Response | undefined>;
 }
@@ -51,6 +58,11 @@ const filtersOfQuery = (query: URLSearchParams): UnitFilters => ({
 export function createInventoryBackend(serve: Serve = {}) {
   const units = new Map((serve.units ?? INVENTORY_UNITS).map((unit) => [unit.id, { ...unit }]));
   let thresholds: Thresholds = { ...(serve.thresholds ?? INVENTORY_THRESHOLDS) };
+  const histories = new Map<string, UnitStatusChange[]>();
+  const historyFor = (unit: Unit) => {
+    if (!histories.has(unit.id)) histories.set(unit.id, [...(serve.histories?.[unit.id] ?? historyOf(unit))]);
+    return histories.get(unit.id)!;
+  };
   const sent: Sent[] = [];
 
   const fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
@@ -79,10 +91,11 @@ export function createInventoryBackend(serve: Serve = {}) {
       thresholds = { defaultMinimum: body.defaultMinimum, rules: body.rules.map((rule) => ({ bankId: null, ...rule })), version: thresholds.version + 1 };
       return json(thresholds, { ETag: `"${thresholds.version}"` });
     }
-    const match = /^\/api\/v1\/units\/([^/]+)(\/state|\/release)?$/.exec(request.path);
+    const match = /^\/api\/v1\/units\/([^/]+)(\/state|\/release|\/history)?$/.exec(request.path);
     if (match) {
       const unit = units.get(match[1]);
       if (!unit) return problem(PROBLEM_UNIT_NOT_FOUND);
+      if (match[2] === '/history') return json(historyPageOf(unit.id, historyFor(unit), Number(url.searchParams.get('page')), Number(url.searchParams.get('size'))));
       if (request.method === 'GET') return json(unit, { ETag: `"${unit.version}"` });
       if (request.ifMatch !== `"${unit.version}"`) return problem(PROBLEM_STALE_UNIT);
       const body = (request.body ?? {}) as Record<string, string | null | undefined>;
@@ -92,6 +105,15 @@ export function createInventoryBackend(serve: Serve = {}) {
           : body.status === 'DISCARDED'
             ? { ...unit, status: 'DISCARDED', discardReason: body.reason as Unit['discardReason'], discardNote: body.note ?? null, version: unit.version + 1 }
             : { ...unit, status: 'QUARANTINE', version: unit.version + 1 };
+      // The service writes the change in the same transaction: who, when, and the reason and the note of a discard or a quarantine.
+      historyFor(unit).push(
+        statusChange(next.status, INVENTORY_NOW, {
+          from: unit.status,
+          actor: STAFF_ACTOR,
+          reason: next.status === 'DISCARDED' ? next.discardReason : next.status === 'QUARANTINE' ? 'MANUAL' : null,
+          note: next.status === 'AVAILABLE' ? null : (body.note ?? null),
+        }),
+      );
       units.set(unit.id, next);
       return json(next, { ETag: `"${next.version}"` });
     }
@@ -114,7 +136,7 @@ export function createInventoryBackend(serve: Serve = {}) {
   const replaceThresholds = (next: Pick<Thresholds, 'defaultMinimum' | 'rules'>) => {
     thresholds = { ...next, version: thresholds.version + 1 };
   };
-  return { fetch, sent, requests, writes, change, replaceThresholds, unit: (id: string) => units.get(id), thresholds: () => thresholds };
+  return { fetch, sent, requests, writes, change, replaceThresholds, unit: (id: string) => units.get(id), thresholds: () => thresholds, history: (id: string) => histories.get(id) };
 }
 
 export type InventoryBackend = ReturnType<typeof createInventoryBackend>;

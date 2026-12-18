@@ -574,7 +574,8 @@ describe('the history of a unit', () => {
 
     expect(validateAgainstSchema(spec, 'UnitStatusChange', { ...first, reason: 'LOST' })).toEqual([expect.stringContaining('$.reason')]);
     expect(validateAgainstSchema(spec, 'UnitStatusChange', { ...first, to: 'EXPIRED' })).toEqual([expect.stringContaining('$.to')]);
-    expect(validateAgainstSchema(spec, 'UnitStatusChange', { ...first, actor: undefined })).toEqual(['$.actor: required but missing']);
+    const withoutActor = Object.fromEntries(Object.entries(first).filter(([member]) => member !== 'actor'));
+    expect(validateAgainstSchema(spec, 'UnitStatusChange', withoutActor)).toEqual(['$.actor: required but missing']);
   });
 });
 
