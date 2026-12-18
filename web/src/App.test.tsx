@@ -458,7 +458,7 @@ describe('App', () => {
   it.each(ROLES)('opens every link of the %s dashboard on a registered route', async (role) => {
     const linked = DASHBOARD_CARDS[role].filter((card) => card.to);
     // Pin the count: when a staff card gains a link this fails until its route is registered and listed here.
-    expect(linked).toHaveLength(role === 'donor' ? 6 : role === 'recruitment' ? 2 : role === 'administrator' || role === 'logistics' ? 1 : 0);
+    expect(linked).toHaveLength({ donor: 6, recruitment: 2, logistics: 2, hospital: 1, administrator: 3, auditor: 1 }[role]);
     for (const card of linked) {
       renderApp(card.to!, signedIn(role));
 

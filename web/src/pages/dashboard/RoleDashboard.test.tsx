@@ -98,9 +98,9 @@ describe('RoleDashboard', () => {
   it('does not invent data: only titles, descriptions and badges', () => {
     renderWith(<RoleDashboard role="logistics" />, ['logistics']);
 
-    // The cold chain has its screen (YAW-249): its card is the one link; the rest are still "Próximamente".
-    expect(screen.getAllByText('Próximamente')).toHaveLength(DASHBOARD_CARDS.logistics.length - 1);
-    expect(screen.getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual(['/staff/cold-chain']);
+    // The cold chain (YAW-249) and the inventory have their screens: two links; the rest are still "Próximamente".
+    expect(screen.getAllByText('Próximamente')).toHaveLength(DASHBOARD_CARDS.logistics.length - 2);
+    expect(screen.getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual(['/staff/cold-chain', '/staff/inventory']);
     expect(screen.queryByText(/\d/)).toBeNull();
   });
 
