@@ -468,3 +468,77 @@ describe('StaffUnitDetail: a write the service rejects', () => {
     expect(value('Estado').textContent).toBe('Disponible');
   });
 });
+
+describe('StaffUnitDetail: null or missing fields never break the screen', () => {
+  const reject = async (response: () => Response) => {
+    const backend = open(UNIT_AVAILABLE, rejectWrites(response));
+    await ready(UNIT_AVAILABLE);
+    pressAction('Poner en cuarentena');
+    const box = await dialog();
+    confirmIn(box, 'Poner en cuarentena');
+    return { ...backend, alert: await within(box).findByRole('alert') };
+  };
+  const raw = (body: string, status: number, type = 'application/problem+json') => new Response(body, { status, headers: { 'Content-Type': type } });
+
+  it('shows a fixed text for a known code whose title, detail, fields, from and to are null', async () => {
+    const { alert } = await reject(() =>
+      raw(JSON.stringify({ type: 'https://yawar.ec/problems/invalid-unit-transition', title: null, status: 409, detail: null, instance: null, fields: null, from: null, to: null, reason: null }), 409),
+    );
+
+    expect(within(alert).getByText('No se pudo completar la acción.')).toBeDefined();
+    expect(alert.textContent).not.toMatch(/null|undefined/);
+    expect(value('Estado').textContent).toBe('Disponible');
+  });
+
+  it('shows a fixed text when every member of the problem is null', async () => {
+    const { alert } = await reject(() => raw(JSON.stringify({ type: null, title: null, status: null, detail: null }), 422));
+
+    expect(within(alert).getByText('No se pudo completar la acción.')).toBeDefined();
+    expect(alert.textContent).not.toMatch(/null|undefined/);
+  });
+
+  it.each([
+    ['an empty object', '{}', 'application/problem+json'],
+    ['the JSON null', 'null', 'application/problem+json'],
+    ['an empty body', '', 'application/problem+json'],
+    ['a page that is not JSON', '<html><body>Bad Gateway</body></html>', 'text/html'],
+  ])('shows a fixed text when the body of the rejection is %s', async (_label, body, type) => {
+    const { alert } = await reject(() => raw(body, 422, type));
+
+    expect(within(alert).getByText('No se pudo completar la acción.')).toBeDefined();
+    expect(alert.textContent).not.toMatch(/null|undefined|html/);
+  });
+
+  it('marks no field and shows the text of the service when an invalid request names no fields (null)', async () => {
+    const { alert } = await reject(() => raw(JSON.stringify({ type: 'https://yawar.ec/problems/invalid-request', title: 'Datos no válidos', status: 400, detail: 'Revisa los datos enviados.', fields: null }), 400));
+
+    expect(within(alert).getByText('Datos no válidos')).toBeDefined();
+    expect(within(alert).getByText('Revisa los datos enviados.')).toBeDefined();
+  });
+
+  it('reads a unit whose nullable members are absent instead of null', async () => {
+    const { id, donationId, bankId, component, status, collectedAt, expiresAt, expired, version } = UNIT_UNTYPED;
+    const bare = { id, donationId, bankId, component, status, collectedAt, expiresAt, expired, version } as Unit;
+    open(UNIT_UNTYPED, { units: [bare] });
+    await ready(UNIT_UNTYPED);
+
+    expect(value('Tipo de sangre').textContent).toBe('Sin tipificar');
+    expect(value('Refrigerador').textContent).toBe('Sin asignar');
+    expect(screen.queryByText('Reserva')).toBeNull();
+    expect(screen.queryByText('Motivo del descarte')).toBeNull();
+    expect(actionButtons()).toEqual(['Liberar unidad', 'Descartar unidad']);
+  });
+
+  it('reads a unit whose ETag header the browser cannot see: the version of the body is sent in If-Match', async () => {
+    const { writes } = open(UNIT_AVAILABLE, {
+      intercept: (sent) => (sent.method === 'GET' && sent.path === `/api/v1/units/${UNIT_AVAILABLE.id}` ? Response.json(UNIT_AVAILABLE) : undefined),
+    });
+    await ready(UNIT_AVAILABLE);
+    pressAction('Poner en cuarentena');
+
+    confirmIn(await dialog(), 'Poner en cuarentena');
+
+    await screen.findByText('Unidad puesta en cuarentena.');
+    expect(writes()[0].ifMatch).toBe('"3"');
+  });
+});
