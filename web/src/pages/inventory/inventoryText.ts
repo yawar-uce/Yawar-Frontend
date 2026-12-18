@@ -11,12 +11,15 @@ export const unitPath = (id: string) => `${UNITS_PATH}/${encodeURIComponent(id)}
 /** Every query of the inventory starts with this key, so one invalidation refreshes them all. */
 export const INVENTORY_QUERY_KEY = ['inventory'] as const;
 
+export const unitQueryKey = (id: string) => [...INVENTORY_QUERY_KEY, 'unit', id] as const;
+
 /** How long what was read counts as fresh. No screen has a timer: they read again on focus and on «Actualizar». */
 export const INVENTORY_STALE_TIME_MS = 30_000;
 
 export const TITLE_STOCK = 'Disponibilidad de sangre';
 export const TITLE_SUMMARY = 'Resumen de inventario';
 export const TITLE_UNITS = 'Unidades';
+export const TITLE_UNIT = 'Detalle de unidad';
 
 export const NOTE_TIME = 'Las fechas son hora de Ecuador. Las existencias las cuenta el servicio; pulsa Actualizar para leerlas de nuevo.';
 export const NOTE_STOCK = 'Unidades disponibles y sin caducar, por tipo de sangre, componente y banco.';

@@ -1,12 +1,12 @@
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ApiResponse } from '@yawar/shared';
-import { getStock, getStockSummary, listUnits, UNIT_PAGE_SIZE_DEFAULT, type BloodType, type UnitComponent } from '@yawar/shared/inventory';
+import { getStock, getStockSummary, getUnit, listUnits, UNIT_PAGE_SIZE_DEFAULT, type BloodType, type UnitComponent } from '@yawar/shared/inventory';
 import { inventoryFailure, type InventoryFailure } from '@yawar/shared/inventoryFailure';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useApi } from '../../api/context';
 import { READ_RETRY } from '../readRetry';
 import { usePointCatalog } from '../usePointCatalog';
-import { INVENTORY_QUERY_KEY, INVENTORY_STALE_TIME_MS, type UnitFilterValues } from './inventoryText';
+import { INVENTORY_QUERY_KEY, INVENTORY_STALE_TIME_MS, unitQueryKey, type UnitFilterValues } from './inventoryText';
 
 /**
  * The reads of the inventory screens. Nothing polls: a screen reads when it opens, when the window comes back to the
@@ -51,6 +51,16 @@ export function useUnits(filters: UnitFilterValues) {
     queryKey: [...INVENTORY_QUERY_KEY, 'units', bloodType ?? '', component ?? '', status ?? '', bankId ?? '', expiringWithinDays ?? '', page],
     queryFn: ({ signal }) => listUnits(api, { bloodType, component, status, bankId, expiringWithinDays, page, size: UNIT_PAGE_SIZE_DEFAULT, signal }),
     placeholderData: keepPreviousData,
+    ...READ,
+  });
+}
+
+/** GET /units/{id}: the unit and the ETag every write of it must send back. */
+export function useUnit(id: string) {
+  const api = useApi();
+  return useQuery({
+    queryKey: unitQueryKey(id),
+    queryFn: ({ signal }) => getUnit(api, id, signal),
     ...READ,
   });
 }
