@@ -1,13 +1,19 @@
 import type { ApiResponse } from '@yawar/shared';
 import { etagOf, replaceThresholds, type Thresholds } from '@yawar/shared/inventory';
 import { draftOfThresholds, isThresholdsValid, toThresholdsRequest, validateThresholds, type ThresholdRuleDraft, type ThresholdsDraft, type ThresholdsErrors } from '@yawar/shared/inventoryDraft';
-import { inventoryFailure, inventoryFailureText, type InventoryFailure } from '@yawar/shared/inventoryFailure';
+import { inventoryFailure, inventoryFailureText, logClientBug, needsReload, needsSignIn, type InventoryFailure } from '@yawar/shared/inventoryFailure';
 import { bankText } from '@yawar/shared/inventoryView';
 import { useRef, useState, type FormEvent } from 'react';
+import { useLocation } from 'react-router';
 import { useApi } from '../../api/context';
+import { useAuth } from '../../auth/context';
 import { Alert, Button, Modal, Select, TextInput } from '../../ui';
 import { BLOOD_TYPE_OPTIONS } from './inventoryText';
 import { BankSelect } from './UnitBits';
+import { useRetryWait } from './useInventory';
+
+/** After a reload the form restarts from what is stored: the PUT replaces everything, so stale edits must not be sent. */
+const RESET_TEXT = 'Tus cambios no se guardaron: el formulario muestra la configuración actual.';
 
 const rulesText = (count: number) => (count === 1 ? '1 regla' : `${count} reglas`);
 
@@ -18,22 +24,31 @@ export interface ThresholdsEditorProps {
   onCancel: () => void;
   /** The PUT worked: the answer carries the stored configuration and its NEW ETag. */
   onSaved: (response: ApiResponse<Thresholds>) => void;
+  /** Reads the thresholds again; resolves with the fresh configuration, or undefined when the read failed. */
+  onReload: () => Promise<Thresholds | undefined>;
 }
 
 /**
  * The form of the thresholds, for administrators only. The PUT replaces the WHOLE configuration, so the form starts from
  * everything that is stored (also the rules of banks the catalogue does not list) and a dialog confirms before sending. While
  * the request is out the dialog cannot be dismissed and its button ignores a second press.
+ *
+ * When the stored configuration may differ from the one the form started from (412, or a save whose outcome is unknown), it is
+ * read again and the form restarts from it: sending the old edits would overwrite what somebody else saved.
  */
-export function ThresholdsEditor({ response, banks, onCancel, onSaved }: ThresholdsEditorProps) {
+export function ThresholdsEditor({ response, banks, onCancel, onSaved, onReload }: ThresholdsEditorProps) {
   const api = useApi();
+  const { login } = useAuth();
+  const { pathname } = useLocation();
   const nextKey = useRef(response.data.rules.length);
   const [draft, setDraft] = useState<ThresholdsDraft>(() => draftOfThresholds(response.data));
   const [errors, setErrors] = useState<ThresholdsErrors>({ rules: {} });
   const [confirming, setConfirming] = useState(false);
   const [pending, setPending] = useState(false);
   const [failure, setFailure] = useState<InventoryFailure>();
+  const [reset, setReset] = useState(false);
   const sending = useRef(false);
+  const wait = useRetryWait(failure);
 
   const setRule = (key: string, change: Partial<ThresholdRuleDraft>) => setDraft((current) => ({ ...current, rules: current.rules.map((rule) => (rule.key === key ? { ...rule, ...change } : rule)) }));
   const addRule = () => {
@@ -45,6 +60,7 @@ export function ThresholdsEditor({ response, banks, onCancel, onSaved }: Thresho
 
   const review = (event: FormEvent) => {
     event.preventDefault();
+    if (wait > 0) return;
     const found = validateThresholds(draft);
     setErrors(found);
     if (isThresholdsValid(found)) setConfirming(true);
@@ -55,10 +71,22 @@ export function ThresholdsEditor({ response, banks, onCancel, onSaved }: Thresho
     sending.current = true;
     setPending(true);
     setFailure(undefined);
+    setReset(false);
     try {
       onSaved(await replaceThresholds(api, toThresholdsRequest(draft), etagOf(response)));
     } catch (error) {
-      setFailure(inventoryFailure(error, { write: true }));
+      const failed = inventoryFailure(error, { write: true });
+      logClientBug(failed, 'PUT /thresholds');
+      if (needsReload(failed)) {
+        const fresh = await onReload();
+        if (fresh) {
+          nextKey.current = fresh.rules.length;
+          setDraft(draftOfThresholds(fresh));
+          setErrors({ rules: {} });
+          setReset(true);
+        }
+      }
+      setFailure(failed);
       setConfirming(false);
     } finally {
       sending.current = false;
@@ -77,6 +105,7 @@ export function ThresholdsEditor({ response, banks, onCancel, onSaved }: Thresho
       {text && (
         <Alert tone="danger" title={text.title}>
           {text.detail && <p>{text.detail}</p>}
+          {reset && <p>{RESET_TEXT}</p>}
         </Alert>
       )}
 
@@ -121,7 +150,13 @@ export function ThresholdsEditor({ response, banks, onCancel, onSaved }: Thresho
           </Button>
         </div>
         <div className="donor-actions">
-          <Button type="submit">Guardar umbrales</Button>
+          {failure && needsSignIn(failure) ? (
+            <Button onClick={() => void login(pathname)}>Ingresar de nuevo</Button>
+          ) : (
+            <Button type="submit" disabled={wait > 0}>
+              {wait > 0 ? `Reintentar en ${wait} s` : 'Guardar umbrales'}
+            </Button>
+          )}
           <Button variant="secondary" onClick={onCancel}>
             Cancelar
           </Button>

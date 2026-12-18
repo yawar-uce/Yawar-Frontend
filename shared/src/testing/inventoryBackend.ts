@@ -110,7 +110,11 @@ export function createInventoryBackend(serve: Serve = {}) {
     const unit = units.get(id);
     if (unit) units.set(id, { ...unit, ...fields, version: unit.version + 1 });
   };
-  return { fetch, sent, requests, writes, change, unit: (id: string) => units.get(id), thresholds: () => thresholds };
+  /** Replaces the thresholds behind the back of the screen, as another administrator's save would (the version moves on). */
+  const replaceThresholds = (next: Pick<Thresholds, 'defaultMinimum' | 'rules'>) => {
+    thresholds = { ...next, version: thresholds.version + 1 };
+  };
+  return { fetch, sent, requests, writes, change, replaceThresholds, unit: (id: string) => units.get(id), thresholds: () => thresholds };
 }
 
 export type InventoryBackend = ReturnType<typeof createInventoryBackend>;

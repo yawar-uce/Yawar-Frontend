@@ -321,3 +321,108 @@ describe('StaffThresholds: an administrator replaces the thresholds', () => {
     expect(writes()).toHaveLength(1);
   });
 });
+
+describe('StaffThresholds: the save is refused or lost', () => {
+  /** Opens the form over an API whose FIRST PUT gets `response`; later ones reach the simulated API. */
+  const failOnce = async (response: () => Response) => {
+    let first = true;
+    const backend = await edit({
+      intercept: (sent: Sent) => {
+        if (sent.method !== 'PUT' || !first) return undefined;
+        first = false;
+        return response();
+      },
+    });
+    type(screen.getByLabelText(/^Mínimo general/), '6');
+    save();
+    await confirm();
+    return backend;
+  };
+
+  it('after a 412 says «Los umbrales cambiaron, se recargaron los datos.», shows the stored configuration in the form and saves with the new ETag', async () => {
+    const backend = await edit();
+    type(screen.getByLabelText(/^Mínimo general/), '6');
+    // Another administrator saved meanwhile: the version is 3 now, the form still holds "2".
+    backend.replaceThresholds({ defaultMinimum: 7, rules: [{ bankId: null, bloodType: 'AB_NEG', minimum: 1 }] });
+
+    save();
+    await confirm();
+
+    const alert = await screen.findByRole('alert');
+    expect(within(alert).getByText('Los umbrales cambiaron, se recargaron los datos.')).toBeDefined();
+    expect(within(alert).getByText(/Tus cambios no se guardaron/)).toBeDefined();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(thresholdReads(backend.requests)).toBe(2);
+    // The PUT replaces everything, so the form restarts from what is stored now: nothing of the other person is overwritten.
+    await waitFor(() => expect(field(screen.getByLabelText(/^Mínimo general/)).value).toBe('7'));
+    expect(field(rule(1).getByLabelText(/^Tipo de sangre/)).value).toBe('AB_NEG');
+    expect(screen.queryByRole('group', { name: 'Regla 2' })).toBeNull();
+
+    type(screen.getByLabelText(/^Mínimo general/), '6');
+    save();
+    await confirm();
+
+    await screen.findByText('Umbrales guardados.');
+    expect(backend.writes().map((write) => write.ifMatch)).toEqual(['"2"', '"3"']);
+    expect(backend.writes()[1].body).toEqual({ defaultMinimum: 6, rules: [{ bloodType: 'AB_NEG', minimum: 1 }] });
+  });
+
+  it('401: offers to sign in again, coming back to this screen', async () => {
+    const { auth } = await failOnce(() => gateway(401));
+
+    const alert = await screen.findByRole('alert');
+    expect(within(alert).getByText('Tu sesión expiró.')).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Ingresar de nuevo' }));
+
+    expect(auth.login).toHaveBeenCalledWith(PATH);
+  });
+
+  it('403: says there is no permission', async () => {
+    await failOnce(() => gateway(403));
+
+    expect(within(await screen.findByRole('alert')).getByText('Sin permiso')).toBeDefined();
+  });
+
+  it('429: respects Retry-After before letting the save be repeated', async () => {
+    const { writes } = await failOnce(() => gateway(429, { 'Retry-After': '2' }));
+
+    expect(within(await screen.findByRole('alert')).getByText('Demasiadas solicitudes en poco tiempo.')).toBeDefined();
+    const waiting = screen.getByRole('button', { name: 'Reintentar en 2 s' }) as HTMLButtonElement;
+    expect(waiting.disabled).toBe(true);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Guardar umbrales' }, { timeout: 4000 }));
+    await confirm();
+    await screen.findByText('Umbrales guardados.');
+    expect(writes()).toHaveLength(2);
+  });
+
+  it('503: says nothing changed, keeps what was typed and the save can be repeated', async () => {
+    const { writes } = await failOnce(() => gateway(503));
+
+    expect(within(await screen.findByRole('alert')).getByText('El servicio no está disponible.')).toBeDefined();
+    expect(field(screen.getByLabelText(/^Mínimo general/)).value).toBe('6');
+    save();
+    await confirm();
+
+    await screen.findByText('Umbrales guardados.');
+    expect(writes().map((write) => write.ifMatch)).toEqual(['"2"', '"2"']);
+  });
+
+  it('504: reads the thresholds again before letting the save be repeated', async () => {
+    const { requests } = await failOnce(() => gateway(504));
+
+    expect(within(await screen.findByRole('alert')).getByText('No sabemos si el cambio se guardó.')).toBeDefined();
+    await waitFor(() => expect(thresholdReads(requests)).toBe(2));
+    expect(field(screen.getByLabelText(/^Mínimo general/)).value).toBe('5');
+  });
+
+  it('428: is logged as a bug of the client', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const missing = { type: 'https://yawar.ec/problems/if-match-required', title: 'Falta la versión', status: 428, detail: 'x' };
+    await failOnce(() => problem(missing));
+
+    expect(within(await screen.findByRole('alert')).getByText('No pudimos enviar la solicitud.')).toBeDefined();
+    expect(log).toHaveBeenCalledWith('[inventory] client bug in PUT /thresholds: status 428, code if-match-required');
+    log.mockRestore();
+  });
+});

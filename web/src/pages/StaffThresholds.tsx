@@ -55,6 +55,7 @@ export function StaffThresholds() {
             response={query.data}
             banks={banks}
             onCancel={() => setEditing(false)}
+            onReload={async () => (await query.refetch()).data?.data}
             onSaved={(response) => {
               storeThresholds(response);
               setEditing(false);
