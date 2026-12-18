@@ -1,8 +1,13 @@
 import type { Role } from '@yawar/shared';
 import type { Unit } from '@yawar/shared/inventory';
 import { FRIDGE_RED } from '@yawar/shared/testing/coldChain';
-import { INVENTORY_NOW, UNIT_AVAILABLE, UNIT_DISCARDED, UNIT_EXPIRED, UNIT_QUARANTINE_TYPED, UNIT_RESERVED, UNIT_UNTYPED } from '@yawar/shared/testing/inventory';
-import { createInventoryBackend, gateway, type Serve } from '@yawar/shared/testing/inventoryBackend';
+import {
+  INVENTORY_NOW,
+  PROBLEM_INVALID_TRANSITION,
+  UNIT_AVAILABLE, UNIT_DISCARDED, UNIT_EXPIRED, UNIT_QUARANTINE_TYPED, UNIT_RESERVED,
+  UNIT_UNTYPED,
+} from '@yawar/shared/testing/inventory';
+import { createInventoryBackend, gateway, problem, type Sent, type Serve } from '@yawar/shared/testing/inventoryBackend';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderScreens } from './inventory/inventoryHarness';
@@ -399,5 +404,28 @@ describe('StaffUnitDetail: release', () => {
 
     await screen.findByText('Unidad liberada: ya está disponible.');
     expect(writes()[0].body).toEqual({ bloodType: 'A_POS' });
+  });
+});
+
+/** Answers every write with `response`; the reads go to the simulated API. */
+const rejectWrites = (response: () => Response) => ({ intercept: (sent: Sent) => (sent.method === 'GET' ? undefined : response()) });
+
+describe('StaffUnitDetail: a write the service rejects', () => {
+  it('shows an invalid-unit-transition with the title and the detail of the service, and keeps the dialog open', async () => {
+    const { writes } = open(UNIT_AVAILABLE, rejectWrites(() => problem(PROBLEM_INVALID_TRANSITION)));
+    await ready(UNIT_AVAILABLE);
+    pressAction('Poner en cuarentena');
+    const box = await dialog();
+
+    confirmIn(box, 'Poner en cuarentena');
+
+    const alert = await within(box).findByRole('alert');
+    expect(within(alert).getByText('Cambio de estado no permitido')).toBeDefined();
+    expect(within(alert).getByText('La unidad no puede pasar a ese estado desde su estado actual.')).toBeDefined();
+    expect(writes()).toHaveLength(1);
+    expect(screen.queryByText('Unidad puesta en cuarentena.')).toBeNull();
+    // The button is back: the request is over.
+    expect(within(box).getByRole('button', { name: 'Poner en cuarentena' }).getAttribute('aria-busy')).not.toBe('true');
+    expect(value('Estado').textContent).toBe('Disponible');
   });
 });

@@ -15,10 +15,11 @@ import {
   type ReleaseDraft,
   type ReleaseErrors,
 } from '@yawar/shared/inventoryDraft';
+import { inventoryFailure, inventoryFailureText, type InventoryFailure } from '@yawar/shared/inventoryFailure';
 import { bloodTypeText, shortId, staffDiscardReasonOptions } from '@yawar/shared/inventoryView';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useApi } from '../../api/context';
-import { Button, Modal, Select, TextInput } from '../../ui';
+import { Alert, Button, Modal, Select, TextInput } from '../../ui';
 import { READ_RETRY } from '../readRetry';
 import { ACTION_DESCRIPTION, ACTION_LABEL, ACTION_PENDING_LABEL, BLOOD_TYPE_OPTIONS, type UnitAction } from './inventoryText';
 
@@ -46,6 +47,7 @@ export function UnitActionDialog({ action, response, onClose, onDone }: UnitActi
   const [discard, setDiscard] = useState<DiscardDraft>(EMPTY_DISCARD_DRAFT);
   const [discardErrors, setDiscardErrors] = useState<DiscardErrors>({});
   const [pending, setPending] = useState(false);
+  const [failure, setFailure] = useState<InventoryFailure>();
   const sending = useRef(false);
   const cancelButton = useRef<HTMLButtonElement>(null);
 
@@ -92,8 +94,11 @@ export function UnitActionDialog({ action, response, onClose, onDone }: UnitActi
     if (sending.current || !validate()) return;
     sending.current = true;
     setPending(true);
+    setFailure(undefined);
     try {
       onDone(action, await send());
+    } catch (error) {
+      setFailure(inventoryFailure(error, { write: true }));
     } finally {
       sending.current = false;
       setPending(false);
@@ -104,6 +109,7 @@ export function UnitActionDialog({ action, response, onClose, onDone }: UnitActi
     if (!pending) onClose();
   };
 
+  const text = failure ? inventoryFailureText(failure, 'unit') : undefined;
   const needsType = releaseNeedsBloodType(unit);
   const formId = `unit-action-${action}`;
 
@@ -126,6 +132,12 @@ export function UnitActionDialog({ action, response, onClose, onDone }: UnitActi
         </>
       }
     >
+      {text && (
+        <Alert tone="danger" title={text.title}>
+          {text.detail && <p>{text.detail}</p>}
+        </Alert>
+      )}
+
       <form id={formId} className="inv-form" noValidate onSubmit={(event) => void submit(event)}>
         {action === 'release' && (
           <>
