@@ -8,7 +8,7 @@ vendored here because GitHub CI cannot read the backend repository.
 | `ms-appointments.openapi.yaml` | `docs/openapi/ms-appointments.yaml` of the backend checkout (see "Keep them in sync") | `shared/src/appointments.contract.test.ts` (points), `shared/src/appointmentOps.contract.test.ts` (appointments) |
 | `ms-donors.openapi.yaml` | `docs/openapi/ms-donors.yaml` of the backend checkout (the backend's YAW-43 work) | `shared/src/donors.contract.test.ts` (the preferred donation point of the profile, YAW-248) |
 | `ms-cold-chain.openapi.yaml` | `docs/openapi/ms-cold-chain.yaml` of the backend checkout (branch `feature/YAW-261-amazon-api-gateway`, commit `6b9f374`) | `shared/src/coldChain.contract.test.ts` (the five dashboard reads, YAW-249) |
-| `ms-inventory.openapi.yaml` | `docs/openapi/ms-inventory.yaml` of the backend checkout (branch `dev`, commit `8e20721`) | `shared/src/inventory.contract.test.ts` (the eight operations of the inventory screens) |
+| `ms-inventory.openapi.yaml` | `docs/openapi/ms-inventory.yaml` of the backend checkout (branch `dev`, commit `8e20721`) | `shared/src/inventory.contract.test.ts` (the nine operations of the inventory screens) |
 
 ## What they are for
 
@@ -348,12 +348,13 @@ Questions for the backend:
 `ms-inventory.openapi.yaml` is the backend's `ms-inventory` OpenAPI, copied from its `dev` branch (commit `8e20721`). To compare,
 point `YAWAR_BACKEND_DIR` at a checkout of that branch and run `npm run contracts:check -- --strict`.
 
-The client uses the eight operations of the file: `GET /api/v1/stock` (hospital, logistics, administrator, auditor), `GET
-/api/v1/stock/summary`, `GET /api/v1/units` (pages from 0, at most 50), `GET /api/v1/units/{id}` and `GET /api/v1/thresholds`
-(logistics, administrator, auditor), `PATCH /api/v1/units/{id}/state` and `POST /api/v1/units/{id}/release` (logistics) and `PUT
+The client uses the nine operations of the file: `GET /api/v1/stock` (hospital, logistics, administrator, auditor), `GET
+/api/v1/stock/summary`, `GET /api/v1/units` (pages from 0, at most 50), `GET /api/v1/units/{id}`, `GET /api/v1/units/{id}/history` (pages from 0, at most 50, oldest change first) and `GET
+/api/v1/thresholds` (logistics, administrator, auditor), `PATCH /api/v1/units/{id}/state` and `POST /api/v1/units/{id}/release` (logistics) and `PUT
 /api/v1/thresholds` (administrator). Every write sends `If-Match` with the ETag of the last read (`"<version>"`) and takes the
-new ETag from the answer. The server counts the stock, says which stocks are critical and whether a unit is `expired`; the
-client derives none of them.
+new ETag from the answer. The server counts the stock, says which lines are `critical` (also the ones that ran out, listed with
+`available` 0 and a null `earliestExpiry` while their minimum is above 0) and whether a unit is `expired`; the client derives none
+of them. The history is written by the service; the `note` of a quarantine or a discard is kept there.
 
 Unlike the other snapshots, this one shares its parameters and its error responses by reference (`#/components/parameters`,
 `#/components/responses`); `inventory.contract.test.ts` follows those references itself.

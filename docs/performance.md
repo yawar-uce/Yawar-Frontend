@@ -35,8 +35,13 @@ on the sum would punish adding a page.
 The inventory (ms-inventory, YAW-275) adds five routes that share one chunk (`InventoryFrame`, 6.7 kB: the frame, the hooks, the
 texts and the failure handling), so each route stays under 19 kB of the 20 kB limit. The dialogs of the unit writes and the form
 of the thresholds are chunks of their own that only logistics staff or an administrator download, when they start a write.
-**All lazy JS together is at 114.5 kB of 120 kB**: the next staff feature will need either a higher limit or a smaller shared
-chunk. Every screen makes one read of the service on opening (plus the catalogue of donation points for the names of the banks,
+With the inventory alone all lazy JS together was at 114.5 kB of 120 kB (the table above). The critical stock mark and the
+history of a unit (measured 2026-12-18) bring it to **116.1 kB of 120 kB in 60 chunks**: `InventoryFrame` is 7.0 kB, the history
+is a chunk of its own of 1.1 kB (`UnitHistory`) that the detail loads after the unit, the routes are `StaffUnits` and
+`StaffUnitDetail` 19.4 kB, `StaffInventory` 18.6 kB and `HospitalStock` 18.5 kB of the 20 kB limit, and the total CSS is 15.3 kB.
+The sum counts every lazy chunk, so loading the history lazily keeps it out of the route and of the other screens but not out
+of this total: **the next staff feature will need either a higher limit or a smaller shared chunk**. Every screen makes one read
+of the service on opening (the detail of a unit makes a second one for its history) (plus the catalogue of donation points for the names of the banks,
 which is cached); a list is one page of 20 and no screen polls.
 
 The cold chain (`/staff/cold-chain`, YAW-249) reads three things on opening (the counts, the first 20 units and the fridges in

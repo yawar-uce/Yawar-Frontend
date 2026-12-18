@@ -953,7 +953,7 @@ is empty it is visually hidden but stays in the page for assistive technology.
 
 ### Inventory (`/staff/stock`, `/staff/inventory`, ms-inventory, YAW-275)
 
-Five screens over the eight operations of `contracts/ms-inventory.openapi.yaml` (a byte-equal copy of the backend's file; the
+Five screens over the nine operations of `contracts/ms-inventory.openapi.yaml` (a byte-equal copy of the backend's file; the
 service is **not on the backend's `dev` yet**, see `contracts/README.md`). The logic is in `shared` (`inventory`, `inventoryAccess`,
 `inventoryView`, `inventoryFailure`, `inventoryDraft`); the web only draws. Desktop and mobile load the same web.
 
@@ -962,10 +962,25 @@ service is **not on the backend's `dev` yet**, see `contracts/README.md`). The l
 | «Disponibilidad de sangre» | `/staff/stock` | `GET /stock` | hospital, logistics, administrator, auditor |
 | «Resumen de inventario» | `/staff/inventory` | `GET /stock/summary` | logistics, administrator, auditor |
 | «Unidades» | `/staff/inventory/units` | `GET /units` (page from 0, size 20) | logistics, administrator, auditor |
-| «Detalle de unidad» | `/staff/inventory/units/:id` | `GET /units/{id}` | logistics, administrator, auditor |
+| «Detalle de unidad» | `/staff/inventory/units/:id` | `GET /units/{id}`, then `GET /units/{id}/history` (page from 0, size 10) | logistics, administrator, auditor |
 | «Umbrales de existencias» | `/staff/inventory/thresholds` | `GET /thresholds` | logistics, administrator, auditor |
 
 - **A hospital never reaches a unit**: its only card and route is the stock; the other four routes answer «Acceso no autorizado».
+- **Critical stock.** A line the service marks `critical` shows `CriticalMark`: a warning icon and the words «Stock crítico»,
+  never colour alone. In «Disponibilidad de sangre» a line with no unit left reads «Agotado» in place of the count and has no
+  expiry line (`earliestExpiry` is null). In the summary every row of «Existencias bajo el mínimo» carries the mark in an
+  «Estado» column; that table has no count of available units, so «Agotado» is not shown there.
+- **History.** «Historial» in the detail is a lazy chunk (`UnitHistory`) with a read of its own, made once the unit is on screen
+  and only for the three roles that read the inventory. An ordered list, oldest change first as the service sorts it: the status
+  before and after as badges («Estado inicial:» for the first entry; the arrow is decorative and «pasa a» is there for a screen
+  reader), the Ecuador date and time, who made it («Sistema», «Migración» or «Personal · <first eight characters of the user id>»;
+  the API gives no name), «Motivo: …» (the six reasons of a discard, «Excursión de cadena de frío», «Manual»; an unknown reason is
+  shown as it came) and «Nota: …». An entry with an `excursionId` names it «Excursión <short id>»; for logistics, when the unit
+  has a refrigerator, it is a link to that refrigerator in the cold chain (`/staff/cold-chain?unidad=<fridgeId>`), because no
+  operation reads an excursion by its id and that screen is for logistics only. Ten changes a page, with «Anterior» / «Página 1
+  de 2» / «Siguiente» only when there is more than one. It says «Cargando el historial…», «Esta unidad aún no tiene cambios de
+  estado registrados.» or the error block of the other reads («No pudimos cargar el historial», with «Reintentar» when a retry
+  may pass); the unit stays on screen in every case. «Actualizar» and a write of the unit read it again.
 - **Writes.** Only logistics sees «Acciones» in the detail: «Liberar unidad» (`POST /units/{id}/release`; the blood type is
   mandatory while the unit has none, the fridge is optional and comes from ms-cold-chain, the body is `{}` when nothing is set),
   «Poner en cuarentena» and «Descartar unidad» (`PATCH /units/{id}/state`; the discard needs one of five reasons and takes a note
