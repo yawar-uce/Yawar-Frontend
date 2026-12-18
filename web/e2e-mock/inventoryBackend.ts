@@ -1,8 +1,21 @@
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import type { BrowserContext, Page, Route } from '@playwright/test';
-import type { Thresholds, Unit } from '@yawar/shared/inventory';
-import { filterUnits, INVENTORY_THRESHOLDS, INVENTORY_UNITS, stockOf, summaryOf, unitPageOf, type UnitFilters } from '@yawar/shared/testing/inventory';
+import type { Thresholds, Unit, UnitStatusChange } from '@yawar/shared/inventory';
+import {
+  EXCURSION_ID,
+  filterUnits,
+  historyOf,
+  historyPageOf,
+  INVENTORY_NOW,
+  INVENTORY_THRESHOLDS,
+  INVENTORY_UNITS,
+  statusChange,
+  stockOf,
+  summaryOf,
+  unitPageOf,
+  type UnitFilters,
+} from '@yawar/shared/testing/inventory';
 import { validateAgainstSchema, type OpenApiDocument } from '../../shared/src/testing/openapiSchema';
 import { reportViolation } from './contractGuard';
 
@@ -44,6 +57,13 @@ export interface InventoryBackend {
   expire(id: string): void;
   /** Somebody else changes the unit behind the back of the screen: its version moves on. */
   change(id: string, fields: Partial<Unit>): void;
+  /** The history of the unit as the service holds it now, oldest change first. */
+  history(id: string): UnitStatusChange[];
+  /**
+   * A cold-chain excursion takes the unit out, as the consumer of the service does: quarantined when the excursion opened and
+   * discarded two hours later, both by the service itself and with the id of the excursion.
+   */
+  excursion(id: string, excursionId?: string): void;
   /** The next `times` writes get this status from the gateway (`about:blank`) and change nothing. */
   failWrites(status: 429 | 503 | 504, times?: number): void;
   /** Responses that did not match the contract: a bug of the mock or of the contract, so a test expects none. */
@@ -59,13 +79,13 @@ const problemBody = (status: number, code: string, title: string, detail: string
   ...extra,
 });
 
-/** The roles of the token, read the way a gateway does: the payload only, the signature is not the mock's business. */
-function rolesOf(authorization: string | undefined): string[] {
+/** The claims of the token, read the way a gateway does: the payload only, the signature is not the mock's business. */
+function claimsOf(authorization: string | undefined): { sub?: string; realm_access?: { roles?: string[] } } {
   const payload = authorization?.slice('Bearer '.length).split('.')[1];
-  if (!payload) return [];
-  const claims = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as { realm_access?: { roles?: string[] } };
-  return claims.realm_access?.roles ?? [];
+  return payload ? JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) : {};
 }
+
+const rolesOf = (authorization: string | undefined): string[] => claimsOf(authorization).realm_access?.roles ?? [];
 
 const isInt = (value: string | null, min: number, max: number) => value !== null && /^\d+$/.test(value) && Number(value) >= min && Number(value) <= max;
 
@@ -75,8 +95,9 @@ const isInt = (value: string | null, min: number, max: number) => value !== null
  * 403 `about:blank` without the role), the filters of the lists (400 `invalid-request` with `fields`), a UUID in the path of a
  * unit that exists (404 `unit-not-found`), `If-Match` on every write (428 without it, 412 `stale-*` when it is not the current
  * `"<version>"`), the transitions of a unit (409 `invalid-unit-transition`, 422 `unit-expired`, `blood-type-required`,
- * `discard-reason-required`, `state-not-settable`) and one rule per bank and blood type (422 `invalid-thresholds`). Every body it
- * serves is checked against the contract (`violations()`).
+ * `discard-reason-required`, `state-not-settable`) and one rule per bank and blood type (422 `invalid-thresholds`). It keeps the
+ * history of every unit (GET /units/{id}/history, paged) and adds an entry with every change of state, with the `sub` of the
+ * token as the actor. Every body it serves is checked against the contract (`violations()`).
  *
  * Add it AFTER `mockBackend`: its routes take priority for /api/v1/stock, /units and /thresholds; the rest is handed on.
  */
@@ -92,6 +113,11 @@ export async function inventoryBackend(page: Page | BrowserContext, { origin = O
   const units = new Map<string, Unit>(INVENTORY_UNITS.map((unit) => [unit.id, { ...unit }]));
   let thresholds: Thresholds = { ...INVENTORY_THRESHOLDS, rules: INVENTORY_THRESHOLDS.rules.map((rule) => ({ ...rule })) };
   let writeFailure = { status: 0, left: 0 };
+  const histories = new Map<string, UnitStatusChange[]>();
+  const historyFor = (unit: Unit) => {
+    if (!histories.has(unit.id)) histories.set(unit.id, historyOf(unit));
+    return histories.get(unit.id)!;
+  };
 
   const check = (schema: string, body: unknown, where: string) => {
     for (const problem of validateAgainstSchema(CONTRACT, schema, body)) {
@@ -105,7 +131,7 @@ export async function inventoryBackend(page: Page | BrowserContext, { origin = O
     const url = new URL(request.url());
     const path = url.pathname;
     const method = request.method();
-    const unitMatch = /^\/api\/v1\/units(?:\/([^/]+)(\/state|\/release)?)?$/.exec(path);
+    const unitMatch = /^\/api\/v1\/units(?:\/([^/]+)(\/state|\/release|\/history)?)?$/.exec(path);
     const known = path === '/api/v1/stock' || path === '/api/v1/stock/summary' || path === '/api/v1/thresholds' || unitMatch !== null;
     if (!known) return route.fallback();
     // The preflight of a cross-origin write: the gateway answers it, with PATCH among the methods.
@@ -185,7 +211,7 @@ export async function inventoryBackend(page: Page | BrowserContext, { origin = O
     if (path === '/api/v1/stock') {
       const asked = filters();
       if (Array.isArray(asked)) return invalid(asked);
-      return reply('Stock', stockOf(all, asked));
+      return reply('Stock', stockOf(all, asked, undefined, thresholds));
     }
 
     if (path === '/api/v1/stock/summary') {
@@ -242,6 +268,14 @@ export async function inventoryBackend(page: Page | BrowserContext, { origin = O
       if (method !== 'GET') return gateway(403);
       return reply('Unit', unit, { ETag: `"${unit.version}"` });
     }
+    if (action === '/history') {
+      if (method !== 'GET') return gateway(403);
+      const bad: string[] = [];
+      if (query.has('page') && !isInt(query.get('page'), 0, 10_000)) bad.push('page');
+      if (query.has('size') && !isInt(query.get('size'), 1, 50)) bad.push('size');
+      if (bad.length > 0) return invalid(bad);
+      return reply('UnitHistoryPage', historyPageOf(unit.id, historyFor(unit), Number(query.get('page') ?? 0), Number(query.get('size') ?? 50)));
+    }
     if ((action === '/state' && method !== 'PATCH') || (action === '/release' && method !== 'POST')) return gateway(403);
 
     if (headers['if-match'] === undefined) return refuse(428, 'if-match-required', 'Falta la versión', 'La solicitud debe indicar la versión que modifica.');
@@ -249,7 +283,9 @@ export async function inventoryBackend(page: Page | BrowserContext, { origin = O
     const sent = (body ?? {}) as { status?: string; reason?: string | null; note?: string | null; bloodType?: string | null; fridgeId?: string | null };
     const transition = (to: string) =>
       refuse(409, 'invalid-unit-transition', 'Cambio de estado no permitido', 'La unidad no puede pasar a ese estado desde su estado actual.', { from: unit.status, to });
-    const store = (next: Unit) => {
+    /** The change and its entry of the history, as the service writes them: in one transaction, by the user of the token. */
+    const store = (next: Unit, recorded: Partial<UnitStatusChange> = {}) => {
+      historyFor(unit).push(statusChange(next.status, INVENTORY_NOW, { from: unit.status, actor: claimsOf(headers.authorization).sub ?? 'system', ...recorded }));
       units.set(next.id, next);
       return reply('Unit', next, { ETag: `"${next.version}"` });
     };
@@ -268,13 +304,16 @@ export async function inventoryBackend(page: Page | BrowserContext, { origin = O
     if (sent.note !== undefined && sent.note !== null && sent.note.length > 200) return invalid(['note']);
     if (sent.status === 'QUARANTINE') {
       if (unit.status !== 'AVAILABLE' && unit.status !== 'RESERVED') return transition('QUARANTINE');
-      return store({ ...unit, status: 'QUARANTINE', reservationId: null, version: unit.version + 1 });
+      return store({ ...unit, status: 'QUARANTINE', reservationId: null, version: unit.version + 1 }, { reason: 'MANUAL', note: sent.note ?? null });
     }
     if (sent.status === 'DISCARDED') {
       if (!sent.reason) return refuse(422, 'discard-reason-required', 'Falta el motivo del descarte', 'Indica por qué se descarta la unidad.');
       if (!STAFF_REASONS.includes(sent.reason)) return invalid(['reason']);
       if (unit.status === 'DELIVERED' || unit.status === 'DISCARDED') return transition('DISCARDED');
-      return store({ ...unit, status: 'DISCARDED', reservationId: null, discardReason: sent.reason as Unit['discardReason'], discardNote: sent.note ?? null, version: unit.version + 1 });
+      return store(
+        { ...unit, status: 'DISCARDED', reservationId: null, discardReason: sent.reason as Unit['discardReason'], discardNote: sent.note ?? null, version: unit.version + 1 },
+        { reason: sent.reason as UnitStatusChange['reason'], note: sent.note ?? null },
+      );
     }
     return refuse(422, 'state-not-settable', 'Estado no permitido', 'Solo se puede poner en cuarentena o descartar.');
   };
@@ -293,6 +332,18 @@ export async function inventoryBackend(page: Page | BrowserContext, { origin = O
     change: (id, fields) => {
       const unit = units.get(id);
       if (unit) units.set(id, { ...unit, ...fields, version: unit.version + 1 });
+    },
+    history: (id) => histories.get(id) ?? [],
+    excursion: (id, excursionId = EXCURSION_ID) => {
+      const unit = units.get(id);
+      if (!unit) return;
+      const opened = new Date(Date.parse(INVENTORY_NOW) - 3 * 3_600_000).toISOString().replace('.000Z', 'Z');
+      const discarded = new Date(Date.parse(INVENTORY_NOW) - 3_600_000).toISOString().replace('.000Z', 'Z');
+      historyFor(unit).push(
+        statusChange('QUARANTINE', opened, { from: unit.status, reason: 'COLD_CHAIN_EXCURSION', excursionId }),
+        statusChange('DISCARDED', discarded, { from: 'QUARANTINE', reason: 'COLD_CHAIN_BREACH', excursionId }),
+      );
+      units.set(id, { ...unit, status: 'DISCARDED', reservationId: null, discardReason: 'COLD_CHAIN_BREACH', discardNote: null, version: unit.version + 2 });
     },
     failWrites: (status, times = 1) => {
       writeFailure = { status, left: times };

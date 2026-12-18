@@ -1,5 +1,5 @@
 import { FRIDGE_RED } from '@yawar/shared/testing/coldChain';
-import { BANK_QUITO, INVENTORY_NOW, UNIT_AVAILABLE, UNIT_QUARANTINE_TYPED, UNIT_UNTYPED } from '@yawar/shared/testing/inventory';
+import { BANK_QUITO, EXCURSION_ID, INVENTORY_NOW, UNIT_AVAILABLE, UNIT_QUARANTINE_TYPED, UNIT_UNTYPED } from '@yawar/shared/testing/inventory';
 import { expect, type Page } from '@playwright/test';
 import { test } from './fixtures';
 import { expectNoSeriousA11yViolations } from './a11y';
@@ -31,6 +31,8 @@ const short = (unit: { id: string }) => unit.id.slice(0, 8);
 const unitUrl = (unit: { id: string }) => `/staff/inventory/units/${unit.id}`;
 /** The value next to a label of the data list of the detail. */
 const value = (page: Page, label: string) => page.locator('dl > div').filter({ has: page.locator('dt', { hasText: new RegExp(`^${label}$`) }) }).locator('dd');
+/** The entries of the «Historial» section of the detail. */
+const historyItems = (page: Page) => page.getByRole('region', { name: 'Historial' }).getByRole('listitem');
 const noHorizontalScroll = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
 
 async function openUnit(page: Page, unit: { id: string }) {
@@ -47,6 +49,15 @@ test('hospital: sees the available blood by type and component, filters it, and 
   await expect(page.getByText('1 unidad disponible con estos filtros.')).toBeVisible();
   const card = page.getByRole('region', { name: 'Tipo O-' });
   await expect(card).toContainText('Glóbulos rojos · Cruz Roja Quito');
+  // One unit where the minimum is 15: critical, said with words and not only with colour.
+  await expect(card.getByRole('listitem')).toContainText('Stock crítico');
+  await expect(card.getByRole('listitem')).toContainText('La primera caduca el');
+  // A combination that ran out is still listed: «Agotado», critical and with no expiry date.
+  const soldOut = page.getByRole('region', { name: 'Tipo AB-' }).getByRole('listitem');
+  await expect(soldOut).toContainText('Glóbulos rojos');
+  await expect(soldOut).toContainText('Agotado');
+  await expect(soldOut).toContainText('Stock crítico');
+  await expect(soldOut).not.toContainText('caduca');
   await expectNoSeriousA11yViolations(page);
 
   // A filter with no stock: the empty state, asked to the server.
@@ -68,6 +79,9 @@ test('logistics: from the summary filters the units in quarantine, opens the unt
 
   await expect(h1(page, 'Resumen de inventario')).toBeFocused();
   await expect(page.getByText('1 disponibles, 2 en cuarentena, 1 por vencer.')).toBeVisible();
+  // Every stock under its minimum is marked, the ones that ran out too.
+  const critical = page.getByRole('region', { name: 'Existencias bajo el mínimo' }).getByRole('row');
+  await expect(critical.filter({ hasText: 'Stock crítico' })).toHaveCount(6);
   await page.getByRole('link', { name: 'Ver unidades', exact: true }).click();
 
   await expect(h1(page, 'Unidades')).toBeFocused();
@@ -129,6 +143,11 @@ test('logistics: discards a unit with its mandatory reason after confirming, and
   await expect(value(page, 'Estado')).toHaveText('Descartada');
   await expect(value(page, 'Motivo del descarte')).toHaveText('Ruptura de la cadena de frío');
   await expect(page.getByText('Esta unidad ya no admite cambios de estado.')).toBeVisible();
+  // The discard is the newest entry of the history, with its reason, its note and who did it.
+  await expect(historyItems(page)).toHaveCount(4);
+  await expect(historyItems(page).last()).toContainText('Motivo: Ruptura de la cadena de frío');
+  await expect(historyItems(page).last()).toContainText('Nota: Puerta abierta toda la noche');
+  await expect(historyItems(page).last()).toContainText('Personal · e2e-mock');
   await expect(page.getByRole('button', { name: /Liberar|cuarentena|Descartar/ })).toHaveCount(0);
   expect(api.writes()).toEqual([
     expect.objectContaining({
@@ -283,7 +302,58 @@ test('on a phone the units are cards, the detail and its dialog fit, and nothing
   expect(await noHorizontalScroll(page)).toBe(true);
 
   await page.getByRole('link', { name: `Unidad ${short(UNIT_AVAILABLE)}` }).click();
+  await expect(historyItems(page)).toHaveCount(2);
+  expect(await noHorizontalScroll(page)).toBe(true);
   await page.getByRole('button', { name: 'Descartar unidad' }).click();
   await expect(page.getByRole('dialog').getByLabel('Motivo del descarte')).toBeVisible();
   expect(await noHorizontalScroll(page)).toBe(true);
+});
+
+test('logistics: the history of a unit an excursion discarded names the excursion and leads to its refrigerator in the cold chain', async ({ page }) => {
+  const api = await setup(page, ['logistics']);
+  api.excursion(UNIT_AVAILABLE.id);
+  await openUnit(page, UNIT_AVAILABLE);
+
+  await expect(value(page, 'Estado')).toHaveText('Descartada');
+  const items = historyItems(page);
+  // Oldest first: created in quarantine, released, quarantined by the excursion, discarded by it.
+  await expect(items).toHaveCount(4);
+  await expect(items.nth(0)).toContainText('Estado inicial: En cuarentena');
+  await expect(items.nth(0)).toContainText('Sistema');
+  await expect(items.nth(1)).toContainText(/En cuarentena.*pasa a.*Disponible/);
+  await expect(items.nth(1)).toContainText('Personal · 0b7f6a3e');
+  await expect(items.nth(2)).toContainText(/Disponible.*pasa a.*En cuarentena/);
+  await expect(items.nth(2)).toContainText('Motivo: Excursión de cadena de frío');
+  await expect(items.nth(2)).toContainText('14 de diciembre de 2026, 07:00');
+  await expect(items.nth(3)).toContainText(/En cuarentena.*pasa a.*Descartada/);
+  await expect(items.nth(3)).toContainText('Motivo: Ruptura de la cadena de frío');
+  await expect(items.nth(3)).toContainText('Sistema');
+  expect(api.calls.at(-1)).toMatchObject({ path: `/api/v1/units/${UNIT_AVAILABLE.id}/history`, query: { page: '0', size: '10' } });
+  await expectNoSeriousA11yViolations(page);
+
+  await items.nth(3).getByRole('link', { name: `Excursión ${EXCURSION_ID.slice(0, 8)} (ver en la cadena de frío)` }).click();
+
+  await expect(h1(page, 'Cadena de frío')).toBeVisible();
+  expect(page.url()).toContain(`/staff/cold-chain?unidad=${UNIT_AVAILABLE.fridgeId}`);
+});
+
+test('auditor: reads the history of a unit, and the excursion is named without a link to the cold chain', async ({ page }) => {
+  const api = await setup(page, ['auditor']);
+  api.excursion(UNIT_AVAILABLE.id);
+  await openUnit(page, UNIT_AVAILABLE);
+
+  const section = page.getByRole('region', { name: 'Historial' });
+  await expect(historyItems(page)).toHaveCount(4);
+  await expect(historyItems(page).last()).toContainText(`Excursión ${EXCURSION_ID.slice(0, 8)}`);
+  await expect(section.getByRole('link')).toHaveCount(0);
+  expect(api.writes()).toEqual([]);
+});
+
+test('the detail of a unit and its history are closed to a hospital: the not-authorised page, and nothing is requested', async ({ page }) => {
+  const api = await setup(page, ['hospital']);
+  await page.goto(unitUrl(UNIT_AVAILABLE));
+
+  await expect(h1(page, 'Acceso no autorizado')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Historial' })).toHaveCount(0);
+  expect(api.calls).toEqual([]);
 });
