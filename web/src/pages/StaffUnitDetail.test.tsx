@@ -847,3 +847,117 @@ describe('StaffUnitDetail: the history of a unit', () => {
     expect(requests()).toEqual([`GET /units/${UNIT_AVAILABLE.id}`]);
   });
 });
+
+describe('StaffUnitDetail: the pages and the states of the history', () => {
+  /** Twelve changes: a unit that went in and out of quarantine. */
+  const LONG = Array.from({ length: 12 }, (_unused, index) =>
+    statusChange(index % 2 === 0 ? 'QUARANTINE' : 'AVAILABLE', `2026-12-${String(index + 1).padStart(2, '0')}T15:00:00Z`, index === 0 ? {} : { from: index % 2 === 0 ? 'AVAILABLE' : 'QUARANTINE' }),
+  );
+  const pager = () => within(screen.getByRole('navigation', { name: 'Páginas del historial' }));
+
+  it('shows ten changes a page and asks the server for the next one', async () => {
+    const { requests } = open(UNIT_AVAILABLE, { histories: { [UNIT_AVAILABLE.id]: LONG } }, ['auditor']);
+    await ready(UNIT_AVAILABLE);
+
+    expect(await historyItems()).toHaveLength(10);
+    expect(pager().getByText('Página 1 de 2')).toBeDefined();
+    expect((pager().getByRole('button', { name: 'Anterior' }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(pager().getByRole('button', { name: 'Siguiente' }));
+
+    await waitFor(() => expect(pager().getByText('Página 2 de 2')).toBeDefined());
+    const items = await historyItems();
+    expect(items).toHaveLength(2);
+    expect(within(items[1]).getByText('12 de diciembre de 2026, 10:00')).toBeDefined();
+    expect((pager().getByRole('button', { name: 'Siguiente' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(requests().filter((line) => line.includes('/history'))).toEqual([
+      `GET /units/${UNIT_AVAILABLE.id}/history?page=0&size=10`,
+      `GET /units/${UNIT_AVAILABLE.id}/history?page=1&size=10`,
+    ]);
+
+    fireEvent.click(pager().getByRole('button', { name: 'Anterior' }));
+    await waitFor(() => expect(pager().getByText('Página 1 de 2')).toBeDefined());
+  });
+
+  it('shows no pager for a history of one page', async () => {
+    open(UNIT_DISCARDED, {}, ['auditor']);
+    await ready(UNIT_DISCARDED);
+
+    await historyItems();
+    expect(screen.queryByRole('navigation', { name: 'Páginas del historial' })).toBeNull();
+    expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual(['Actualizar']);
+  });
+
+  it('says it is loading while the history is on its way', async () => {
+    let answer: (response: undefined) => void = () => undefined;
+    const held = new Promise<undefined>((resolve) => {
+      answer = resolve;
+    });
+    open(UNIT_DISCARDED, { intercept: (sent) => (sent.path.endsWith('/history') ? held : undefined) });
+    await ready(UNIT_DISCARDED);
+
+    expect(await screen.findByText('Cargando el historial…')).toBeDefined();
+    answer(undefined);
+
+    expect(await historyItems()).toHaveLength(3);
+    expect(screen.queryByText('Cargando el historial…')).toBeNull();
+  });
+
+  it('says so when the unit has no change recorded', async () => {
+    open(UNIT_AVAILABLE, { histories: { [UNIT_AVAILABLE.id]: [] } });
+    await ready(UNIT_AVAILABLE);
+
+    const section = await screen.findByRole('region', { name: 'Historial' });
+    expect(await within(section).findByText('Esta unidad aún no tiene cambios de estado registrados.')).toBeDefined();
+    expect(within(section).queryByRole('list')).toBeNull();
+  });
+
+  it('keeps the unit on screen when the history cannot be read, and reads it again on «Reintentar»', async () => {
+    let down = true;
+    open(UNIT_AVAILABLE, { intercept: (sent) => (sent.path.endsWith('/history') && down ? gateway(503) : undefined) });
+    await ready(UNIT_AVAILABLE);
+
+    const section = await screen.findByRole('region', { name: 'Historial' });
+    const alert = await within(section).findByRole('alert');
+    expect(within(alert).getByText('No pudimos cargar el historial')).toBeDefined();
+    expect(value('Estado').textContent).toBe('Disponible');
+    down = false;
+    fireEvent.click(within(alert).getByRole('button', { name: 'Reintentar' }));
+
+    expect(await historyItems()).toHaveLength(2);
+    expect(within(section).queryByRole('alert')).toBeNull();
+  });
+
+  it('says there is no permission after a 403 of the history, without a retry', async () => {
+    open(UNIT_AVAILABLE, { intercept: (sent) => (sent.path.endsWith('/history') ? gateway(403) : undefined) });
+    await ready(UNIT_AVAILABLE);
+
+    const alert = await within(await screen.findByRole('region', { name: 'Historial' })).findByRole('alert');
+    expect(within(alert).getByText('Sin permiso Tu cuenta no tiene permiso para esta acción.')).toBeDefined();
+    expect(within(alert).queryByRole('button', { name: 'Reintentar' })).toBeNull();
+  });
+
+  it('adds the change to the history after a write, with the reason the service recorded', async () => {
+    open(UNIT_AVAILABLE);
+    await ready(UNIT_AVAILABLE);
+    expect(await historyItems()).toHaveLength(2);
+
+    pressAction('Poner en cuarentena');
+    confirmIn(await dialog(), 'Poner en cuarentena');
+
+    await screen.findByText('Unidad puesta en cuarentena.');
+    await waitFor(async () => expect(await historyItems()).toHaveLength(3));
+    const last = (await historyItems())[2];
+    expect(last.textContent).toMatch(/^Disponible.*pasa a.*En cuarentena/);
+    expect(within(last).getByText('Motivo: Manual')).toBeDefined();
+  });
+
+  it('reads the history again on «Actualizar»', async () => {
+    const { requests } = open(UNIT_AVAILABLE, {}, ['auditor']);
+    await ready(UNIT_AVAILABLE);
+    await historyItems();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Actualizar' }));
+
+    await waitFor(() => expect(requests().filter((line) => line.includes('/history'))).toHaveLength(2));
+  });
+});
