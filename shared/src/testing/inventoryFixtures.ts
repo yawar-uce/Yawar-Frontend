@@ -233,10 +233,7 @@ export function stockOf(
   return { generatedAt: now, items };
 }
 
-/**
- * The summary of some units. `critical` is a simplification of the fixtures: the lines of the stock that still have units and
- * are below their minimum.
- */
+/** The summary of some units. `critical` lists the lines of the stock below their minimum, the ones that ran out included. */
 export function summaryOf(units: readonly Unit[], thresholds: Pick<Thresholds, 'defaultMinimum' | 'rules'> = INVENTORY_THRESHOLDS, bankId?: string, now: string = INVENTORY_NOW): StockSummary {
   const scoped = bankId === undefined ? units : units.filter((entry) => entry.bankId === bankId);
   const stock = stockOf(scoped, {}, now, thresholds);
@@ -244,7 +241,7 @@ export function summaryOf(units: readonly Unit[], thresholds: Pick<Thresholds, '
   const soonLimit = Date.parse(now) + 7 * 86_400_000;
   const available = scoped.filter((entry) => entry.status === 'AVAILABLE' && !entry.expired);
   const critical: CriticalStock[] = stock.items
-    .filter((line) => line.critical && line.available > 0)
+    .filter((line) => line.critical)
     .map(({ bankId: bank, bloodType, component }) => ({ bankId: bank, bloodType, component }));
   return {
     generatedAt: now,

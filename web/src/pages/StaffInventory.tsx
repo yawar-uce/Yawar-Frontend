@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { ButtonLink, Table, type TableColumn } from '../ui';
 import { InventoryFrame, ReadError } from './inventory/InventoryFrame';
 import { INVENTORY_PATH, NO_CRITICAL, NOTE_TIME, THRESHOLDS_PATH, TITLE_SUMMARY, unitsLink } from './inventory/inventoryText';
-import { BankSelect } from './inventory/UnitBits';
+import { BankSelect, CriticalMark } from './inventory/UnitBits';
 import { useBankNames, useInventoryCache, useReadFailure, useStockSummary } from './inventory/useInventory';
 
 /**
@@ -25,6 +25,8 @@ export function StaffInventory() {
     { key: 'bloodType', header: 'Tipo de sangre', render: (line) => bloodTypeText(line.bloodType) },
     { key: 'component', header: 'Componente', render: (line) => unitComponentText(line.component) },
     { key: 'bankId', header: 'Banco', render: (line) => bankText(line.bankId, banks.names) },
+    // Every row is a stock the server reports below its minimum: the same mark the availability screen uses.
+    { key: 'state', header: 'Estado', render: () => <CriticalMark /> },
   ];
 
   return (
