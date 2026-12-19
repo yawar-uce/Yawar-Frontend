@@ -18,7 +18,7 @@ const ok = () => Response.json({ id: '1' });
 function setUp(answers: Response[], renewal?: TokenRenewal) {
   const fetchMock = vi.fn<typeof fetch>();
   for (const answer of answers) fetchMock.mockResolvedValueOnce(answer);
-  const renewToken = vi.fn(async (_sent: string): Promise<TokenRenewal> => renewal ?? { kind: 'valid' });
+  const renewToken = vi.fn<(sent: string) => Promise<TokenRenewal>>().mockResolvedValue(renewal ?? { kind: 'valid' });
   const client = createApiClient({ baseUrl: 'https://edge.example.test', getToken: async () => 'old', renewToken, fetch: fetchMock });
   const tokens = () => fetchMock.mock.calls.map(([, init]) => (init?.headers as Headers).get('Authorization'));
   return { client, fetchMock, renewToken, tokens };
