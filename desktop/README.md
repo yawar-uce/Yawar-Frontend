@@ -95,7 +95,7 @@ npm run dist:win:zip --workspace @yawar/desktop        # also on Linux, no Wine:
 npm run dist:win --workspace @yawar/desktop            # installer and zip
 ```
 The Keycloak and API addresses are fixed at build time. For a deployed environment set `PUBLIC_URL` and
-`YAWAR_ENV`; for anything else, the `VITE_*` variables of `web/.env.example` (the client id is always
+`YAWAR_ENV`, and `EDGE_API_URL` [while its edge is on](../README.md#the-api-address-and-the-edge-yaw-292); for anything else, the `VITE_*` variables of `web/.env.example` (the client id is always
 `yawar-desktop`). Without them the app uses the local stack. The API Gateway of the environment must allow the
 origin `http://localhost:5180` (the chart of Yawar-Backend does).
 
