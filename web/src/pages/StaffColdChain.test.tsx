@@ -7,6 +7,7 @@ import {
   COLD_NOW,
   COLD_OVERVIEW,
   COLD_OVERVIEW_EMPTY,
+  FRIDGE_DEMO,
   FRIDGE_PLASMA,
   FRIDGE_PLATELETS,
   FRIDGE_RED,
@@ -388,6 +389,57 @@ describe('StaffColdChain', () => {
 
     expect(await screen.findByText(/Lista incompleta: se leyeron solo 200 de 300 unidades en excursión\./)).toBeDefined();
     expect(requests().filter((path) => path.startsWith('/api/v1/fridges?status=EXCURSION'))).toHaveLength(4);
+  });
+
+  describe('demonstration units (YAW-316)', () => {
+    const DEMO = 'Demostración';
+
+    it('marks the unit in its row and in the card of its open excursion, and no real unit', async () => {
+      renderColdChain({ fleet: [FRIDGE_DEMO, FRIDGE_RED] });
+      await ready();
+
+      const open = screen.getByRole('region', { name: 'Excursiones abiertas' });
+      const card = within(open).getByRole('article', { name: FRIDGE_DEMO.label });
+      expect(within(card).getByText(DEMO)).toBeTruthy();
+      expect(card.textContent).toContain('En excursión');
+      expect(within(within(open).getByRole('article', { name: FRIDGE_RED.label })).queryByText(DEMO)).toBeNull();
+
+      const table = screen.getByRole('table');
+      expect(within(within(table).getByRole('row', { name: new RegExp(FRIDGE_DEMO.label) })).getByText(DEMO)).toBeTruthy();
+      expect(within(within(table).getByRole('row', { name: new RegExp(FRIDGE_RED.label) })).queryByText(DEMO)).toBeNull();
+    });
+
+    it('marks it in the cards of a narrow screen', async () => {
+      narrowScreen();
+      renderColdChain({ fleet: [FRIDGE_DEMO] });
+      await ready();
+
+      const units = screen.getByRole('region', { name: 'Unidades' });
+      expect(within(within(units).getByRole('article', { name: FRIDGE_DEMO.label })).getByText(DEMO)).toBeTruthy();
+    });
+
+    it('says that the totals count them, only when there is one', async () => {
+      const note = /Los totales incluyen las unidades de demostración/;
+      const { view } = renderColdChain({ fleet: [FRIDGE_DEMO, FRIDGE_RED] });
+      await ready();
+      expect(screen.getByText(note)).toBeTruthy();
+      view.unmount();
+
+      renderColdChain();
+      await ready();
+      expect(screen.queryByText(note)).toBeNull();
+      expect(screen.queryByText(DEMO)).toBeNull();
+    });
+
+    it('says it in the alert that arrives by the WebSocket', async () => {
+      const transport = createMemoryTransport();
+      renderColdChain({ fleet: [FRIDGE_DEMO] }, transport);
+      await ready();
+
+      act(() => transport.emit({ type: 'TemperatureExcursionDetected', fridgeId: FRIDGE_DEMO.id, occurredAt: COLD_NOW }));
+
+      await waitFor(() => expect(screen.getByRole('alert').textContent).toBe(`Alerta: ${FRIDGE_DEMO.label} (demostración) salió de su rango de temperatura.`));
+    });
   });
 
   describe('freshness', () => {

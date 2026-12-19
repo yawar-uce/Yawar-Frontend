@@ -38,6 +38,7 @@ import {
   COLD_OVERVIEW,
   COLD_OVERVIEW_EMPTY,
   excursionPageOf,
+  FRIDGE_DEMO,
   FRIDGE_PAGE,
   FRIDGE_PAGE_EMPTY,
   FRIDGE_PLASMA,
@@ -103,12 +104,20 @@ const MODELED = {
   ReadingsPage: { fridgeId: true, from: true, to: true, resolution: true, page: true, size: true, total: true, readings: true, buckets: true } satisfies Record<keyof ReadingsPage, true>,
 };
 
-describe('the demonstration fridges', () => {
+describe('the demonstration fridges (YAW-316)', () => {
+  it('are marked in the answer of the registration', () => {
+    expect(propertiesOf('FridgeResponse').demo?.type).toBe('boolean');
+  });
+
   it('are marked in the dashboard reads and in each of their excursions, always present (YAW-343)', () => {
     for (const schema of ['FridgeDashboardItem', 'ExcursionItem']) {
       expect(propertiesOf(schema).demo?.type, schema).toBe('boolean');
       expect(spec.components?.schemas?.[schema]?.required, schema).toContain('demo');
     }
+    expect(validateAgainstSchema(spec, 'FridgeDashboardItem', FRIDGE_DEMO)).toEqual([]);
+    const history = excursionPageOf(FRIDGE_DEMO.id);
+    expect(validateAgainstSchema(spec, 'ExcursionPage', history)).toEqual([]);
+    expect(history.items.map((excursion) => excursion.demo)).toEqual([true]);
     expect(FRIDGE_RED.demo).toBe(false);
   });
 });
