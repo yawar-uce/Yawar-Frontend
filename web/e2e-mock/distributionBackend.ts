@@ -55,7 +55,7 @@ export async function distributionBackend(
     const headers = request.headers();
     const gateway = (status: number) =>
       route.fulfill({ status, headers: { ...CORS, 'Content-Type': 'application/problem+json' }, body: JSON.stringify({ type: 'about:blank', status }) });
-    if (!headers.authorization) return gateway(401);
+    if (!headers.authorization) return route.fulfill({ status: 401, headers: CORS });
 
     const text = request.postData();
     const call: DistributionCall = {

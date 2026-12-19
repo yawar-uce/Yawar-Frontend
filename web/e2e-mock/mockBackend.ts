@@ -595,7 +595,7 @@ export async function mockBackend(
       // The rules, from the descriptions of updateMyDonorProfile: 428 without If-Match, 412 when it is not the current version,
       // 400 when a value is not valid (the fields named, never the values). The body replaces the editable profile: a member left
       // out or null is cleared.
-      if (headers['if-match'] === undefined) return refuseDonor(428, 'if-match-required', 'Falta If-Match', 'Envía la versión del perfil.');
+      if (headers['if-match'] === undefined) return refuseDonor(428, 'if-match-required', 'Falta If-Match', 'Envía en If-Match la versión que estás editando.');
       if (headers['if-match'] !== etag()) return problem(route, 412, 'Precondition Failed');
       const wrong = fieldsOf(validateAgainstSchema(DONORS_CONTRACT, 'UpdateDonorRequest', body));
       const refused = typeof body?.preferredPointId === 'string' && refusedPoints.has(body.preferredPointId) ? ['preferredPointId'] : [];
