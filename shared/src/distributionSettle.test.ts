@@ -43,6 +43,16 @@ describe('settleRequest', () => {
     expect(SETTLE_MAX_MS).toBe(10_000);
   });
 
+  it('keeps its bound when the clock of the device is set back meanwhile', async () => {
+    const { settled, times } = await run((count) => {
+      if (count === 0) vi.setSystemTime(Date.now() - 3_600_000);
+      return Promise.resolve(answer('RESERVE'));
+    });
+
+    expect(settled).toBe(false);
+    expect(times.length).toBeLessThanOrEqual(4);
+  });
+
   it('counts the time of slow reads too', async () => {
     const { settled, times } = await run(() => new Promise((resolve) => setTimeout(() => resolve(answer('RESERVE')), 4000)));
 
