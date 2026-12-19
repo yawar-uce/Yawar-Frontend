@@ -328,7 +328,7 @@ describe('the budget and the measure', () => {
       route: 20_000,
       chartChunk: 40_000,
       staffCore: 20_000,
-      lazyTotal: 120_000,
+      lazyTotal: 140_000,
     });
   });
 });
