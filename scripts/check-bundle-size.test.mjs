@@ -27,6 +27,7 @@ const budget = {
   lazyCssChunk: 2_000,
   route: 12_000,
   chartChunk: 30_000,
+  staffCore: 9_000,
   lazyTotal: 20_000,
 };
 
@@ -107,6 +108,13 @@ describe('evaluate', () => {
     expect(rows.find((row) => row.name.startsWith('initial load'))?.bytes).toBe(115_000);
     expect(rows.filter((row) => row.name.startsWith('lazy chunk')).map((row) => row.name)).toEqual(['lazy chunk assets/Page-D.js']);
     expect(rows.find((row) => row.name.startsWith('initial CSS'))?.bytes).toBe(5_000);
+  });
+
+  it('reports the initial JS, the entry and its preloads, apart from the stylesheets', () => {
+    const row = evaluate(INDEX, within, budget).rows.find(({ name }) => name.startsWith('initial JS'));
+
+    expect(row).toMatchObject({ name: 'initial JS (entry + preloads; its limits are the two rows above)', bytes: 110_000, ok: true });
+    expect(row.limit).toBeUndefined();
   });
 
   it('fails when the entry is over its limit', () => {
@@ -254,6 +262,50 @@ describe('evaluate with the manifest', () => {
     expect(violations).toEqual([]);
   });
 
+  describe('the chunk the staff screens share (staff-core)', () => {
+    const manifest = {
+      'index.html': { ...MANIFEST['index.html'], dynamicImports: ['src/pages/StaffUnits.tsx', 'src/pages/HospitalStock.tsx', 'src/pages/DonorHome.tsx'] },
+      '_staff-core-K.js': { file: 'assets/staff-core-K.js', imports: ['index.html', '_deep-T.js'], css: ['assets/staff-core-K.css'] },
+      '_deep-T.js': { file: 'assets/deep-T.js' },
+      'src/pages/StaffUnits.tsx': { file: 'assets/StaffUnits-1.js', imports: ['_staff-core-K.js'] },
+      'src/pages/HospitalStock.tsx': { file: 'assets/HospitalStock-2.js', imports: ['_staff-core-K.js'] },
+      'src/pages/DonorHome.tsx': { file: 'assets/DonorHome-3.js', imports: ['_staff-core-K.js'] },
+    };
+    const sizes = {
+      ...within,
+      'assets/staff-core-K.js': 8_500,
+      'assets/staff-core-K.css': 900,
+      'assets/deep-T.js': 500,
+      'assets/StaffUnits-1.js': 2_000,
+      'assets/HospitalStock-2.js': 1_000,
+      'assets/DonorHome-3.js': 1_000,
+    };
+
+    it('is not counted in a staff route, but its stylesheet and the chunks it imports are', () => {
+      const { rows } = evaluate(INDEX, sizes, wide, {}, manifest);
+
+      expect(rowOf(rows, 'src/pages/StaffUnits.tsx').bytes).toBe(2_000 + 900 + 500);
+      expect(rowOf(rows, 'src/pages/HospitalStock.tsx').bytes).toBe(1_000 + 900 + 500);
+    });
+
+    it('is counted in any other route: a donor must not download staff code unseen', () => {
+      const { rows } = evaluate(INDEX, sizes, wide, {}, manifest);
+
+      expect(rowOf(rows, 'src/pages/DonorHome.tsx').bytes).toBe(1_000 + 8_500 + 900 + 500);
+    });
+
+    it('has a limit of its own instead of the one of a lazy chunk, and counts in the total', () => {
+      const { rows, violations } = evaluate(INDEX, sizes, wide, {}, manifest);
+
+      expect(violations).toEqual([]);
+      expect(rows.find((row) => row.name === 'staff core chunk assets/staff-core-K.js')).toMatchObject({ bytes: 8_500, limit: 9_000 });
+      expect(rows.find((row) => row.name.startsWith('all lazy JS')).bytes).toBe(3_000 + 8_500 + 500 + 2_000 + 1_000 + 1_000);
+      expect(evaluate(INDEX, { ...sizes, 'assets/staff-core-K.js': 9_001 }, { ...wide, route: 50_000 }, {}, manifest).violations).toEqual([
+        'staff core chunk assets/staff-core-K.js: 9001 B > 9000 B',
+      ]);
+    });
+  });
+
   it('does not check routes without a manifest', () => {
     expect(evaluate(INDEX, within, budget).rows.some((row) => row.name.startsWith('route'))).toBe(false);
   });
@@ -275,6 +327,7 @@ describe('the budget and the measure', () => {
       lazyCssChunk: 2_000,
       route: 20_000,
       chartChunk: 40_000,
+      staffCore: 20_000,
       lazyTotal: 120_000,
     });
   });
