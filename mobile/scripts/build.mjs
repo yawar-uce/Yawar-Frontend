@@ -4,6 +4,7 @@ import { copyFile, readFile, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { build, loadEnv } from 'vite';
+import { connectPolicyPlugin } from '../../scripts/connectPolicy.mjs';
 import { externalSignInOrigin, targetVariables } from '../../scripts/target.mjs';
 import { installShell } from './shellAssets.mjs';
 
@@ -17,7 +18,8 @@ process.env.VITE_KEYCLOAK_CLIENT_ID = 'yawar-mobile';
 process.env.VITE_SILENT_SSO = 'off';
 Object.assign(process.env, targetVariables(process.env)); // PUBLIC_URL, EDGE_API_URL, YAWAR_ENV
 
-await build({ root: web, build: { outDir, emptyOutDir: true } });
+const { VITE_API_URL: apiUrl, VITE_KEYCLOAK_URL: keycloakUrl } = loadEnv('production', web, 'VITE_');
+await build({ root: web, plugins: [connectPolicyPlugin({ apiUrl, keycloakUrl })], build: { outDir, emptyOutDir: true } });
 await copyFile(path.join(mobile, 'static', 'error.html'), path.join(outDir, 'error.html'));
 // The shell of the app (mobile/shell: theme of the system bars, ...) next to the web app, which does not import it.
 await installShell({ shell: path.join(mobile, 'shell'), outDir });
@@ -30,7 +32,6 @@ execFileSync(process.execPath, [path.join(path.dirname(cli), 'bin', 'capacitor')
 
 // A Keycloak outside localhost: AppRedirectWebViewClient reads its origin to keep the sign-in pages in the app. Written
 // after the sync, which creates this file anew every time.
-const { VITE_KEYCLOAK_URL: keycloakUrl } = loadEnv('production', web, 'VITE_');
 const origin = externalSignInOrigin(keycloakUrl || 'http://localhost:8080');
 if (origin) {
   const file = path.join(mobile, 'android', 'app', 'src', 'main', 'assets', 'capacitor.config.json');
