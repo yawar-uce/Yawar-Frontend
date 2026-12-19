@@ -17,7 +17,7 @@ import {
   type UnitFilters,
 } from '@yawar/shared/testing/inventory';
 import { validateAgainstSchema, type OpenApiDocument } from '../../shared/src/testing/openapiSchema';
-import { reportViolation } from './contractGuard';
+import { checkProblemText, reportViolation } from './contractGuard';
 
 const { load } = createRequire(import.meta.url)('js-yaml') as { load: (text: string) => unknown };
 
@@ -153,6 +153,7 @@ export async function inventoryBackend(page: Page | BrowserContext, { origin = O
     const refuse = (status: number, code: string, title: string, detail: string, extra: Record<string, unknown> = {}) => {
       const payload = problemBody(status, code, title, detail, path, extra);
       check('Problem', payload, `${method} ${path} ${status}`);
+      checkProblemText('ms-inventory', `${method} ${path}`, payload);
       return route.fulfill({ status, headers: { ...CORS, 'Content-Type': 'application/problem+json' }, body: JSON.stringify(payload) });
     };
     /** An answer of the gateway itself: `about:blank`, no code. */

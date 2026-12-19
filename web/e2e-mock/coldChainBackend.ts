@@ -4,7 +4,7 @@ import type { BrowserContext, Page, Route } from '@playwright/test';
 import type { FridgeDashboardItem, FridgeOverview } from '@yawar/shared/coldChain';
 import { bucketsOf, COLD_EXCURSIONS, COLD_FRIDGES, COLD_NOW, rawReadingsOf } from '@yawar/shared/testing/coldChain';
 import { validateAgainstSchema, type OpenApiDocument } from '../../shared/src/testing/openapiSchema';
-import { reportViolation } from './contractGuard';
+import { checkProblemText, reportViolation } from './contractGuard';
 import { API_CALLS } from './mockBackend';
 
 const { load } = createRequire(import.meta.url)('js-yaml') as { load: (text: string) => unknown };
@@ -139,6 +139,7 @@ export async function coldChainBackend(page: Page | BrowserContext, { origin = O
     const refuse = (status: number, code: string, title: string, detail: string, extra: Record<string, unknown> = {}) => {
       const payload = problemBody(status, code, title, detail, path, extra);
       check('Problem', payload, `${method} ${path} ${status}`);
+      checkProblemText('ms-cold-chain', `${method} ${path}`, payload);
       return route.fulfill({ status, headers: { ...CORS, 'Content-Type': 'application/problem+json', ...(status === 503 ? { 'Retry-After': '0' } : {}) }, body: JSON.stringify(payload) });
     };
     const invalid = (detail: string, fields: string[]) => refuse(400, 'invalid-request', 'Solicitud no válida', detail, { fields });

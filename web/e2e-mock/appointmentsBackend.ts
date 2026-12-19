@@ -4,7 +4,7 @@ import type { BrowserContext, Page, Route } from '@playwright/test';
 import type { PointResponse } from '@yawar/shared';
 import { POINT_FIXED, POINT_NO_SLOTS, POINT_TEMPORARY } from '@yawar/shared/testing';
 import { validateAgainstSchema, type OpenApiDocument } from '../../shared/src/testing/openapiSchema';
-import { reportViolation } from './contractGuard';
+import { checkProblemText, reportViolation } from './contractGuard';
 
 const { load } = createRequire(import.meta.url)('js-yaml') as { load: (text: string) => unknown };
 const CONTRACT = load(readFileSync(new URL('../../contracts/ms-appointments.openapi.yaml', import.meta.url), 'utf8')) as OpenApiDocument;
@@ -259,6 +259,7 @@ export async function appointmentsBackend(page: Page | BrowserContext, { origin 
     const refuse = (status: number, code: string, title: string, detail: string, extra: Record<string, unknown> = {}, headersOut: Record<string, string> = {}) => {
       const payload = problemBody(status, code, title, detail, path, extra);
       check('Problem', payload, `${method} ${path} ${status}`);
+      checkProblemText('ms-appointments', `${method} ${path}`, payload);
       return route.fulfill({
         status,
         headers: { ...CORS, 'Content-Type': 'application/problem+json', ...headersOut },

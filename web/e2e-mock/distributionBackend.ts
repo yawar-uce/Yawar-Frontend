@@ -5,7 +5,7 @@ import type { BloodRequest } from '@yawar/shared/distribution';
 import { HOSPITAL_QUITO } from '@yawar/shared/testing/distribution';
 import { createDistributionService, type DistributionCall, type Saga } from '@yawar/shared/testing/distributionBackend';
 import { validateAgainstSchema, type OpenApiDocument } from '../../shared/src/testing/openapiSchema';
-import { reportViolation } from './contractGuard';
+import { checkProblemText, reportViolation } from './contractGuard';
 
 const { load } = createRequire(import.meta.url)('js-yaml') as { load: (text: string) => unknown };
 
@@ -72,6 +72,7 @@ export async function distributionBackend(
     if (answer.schema) {
       for (const problem of validateAgainstSchema(CONTRACT, answer.schema, answer.body)) reportViolation('ms-distribution', `${call.method} ${call.path}`, problem);
     }
+    if (answer.schema === 'Problem') checkProblemText('ms-distribution', `${call.method} ${call.path}`, answer.body);
     if (lose && call.method !== 'GET') {
       lose = false;
       return gateway(504);

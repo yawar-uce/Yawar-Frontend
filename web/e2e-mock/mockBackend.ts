@@ -26,7 +26,7 @@ import {
   PROBLEM_STALE_POINT,
 } from '@yawar/shared/testing';
 import { validateAgainstSchema, type OpenApiDocument } from '../../shared/src/testing/openapiSchema';
-import { reportViolation } from './contractGuard';
+import { checkProblemText, reportViolation } from './contractGuard';
 
 // The simulated API checks every body it receives against the OpenAPI snapshot of ms-appointments, like the real one: a
 // field the contract does not know, or a value out of its limits, answers 400 invalid-request with the fields named.
@@ -407,8 +407,13 @@ export async function mockBackend(
     const body = request.postDataJSON() as Record<string, unknown> | null;
     const headers = request.headers();
     calls.push({ method: request.method(), path, authorization: headers.authorization, ifMatch: headers['if-match'], body });
-    const refuse = (status: number, payload: unknown) =>
+    const answerProblem = (status: number, payload: unknown) =>
       route.fulfill({ status, headers: { ...CORS, 'Content-Type': 'application/problem+json' }, body: JSON.stringify(payload) });
+    /** An error of ms-appointments about the points, with the words of the real one. */
+    const refuse = (status: number, payload: unknown) => {
+      checkProblemText('ms-appointments', `${request.method()} ${path} ${status}`, payload);
+      return answerProblem(status, payload);
+    };
     const json = (status: number, payload: unknown, extra: Record<string, string> = {}) =>
       route.fulfill({ status, headers: { ...CORS, 'Content-Type': 'application/json', ...extra }, body: JSON.stringify(payload) });
 
@@ -577,7 +582,8 @@ export async function mockBackend(
         ...(fields ? { properties: { fields } } : {}),
       };
       checked('ProblemDetail', payload, `PUT /donors/me ${status}`);
-      return refuse(status, payload);
+      checkProblemText('ms-donors', `PUT /donors/me ${status}`, payload);
+      return answerProblem(status, payload);
     };
 
     if (path === '/api/v1/donors/me' && request.method() === 'GET') {
