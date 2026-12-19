@@ -9,6 +9,7 @@ vendored here because GitHub CI cannot read the backend repository.
 | `ms-donors.openapi.yaml` | `docs/openapi/ms-donors.yaml` of the backend checkout (the backend's YAW-43 work) | `shared/src/donors.contract.test.ts` (the preferred donation point of the profile, YAW-248) |
 | `ms-cold-chain.openapi.yaml` | `docs/openapi/ms-cold-chain.yaml` of the backend checkout (branch `feature/YAW-261-amazon-api-gateway`, commit `6b9f374`) | `shared/src/coldChain.contract.test.ts` (the five dashboard reads, YAW-249) |
 | `ms-inventory.openapi.yaml` | `docs/openapi/ms-inventory.yaml` of the backend checkout (branch `dev`, commit `8e20721`) | `shared/src/inventory.contract.test.ts` (the nine operations of the inventory screens) |
+| `ms-distribution.openapi.yaml` | `docs/openapi/ms-distribution.yaml` of the backend checkout (branch `dev`, commit `8e20721`) | `shared/src/distribution.contract.test.ts` (the seven operations of the blood requests) |
 
 ## What they are for
 
