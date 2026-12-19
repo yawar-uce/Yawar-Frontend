@@ -83,7 +83,7 @@ describe('the ms-distribution snapshot', () => {
   it('requires the Idempotency-Key to create and the If-Match on the other writes', () => {
     expect(named('createRequest').parameters).toEqual([expect.objectContaining({ name: 'Idempotency-Key', in: 'header', required: true })]);
     for (const id of ['cancelRequest', 'dispatchRequest', 'deliverRequest']) {
-      expect(named(id).parameters?.map((entry) => entry.$ref)).toContain('#/components/parameters/IfMatch');
+      expect(named(id).parameters?.map((entry) => (entry as { $ref?: string }).$ref)).toContain('#/components/parameters/IfMatch');
     }
     expect(spec.components.parameters.IfMatch).toMatchObject({ name: 'If-Match', required: true });
   });
