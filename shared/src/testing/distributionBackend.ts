@@ -99,8 +99,6 @@ export function createDistributionService({ requests = DISTRIBUTION_REQUESTS, sa
 
   function create(call: DistributionCall, isHospital: boolean, site: string, sub: string): Answer {
     const { path, idempotencyKey } = call;
-    if (!idempotencyKey) return refuse(PROBLEMS.keyRequired, path);
-    if (!isIdempotencyKey(idempotencyKey)) return refuse(PROBLEMS.keyInvalid, path);
     const sent = (call.body ?? {}) as Partial<BloodRequest>;
     const fields = [
       ...(has(BLOOD_TYPES, sent.bloodType) ? [] : ['bloodType']),
@@ -110,6 +108,9 @@ export function createDistributionService({ requests = DISTRIBUTION_REQUESTS, sa
       ...(isInt(String(sent.quantity), 1, 50) ? [] : ['quantity']),
     ];
     if (fields.length > 0) return refuse({ ...PROBLEMS.invalidRequest, fields }, path);
+    // The body is read before the key.
+    if (!idempotencyKey) return refuse(PROBLEMS.keyRequired, path);
+    if (!isIdempotencyKey(idempotencyKey)) return refuse(PROBLEMS.keyInvalid, path);
     if (isHospital && sent.hospitalCode && sent.hospitalCode !== site) return refuse(PROBLEMS.notAllowed, path);
     if (!isHospital && !HOSPITALS.some(({ code }) => code === sent.hospitalCode)) return refuse(PROBLEMS.unknownHospital, path);
 
