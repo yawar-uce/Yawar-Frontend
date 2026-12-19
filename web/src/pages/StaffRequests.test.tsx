@@ -27,7 +27,7 @@ describe('StaffRequests for a hospital', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Mis solicitudes' })).toBeDefined();
     expect(names().slice(0, 2)).toEqual(['Solicitud a1000001', 'Solicitud a1000002']);
     const row = within(table).getByRole('link', { name: 'Solicitud a1000001' }).closest('tr')!;
-    for (const text of ['O−', 'Glóbulos rojos', '2 unidades', 'Urgente', 'Pendiente']) expect(row.textContent).toContain(text);
+    for (const text of ['O-', 'Glóbulos rojos', '2 unidades', 'Urgente', 'Pendiente']) expect(row.textContent).toContain(text);
     expect(within(row).getByRole('link').getAttribute('href')).toBe(`${PATH}/${REQUEST_PENDING.id}`);
     expect(screen.getByText('Mostrando 1–7 de 7 solicitudes')).toBeDefined();
     expect(log()).toEqual(['GET /requests?page=0&size=20']);
