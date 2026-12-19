@@ -102,6 +102,10 @@ In qa, creating an account sends the verification email to the Mailpit of the cl
 | Blood availability, inventory, units and stock thresholds | `ms-inventory` | YAW-275 | nowhere yet: the service is not on the backend's `dev` branch |
 | Blood requests: ask, follow, cancel, dispatch and deliver | `ms-distribution` | YAW-299 | nowhere yet: the service is not on the backend's `dev` branch |
 
+**Accounts with several roles (assumption).** In the blood requests, an account with the role `hospital` is treated as a hospital
+whatever other roles it has: it sees and creates only the requests of its own hospital, and the form never asks for which one.
+The rule is `ownRequestsOnly` in `shared/src/distributionAccess.ts`.
+
 ## qa and production
 
 The same code runs in both; only the configuration changes.
