@@ -5,6 +5,7 @@ import type { FridgeDashboardItem, FridgeOverview } from '@yawar/shared/coldChai
 import { bucketsOf, COLD_EXCURSIONS, COLD_FRIDGES, COLD_NOW, rawReadingsOf } from '@yawar/shared/testing/coldChain';
 import { validateAgainstSchema, type OpenApiDocument } from '../../shared/src/testing/openapiSchema';
 import { reportViolation } from './contractGuard';
+import { API_CALLS } from './mockBackend';
 
 const { load } = createRequire(import.meta.url)('js-yaml') as { load: (text: string) => unknown };
 
@@ -213,10 +214,10 @@ export async function coldChainBackend(page: Page | BrowserContext, { origin = O
     return reply('ReadingsPage', 200, { ...head, total: all.length, readings: all.slice(requested * size, (requested + 1) * size) });
   };
 
-  await page.route('http://localhost:8000/**', handler);
+  await page.route(API_CALLS, handler);
 
   return {
-    attach: (other) => other.route('http://localhost:8000/**', handler),
+    attach: (other) => other.route(API_CALLS, handler),
     calls,
     readingRequests: (fridgeId) => calls.filter((call) => call.path.endsWith('/readings') && (fridgeId === undefined || call.path.includes(fridgeId))),
     callsTo: (path) => calls.filter((call) => call.path === path),
