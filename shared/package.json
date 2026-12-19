@@ -35,7 +35,8 @@
     "./testing/donors": "./src/testing/donorsFixtures.ts",
     "./testing/intake": "./src/testing/intakeFixtures.ts",
     "./testing/inventory": "./src/testing/inventoryFixtures.ts",
-    "./testing/inventoryBackend": "./src/testing/inventoryBackend.ts"
+    "./testing/inventoryBackend": "./src/testing/inventoryBackend.ts",
+    "./testing/problemTexts": "./src/testing/problemTexts.ts"
   },
   "scripts": {
     "build": "tsc -p tsconfig.json && tsc -p tsconfig.test.json"
