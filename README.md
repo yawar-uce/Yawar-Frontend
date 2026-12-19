@@ -100,6 +100,7 @@ In qa, creating an account sends the verification email to the Mailpit of the cl
 | Donation points, appointments and intake | `ms-appointments` | EP-02 | qa and production |
 | Cold-chain dashboard | `ms-cold-chain` | EP-03 | qa and production (simulated sensors only in qa) |
 | Blood availability, inventory, units and stock thresholds | `ms-inventory` | YAW-275 | nowhere yet: the service is not on the backend's `dev` branch |
+| Blood requests: ask, follow, cancel, dispatch and deliver | `ms-distribution` | YAW-299 | nowhere yet: the service is not on the backend's `dev` branch |
 
 ## qa and production
 

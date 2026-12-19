@@ -1007,6 +1007,38 @@ service is **not on the backend's `dev` yet**, see `contracts/README.md`). The l
 - **Words, never colour alone**: the status is a badge with its text, a unit close to its expiry says «Caduca en N días», a unit
   without a blood type reads «Sin tipificar». The table of units becomes cards below the wide breakpoint.
 
+### Blood requests (`/staff/requests`, HU-21, HU-40, ms-distribution, YAW-299)
+
+Three screens over the seven operations of `contracts/ms-distribution.openapi.yaml` (the service is **not on the backend's `dev`
+yet**). The logic is in `shared` (`distribution`, `distributionAccess`, `distributionView`, `distributionFailure`,
+`distributionDraft`, `distributionSettle`, `hospitals`); the web only draws. Desktop and mobile load the same web.
+
+| Screen | Route | Operations | Roles |
+|---|---|---|---|
+| «Mis solicitudes» (hospital) or «Bandeja de solicitudes» (the rest) | `/staff/requests` | `GET /requests` (`status`, page from 0, size 20) | hospital, logistics, administrator, auditor |
+| «Nueva solicitud de sangre» (hospital) or «Registrar solicitud para un hospital» (logistics) | `/staff/requests/new` | `GET /stock` as a reference, `POST /requests` | hospital, logistics |
+| «Detalle de la solicitud» | `/staff/requests/:id` | `GET /requests/{id}`, then `GET /requests/{id}/history`; `POST …/cancel` (hospital), `POST …/dispatch` and `…/deliver` (logistics) | hospital, logistics, administrator, auditor |
+
+- **The service decides** which requests an account sees and their order; the client never sorts or filters. An account with the role
+  hospital is treated as a hospital even if it has other roles. Administrator and auditor see no button that writes.
+- **The hospital.** A hospital never sends `hospitalCode`: the service takes it from the account. Logistics chooses it from
+  `shared/src/hospitals.ts`, a fixed list because no endpoint gives it; the catalogue of sites (RF-24) replaces it.
+- **One key per intent.** The form makes one `Idempotency-Key` when it opens and sends it with every attempt. After a lost answer
+  (504) it says that sending again does not duplicate; a 422 `idempotency-key-reused` reads «Esta solicitud ya fue enviada» with a
+  link to the list, and the form offers no new send.
+- **The bounded re-read: the only exception to "no polling".** Create, dispatch and deliver answer 202 and the result comes
+  later. No service serves the WebSocket channel yet, so `settleRequest` reads the request again after 0.5, 1, 2 and 4 s, and no
+  read starts after 10 s (a monotonic clock counts them). It runs once per action of a person, stops when `pendingStep` is null, at
+  the first failed read or when the screen goes away. If it gives up, the detail says «En proceso» and offers «Actualizar». A
+  PENDING request without a step is not in process: it waits its turn. When the channel exists, the event replaces this.
+- **Old copies.** Every write sends `If-Match`. A 412, a 409 `saga-step-in-progress` or `invalid-request-transition`, or a lost
+  answer reads the request again; if it still admits the action the dialog stays and it can be repeated, otherwise the dialog closes
+  and the page says why.
+- **Never colour alone.** Status, priority, «La reserva vence pronto» and «Stock crítico» are words; the first three with a badge or
+  an icon. A `statusReason` this version does not know has a default text.
+- **Tests.** `shared/src/distribution*.test.ts`, the three `StaffRequest*.test.tsx`, and `distribution.mock.spec.ts` in web, desktop
+  and mobile. All use one simulated service, `shared/src/testing/distributionBackend.ts`, whose answers are checked against the contract.
+
 #### Tests of the inventory
 
 Written test-first, one red run before each piece of production code. **Shared:** `inventory.test.ts` (the client, `If-Match` and

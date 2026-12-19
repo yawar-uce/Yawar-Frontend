@@ -382,3 +382,16 @@ Questions for the backend:
 7. **The documents.** YAW-DOC lists four inventory operations (`GET /stock`, `PATCH /units/{id}/state`, `POST
    /units/{id}/release`, `PUT /thresholds`) and gives the role hospital no stock view; the contract has eight and lets a
    hospital read the stock. The documents should follow the contract.
+
+### The ms-distribution snapshot
+
+Vendored for the blood request screens (YAW-299) from the backend's `dev` branch (commit `8e20721`). The client uses its seven operations. `shared/src/distribution.contract.test.ts` checks the calls, the enums and
+the fixtures, and the simulated service of the tests (`shared/src/testing/distributionBackend.ts`) is validated against it.
+
+Open questions and what the client assumes meanwhile:
+
+1. **The hospitals.** No operation lists the codes the service accepts (its setting `DISTRIBUTION_HOSPITALS`). They are copied in
+   `shared/src/hospitals.ts` with display names this repository chose; RF-24 should replace the file.
+2. **The end of a step.** The result of a 202 is read again for ten seconds at most, because nothing serves `/ws` yet.
+3. **The stock for a hospital.** The form reads `GET /stock` of ms-inventory, the aggregate of every bank. It is a reference: a
+   request is accepted whatever it says.
