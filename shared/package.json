@@ -31,6 +31,7 @@
     "./testing/booking": "./src/testing/bookingFixtures.ts",
     "./testing/coldChain": "./src/testing/coldChainFixtures.ts",
     "./testing/distribution": "./src/testing/distributionFixtures.ts",
+    "./testing/distributionBackend": "./src/testing/distributionBackend.ts",
     "./testing/donors": "./src/testing/donorsFixtures.ts",
     "./testing/intake": "./src/testing/intakeFixtures.ts",
     "./testing/inventory": "./src/testing/inventoryFixtures.ts",
