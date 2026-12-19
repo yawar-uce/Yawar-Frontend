@@ -14,6 +14,8 @@ import { useRequest, useRequestCache, useRequestFailure, useSettle } from './req
 
 // The dialog of the writes is a chunk of its own: only who presses an action downloads it.
 const RequestActionDialog = lazy(() => import('./requests/RequestActions').then((module) => ({ default: module.RequestActionDialog })));
+// The history is a chunk and a read of its own: it loads once the request is on screen.
+const RequestHistory = lazy(() => import('./requests/RequestHistory').then((module) => ({ default: module.RequestHistory })));
 
 /**
  * The detail of a request (GET /requests/{id}): its data, why it ended, what it waits for and the writes its status and the role
@@ -154,6 +156,10 @@ export function StaffRequestDetail() {
               ))}
             </div>
           )}
+
+          <Suspense fallback={null}>
+            <RequestHistory requestId={request.id} />
+          </Suspense>
 
           {action && query.data && (
             <Suspense fallback={null}>
