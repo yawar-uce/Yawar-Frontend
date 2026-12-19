@@ -563,6 +563,24 @@ describe('App', () => {
     });
   });
 
+  // ms-distribution (contracts/ms-distribution.openapi.yaml): reads for four roles; only the hospital and logistics create.
+  const REQUEST_SCREENS = [
+    ['/staff/requests', { hospital: 'Mis solicitudes', logistics: 'Bandeja de solicitudes', administrator: 'Bandeja de solicitudes', auditor: 'Bandeja de solicitudes' }],
+    [
+      '/staff/requests/a1000002-0000-4000-8000-000000000002',
+      { hospital: 'Detalle de la solicitud', logistics: 'Detalle de la solicitud', administrator: 'Detalle de la solicitud', auditor: 'Detalle de la solicitud' },
+    ],
+    ['/staff/requests/new', { hospital: 'Nueva solicitud de sangre', logistics: 'Registrar solicitud para un hospital' }],
+  ] as const;
+
+  it.each(REQUEST_SCREENS)('opens %s to the roles of the contract only', async (path, titles: Partial<Record<string, string>>) => {
+    for (const role of ['donor', 'recruitment', 'hospital', 'logistics', 'administrator', 'auditor'] as const) {
+      renderApp(path, signedIn(role));
+      expect(await heading(titles[role] ?? 'Acceso no autorizado'), role).toBeDefined();
+      cleanup();
+    }
+  });
+
   it.each([
     ['donor', 'Ir a mi portal de donante'],
     ['hospital', 'Ir al portal del personal'],

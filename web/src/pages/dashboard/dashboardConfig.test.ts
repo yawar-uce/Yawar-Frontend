@@ -87,16 +87,17 @@ describe('dashboard config', () => {
       'Bancos de sangre y sedes',
       'Umbrales de existencias',
       'Inventario',
+      'Solicitudes de sangre',
       'Puntos de donación',
     ]);
-    expect(titles('auditor')).toEqual(['Registro de auditoría', 'Accesos a datos personales', 'Inventario']);
+    expect(titles('auditor')).toEqual(['Registro de auditoría', 'Accesos a datos personales', 'Inventario', 'Solicitudes de sangre']);
   });
 
   it('leaves the screens that do not exist yet without a link', () => {
     const soon = ROLES.flatMap((role) => DASHBOARD_CARDS[role].filter((card) => !card.to).map((card) => `${role}/${card.id}`));
 
     expect(soon).toEqual(
-      expect.arrayContaining(['recruitment/campaigns', 'logistics/record-units', 'hospital/requests']),
+      expect.arrayContaining(['recruitment/campaigns', 'logistics/record-units']),
     );
     expect(soon).not.toContain('recruitment/record-donation');
     expect(soon).not.toContain('logistics/cold-chain');
@@ -116,6 +117,15 @@ describe('dashboard config', () => {
 
     expect(withInventory).toEqual(['logistics', 'administrator', 'auditor']);
     for (const role of withInventory) expect(DASHBOARD_CARDS[role].find((card) => card.id === 'inventory')).toMatchObject({ title: 'Inventario', to: '/staff/inventory' });
+  });
+
+  // ms-distribution: the role table of contracts/ms-distribution.openapi.yaml (HU-21, HU-40).
+  it('links the blood requests for the four roles that read them', () => {
+    const linked = ROLES.filter((role) => DASHBOARD_CARDS[role].some((card) => card.to === '/staff/requests'));
+
+    expect(linked).toEqual(['logistics', 'hospital', 'administrator', 'auditor']);
+    expect(DASHBOARD_CARDS.logistics.find((card) => card.id === 'dispatch')?.to).toBe('/staff/requests');
+    expect(DASHBOARD_CARDS.hospital.find((card) => card.id === 'requests')?.to).toBe('/staff/requests');
   });
 
   it('links «Disponibilidad de sangre» of the hospital, and only the hospital, to the aggregated stock', () => {
