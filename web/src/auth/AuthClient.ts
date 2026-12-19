@@ -1,4 +1,6 @@
-import type { Role } from '@yawar/shared';
+import type { Role, TokenRenewal } from '@yawar/shared';
+
+export type { TokenRenewal };
 
 export interface Session {
   name: string;
@@ -24,5 +26,7 @@ export interface AuthClient {
   logout(): Promise<void>;
   /** A valid access token, refreshed if it is about to expire. */
   getToken(): Promise<string | undefined>;
+  /** What to do after the edge refused `sent` with a 403: see TokenRenewal. */
+  renewToken(sent: string): Promise<TokenRenewal>;
   onSessionEnd(listener: () => void): () => void;
 }

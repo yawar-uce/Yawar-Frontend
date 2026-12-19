@@ -36,6 +36,7 @@ function controllable() {
     loginWithGoogle: vi.fn(),
     logout: vi.fn(),
     getToken: vi.fn(),
+    renewToken: vi.fn(),
     onSessionEnd: (listener) => {
       endSession = listener;
       return () => {};

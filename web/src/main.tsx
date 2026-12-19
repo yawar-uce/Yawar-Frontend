@@ -11,7 +11,7 @@ import { clearCacheOnSessionEnd } from './auth/clearCacheOnSessionEnd';
 import { initTimeoutFor } from './auth/initTimeout';
 import { createKeycloakAuth } from './auth/keycloakAuth';
 import { applyStoredTheme } from './theme';
-import { apiUrl, keycloakConfig, silentSso } from './config';
+import { apiUrl, keycloakConfig, refreshMarginSeconds, silentSso } from './config';
 import '@fontsource-variable/atkinson-hyperlegible-next';
 import '@fontsource-variable/bricolage-grotesque/standard.css';
 import './styles.css';
@@ -21,6 +21,7 @@ const queryClient = new QueryClient();
 const auth = clearCacheOnSessionEnd(
   createKeycloakAuth(new Keycloak(keycloakConfig), window.location.origin, {
     silentSso,
+    refreshMarginSeconds,
   }),
   queryClient,
 );
