@@ -27,6 +27,9 @@ export interface ReadErrorProps {
   onRetry: () => void;
 }
 
+/** The titles of the services have no final full stop: one is added when a detail follows. */
+const oneLine = (title: string, detail?: string) => (detail ? `${title.replace(/\.$/, '')}. ${detail}` : title);
+
 /**
  * A failed read: the text of the service as it came (or the fixed text of a gateway answer), «Reintentar» only for a failure
  * that may pass, never before the Retry-After of a 429, and «Ingresar de nuevo» after a 401.
@@ -35,7 +38,7 @@ export function ReadError({ failure, title, subject = 'stock', path, onRetry }: 
   const { login } = useAuth();
   const wait = useRetryWait(failure);
   const text = inventoryFailureText(failure, subject);
-  const detail = failure.kind === 'rate-limited' && wait > 0 ? `Podrás reintentar en ${wait} s.` : [text.title, text.detail].filter(Boolean).join(' ');
+  const detail = failure.kind === 'rate-limited' && wait > 0 ? `Podrás reintentar en ${wait} s.` : oneLine(text.title, text.detail);
   return (
     <div className="donor-state">
       <ErrorState title={title} detail={detail} onRetry={isInventoryRetryable(failure) && wait === 0 ? onRetry : undefined} />
