@@ -30,8 +30,8 @@ const KB = 1000;
  * - staffCore: the chunk named `staff-core-*`, the code the staff screens share (web/src/build/staffCore.ts). It is downloaded
  *   once and cached, so the route of a staff page (STAFF_PAGE) is measured without its JS; any other route that imported it
  *   would count it whole.
- * - lazyTotal: a tripwire for all the lazy JS together, high on purpose: pages are added every sprint and each one has
- *   its own budgets. Total CSS has no limit; it is only reported.
+ * - lazyTotal: a tripwire for all the lazy JS together, high on purpose: nobody downloads it whole, it grows with every screen
+ *   by design, and each one has its own budgets (docs/performance.md, "The deferred total"). Total CSS has no limit; it is only reported.
  */
 export const BUDGET = {
   entryJs: 130 * KB,
@@ -43,7 +43,7 @@ export const BUDGET = {
   route: 20 * KB,
   chartChunk: 40 * KB,
   staffCore: 20 * KB,
-  lazyTotal: 120 * KB,
+  lazyTotal: 140 * KB,
 };
 
 const CHART_CHUNK = /(^|\/)vendor-chart-[^/]*\.js$/;

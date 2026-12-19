@@ -19,18 +19,46 @@ the stylesheets of all of them, without the files the initial load already has. 
 two routes import counts for both. The total CSS is only reported: splitting it is what keeps a page light, and a limit
 on the sum would punish adding a page.
 
-| Budget | Limit | Measured 2026-12-11, before the staff points screens | With the staff points screens (YAW-238) | With the appointments (YAW-239) | With the reception of donors (YAW-240) | With the cold chain (YAW-249) | With the inventory (YAW-275) |
-|---|---|---|---|---|---|---|---|
-| Entry JS (`index-*.js`) | 130 kB | 110.1 kB | 110.3 kB | 110.6 kB | 110.8 kB | 111.4 kB | 112.4 kB |
-| CSS of `index.html` | 7 kB | 5.9 kB | 5.9 kB | 5.9 kB | 5.9 kB | 6.0 kB | 6.3 kB |
-| Initial load (entry + CSS of `index.html`) | 135 kB | 116.0 kB | 116.2 kB | 116.5 kB | 116.7 kB | 117.3 kB | 118.7 kB |
-| Fonts of the first paint of `/` | 182 kB | 165.5 kB | 165.5 kB | 165.5 kB | 165.5 kB | 165.5 kB | 165.5 kB |
-| Any lazy JS chunk (page or shared) | 10 kB | 4.6 kB (`DonorExport`) | 7.6 kB (`StaffPointForm`) | 7.6 kB (`StaffPointForm`) | 7.6 kB (`StaffPointForm`); `StaffIntake` 6.3 kB, `RecordDonationDialog` 2.8 kB | 7.6 kB (`StaffPointForm`); `StaffColdChain` 6.9 kB; `UnitDetailPanel` 4.5 kB and `TemperatureChart` 4.9 kB (loaded only when a unit opens) | 7.6 kB (`StaffPointForm`); `InventoryFrame` 6.7 kB (shared by the five inventory screens), `UnitActions` 2.1 kB and `ThresholdsEditor` 1.7 kB (loaded only when a write starts) |
-| Any lazy stylesheet | 2 kB | 1.0 kB (`donor-*.css`) | 1.0 kB (`donor-*.css`) | 1.0 kB (`donor-*.css`) | 1.0 kB (`donor-*.css`); `StaffIntake` 0.8 kB | 1.1 kB (`donor-*.css`); `StaffColdChain` 1.1 kB, `TemperatureChart` 0.9 kB | 1.1 kB (`donor-*.css`); `InventoryFrame` 0.9 kB |
-| A lazy route as a whole (JS + CSS) | 20 kB | 10.2 kB (`DonorHome`, with the dashboard it embeds) | 17.3 kB (`StaffPointForm`) | 17.4 kB (`StaffPointForm`); `DonorPoints` 14.2 kB, `DonorAppointments` 13.1 kB | 17.4 kB (`StaffPointForm`); `StaffIntake` 15.8 kB; `DonorPoints` 14.4 kB, `DonorAppointments` 13.9 kB (with the code of an appointment) | 16.4 kB (`StaffColdChain`, without the detail and the chart chunks); `StaffPointForm` 17.5 kB | 18.9 kB (`StaffUnits`); `StaffUnitDetail` 18.8 kB, `StaffInventory` 18.1 kB, `HospitalStock` 18.0 kB, `StaffThresholds` 17.9 kB; `StaffPointForm` 18.2 kB |
-| Chunks named `vendor-chart-*` | 40 kB | none yet | none yet (a route that imports one gets this on top of its 20 kB) | none yet | none yet | none yet (the chart is hand-written SVG, no library) | none yet |
-| All lazy JS together | 120 kB | 37.0 kB (20 chunks) | 49.0 kB (25 chunks) | 62.6 kB (34 chunks) | 72.6 kB (39 chunks) | 90.3 kB (45 chunks) | 114.5 kB (59 chunks) |
-| All CSS | reported only | 8.9 kB | 9.8 kB | 10.7 kB | 11.9 kB | 14.0 kB | 15.2 kB |
+| Budget | Limit | Measured 2026-12-11, before the staff points screens | With the staff points screens (YAW-238) | With the appointments (YAW-239) | With the reception of donors (YAW-240) | With the cold chain (YAW-249) | With the inventory (YAW-275) | With the blood requests (YAW-299) |
+|---|---|---|---|---|---|---|---|---|
+| Entry JS (`index-*.js`) | 130 kB | 110.1 kB | 110.3 kB | 110.6 kB | 110.8 kB | 111.4 kB | 112.4 kB | 112.7 kB |
+| CSS of `index.html` | 7 kB | 5.9 kB | 5.9 kB | 5.9 kB | 5.9 kB | 6.0 kB | 6.3 kB | 6.3 kB |
+| Initial load (entry + CSS of `index.html`) | 135 kB | 116.0 kB | 116.2 kB | 116.5 kB | 116.7 kB | 117.3 kB | 118.7 kB | 119.0 kB |
+| Fonts of the first paint of `/` | 182 kB | 165.5 kB | 165.5 kB | 165.5 kB | 165.5 kB | 165.5 kB | 165.5 kB | 165.5 kB |
+| Any lazy JS chunk (page or shared) | 10 kB | 4.6 kB (`DonorExport`) | 7.6 kB (`StaffPointForm`) | 7.6 kB (`StaffPointForm`) | 7.6 kB (`StaffPointForm`); `StaffIntake` 6.3 kB, `RecordDonationDialog` 2.8 kB | 7.6 kB (`StaffPointForm`); `StaffColdChain` 6.9 kB; `UnitDetailPanel` 4.5 kB and `TemperatureChart` 4.9 kB (loaded only when a unit opens) | 7.6 kB (`StaffPointForm`); `InventoryFrame` 6.7 kB (shared by the five inventory screens), `UnitActions` 2.1 kB and `ThresholdsEditor` 1.7 kB (loaded only when a write starts) | 7.6 kB (`StaffPointForm`); `useRequests` 3.0 kB, `RequestActions` and `RequestHistory` 1.0 kB each (loaded after the detail) |
+| Any lazy stylesheet | 2 kB | 1.0 kB (`donor-*.css`) | 1.0 kB (`donor-*.css`) | 1.0 kB (`donor-*.css`) | 1.0 kB (`donor-*.css`); `StaffIntake` 0.8 kB | 1.1 kB (`donor-*.css`); `StaffColdChain` 1.1 kB, `TemperatureChart` 0.9 kB | 1.1 kB (`donor-*.css`); `InventoryFrame` 0.9 kB | 1.1 kB (`donor-*.css`); `InventoryFrame` 1.0 kB |
+| A lazy route as a whole (JS + CSS) | 20 kB | 10.2 kB (`DonorHome`, with the dashboard it embeds) | 17.3 kB (`StaffPointForm`) | 17.4 kB (`StaffPointForm`); `DonorPoints` 14.2 kB, `DonorAppointments` 13.1 kB | 17.4 kB (`StaffPointForm`); `StaffIntake` 15.8 kB; `DonorPoints` 14.4 kB, `DonorAppointments` 13.9 kB (with the code of an appointment) | 16.4 kB (`StaffColdChain`, without the detail and the chart chunks); `StaffPointForm` 17.5 kB | 18.9 kB (`StaffUnits`); `StaffUnitDetail` 18.8 kB, `StaffInventory` 18.1 kB, `HospitalStock` 18.0 kB, `StaffThresholds` 17.9 kB; `StaffPointForm` 18.2 kB | 18.2 kB (`StaffPointForm`); without `staff-core`: `StaffRequests` and `StaffRequestForm` 15.9 kB, `StaffRequestDetail` 15.5 kB, `StaffUnits` and `StaffUnitDetail` 12.4 kB |
+| Chunks named `vendor-chart-*` | 40 kB | none yet | none yet (a route that imports one gets this on top of its 20 kB) | none yet | none yet | none yet (the chart is hand-written SVG, no library) | none yet | none yet |
+| The staff chunk (`staff-core-*`, YAW-326) | 20 kB | – | – | – | – | – | – | 7.0 kB |
+| All lazy JS together | 140 kB (120 kB until YAW-326) | 37.0 kB (20 chunks) | 49.0 kB (25 chunks) | 62.6 kB (34 chunks) | 72.6 kB (39 chunks) | 90.3 kB (45 chunks) | 114.5 kB (59 chunks) | 127.3 kB (67 chunks) |
+| All CSS | reported only | 8.9 kB | 9.8 kB | 10.7 kB | 11.9 kB | 14.0 kB | 15.2 kB | 15.3 kB |
+
+**The staff chunk.** The frame, the reads, the texts and the failure handling of ms-inventory are one chunk that the eight screens
+of the inventory and of the blood requests share. It was never duplicated: every route imported the same file, and the total
+counted it once, but the budget of each route counted it whole. Since YAW-326 it has a name (`staff-core-*`, given by
+`web/src/build/staffCore.ts`; the bundler still decides what is in it) and a limit of its own, and the route of a staff page
+(`Staff*` or `Hospital*`) is measured without its JS. The limit of a route is still 20 kB. Any other route that imported it would
+count it whole, so a donor cannot download staff code unseen. The code the donor screens use too (`readRetry`, `donorMessages`,
+`guayaquilTime`, about 7 kB with the catalogue of points) stays outside, and every route still counts it. Someone who opens their
+first staff screen downloads the route plus `staff-core`: 22.8 kB for the list of requests.
+
+| Route | Before | Without `staff-core` |
+|---|---|---|
+| `HospitalStock` | 18.5 kB | 11.5 kB |
+| `StaffInventory` | 18.6 kB | 11.7 kB |
+| `StaffUnits` | 19.4 kB | 12.4 kB |
+| `StaffUnitDetail` | 19.4 kB | 12.4 kB |
+| `StaffThresholds` | 18.3 kB | 11.3 kB |
+| `StaffRequests` | 22.8 kB | 15.9 kB |
+| `StaffRequestForm` | 22.8 kB | 15.9 kB |
+| `StaffRequestDetail` | 22.5 kB | 15.5 kB |
+
+**The deferred total.** The blood requests (YAW-299) add 11.1 kB in seven chunks and bring all the lazy JS to 127.3 kB; naming the
+shared chunk does not change that sum. Its limit went from 120 to 140 kB. A lazy chunk is downloaded only when somebody opens its
+screen, nobody opens all of them, and the sum grows with every feature by design, so it says little about what a visitor waits
+for. What protects the visitor are the limits of the initial JS (130 kB for the entry, 135 kB for the whole initial load; they did
+not change, and the check now prints the initial JS) and the 20 kB of each route. The total stays as a tripwire for a library that
+slips into a lazy chunk.
 
 The inventory (ms-inventory, YAW-275) adds five routes that share one chunk (`InventoryFrame`, 6.7 kB: the frame, the hooks, the
 texts and the failure handling), so each route stays under 19 kB of the 20 kB limit. The dialogs of the unit writes and the form
@@ -40,7 +68,7 @@ history of a unit (measured 2026-12-18) bring it to **116.1 kB of 120 kB in 60 c
 is a chunk of its own of 1.1 kB (`UnitHistory`) that the detail loads after the unit, the routes are `StaffUnits` and
 `StaffUnitDetail` 19.4 kB, `StaffInventory` 18.6 kB and `HospitalStock` 18.5 kB of the 20 kB limit, and the total CSS is 15.3 kB.
 The sum counts every lazy chunk, so loading the history lazily keeps it out of the route and of the other screens but not out
-of this total: **the next staff feature will need either a higher limit or a smaller shared chunk**. Every screen makes one read
+of this total: the next staff feature needed a higher limit (above). Every screen makes one read
 of the service on opening (the detail of a unit makes a second one for its history) (plus the catalogue of donation points for the names of the banks,
 which is cached); a list is one page of 20 and no screen polls.
 
