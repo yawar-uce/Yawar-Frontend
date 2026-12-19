@@ -87,7 +87,7 @@ const responseDescription = (operation: typeof list, status: string) => operatio
 /** Every member of the types the client declares, as the compiler sees them: the contract must declare exactly these. */
 const MODELED = {
   FridgeDashboardItem: {
-    id: true, label: true, component: true, locationId: true, createdAt: true, tempMin: true, tempMax: true, status: true, silent: true, lastReading: true, openExcursion: true,
+    id: true, label: true, component: true, locationId: true, createdAt: true, tempMin: true, tempMax: true, status: true, silent: true, lastReading: true, openExcursion: true, demo: true,
   } satisfies Record<keyof FridgeDashboardItem, true>,
   LastReading: { measuredAt: true, temperature: true } satisfies Record<keyof LastReading, true>,
   OpenExcursion: { id: true, startedAt: true, durationSeconds: true, exceededAllowedTime: true, exceededAt: true } satisfies Record<keyof OpenExcursion, true>,
@@ -96,12 +96,22 @@ const MODELED = {
   FridgeOverview: {
     generatedAt: true, fridges: true, byStatus: true, silent: true, openExcursions: true, openExceededAllowedTime: true, startedLast24h: true,
   } satisfies Record<keyof FridgeOverview, true>,
-  ExcursionItem: { id: true, startedAt: true, endedAt: true, durationSeconds: true, exceededAllowedTime: true, exceededAt: true, status: true } satisfies Record<keyof ExcursionItem, true>,
+  ExcursionItem: { id: true, startedAt: true, endedAt: true, durationSeconds: true, exceededAllowedTime: true, exceededAt: true, status: true, demo: true } satisfies Record<keyof ExcursionItem, true>,
   ExcursionPage: { fridgeId: true, from: true, to: true, items: true, page: true, size: true, total: true } satisfies Record<keyof ExcursionPage, true>,
   ReadingPoint: { measuredAt: true, temperature: true } satisfies Record<keyof ReadingPoint, true>,
   BucketPoint: { bucket: true, min: true, max: true, avg: true } satisfies Record<keyof BucketPoint, true>,
   ReadingsPage: { fridgeId: true, from: true, to: true, resolution: true, page: true, size: true, total: true, readings: true, buckets: true } satisfies Record<keyof ReadingsPage, true>,
 };
+
+describe('the demonstration fridges', () => {
+  it('are marked in the dashboard reads and in each of their excursions, always present (YAW-343)', () => {
+    for (const schema of ['FridgeDashboardItem', 'ExcursionItem']) {
+      expect(propertiesOf(schema).demo?.type, schema).toBe('boolean');
+      expect(spec.components?.schemas?.[schema]?.required, schema).toContain('demo');
+    }
+    expect(FRIDGE_RED.demo).toBe(false);
+  });
+});
 
 describe('the snapshot', () => {
   it('uses only keywords the validator implements', () => {
