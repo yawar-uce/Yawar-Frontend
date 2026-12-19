@@ -137,8 +137,16 @@ export async function tokenOf(page: Page, action: () => Promise<unknown>): Promi
   return (await request).headers().authorization;
 }
 
-/** A screenshot for the evidence, only when E2E_REAL_SHOTS names a folder. */
+/** A screen worth seeing: it stays a moment in a recording, and E2E_REAL_SHOTS names the folder of the screenshots. */
 export async function shot(page: Page, name: string) {
+  if (process.env.E2E_REAL_RECORD === '1') {
+    await page.waitForTimeout(2_000);
+    const history = page.getByRole('heading', { name: 'Historial' });
+    if (await history.isVisible()) {
+      await history.evaluate((heading) => heading.scrollIntoView({ behavior: 'smooth' }));
+      await page.waitForTimeout(3_000);
+    }
+  }
   const folder = process.env.E2E_REAL_SHOTS;
   if (!folder) return;
   mkdirSync(folder, { recursive: true });
