@@ -7,6 +7,7 @@ import {
   INVENTORY_NOW,
   INVENTORY_THRESHOLDS,
   INVENTORY_UNITS,
+  PROBLEM_RATE_LIMIT,
   PROBLEM_STALE_THRESHOLDS,
   PROBLEM_STALE_UNIT,
   PROBLEM_UNIT_NOT_FOUND,
@@ -26,9 +27,16 @@ import {
 export const json = (body: unknown, headers: Record<string, string> = {}, status = 200) => Response.json(body, { status, headers });
 export const problem = (body: { status?: number }, headers: Record<string, string> = {}) =>
   new Response(JSON.stringify(body), { status: body.status ?? 500, headers: { 'Content-Type': 'application/problem+json', ...headers } });
-/** An answer of the API Gateway: `about:blank`, no code. A 503 says «Retry-After: 0» so the automatic retry of a read waits no time. */
-export const gateway = (status: number, headers: Record<string, string> = {}) =>
-  problem({ type: 'about:blank', status } as { status: number }, status === 503 ? { 'Retry-After': '0', ...headers } : headers);
+/**
+ * An answer that is not of an operation, as the real stack gives it: a 401 or a 403 has no body, a 429 is the problem of the limit
+ * per user, and a 503 or a 504 is the gateway's (`about:blank`, no code). A 503 says «Retry-After: 0» so the automatic retry of a
+ * read waits no time.
+ */
+export const gateway = (status: number, headers: Record<string, string> = {}) => {
+  if (status === 401 || status === 403) return new Response(null, { status, headers });
+  if (status === 429) return problem(PROBLEM_RATE_LIMIT, headers);
+  return problem({ type: 'about:blank', status } as { status: number }, status === 503 ? { 'Retry-After': '0', ...headers } : headers);
+};
 
 export interface Sent {
   method: string;

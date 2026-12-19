@@ -332,17 +332,19 @@ const UNIT_PATH = `/api/v1/units/${UNIT_AVAILABLE.id}`;
 
 export const PROBLEM_INVENTORY_INVALID_REQUEST = problem(400, 'invalid-request', 'Datos no válidos', 'Revisa los datos enviados.', '/api/v1/units', { fields: ['size'] });
 export const PROBLEM_INVALID_NOTE = problem(400, 'invalid-request', 'Datos no válidos', 'Revisa los datos enviados.', `${UNIT_PATH}/state`, { fields: ['note'] });
-export const PROBLEM_UNIT_NOT_FOUND = problem(404, 'unit-not-found', 'Unidad no encontrada', 'No existe una unidad con ese identificador.', UNIT_PATH);
+export const PROBLEM_UNIT_NOT_FOUND = problem(404, 'unit-not-found', 'Unidad no encontrada', 'No existe una unidad de sangre con ese id.', UNIT_PATH);
 export const PROBLEM_INVALID_TRANSITION = problem(409, 'invalid-unit-transition', 'Cambio de estado no permitido', 'La unidad no puede pasar a ese estado desde su estado actual.', `${UNIT_PATH}/state`, { from: 'DELIVERED', to: 'DISCARDED' });
-export const PROBLEM_INVENTORY_CONCURRENT_CHANGE = problem(409, 'concurrent-change', 'Cambio simultáneo', 'No se guardó nada. Repite la solicitud.', `${UNIT_PATH}/state`);
-export const PROBLEM_STALE_UNIT = problem(412, 'stale-unit', 'La unidad cambió', 'Otra persona modificó la unidad. Vuelve a leerla.', `${UNIT_PATH}/state`);
-export const PROBLEM_STALE_THRESHOLDS = problem(412, 'stale-thresholds', 'Los umbrales cambiaron', 'Otra persona modificó los umbrales. Vuelve a leerlos.', '/api/v1/thresholds');
-export const PROBLEM_DISCARD_REASON_REQUIRED = problem(422, 'discard-reason-required', 'Falta el motivo del descarte', 'Indica por qué se descarta la unidad.', `${UNIT_PATH}/state`);
-export const PROBLEM_STATE_NOT_SETTABLE = problem(422, 'state-not-settable', 'Estado no permitido', 'Solo se puede poner en cuarentena o descartar.', `${UNIT_PATH}/state`);
-export const PROBLEM_BLOOD_TYPE_REQUIRED = problem(422, 'blood-type-required', 'Falta el tipo de sangre', 'Confirma el tipo de sangre para liberar la unidad.', `${UNIT_PATH}/release`);
-export const PROBLEM_UNIT_EXPIRED = problem(422, 'unit-expired', 'La unidad está caducada', 'Una unidad caducada no se puede liberar.', `${UNIT_PATH}/release`);
-export const PROBLEM_INVALID_THRESHOLDS = problem(422, 'invalid-thresholds', 'Umbrales no válidos', 'Hay dos reglas para el mismo banco y tipo de sangre.', '/api/v1/thresholds', { reason: 'duplicate rule for bank and blood type' });
-export const PROBLEM_IF_MATCH_REQUIRED_UNIT = problem(428, 'if-match-required', 'Falta la versión', 'La solicitud debe indicar la versión que modifica.', `${UNIT_PATH}/state`);
+export const PROBLEM_INVENTORY_CONCURRENT_CHANGE = problem(409, 'concurrent-change', 'Cambio simultáneo', 'Los datos cambiaban al mismo tiempo y no se guardó nada. Repite la operación.', `${UNIT_PATH}/state`);
+export const PROBLEM_STALE_UNIT = problem(412, 'stale-unit', 'La unidad cambió', 'La unidad cambió desde que la leíste. Vuelve a cargarla y repite el cambio.', `${UNIT_PATH}/state`);
+export const PROBLEM_STALE_THRESHOLDS = problem(412, 'stale-thresholds', 'Los umbrales cambiaron', 'Los umbrales cambiaron desde que los leíste. Vuelve a cargarlos y repite el cambio.', '/api/v1/thresholds');
+export const PROBLEM_DISCARD_REASON_REQUIRED = problem(422, 'discard-reason-required', 'Falta el motivo del descarte', 'Indica un motivo válido para descartar la unidad.', `${UNIT_PATH}/state`);
+export const PROBLEM_STATE_NOT_SETTABLE = problem(422, 'state-not-settable', 'Estado no permitido', 'Solo se puede poner una unidad en cuarentena o descartarla.', `${UNIT_PATH}/state`);
+export const PROBLEM_BLOOD_TYPE_REQUIRED = problem(422, 'blood-type-required', 'Falta el grupo sanguíneo', 'Confirma el grupo sanguíneo de la unidad para liberarla.', `${UNIT_PATH}/release`);
+export const PROBLEM_UNIT_EXPIRED = problem(422, 'unit-expired', 'Unidad caducada', 'La unidad ya caducó y no se puede liberar ni entregar.', `${UNIT_PATH}/release`);
+export const PROBLEM_INVALID_THRESHOLDS = problem(422, 'invalid-thresholds', 'Umbrales no válidos', 'Los umbrales no cumplen las reglas de negocio.', '/api/v1/thresholds', { reason: 'duplicate rule for bank and blood type' });
+export const PROBLEM_IF_MATCH_REQUIRED_UNIT = problem(428, 'if-match-required', 'Falta If-Match', 'Envía en If-Match la versión que estás editando.', `${UNIT_PATH}/state`);
+/** 429: over the limit of requests of the user (60 a minute and service). Every service answers it the same way. */
+export const PROBLEM_RATE_LIMIT = problem(429, 'rate-limit-exceeded', 'Demasiadas solicitudes', 'Superaste el límite de solicitudes. Vuelve a intentarlo en unos segundos.', '/api/v1/units');
 
 export const INVENTORY_PROBLEMS: ReadonlyArray<readonly [label: string, payload: InventoryProblem]> = [
   ['PROBLEM_INVENTORY_INVALID_REQUEST', PROBLEM_INVENTORY_INVALID_REQUEST],
@@ -358,6 +360,7 @@ export const INVENTORY_PROBLEMS: ReadonlyArray<readonly [label: string, payload:
   ['PROBLEM_UNIT_EXPIRED', PROBLEM_UNIT_EXPIRED],
   ['PROBLEM_INVALID_THRESHOLDS', PROBLEM_INVALID_THRESHOLDS],
   ['PROBLEM_IF_MATCH_REQUIRED_UNIT', PROBLEM_IF_MATCH_REQUIRED_UNIT],
+  ['PROBLEM_RATE_LIMIT', PROBLEM_RATE_LIMIT],
 ];
 
 /** What the API Gateway itself answers before a request reaches the service: `type` about:blank, no code, decide by status. */

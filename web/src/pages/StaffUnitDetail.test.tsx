@@ -119,7 +119,7 @@ describe('StaffUnitDetail: reading a unit', () => {
 
     const alert = await screen.findByRole('alert');
     expect(within(alert).getByText('No pudimos cargar la unidad')).toBeDefined();
-    expect(within(alert).getByText('Unidad no encontrada No existe una unidad con ese identificador.')).toBeDefined();
+    expect(within(alert).getByText('Unidad no encontrada No existe una unidad de sangre con ese id.')).toBeDefined();
     expect(screen.queryByRole('button', { name: 'Reintentar' })).toBeNull();
   });
 
@@ -451,8 +451,8 @@ describe('StaffUnitDetail: a write the service rejects', () => {
     confirmIn(box, 'Liberar unidad');
 
     const alert = await screen.findByRole('alert');
-    expect(within(alert).getByText('La unidad está caducada')).toBeDefined();
-    expect(within(alert).getByText(/Una unidad caducada no se puede liberar\./)).toBeDefined();
+    expect(within(alert).getByText('Unidad caducada')).toBeDefined();
+    expect(within(alert).getByText(/La unidad ya caducó y no se puede liberar ni entregar\./)).toBeDefined();
     expect(within(alert).getByText(/La acción ya no está disponible para esta unidad\./)).toBeDefined();
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(backend.requests().filter((line) => line === `GET /units/${UNIT_UNTYPED.id}`)).toHaveLength(2);
@@ -611,7 +611,7 @@ describe('StaffUnitDetail: concurrency', () => {
     confirmIn(box, 'Poner en cuarentena');
     const alert = await within(box).findByRole('alert');
     expect(within(alert).getByText('Cambio simultáneo')).toBeDefined();
-    expect(within(alert).getByText('No se guardó nada. Repite la solicitud.')).toBeDefined();
+    expect(within(alert).getByText('Los datos cambiaban al mismo tiempo y no se guardó nada. Repite la operación.')).toBeDefined();
     confirmIn(box, 'Poner en cuarentena');
 
     await screen.findByText('Unidad puesta en cuarentena.');

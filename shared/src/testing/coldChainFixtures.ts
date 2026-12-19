@@ -320,9 +320,9 @@ export const COLD_FROM_6H = at(6 * 60);
 
 export const PROBLEM_COLD_INVALID_REQUEST: Problem = {
   type: 'https://yawar.ec/problems/invalid-request',
-  title: 'Solicitud no válida',
+  title: 'Datos no válidos',
   status: 400,
-  detail: 'Un valor no es válido.',
+  detail: 'Revisa los datos enviados.',
   instance: '/api/v1/fridges/f1000000-0000-4000-8000-0000003f9a1c/readings',
   fields: ['to'],
 };
@@ -330,6 +330,6 @@ export const PROBLEM_FRIDGE_NOT_FOUND: Problem = {
   type: 'https://yawar.ec/problems/fridge-not-found',
   title: 'Refrigerador no encontrado',
   status: 404,
-  detail: 'No existe ese refrigerador.',
+  detail: 'No existe un refrigerador con ese id.',
   instance: '/api/v1/fridges/f1000000-0000-4000-8000-0000003f9a1c',
 };

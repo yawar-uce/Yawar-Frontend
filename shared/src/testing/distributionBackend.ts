@@ -93,7 +93,8 @@ export function createDistributionService({ requests = DISTRIBUTION_REQUESTS, sa
   };
 
   const refuse = (problem: object, path: string): Answer => ({ status: (problem as { status: number }).status, body: { ...problem, instance: path }, schema: 'Problem' });
-  const gateway = (status: number): Answer => ({ status, body: { type: 'about:blank', status } });
+  /** Without the role: no body, like the real service. */
+  const forbidden: Answer = { status: 403, body: undefined };
   const one = (request: BloodRequest, status = 200): Answer => ({ status, body: request, schema: 'Request', headers: { ETag: `"${request.version}"` } });
 
   function create(call: DistributionCall, isHospital: boolean, site: string, sub: string): Answer {
@@ -165,7 +166,7 @@ export function createDistributionService({ requests = DISTRIBUTION_REQUESTS, sa
     const [, segment, action] = /^\/api\/v1\/requests(?:\/([^/]+)(?:\/(history|cancel|dispatch|deliver))?)?$/.exec(path) ?? [];
     const isHospital = roles.includes('hospital');
     const needed = method === 'GET' ? READERS : segment === undefined ? ['hospital', 'logistics'] : action === 'cancel' ? ['hospital'] : ['logistics'];
-    if (!roles.some((role) => needed.includes(role))) return gateway(403);
+    if (!roles.some((role) => needed.includes(role))) return forbidden;
     if (isHospital && site === '') return refuse(PROBLEMS.siteMissing, path);
 
     const page = query.get('page') ?? '0';
