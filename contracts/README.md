@@ -7,7 +7,7 @@ vendored here because GitHub CI cannot read the backend repository.
 |---|---|---|
 | `ms-appointments.openapi.yaml` | `docs/openapi/ms-appointments.yaml` of the backend checkout (see "Keep them in sync") | `shared/src/appointments.contract.test.ts` (points), `shared/src/appointmentOps.contract.test.ts` (appointments) |
 | `ms-donors.openapi.yaml` | `docs/openapi/ms-donors.yaml` of the backend checkout (the backend's YAW-43 work) | `shared/src/donors.contract.test.ts` (the preferred donation point of the profile, YAW-248) |
-| `ms-cold-chain.openapi.yaml` | `docs/openapi/ms-cold-chain.yaml` of the backend checkout (the backend's YAW-242 and YAW-244 work) | `shared/src/coldChain.contract.test.ts` (the five dashboard reads, YAW-249) |
+| `ms-cold-chain.openapi.yaml` | `docs/openapi/ms-cold-chain.yaml` of the backend checkout (branch `feature/YAW-261-amazon-api-gateway`, commit `6b9f374`) | `shared/src/coldChain.contract.test.ts` (the five dashboard reads, YAW-249) |
 
 ## What they are for
 
@@ -93,7 +93,7 @@ npm run contracts:check -- --strict     # or: CONTRACTS_REQUIRED=1 npm run contr
 What the snapshot does not settle, and what the client does meanwhile. None of them is a bug of the client; each one is
 a question to answer in `ms-appointments` (or the gateway) so the contract says it.
 
-There are 52: 38 about `ms-appointments` (the number 28 appears twice), 5 about `ms-donors` and 9 about `ms-cold-chain`,
+There are 53: 38 about `ms-appointments` (the number 28 appears twice), 5 about `ms-donors` and 10 about `ms-cold-chain`,
 further down. The ones marked "Answered" are settled by the backend as built in December 2026 and stay here for the
 record; the others are still open. Every service also answers, as a problem with a code, 404 `not-found`, 405
 `method-not-allowed`, 415 `unsupported-media-type` and 500 `internal-error`.
@@ -338,3 +338,6 @@ Questions for the backend:
    screen says «Los tramos de 5 minutos llegan con hasta 10 min de retraso.» next to the 24-hour chart and takes the last
    value of the header from `lastReading` of the fridge (the server), never from the last bucket. Is there a way to fill
    the tail (the last raw hour) in the same answer?
+
+10. **`demo` in the dashboard reads.** Answered: `FridgeDashboardItem` and `ExcursionItem` carry `demo`, always present (YAW-343).
+   The summary still counts the demonstration fridges with the real ones.
