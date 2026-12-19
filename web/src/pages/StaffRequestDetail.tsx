@@ -1,6 +1,6 @@
-import { canCancelRequests } from '@yawar/shared/distributionAccess';
+import { canCancelRequests, canCreateRequests, canDispatchRequests } from '@yawar/shared/distributionAccess';
 import { distributionFailureText, type DistributionFailure } from '@yawar/shared/distributionFailure';
-import { pendingText, requestActionsOf, requestReasonText, requestStatusText } from '@yawar/shared/distributionView';
+import { pendingText, requestActionsOf, requestReasonText, requestStatusText, type RequestAction } from '@yawar/shared/distributionView';
 import { hospitalText } from '@yawar/shared/hospitals';
 import { bankText, bloodTypeText, formatUnitDate, formatUnitDateTime, shortId, unitComponentText, unitsText } from '@yawar/shared/inventoryView';
 import { lazy, Suspense, useState } from 'react';
@@ -8,8 +8,8 @@ import { useLocation, useParams } from 'react-router';
 import { Alert, Button } from '../ui';
 import { InventoryFrame, ReadError } from './inventory/InventoryFrame';
 import { useBankNames, useRoles } from './inventory/useInventory';
-import { PriorityBadge, RequestBadge } from './requests/RequestBits';
-import { ACTION_LABEL, DONE_TEXT, requestName, requestPath, REQUESTS_PATH, type OfferedAction, type SettleState } from './requests/requestsText';
+import { EXPIRING_SOON, PriorityBadge, RequestBadge } from './requests/RequestBits';
+import { ACTION_LABEL, DONE_TEXT, requestName, requestPath, REQUESTS_PATH, type SettleState } from './requests/requestsText';
 import { useRequest, useRequestCache, useRequestFailure, useSettle } from './requests/useRequests';
 
 // The dialog of the writes is a chunk of its own: only who presses an action downloads it.
@@ -28,8 +28,8 @@ export function StaffRequestDetail() {
   const { refresh, store } = useRequestCache();
   const query = useRequest(id);
   const failure = useRequestFailure(query.data ? null : query.error);
-  const { settling } = useSettle(id, created);
-  const [action, setAction] = useState<OfferedAction>();
+  const { settling, settle } = useSettle(id, created);
+  const [action, setAction] = useState<RequestAction>();
   // What the last write did, for the live region.
   const [done, setDone] = useState(created ? 'Solicitud registrada.' : '');
   // A rejected write after which the request no longer admits the action: said on the page, the dialog being closed.
@@ -39,7 +39,9 @@ export function StaffRequestDetail() {
   const request = query.data?.data;
   const waiting = request && !settling ? pendingText(request) : undefined;
   const admitted = request && requestActionsOf(request);
-  const offered: OfferedAction[] = admitted?.cancel && canCancelRequests(roles) ? ['cancel'] : [];
+  const dispatches = canDispatchRequests(roles);
+  const may: Readonly<Record<RequestAction, boolean>> = { dispatch: dispatches, deliver: dispatches, cancel: canCancelRequests(roles) };
+  const offered = (['dispatch', 'deliver', 'cancel'] as const).filter((each) => admitted?.[each] && may[each]);
   const status = settling ? `${done} Esperando la respuesta del inventario…` : done;
 
   return (
@@ -71,6 +73,11 @@ export function StaffRequestDetail() {
           {request.statusReason && (
             <Alert tone={request.status === 'CANCELLED' ? 'info' : 'danger'} live={false} title={requestStatusText(request.status)}>
               <p>{requestReasonText(request.statusReason)}</p>
+            </Alert>
+          )}
+          {request.reservationExpiringSoon && (
+            <Alert tone="warning" live={false} title={EXPIRING_SOON}>
+              <p>Si no se despacha a tiempo, las unidades vuelven al inventario.</p>
             </Alert>
           )}
           {waiting &&
@@ -129,6 +136,7 @@ export function StaffRequestDetail() {
             )}
           </dl>
 
+          {!canCreateRequests(roles) && <p className="donor-note">Tu rol solo permite consultar las solicitudes.</p>}
           {offered.length > 0 && (
             <div className="donor-actions">
               {offered.map((offer) => (
@@ -163,6 +171,7 @@ export function StaffRequestDetail() {
                   store(response);
                   setAction(undefined);
                   setDone(DONE_TEXT[finished]);
+                  if (finished !== 'cancel') settle();
                 }}
               />
             </Suspense>

@@ -262,7 +262,7 @@ describe('dispatch and delivery, for logistics', () => {
     press('Despachar');
     await confirm('Despachar');
 
-    expect(await screen.findByText('Hay una acción en curso, espera un momento')).toBeDefined();
+    expect(await screen.findByText('Hay una acción en curso, espera un momento.')).toBeDefined();
   });
 
   it('warns that the reservation is about to run out', async () => {

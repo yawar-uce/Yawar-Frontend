@@ -8,6 +8,10 @@ export const NEW_REQUEST_PATH = '/staff/requests/new';
 export const requestPath = (id: string) => `${REQUESTS_PATH}/${encodeURIComponent(id)}`;
 export const requestName = ({ id }: Pick<BloodRequest, 'id'>) => `Solicitud ${shortId(id)}`;
 
+export const TITLE_INBOX = 'Bandeja de solicitudes';
+export const TITLE_NEW = 'Nueva solicitud de sangre';
+export const TITLE_NEW_FOR_HOSPITAL = 'Registrar solicitud para un hospital';
+
 /** Every query of the requests starts with this key, so one invalidation refreshes them all. */
 export const REQUESTS_QUERY_KEY = ['requests'] as const;
 export const requestQueryKey = (id: string) => [...REQUESTS_QUERY_KEY, 'one', id] as const;
@@ -17,7 +21,6 @@ export interface SettleState {
   settle?: boolean;
 }
 
-/** The writes the detail offers. */
-export type OfferedAction = Extract<RequestAction, 'cancel'>;
-export const ACTION_LABEL: Readonly<Record<OfferedAction, string>> = { cancel: 'Cancelar solicitud' };
-export const DONE_TEXT: Readonly<Record<OfferedAction, string>> = { cancel: 'Solicitud cancelada.' };
+export const ACTION_LABEL: Readonly<Record<RequestAction, string>> = { cancel: 'Cancelar solicitud', dispatch: 'Despachar', deliver: 'Confirmar entrega' };
+/** A dispatch and a delivery are only sent (202): their result comes with the re-read. */
+export const DONE_TEXT: Readonly<Record<RequestAction, string>> = { cancel: 'Solicitud cancelada.', dispatch: 'Despacho enviado.', deliver: 'Entrega enviada.' };
