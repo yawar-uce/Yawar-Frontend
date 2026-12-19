@@ -90,3 +90,44 @@ describe('StaffRequests for a hospital', () => {
     expect(names()).toContain(`Solicitud ${REQUEST_RESERVED.id.slice(0, 8)}`);
   });
 });
+
+describe('StaffRequests for the staff', () => {
+  it('is the «Bandeja de solicitudes» of every hospital, in the order of the server', async () => {
+    open('logistics');
+
+    const table = await screen.findByRole('table', { name: 'Solicitudes de sangre' });
+    expect(screen.getByRole('heading', { level: 1, name: 'Bandeja de solicitudes' })).toBeDefined();
+    expect(names().slice(0, 3)).toEqual(['Solicitud a1000003', 'Solicitud a1000002', 'Solicitud a1000001']);
+    expect(within(table).getByRole('columnheader', { name: 'Hospital' })).toBeDefined();
+    expect(within(table).getByText('Hospital Teodoro Maldonado Carbo (Guayaquil)')).toBeDefined();
+    expect(within(table).getByText('Emergencia')).toBeDefined();
+  });
+
+  it('marks the reservation that is about to run out, as a table and as cards', async () => {
+    open('logistics');
+    const row = (await screen.findByRole('link', { name: 'Solicitud a1000003' })).closest('tr')!;
+    expect(within(row).getByText('La reserva vence pronto')).toBeDefined();
+    expect(screen.getAllByText('La reserva vence pronto')).toHaveLength(1);
+    cleanup();
+
+    vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }));
+    open('logistics');
+    await screen.findByRole('list', { name: 'Solicitudes de sangre' });
+    expect(screen.getAllByText('La reserva vence pronto')).toHaveLength(1);
+    expect(screen.getByText('Hospital Teodoro Maldonado Carbo (Guayaquil)')).toBeDefined();
+  });
+
+  it('lets logistics register a request for a hospital; administrator and auditor only read', async () => {
+    open('logistics');
+    expect((await screen.findByRole('link', { name: 'Registrar solicitud para un hospital' })).getAttribute('href')).toBe('/staff/requests/new');
+    cleanup();
+
+    for (const role of ['administrator', 'auditor'] as const) {
+      open(role);
+      await screen.findByRole('table');
+      expect(screen.getByRole('heading', { level: 1, name: 'Bandeja de solicitudes' })).toBeDefined();
+      expect(screen.queryByRole('link', { name: /^(Registrar|Nueva) solicitud/ })).toBeNull();
+      cleanup();
+    }
+  });
+});
