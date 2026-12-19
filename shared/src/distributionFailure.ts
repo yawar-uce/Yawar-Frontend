@@ -5,18 +5,9 @@ import { inventoryFailure, inventoryFailureText, needsReload, type FailureContex
  * `inventoryFailure`; here are only the codes of this service (contracts/ms-distribution.openapi.yaml). Import it from
  * `@yawar/shared/distributionFailure`.
  */
-export type DistributionFailureKind =
-  | InventoryFailureKind
-  /** 409 `saga-step-in-progress`: ms-inventory has not answered the last step yet. */
-  | 'step-in-progress'
-  /** 422 `idempotency-key-reused`: the key of this intent already created a request. */
-  | 'already-sent';
+export type DistributionFailure = InventoryFailure;
 
-export interface DistributionFailure extends Omit<InventoryFailure, 'kind'> {
-  kind: DistributionFailureKind;
-}
-
-const KINDS: ReadonlyMap<string | undefined, DistributionFailureKind> = new Map<string, DistributionFailureKind>([
+const KINDS: ReadonlyMap<string | undefined, InventoryFailureKind> = new Map<string, InventoryFailureKind>([
   ['idempotency-key-required', 'client-bug'],
   ['idempotency-key-invalid', 'client-bug'],
   // A 403 with a code is about the hospital of the account: its text says what to do, unlike the bare 403 of the gateway.
@@ -44,10 +35,10 @@ export function distributionFailureText(failure: DistributionFailure): FailureTe
     case 'already-sent':
       return { title: 'Esta solicitud ya fue enviada.', detail: 'Búscala en la lista de solicitudes antes de registrar otra.' };
     default:
-      return inventoryFailureText(failure as InventoryFailure, 'stock');
+      return inventoryFailureText(failure, 'stock');
   }
 }
 
 /** True when the request must be read again before anything else. */
 export const mustReload = (failure: DistributionFailure): boolean =>
-  failure.kind === 'step-in-progress' || failure.code === 'invalid-request-transition' || needsReload(failure as InventoryFailure);
+  failure.kind === 'step-in-progress' || failure.code === 'invalid-request-transition' || needsReload(failure);
