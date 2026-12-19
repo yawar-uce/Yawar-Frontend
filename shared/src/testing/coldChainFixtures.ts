@@ -111,6 +111,25 @@ export const FRIDGE_WHOLE: FridgeDashboardItem = {
   demo: false,
 };
 
+/**
+ * A fridge of a demonstration (YAW-316) with an OPEN excursion of 12 minutes: plasma at -10 °C. Not part of COLD_FRIDGES: a test
+ * that wants it adds it.
+ */
+export const FRIDGE_DEMO: FridgeDashboardItem = {
+  id: 'f1000000-0000-4000-8000-00000000de30',
+  label: 'Nevera del simulador',
+  component: 'PLASMA',
+  locationId: SITE_A,
+  createdAt: '2026-12-12T13:00:00Z',
+  tempMin: -30,
+  tempMax: -18,
+  status: 'EXCURSION',
+  silent: false,
+  lastReading: { measuredAt: at(1), temperature: -10 },
+  openExcursion: { id: 'e1000000-0000-4000-8000-0000000000de', startedAt: at(12), durationSeconds: 12 * 60, exceededAllowedTime: false, exceededAt: null },
+  demo: true,
+};
+
 /** By label, as the API lists them. */
 export const COLD_FRIDGES: readonly FridgeDashboardItem[] = [FRIDGE_RED, FRIDGE_PLASMA, FRIDGE_PLATELETS, FRIDGE_WHOLE].sort((a, b) =>
   a.label.localeCompare(b.label, 'es'),
@@ -173,6 +192,18 @@ export const COLD_EXCURSIONS: Readonly<Record<string, readonly ExcursionItem[]>>
     },
   ],
   [FRIDGE_PLATELETS.id]: [],
+  [FRIDGE_DEMO.id]: [
+    {
+      id: FRIDGE_DEMO.openExcursion!.id,
+      startedAt: FRIDGE_DEMO.openExcursion!.startedAt,
+      endedAt: null,
+      durationSeconds: 12 * 60,
+      exceededAllowedTime: false,
+      exceededAt: null,
+      status: 'OPEN',
+      demo: true,
+    },
+  ],
   [FRIDGE_WHOLE.id]: [
     {
       id: FRIDGE_WHOLE.openExcursion!.id,
@@ -219,6 +250,7 @@ function temperatureAt(fridgeId: string, m: number): number | undefined {
     if (m >= 180 && m <= 205) return round(-21 + 4.8 * Math.sin((Math.PI * (205 - m)) / 25));
     return round(-21 + Math.sin(m / 53));
   }
+  if (fridgeId === FRIDGE_DEMO.id) return m <= 12 ? -10 : -21;
   if (fridgeId === FRIDGE_PLATELETS.id) {
     if (m < 40) return undefined;
     return round(22 + 0.6 * Math.sin(m / 29));
