@@ -52,7 +52,8 @@ jobs:
           AWS_SESSION_TOKEN: ${{ secrets.AWS_SESSION_TOKEN }}
         run: .github/scripts/push-web-image.sh
 
-  # The apps point at the address in the variable PUBLIC_URL of the GitHub environment qa (YAW-220, YAW-221).
+  # The apps point at the address in the variable PUBLIC_URL of the GitHub environment qa (YAW-220, YAW-221). EDGE_API_URL is
+  # the execute-api address of the API while the edge is on (YAW-292); unset or empty, the API is at PUBLIC_URL.
   app-target:
     runs-on: ubuntu-latest
     environment:
@@ -60,16 +61,18 @@ jobs:
       deployment: false
     outputs:
       public_url: ${{ steps.url.outputs.public_url }}
+      edge_api_url: ${{ steps.url.outputs.edge_api_url }}
     steps:
       - id: url
         env:
           PUBLIC_URL: ${{ vars.PUBLIC_URL }}
+          EDGE_API_URL: ${{ vars.EDGE_API_URL }}
         run: |
           if [ -z "$PUBLIC_URL" ]; then
             echo "::error::Set the variable PUBLIC_URL (https://<host> of qa) in the environment qa of this repository."
             exit 1
           fi
-          echo "public_url=$PUBLIC_URL" >> "$GITHUB_OUTPUT"
+          { echo "public_url=$PUBLIC_URL"; echo "edge_api_url=$EDGE_API_URL"; } >> "$GITHUB_OUTPUT"
 
   desktop:
     needs: app-target
@@ -77,6 +80,7 @@ jobs:
     timeout-minutes: 20
     env:
       PUBLIC_URL: ${{ needs.app-target.outputs.public_url }}
+      EDGE_API_URL: ${{ needs.app-target.outputs.edge_api_url }}
       YAWAR_ENV: qa
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
@@ -112,6 +116,7 @@ jobs:
     timeout-minutes: 25
     env:
       PUBLIC_URL: ${{ needs.app-target.outputs.public_url }}
+      EDGE_API_URL: ${{ needs.app-target.outputs.edge_api_url }}
       YAWAR_ENV: qa
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4

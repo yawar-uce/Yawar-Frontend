@@ -11,7 +11,7 @@ const dist = path.join(desktop, 'dist');
 
 // Its own PKCE client; every other VITE_* value comes from the environment or web/.env*, as in the web build.
 process.env.VITE_KEYCLOAK_CLIENT_ID = 'yawar-desktop';
-Object.assign(process.env, targetVariables(process.env)); // PUBLIC_URL, YAWAR_ENV
+Object.assign(process.env, targetVariables(process.env)); // PUBLIC_URL, EDGE_API_URL, YAWAR_ENV
 const env = loadEnv('production', web, 'VITE_');
 
 // The loading screen is added to this build only (src/splash.js); web and mobile keep their index.html as it is.

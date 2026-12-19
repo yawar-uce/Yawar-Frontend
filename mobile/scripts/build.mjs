@@ -15,7 +15,7 @@ const outDir = path.join(mobile, 'dist', 'web');
 process.env.VITE_KEYCLOAK_CLIENT_ID = 'yawar-mobile';
 // Android does not let the app answer the redirect into the silent single sign-on frame.
 process.env.VITE_SILENT_SSO = 'off';
-Object.assign(process.env, targetVariables(process.env)); // PUBLIC_URL, YAWAR_ENV
+Object.assign(process.env, targetVariables(process.env)); // PUBLIC_URL, EDGE_API_URL, YAWAR_ENV
 
 await build({ root: web, build: { outDir, emptyOutDir: true } });
 await copyFile(path.join(mobile, 'static', 'error.html'), path.join(outDir, 'error.html'));
