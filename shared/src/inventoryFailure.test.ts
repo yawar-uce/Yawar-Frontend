@@ -66,6 +66,45 @@ describe('inventoryFailure: the codes of the service', () => {
   });
 });
 
+describe('inventoryFailure: a code this client does not know', () => {
+  const unknown = (status: number) => failed({ type: 'https://yawar.ec/problems/unit-recalled', title: 'Unit recalled', status, detail: 'Batch 7 was recalled.' });
+
+  it('is «unknown» for a 400, 404, 409 or 422, and keeps the code for the message', () => {
+    for (const status of [400, 404, 409, 422]) {
+      expect(inventoryFailure(unknown(status), { write: true }), String(status)).toMatchObject({ kind: 'unknown', code: 'unit-recalled', status });
+    }
+  });
+
+  it('keeps what HTTP itself says of a 412 (the copy is old) and of a 428 (no If-Match), whatever the code', () => {
+    expect(inventoryFailure(unknown(412), { write: true }).kind).toBe('stale');
+    expect(inventoryFailure(unknown(428), { write: true }).kind).toBe('client-bug');
+  });
+
+  it('gets a generic Spanish text that names the code, never the text of the service', () => {
+    const text = inventoryFailureText(inventoryFailure(unknown(422)));
+
+    expect(text).toEqual({
+      title: 'No se pudo completar la acción.',
+      detail: 'El servicio respondió algo que esta versión de la aplicación no reconoce (código unit-recalled). Recarga la página e inténtalo de nuevo.',
+    });
+  });
+
+  it('is not retried and asks for no reload', () => {
+    const failure = inventoryFailure(unknown(409), { write: true });
+
+    expect(isInventoryRetryable(failure)).toBe(false);
+    expect(needsReload(failure)).toBe(false);
+  });
+
+  it('still reads the documented generic codes by their status: 404 not-found is «not found», 500 internal-error «unavailable»', () => {
+    const generic = (code: string, status: number) => failed({ type: `https://yawar.ec/problems/${code}`, title: 'x', status, detail: 'y' });
+
+    expect(inventoryFailure(generic('not-found', 404)).kind).toBe('not-found');
+    expect(inventoryFailure(generic('internal-error', 500)).kind).toBe('unavailable');
+    expect(inventoryFailure(generic('internal-error', 500), { write: true }).kind).toBe('unknown-outcome');
+  });
+});
+
 describe('inventoryFailure: the API Gateway (type about:blank, decide by status)', () => {
   it('401 asks to sign in again and 403 says there is no permission', () => {
     expect(inventoryFailure(failed(gatewayProblem(401)))).toMatchObject({ kind: 'session-expired', code: undefined });
@@ -121,6 +160,8 @@ describe('what the screen does next', () => {
     expect(needsReload(inventoryFailure(failed(PROBLEM_INVALID_TRANSITION)))).toBe(true);
     expect(needsReload(inventoryFailure(failed(PROBLEM_INVENTORY_CONCURRENT_CHANGE)))).toBe(false);
     expect(needsReload(inventoryFailure(failed(PROBLEM_BLOOD_TYPE_REQUIRED)))).toBe(false);
+    // The unit expired since it was read: the screen must read it again to say so and withdraw the release.
+    expect(needsReload(inventoryFailure(failed(PROBLEM_UNIT_EXPIRED)))).toBe(true);
   });
 
   it('lets a 412 and a 409 concurrent-change be repeated, but not a business rule or a missing permission', () => {

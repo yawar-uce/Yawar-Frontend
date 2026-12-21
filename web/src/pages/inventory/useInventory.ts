@@ -1,18 +1,25 @@
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ApiResponse } from '@yawar/shared';
-import { getStock, getStockSummary, listUnits, UNIT_PAGE_SIZE_DEFAULT, type BloodType, type UnitComponent } from '@yawar/shared/inventory';
+import { getStock, getStockSummary, getUnit, listUnits, UNIT_PAGE_SIZE_DEFAULT, type BloodType, type Unit, type UnitComponent } from '@yawar/shared/inventory';
 import { inventoryFailure, type InventoryFailure } from '@yawar/shared/inventoryFailure';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useApi } from '../../api/context';
+import { useAuth } from '../../auth/context';
 import { READ_RETRY } from '../readRetry';
 import { usePointCatalog } from '../usePointCatalog';
-import { INVENTORY_QUERY_KEY, INVENTORY_STALE_TIME_MS, type UnitFilterValues } from './inventoryText';
+import { INVENTORY_QUERY_KEY, INVENTORY_STALE_TIME_MS, unitQueryKey, type UnitFilterValues } from './inventoryText';
 
 /**
  * The reads of the inventory screens. Nothing polls: a screen reads when it opens, when the window comes back to the
  * foreground (the default of the query client, once the data is older than INVENTORY_STALE_TIME_MS) and on «Actualizar».
  */
 const READ = { staleTime: INVENTORY_STALE_TIME_MS, ...READ_RETRY } as const;
+
+/** The roles of the signed-in account ([] while there is none). */
+export function useRoles(): readonly string[] {
+  const { state } = useAuth();
+  return state.status === 'authenticated' ? state.session.roles : [];
+}
 
 export interface StockFilterValues {
   bankId?: string;
@@ -55,11 +62,32 @@ export function useUnits(filters: UnitFilterValues) {
   });
 }
 
-/** «Actualizar»: reads again everything of the inventory that is on screen. */
+/** GET /units/{id}: the unit and the ETag every write of it must send back. */
+export function useUnit(id: string) {
+  const api = useApi();
+  return useQuery({
+    queryKey: unitQueryKey(id),
+    queryFn: ({ signal }) => getUnit(api, id, signal),
+    ...READ,
+  });
+}
+
+/** The cache of the inventory reads: «Actualizar» reads again everything that is on screen. */
 export function useInventoryCache() {
   const client = useQueryClient();
   const refresh = useCallback(() => client.invalidateQueries({ queryKey: INVENTORY_QUERY_KEY }), [client]);
-  return { refresh };
+  /**
+   * What a write of a unit leaves behind: its answer (the unit and its NEW ETag) replaces the cached read, so the next write
+   * sends the new version, and every other inventory read is marked stale because the counts changed.
+   */
+  const storeUnit = useCallback(
+    (response: ApiResponse<Unit>) => {
+      client.setQueryData(unitQueryKey(response.data.id), response);
+      void client.invalidateQueries({ queryKey: INVENTORY_QUERY_KEY, predicate: (query) => query.queryKey[1] !== 'unit' || query.queryKey[2] !== response.data.id });
+    },
+    [client],
+  );
+  return { refresh, storeUnit };
 }
 
 export interface BankNames {

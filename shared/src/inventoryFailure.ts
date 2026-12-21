@@ -33,6 +33,7 @@ export type InventoryFailureKind =
   | 'rejected'
   /** 428 `if-match-required` (or an error that is not an ApiError): a bug of this client, to be logged, not something staff can fix. */
   | 'client-bug'
+  /** A code this version of the client does not know, or a status it has no reading for: a generic text, never the service's. */
   | 'unknown';
 
 export interface InventoryFailure {
@@ -56,6 +57,9 @@ export interface FailureContext {
   /** True for PATCH, POST and PUT: a lost answer then means "maybe applied". */
   write?: boolean;
 }
+
+/** Codes every Yawar service answers besides its own (no such path, wrong method or media type): the status says enough. */
+const GENERIC_CODES: ReadonlySet<string> = new Set(['not-found', 'method-not-allowed', 'unsupported-media-type']);
 
 /** Reads any error thrown by an inventory call. */
 export function inventoryFailure(error: unknown, { write = false }: FailureContext = {}): InventoryFailure {
@@ -100,6 +104,8 @@ export function inventoryFailure(error: unknown, { write = false }: FailureConte
   // 503: the gateway says nothing was done, even for a write. Any other 5xx of a write (504 above all) leaves the outcome open.
   if (status === 503) return kind('unavailable');
   if (status >= 500) return kind(write ? 'unknown-outcome' : 'unavailable');
+  // A code this version does not know (a newer service): nothing can be assumed from its status or its text.
+  if (code !== undefined && !GENERIC_CODES.has(code)) return kind('unknown');
   if (status === 404) return kind('not-found');
   if (status === 400) return kind('invalid-request');
   if (status === 409 || status === 422) return kind('rejected');
@@ -163,13 +169,22 @@ export function inventoryFailureText(failure: InventoryFailure, subject: Invento
     case 'rejected':
       return { title: failure.title ?? 'No se pudo completar la acción.', detail: failure.detail };
     default:
+      if (failure.code !== undefined) {
+        return {
+          title: 'No se pudo completar la acción.',
+          detail: `El servicio respondió algo que esta versión de la aplicación no reconoce (código ${failure.code}). Recarga la página e inténtalo de nuevo.`,
+        };
+      }
       return { title: failure.title ?? 'Algo salió mal.', detail: failure.detail ?? 'Inténtalo de nuevo más tarde.' };
   }
 }
 
-/** True when the screen must read the resource again before anything else: its copy is old, or a write may have been applied. */
+/**
+ * True when the screen must read the resource again before anything else: its copy is old (412, a transition the unit can no
+ * longer make, a unit that expired since it was read), or a write may have been applied (504, no answer).
+ */
 export function needsReload(failure: InventoryFailure): boolean {
-  return failure.kind === 'stale' || failure.kind === 'unknown-outcome' || failure.code === 'invalid-unit-transition';
+  return failure.kind === 'stale' || failure.kind === 'unknown-outcome' || failure.code === 'invalid-unit-transition' || failure.code === 'unit-expired';
 }
 
 /** True when repeating the same action is a reasonable next step (after the reload, when `needsReload` says so). */

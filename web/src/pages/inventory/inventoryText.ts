@@ -11,12 +11,15 @@ export const unitPath = (id: string) => `${UNITS_PATH}/${encodeURIComponent(id)}
 /** Every query of the inventory starts with this key, so one invalidation refreshes them all. */
 export const INVENTORY_QUERY_KEY = ['inventory'] as const;
 
+export const unitQueryKey = (id: string) => [...INVENTORY_QUERY_KEY, 'unit', id] as const;
+
 /** How long what was read counts as fresh. No screen has a timer: they read again on focus and on «Actualizar». */
 export const INVENTORY_STALE_TIME_MS = 30_000;
 
 export const TITLE_STOCK = 'Disponibilidad de sangre';
 export const TITLE_SUMMARY = 'Resumen de inventario';
 export const TITLE_UNITS = 'Unidades';
+export const TITLE_UNIT = 'Detalle de unidad';
 
 export const NOTE_TIME = 'Las fechas son hora de Ecuador. Las existencias las cuenta el servicio; pulsa Actualizar para leerlas de nuevo.';
 export const NOTE_STOCK = 'Unidades disponibles y sin caducar, por tipo de sangre, componente y banco.';
@@ -101,3 +104,40 @@ export function rangeText(page: number, size: number, shown: number, total: numb
   const first = page * size + 1;
   return `Mostrando ${first}–${first + shown - 1} de ${total === 1 ? '1 unidad' : `${total} unidades`}`;
 }
+
+export const NOTE_READ_ONLY = 'Tu rol solo permite consultar: no puedes cambiar el estado de las unidades.';
+export const NO_ACTIONS = 'Esta unidad ya no admite cambios de estado.';
+export const EXPIRED_NOT_RELEASABLE = 'Una unidad caducada no se puede liberar.';
+
+export type UnitAction = 'release' | 'quarantine' | 'discard';
+
+/** The actions in the order the screen offers them. */
+export const UNIT_ACTIONS: readonly UnitAction[] = ['release', 'quarantine', 'discard'];
+
+export const ACTION_LABEL: Readonly<Record<UnitAction, string>> = {
+  release: 'Liberar unidad',
+  quarantine: 'Poner en cuarentena',
+  discard: 'Descartar unidad',
+};
+
+export const ACTION_PENDING_LABEL: Readonly<Record<UnitAction, string>> = {
+  release: 'Liberando…',
+  quarantine: 'Guardando…',
+  discard: 'Descartando…',
+};
+
+export const ACTION_DESCRIPTION: Readonly<Record<UnitAction, string>> = {
+  release: 'La unidad saldrá de cuarentena y contará como disponible.',
+  quarantine: 'La unidad quedará bloqueada: no se podrá reservar ni despachar hasta que se libere.',
+  discard: 'Descartar una unidad es definitivo: no se puede deshacer.',
+};
+
+/** After a reload the unit no longer admits the action that failed (it changed since it was read). */
+export const ACTION_GONE = 'La acción ya no está disponible para esta unidad.';
+
+/** What each write says when it worked. */
+export const DONE_TEXT: Readonly<Record<UnitAction, string>> = {
+  release: 'Unidad liberada: ya está disponible.',
+  quarantine: 'Unidad puesta en cuarentena.',
+  discard: 'Unidad descartada.',
+};
