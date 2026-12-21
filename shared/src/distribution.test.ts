@@ -3,7 +3,7 @@ import type { ApiClient } from './api';
 import { cancelRequest, createRequest, deliverRequest, dispatchRequest, getRequest, getRequestHistory, listRequests } from './distribution';
 
 const ID = 'a1000002-0000-4000-8000-000000000002';
-const KEY = '0f6f2f3e-7c57-4b0e-9d4b-0a7f6f1d2c3b';
+const KEY = crypto.randomUUID();
 const BODY = { bloodType: 'O_NEG', component: 'RBC', quantity: 2, priority: 'URGENT' } as const;
 
 function fake() {
