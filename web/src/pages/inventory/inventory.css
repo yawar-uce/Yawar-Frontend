@@ -246,16 +246,30 @@
   margin: 0;
 }
 
+/* One rule of the thresholds form: a fieldset, so its legend («Regla 1») names the three fields for a screen reader. */
 .inv-rule {
   display: grid;
   gap: var(--space-3);
-  align-items: end;
+  align-items: start;
+  min-width: 0;
+  margin: 0;
   padding: var(--space-3) 0;
+  border: 0;
   border-top: 1px solid var(--border);
 }
 
-@media (min-width: 48rem) {
+.inv-rule > legend {
+  padding: 0 var(--space-2) 0 0;
+  font-weight: 600;
+}
+
+@media (min-width: 60rem) {
+  /* Wide enough for «Tipo de sangre (obligatorio)» on one line, so the three fields start at the same height. */
   .inv-rule {
-    grid-template-columns: 2fr 1fr 1fr auto;
+    grid-template-columns: minmax(0, 2fr) minmax(15rem, 1fr) minmax(11rem, 1fr) auto;
+  }
+
+  .inv-rule > button {
+    align-self: center;
   }
 }
