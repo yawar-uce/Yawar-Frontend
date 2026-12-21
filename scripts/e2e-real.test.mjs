@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { assertLocalStack, passwordIn } from '../web/e2e-real/localStack.ts';
+import { assertLocalStack, failedOpen, passwordIn } from '../web/e2e-real/localStack.ts';
 
 // The suite of web/e2e-real writes to a real backend with real staff accounts: it must never run in CI nor against anything
 // that is not this machine, and it must never show a password (YAW-342).
@@ -38,5 +38,26 @@ describe('the password of a staff account', () => {
   it('when it is missing, the error names the user and no value of the file', () => {
     expect(() => passwordIn(file, 'yw.nobody')).toThrow(/yw\.nobody/);
     expect(() => passwordIn(file, 'yw.nobody')).not.toThrow(/Aa=1-x|other/);
+  });
+});
+
+describe('the limit per user without Redis (fail open)', () => {
+  const start = Date.parse('2026-12-21T19:31:00.000Z');
+  const line = (timestamp, message) => JSON.stringify({ '@timestamp': timestamp, log: { level: 'WARN' }, message });
+  const open = 'The rate limit store is not reachable (TimeoutException): requests pass without a per-user limit for 10 s';
+
+  it.each([
+    ['during the test', '2026-12-21T19:31:04.728983297Z'],
+    ['up to its ten seconds before the test', '2026-12-21T19:30:51.000Z'],
+  ])('is read from the log of the service when it began %s', (_, timestamp) => {
+    expect(failedOpen(`a line of the start\n${line(timestamp, open)}\n`, start)).toBe(true);
+  });
+
+  it.each([
+    ['an older one', line('2026-12-21T19:30:49.000Z', open)],
+    ['another message', line('2026-12-21T19:31:04.000Z', 'Started')],
+    ['an empty log', ''],
+  ])('is not taken from %s', (_, log) => {
+    expect(failedOpen(log, start)).toBe(false);
   });
 });

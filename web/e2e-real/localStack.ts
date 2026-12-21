@@ -13,3 +13,17 @@ export function passwordIn(text: string, user: string): string {
   if (!line) throw new Error(`no password for ${user} in the secrets file of the seed (make ad-seed in Yawar-Backend)`);
   return line.slice(key.length);
 }
+
+/** How long a service lets every request pass after its Redis failed (`failOpenCooldown` of the backend). */
+const FAIL_OPEN_MS = 10_000;
+
+/**
+ * Whether the limit per user was off at some moment since `start`: the service could not reach Redis and let the requests pass,
+ * as designed. `log` is the output of the container, a JSON object per line.
+ */
+export function failedOpen(log: string, start: number): boolean {
+  return log
+    .split('\n')
+    .filter((line) => line.includes('rate limit store is not reachable'))
+    .some((line) => Date.parse((JSON.parse(line) as { '@timestamp': string })['@timestamp']) >= start - FAIL_OPEN_MS);
+}

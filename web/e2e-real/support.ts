@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { expect, type Locator, type Page } from '@playwright/test';
@@ -128,6 +129,14 @@ export async function refreshUntil(page: Page, check: () => Promise<void>) {
     await page.getByRole('button', { name: 'Actualizar' }).click();
     await check();
   }).toPass({ timeout: 45_000, intervals: [1_000, 2_000, 3_000] });
+}
+
+/** What the container of a service of the local stack has written in the last ten minutes. */
+export function logOf(service: string): string {
+  const docker = (...args: string[]) => execFileSync('docker', args, { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'] });
+  const [container] = docker('ps', '-q', '--filter', `label=com.docker.compose.service=${service}`).split('\n');
+  if (!container) throw new Error(`no container of ${service} is running`);
+  return docker('logs', '--since', '10m', container);
 }
 
 /** The access token the app sends, read from its next request to the API. Kept in memory, never printed. */

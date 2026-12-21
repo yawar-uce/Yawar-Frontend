@@ -79,6 +79,10 @@ Every full run leaves data in the local databases: two fictional donors, two ope
 unit (delivered) and a delivered request; the first one also registers a demonstration fridge. The thresholds end as they were.
 Do not edit the sources or a `tsconfig` while it runs: Vite reloads the page.
 
+The file of the errors runs alone, after the others (`-- --project errors --no-deps` runs only that one). If Redis is late the
+services let the requests pass, by design, so there is no 429: the test looks for it in the log of the `ms-inventory` container
+and reports «omitido por fail open de Redis». It fails only when Redis was healthy and there was no 429.
+
 ## Desktop
 `desktop/` wraps the web build in Electron, with its own PKCE client (`yawar-desktop`) and a portable Windows
 `.exe` built by CI. See [desktop/README.md](desktop/README.md).

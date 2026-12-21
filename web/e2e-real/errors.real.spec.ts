@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { problemTextErrors } from '@yawar/shared/testing/problemTexts';
-import { API, bookFirstSlot, createPointOpenToday, dialog, shot, signIn, signUpDonor, staff, tokenOf } from './support';
+import { failedOpen } from './localStack';
+import { API, bookFirstSlot, createPointOpenToday, dialog, logOf, shot, signIn, signUpDonor, staff, tokenOf } from './support';
 
 // The errors as the real services answer them (status, code and text), each provoked the way it happens to people: two tabs that
 // edit at once (412), a second booking (409), a token without the role (403) and too many requests in a minute (429).
@@ -88,51 +89,60 @@ test('412 of a donation point edited in two tabs, and 409 of a donor who already
   });
 });
 
-test('403 of the service for a token without the role, then 429 over the limit of the user', async ({ page, browser }) => {
-  await test.step('403', async () => {
-    const hospital = await browser.newPage();
-    const authorization = await tokenOf(hospital, () => signIn(hospital, staff('yw.hospital02'), '/staff/stock'));
-    await signIn(page, staff('yw.logistics03'), '/staff/inventory');
-    await expect(page.getByText(/disponibles, .* en cuarentena/)).toBeVisible();
-    // The screen of the units is closed to a hospital, so its real 403 is seen by sending its token from the one of logistics.
-    await page.route(`${API}/api/v1/units?*`, (route) => route.continue({ headers: { ...route.request().headers(), authorization } }));
-    const answer = page.waitForResponse((response) => response.url().includes('/api/v1/units?') && response.request().method() === 'GET');
-    await page.getByRole('link', { name: 'Ver unidades', exact: true }).click();
-    expect((await answer).status()).toBe(403);
-    await expect(page.getByText('No pudimos cargar las unidades')).toBeVisible();
-    await expect(page.getByText(/Tu cuenta no tiene permiso para esta acción\./)).toBeVisible();
-    await shot(page, 'error-403-unidades');
-    await page.unroute(`${API}/api/v1/units?*`);
-  });
+test('403 of the service for a token without the role', async ({ page, browser }) => {
+  const hospital = await browser.newPage();
+  const authorization = await tokenOf(hospital, () => signIn(hospital, staff('yw.hospital02'), '/staff/stock'));
+  await signIn(page, staff('yw.logistics03'), '/staff/inventory');
+  await expect(page.getByText(/disponibles, .* en cuarentena/)).toBeVisible();
+  // The screen of the units is closed to a hospital, so its real 403 is seen by sending its token from the one of logistics.
+  await page.route(`${API}/api/v1/units?*`, (route) => route.continue({ headers: { ...route.request().headers(), authorization } }));
+  const answer = page.waitForResponse((response) => response.url().includes('/api/v1/units?') && response.request().method() === 'GET');
+  await page.getByRole('link', { name: 'Ver unidades', exact: true }).click();
+  expect((await answer).status()).toBe(403);
+  await expect(page.getByText('No pudimos cargar las unidades')).toBeVisible();
+  await expect(page.getByText(/Tu cuenta no tiene permiso para esta acción\./)).toBeVisible();
+  await shot(page, 'error-403-unidades');
+  await page.unroute(`${API}/api/v1/units?*`);
+});
 
-  await test.step('429', async () => {
-    const authorization = await tokenOf(page, () => page.goto('/staff/inventory'));
-    await expect(page.getByText(/disponibles, .* en cuarentena/)).toBeVisible();
-    const burst = () => Promise.all(Array.from({ length: 80 }, () => page.request.get(`${API}/api/v1/stock/summary`, { headers: { authorization } })));
-    const isUnits = (response: { url(): string; request(): { method(): string } }) => response.url().includes('/api/v1/units?') && response.request().method() === 'GET';
+test('429 over the limit of the user', async ({ page }) => {
+  const start = Date.now();
+  /** Without a 429 where one is due: skipped if Redis was late and the service let the requests pass, else a failure. */
+  const expect429 = (limited: boolean, where: string) => {
+    if (limited) return;
+    test.skip(failedOpen(logOf('ms-inventory'), start), 'omitido por fail open de Redis');
+    expect(limited, `${where}: no 429, and Redis was healthy`).toBe(true);
+  };
+  const authorization = await tokenOf(page, () => signIn(page, staff('yw.logistics03'), '/staff/inventory'));
+  await expect(page.getByText(/disponibles, .* en cuarentena/)).toBeVisible();
+  const burst = () => Promise.all(Array.from({ length: 80 }, () => page.request.get(`${API}/api/v1/stock/summary`, { headers: { authorization } })));
+  const isUnits = (response: { url(): string; request(): { method(): string } }) => response.url().includes('/api/v1/units?') && response.request().method() === 'GET';
 
-    // One answer over the limit is not seen: the read waits its Retry-After and repeats by itself.
-    expect((await burst()).filter((response) => response.status() === 429).length).toBeGreaterThan(0);
-    const first = page.waitForResponse(isUnits);
-    await page.getByRole('link', { name: 'Ver unidades', exact: true }).click();
-    const refused = await first;
-    expect(refused.status()).toBe(429);
-    expect(Number(await refused.headerValue('retry-after'))).toBeGreaterThan(0);
-    expect(await refused.json()).toMatchObject({ type: 'https://yawar.ec/problems/rate-limit-exceeded', title: 'Demasiadas solicitudes', status: 429 });
-    await expect(page.getByText(/^Mostrando/).first()).toBeVisible();
+  // One answer over the limit is not seen: the read waits its Retry-After and repeats by itself.
+  expect429((await burst()).some((response) => response.status() === 429), 'the burst');
+  const first = page.waitForResponse(isUnits);
+  await page.getByRole('link', { name: 'Ver unidades', exact: true }).click();
+  const refused = await first;
+  expect429(refused.status() === 429, 'the read after the burst');
+  expect(Number(await refused.headerValue('retry-after'))).toBeGreaterThan(0);
+  expect(await refused.json()).toMatchObject({ type: 'https://yawar.ec/problems/rate-limit-exceeded', title: 'Demasiadas solicitudes', status: 429 });
+  await expect(page.getByText(/^Mostrando/).first()).toBeVisible();
 
-    // While the limit stays used up the repeat is refused too, and the person is told; afterwards «Reintentar» works.
-    let busy = true;
-    const keepBusy = (async () => {
-      while (busy) await burst();
-    })();
-    await page.goto('/staff/inventory/units');
-    await expect(page.getByText(/Podrás reintentar en \d+ s\.|Demasiadas solicitudes en poco tiempo\./)).toBeVisible();
-    await shot(page, 'error-429-unidades');
-    busy = false;
-    await keepBusy;
-    await page.waitForTimeout(3_000);
-    await page.getByRole('button', { name: 'Reintentar' }).click();
-    await expect(page.getByText(/^Mostrando/).first()).toBeVisible();
-  });
+  // While the limit stays used up the repeat is refused too, and the person is told; afterwards «Reintentar» works.
+  let busy = true;
+  const keepBusy = (async () => {
+    while (busy) await burst();
+  })();
+  await page.goto('/staff/inventory/units');
+  const told = await page
+    .getByText(/Podrás reintentar en \d+ s\.|Demasiadas solicitudes en poco tiempo\./)
+    .waitFor({ timeout: 15_000 })
+    .then(() => true, () => false);
+  if (told) await shot(page, 'error-429-unidades');
+  busy = false;
+  await keepBusy;
+  expect429(told, 'the repeated read');
+  await page.waitForTimeout(3_000);
+  await page.getByRole('button', { name: 'Reintentar' }).click();
+  await expect(page.getByText(/^Mostrando/).first()).toBeVisible();
 });

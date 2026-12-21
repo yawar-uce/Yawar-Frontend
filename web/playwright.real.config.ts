@@ -5,7 +5,8 @@ import { API, KEYCLOAK, MAILPIT, WEB } from './e2e-real/support';
 /**
  * The whole chain against the REAL local stack of Yawar-Backend (proxy, Keycloak with the Active Directory, the five services):
  * `npm run e2e:real`. It writes data that stays in the local databases, so it never runs in CI (README.md, "End-to-end tests").
- * The files share no staff account that writes, so they run at the same time; inside a file the scenarios run in order.
+ * The files share no staff account that writes, so they run at the same time; inside a file the scenarios run in order. The one
+ * of the errors runs alone, after the others: it uses up the limit of a user, and a busy machine makes Redis answer late.
  */
 assertLocalStack(process.env, [WEB, API, KEYCLOAK, MAILPIT]);
 
@@ -32,5 +33,9 @@ export default defineConfig({
     screenshot: 'only-on-failure',
     launchOptions: { slowMo: Number(process.env.E2E_REAL_SLOWMO ?? 0) },
   },
+  projects: [
+    { name: 'flows', testIgnore: '**/errors.real.spec.ts' },
+    { name: 'errors', testMatch: '**/errors.real.spec.ts', dependencies: ['flows'] },
+  ],
   webServer: { command: 'npm run dev', url: WEB, reuseExistingServer: true },
 });
