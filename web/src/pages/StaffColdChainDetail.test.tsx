@@ -353,7 +353,7 @@ describe('StaffColdChain detail', () => {
           fridgeId: id,
           from: began,
           to: COLD_NOW,
-          items: [{ id: FRIDGE_WHOLE.openExcursion!.id, startedAt: began, durationSeconds: 8 * 3600, exceededAllowedTime: true, status: 'OPEN' }],
+          items: [{ id: FRIDGE_WHOLE.openExcursion!.id, startedAt: began, durationSeconds: 8 * 3600, exceededAllowedTime: true, status: 'OPEN', demo: false }],
           page: 0,
           size: 50,
           total: 1,

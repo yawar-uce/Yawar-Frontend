@@ -59,6 +59,7 @@ export const FRIDGE_RED: FridgeDashboardItem = {
     exceededAllowedTime: false,
     exceededAt: null,
   },
+  demo: false,
 };
 export const FRIDGE_PLASMA: FridgeDashboardItem = {
   id: 'f1000000-0000-4000-8000-000000b7e2d4',
@@ -72,6 +73,7 @@ export const FRIDGE_PLASMA: FridgeDashboardItem = {
   silent: false,
   lastReading: { measuredAt: at(1), temperature: -21 },
   openExcursion: null,
+  demo: false,
 };
 export const FRIDGE_PLATELETS: FridgeDashboardItem = {
   id: 'f1000000-0000-4000-8000-0000009c01aa',
@@ -85,6 +87,7 @@ export const FRIDGE_PLATELETS: FridgeDashboardItem = {
   silent: true,
   lastReading: { measuredAt: at(40), temperature: 22.6 },
   openExcursion: null,
+  demo: false,
 };
 export const FRIDGE_WHOLE: FridgeDashboardItem = {
   id: 'f1000000-0000-4000-8000-00000051ac2e',
@@ -105,6 +108,7 @@ export const FRIDGE_WHOLE: FridgeDashboardItem = {
     exceededAllowedTime: true,
     exceededAt: at(69),
   },
+  demo: false,
 };
 
 /** By label, as the API lists them. */
@@ -153,6 +157,7 @@ export const COLD_EXCURSIONS: Readonly<Record<string, readonly ExcursionItem[]>>
       exceededAllowedTime: false,
       exceededAt: null,
       status: 'OPEN',
+      demo: false,
     },
   ],
   [FRIDGE_PLASMA.id]: [
@@ -164,6 +169,7 @@ export const COLD_EXCURSIONS: Readonly<Record<string, readonly ExcursionItem[]>>
       exceededAllowedTime: false,
       exceededAt: null,
       status: 'CLOSED',
+      demo: false,
     },
   ],
   [FRIDGE_PLATELETS.id]: [],
@@ -176,6 +182,7 @@ export const COLD_EXCURSIONS: Readonly<Record<string, readonly ExcursionItem[]>>
       exceededAllowedTime: true,
       exceededAt: FRIDGE_WHOLE.openExcursion!.exceededAt!,
       status: 'OPEN',
+      demo: false,
     },
   ],
 };
