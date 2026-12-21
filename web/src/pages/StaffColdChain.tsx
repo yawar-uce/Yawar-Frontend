@@ -13,9 +13,11 @@ import {
   COLD_CHAIN_PATH,
   coldChainErrorMessage,
   DEFAULT_DETAIL_HOURS,
+  NOTE_DEMO,
   NOTE_DIFFER,
   NOTE_TIME,
   summaryText,
+  unitInText,
   type DetailHours,
   type StatusFilter,
 } from './coldChain/coldChainText';
@@ -67,13 +69,14 @@ export function StaffColdChain() {
   const opener = useRef<HTMLElement | null>(null);
   const previousId = useRef<string | null>(null);
 
-  const cold = useColdChain(filter, (event, fridge) => setAlertNote(alertText(event.type, fridge ? fridge.label : 'Una unidad')));
+  const cold = useColdChain(filter, (event, fridge) => setAlertNote(alertText(event.type, fridge ? unitInText(fridge) : 'Una unidad')));
   const { overview, units, error, loading } = cold;
   const asOf = cold.asOf ?? new Date(now).toISOString();
   const age = cold.baseAgeSeconds + (cold.updatedAt === 0 ? 0 : Math.max(0, now - cold.updatedAt) / 1000);
 
   // The unit as the list or the open excursions have it, for the detail to show while its own read is on its way.
   const listedFridge: FridgeDashboardItem | undefined = units.find((unit) => unit.id === selectedId) ?? cold.open?.items.find((unit) => unit.id === selectedId);
+  const hasDemo = [...units, ...(cold.open?.items ?? [])].some((unit) => unit.demo);
   const summary = overview ? summaryText(overview) : '';
   const announce = (text: string) => setReading({ text, summary });
 
@@ -171,6 +174,7 @@ export function StaffColdChain() {
           )}
           <Summary overview={overview} />
           <p className="donor-note">{NOTE_DIFFER}</p>
+          {hasDemo && <p className="donor-note">{NOTE_DEMO}</p>}
           {selectedId && (
             <Suspense fallback={<p className="donor-note">Cargando el detalle…</p>}>
               <UnitDetailPanel

@@ -340,4 +340,4 @@ Questions for the backend:
    the tail (the last raw hour) in the same answer?
 
 10. **`demo` in the dashboard reads.** Answered: `FridgeDashboardItem` and `ExcursionItem` carry `demo`, always present (YAW-343).
-   The summary still counts the demonstration fridges with the real ones.
+   The summary still counts the demonstration fridges with the real ones; the screen says so.

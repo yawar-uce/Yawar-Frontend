@@ -18,7 +18,7 @@ import {
   type DetailHours,
   type ReadingKind,
 } from './detailModel';
-import { LastReading, StatusChip } from './UnitsList';
+import { DemoChip, LastReading, StatusChip } from './UnitsList';
 import type { FridgeDetail } from './useFridgeDetail';
 
 // The chart is a chunk of its own: nobody who only reads the list downloads it.
@@ -254,6 +254,12 @@ export function UnitDetail({ fridge, detail, serverNow, hours, onHours, onClose,
                       {excursions.map((excursion) => (
                         <li key={excursion.id}>
                           <Icon icon={STATUS_ICON.EXCURSION} size={16} /> {excursionLine(excursion, windowStart!, end.toISOString())}
+                          {fridge.demo && (
+                            <>
+                              {' '}
+                              <DemoChip />
+                            </>
+                          )}
                         </li>
                       ))}
                     </ul>
