@@ -951,6 +951,75 @@ Ecuador time. Four visual baselines (`cold-chain-{mobile,desktop}.png`, `cold-ch
 clock and fixed data. **Looked at:** the empty assertive region drew a red empty box (the global `[role=alert]` style), so while it
 is empty it is visually hidden but stays in the page for assistive technology.
 
+### Inventory (`/staff/stock`, `/staff/inventory`, ms-inventory, YAW-275)
+
+Five screens over the nine operations of `contracts/ms-inventory.openapi.yaml` (a byte-equal copy of the backend's file; the
+service is **not on the backend's `dev` yet**, see `contracts/README.md`). The logic is in `shared` (`inventory`, `inventoryAccess`,
+`inventoryView`, `inventoryFailure`, `inventoryDraft`); the web only draws. Desktop and mobile load the same web.
+
+| Screen | Route | Reads | Roles |
+|---|---|---|---|
+| «Disponibilidad de sangre» | `/staff/stock` | `GET /stock` | hospital, logistics, administrator, auditor |
+| «Resumen de inventario» | `/staff/inventory` | `GET /stock/summary` | logistics, administrator, auditor |
+| «Unidades» | `/staff/inventory/units` | `GET /units` (page from 0, size 20) | logistics, administrator, auditor |
+| «Detalle de unidad» | `/staff/inventory/units/:id` | `GET /units/{id}`, then `GET /units/{id}/history` (page from 0, size 10) | logistics, administrator, auditor |
+| «Umbrales de existencias» | `/staff/inventory/thresholds` | `GET /thresholds` | logistics, administrator, auditor |
+
+- **A hospital never reaches a unit**: its only card and route is the stock; the other four routes answer «Acceso no autorizado».
+- **Critical stock.** A line the service marks `critical` shows `CriticalMark`: a warning icon and the words «Stock crítico»,
+  never colour alone. In «Disponibilidad de sangre» a line with no unit left reads «Agotado» in place of the count and has no
+  expiry line (`earliestExpiry` is null). In the summary every row of «Existencias bajo el mínimo» carries the mark in an
+  «Estado» column; that table has no count of available units, so «Agotado» is not shown there.
+- **History.** «Historial» in the detail is a lazy chunk (`UnitHistory`) with a read of its own, made once the unit is on screen
+  and only for the three roles that read the inventory. An ordered list, oldest change first as the service sorts it: the status
+  before and after as badges («Estado inicial:» for the first entry; the arrow is decorative and «pasa a» is there for a screen
+  reader), the Ecuador date and time, who made it («Sistema», «Migración» or «Personal · <first eight characters of the user id>»;
+  the API gives no name), «Motivo: …» (the six reasons of a discard, «Excursión de cadena de frío», «Manual»; an unknown reason is
+  shown as it came) and «Nota: …». An entry with an `excursionId` names it «Excursión <short id>»; for logistics, when the unit
+  has a refrigerator, it is a link to that refrigerator in the cold chain (`/staff/cold-chain?unidad=<fridgeId>`), because no
+  operation reads an excursion by its id and that screen is for logistics only. Ten changes a page, with «Anterior» / «Página 1
+  de 2» / «Siguiente» only when there is more than one. It says «Cargando el historial…», «Esta unidad aún no tiene cambios de
+  estado registrados.» or the error block of the other reads («No pudimos cargar el historial», with «Reintentar» when a retry
+  may pass); the unit stays on screen in every case. «Actualizar» and a write of the unit read it again.
+- **Writes.** Only logistics sees «Acciones» in the detail: «Liberar unidad» (`POST /units/{id}/release`; the blood type is
+  mandatory while the unit has none, the fridge is optional and comes from ms-cold-chain, the body is `{}` when nothing is set),
+  «Poner en cuarentena» and «Descartar unidad» (`PATCH /units/{id}/state`; the discard needs one of five reasons and takes a note
+  of at most 200 characters). Only the administrator sees «Editar umbrales» (`PUT /thresholds` replaces the WHOLE configuration,
+  so the form starts from everything stored, also the rules of banks the catalogue does not list, and refuses two rules for the
+  same bank and blood type). Other roles read a line that says their role only consults.
+- **Every write is confirmed in a dialog** that opens on «Cancelar» when it takes something away, cannot be dismissed while the
+  request is out and ignores a second press. The dialogs (`UnitActions`) and the thresholds form (`ThresholdsEditor`) are lazy
+  chunks.
+- **Concurrency.** The ETag of the read goes in `If-Match`; the answer of a write replaces the cached read, so the next write
+  sends the new ETag without reading again. 412: the resource is read again and the dialog says «La unidad cambió, se recargaron
+  los datos.» (the thresholds form restarts from the stored configuration and says the edits were not saved); the action can be
+  repeated, unless the fresh unit no longer admits it, in which case the dialog closes and the page explains. 409
+  `concurrent-change`: the same request can be repeated. 428: a client bug, logged with the status and the code only.
+- **Rejections.** `title` and `detail` of a known code are shown as they come. `invalid-unit-transition` and `unit-expired` make
+  the unit be read again. A code this version does not know gets a generic text that names the code, never the text of the
+  service. A problem with null or missing members, an empty body or a page that is not JSON gets a fixed text. `fields[]` of a 400
+  marks the fields of the form.
+- **Gateway.** 401 offers «Ingresar de nuevo» (back to the same address), 403 says there is no permission and offers nothing to
+  repeat, 429 disables the button for `Retry-After` seconds, 503 lets the same request be repeated, 504 on a write reads the
+  resource again first because the outcome is unknown.
+- **Freshness.** No polling and no live channel: the reads refresh when the window gets the focus back and with «Actualizar»;
+  «Actualizado hace N s» uses `X-Data-Age` when the gateway sends it.
+- **Words, never colour alone**: the status is a badge with its text, a unit close to its expiry says «Caduca en N días», a unit
+  without a blood type reads «Sin tipificar». The table of units becomes cards below the wide breakpoint.
+
+#### Tests of the inventory
+
+Written test-first, one red run before each piece of production code. **Shared:** `inventory.test.ts` (the client, `If-Match` and
+the ETag), `inventory.contract.test.ts` (fixtures and requests against the contract), `inventoryAccess.test.ts`,
+`inventoryView.test.ts`, `inventoryFailure.test.ts`, `inventoryDraft.test.ts`. **Screens** (React Testing Library, queries by
+role and text, the API simulated by the `fetch` of `shared/src/testing/inventoryBackend.ts`): `HospitalStock.test.tsx`,
+`StaffInventory.test.tsx`, `StaffUnits.test.tsx`, `StaffUnitDetail.test.tsx`, `StaffThresholds.test.tsx`, `inventoryText.test.ts`
+and the guards of `App.test.tsx`. **End to end (mock):** `inventory.mock.spec.ts` in web, desktop and mobile against
+`web/e2e-mock/inventoryBackend.ts`, a simulated service written by hand from the contract (role table, filters, transitions,
+`If-Match`, one rule per bank and blood type) whose every body is validated against it. The flow «acción → rechazo visible»
+releases a unit that expired while the dialog was open. The two `staff-dashboard` baselines changed because «Inventario» became
+a link.
+
 ### Chart tokens and the temperature chart (YAW-249)
 
 The temperature chart (`web/src/ui/chart/`, hand-written SVG, no chart library) follows the dataviz rules: one y axis in
