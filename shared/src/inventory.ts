@@ -32,6 +32,14 @@ export type DiscardReason = (typeof DISCARD_REASONS)[number];
 export const STAFF_DISCARD_REASONS = ['COLD_CHAIN_BREACH', 'DAMAGED', 'CONTAMINATED', 'FAILED_SCREENING', 'OTHER'] as const;
 export type StaffDiscardReason = (typeof STAFF_DISCARD_REASONS)[number];
 
+/** Why a unit went back to quarantine: an excursion of its fridge (see `excursionId`) or a staff member who blocked it. */
+export const QUARANTINE_REASONS = ['COLD_CHAIN_EXCURSION', 'MANUAL'] as const;
+export type QuarantineReason = (typeof QUARANTINE_REASONS)[number];
+
+/** The reasons an entry of the history of a unit may carry (UnitStatusChange.reason), in the order of the contract. */
+export const STATUS_CHANGE_REASONS = [...DISCARD_REASONS, ...QUARANTINE_REASONS] as const;
+export type StatusChangeReason = (typeof STATUS_CHANGE_REASONS)[number];
+
 /** The statuses staff may set with PATCH /units/{id}/state; any other answers 422 `state-not-settable`. */
 export const SETTABLE_UNIT_STATUSES = ['QUARANTINE', 'DISCARDED'] as const;
 export type SettableUnitStatus = (typeof SETTABLE_UNIT_STATUSES)[number];
@@ -69,6 +77,34 @@ export interface UnitPage {
   page: number;
   size: number;
   /** Units that match the filters. */
+  totalItems: number;
+  totalPages: number;
+}
+
+/** One change of state of a unit (schema UnitStatusChange). The service writes it in the transaction of the change. */
+export interface UnitStatusChange {
+  /** The status the unit left; null or absent in its first entry (its creation, or its status when the history began). */
+  from?: UnitStatus | null;
+  to: UnitStatus;
+  /** Only for a discard and for a return to quarantine. A newer server may send a reason this client does not know. */
+  reason?: StatusChangeReason | null;
+  /** The note of the staff member who discarded or quarantined the unit. */
+  note?: string | null;
+  /** The cold-chain excursion (an id of ms-cold-chain) that quarantined or discarded the unit. */
+  excursionId?: string | null;
+  /** The user id of the staff member, `system` when the service did it itself, or `migration` for an entry written when the history began. */
+  actor: string;
+  /** Instant of the change (UTC). For a discard, the date of the discard. */
+  at: string;
+}
+
+/** One page of the history of a unit, oldest change first (schema UnitHistoryPage). `page` starts at 0. */
+export interface UnitHistoryPage {
+  unitId: string;
+  items: UnitStatusChange[];
+  page: number;
+  size: number;
+  /** Changes of state recorded for the unit. */
   totalItems: number;
   totalPages: number;
 }
@@ -151,7 +187,7 @@ export interface ChangeUnitStateRequest {
   status: SettableUnitStatus;
   /** Mandatory when `status` is DISCARDED. */
   reason?: StaffDiscardReason | null;
-  /** At most 200 characters; no personal data. */
+  /** At most 200 characters; no personal data. The service keeps it in the history of the unit (a discard or a quarantine). */
   note?: string | null;
 }
 
@@ -167,6 +203,8 @@ export interface ReleaseUnitRequest {
 export const UNIT_PAGE_SIZE_MAX = 50;
 export const UNIT_PAGE_SIZE_DEFAULT = 20;
 export const UNIT_PAGE_MAX = 10_000;
+/** The page of the history of a unit: 50 changes, the default of the API and its maximum. */
+export const UNIT_HISTORY_PAGE_SIZE = 50;
 /** `expiringWithinDays` goes from 0 to 365. */
 export const EXPIRING_DAYS_MAX = 365;
 /** The longest note of a discard. */
@@ -283,6 +321,21 @@ export function listUnits(
 /** One unit; `etag` of the response is the version to send in If-Match. 404 `unit-not-found`. */
 export function getUnit(api: ApiClient, id: string, signal?: AbortSignal): Promise<ApiResponse<Unit>> {
   return api.request<Unit>(`/api/v1/units/${idIn(id)}`, { signal });
+}
+
+/**
+ * The changes of state of one unit, oldest first, a page at a time (logistics, administrator, auditor). Read-only: the
+ * service writes the entries itself. 404 `unit-not-found`.
+ */
+export function getUnitHistory(
+  api: ApiClient,
+  id: string,
+  { page = 0, size = UNIT_HISTORY_PAGE_SIZE, signal }: { page?: number; size?: number; signal?: AbortSignal } = {},
+): Promise<ApiResponse<UnitHistoryPage>> {
+  const path = idIn(id);
+  if (!Number.isInteger(page) || page < 0 || page > UNIT_PAGE_MAX) throw new RangeError(`The page must be an integer from 0 to ${UNIT_PAGE_MAX}`);
+  if (!Number.isInteger(size) || size < 1 || size > UNIT_HISTORY_PAGE_SIZE) throw new RangeError(`The size must be an integer from 1 to ${UNIT_HISTORY_PAGE_SIZE}`);
+  return api.request<UnitHistoryPage>(`/api/v1/units/${path}/history?page=${page}&size=${size}`, { signal });
 }
 
 /**

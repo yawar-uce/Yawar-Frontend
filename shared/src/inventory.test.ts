@@ -9,6 +9,7 @@ import {
   getStockSummary,
   getThresholds,
   getUnit,
+  getUnitHistory,
   ifMatchOf,
   listUnits,
   quarantineUnit,
@@ -59,6 +60,39 @@ describe('getStock and getStockSummary', () => {
     const { api, request } = fakeApi();
 
     expect(() => getStock(api, filters)).toThrow(RangeError);
+    expect(request).not.toHaveBeenCalled();
+  });
+});
+
+describe('getUnitHistory', () => {
+  it('asks for the first page of 50 changes of a unit, in the order of the server (oldest first)', async () => {
+    const { api, request } = fakeApi();
+    const signal = new AbortController().signal;
+
+    await getUnitHistory(api, UNIT_AVAILABLE.id, { signal });
+
+    expect(request.mock.calls).toEqual([[`/api/v1/units/${UNIT_AVAILABLE.id}/history?page=0&size=50`, { signal }]]);
+  });
+
+  it('sends the page and the size asked for', async () => {
+    const { api, request } = fakeApi();
+
+    await getUnitHistory(api, UNIT_AVAILABLE.id, { page: 2, size: 10 });
+
+    expect(request.mock.calls[0][0]).toBe(`/api/v1/units/${UNIT_AVAILABLE.id}/history?page=2&size=10`);
+  });
+
+  it.each([[{ page: -1 }], [{ page: 1.5 }], [{ page: 10_001 }], [{ size: 0 }], [{ size: 51 }]])('refuses %j before anything leaves the device', (options) => {
+    const { api, request } = fakeApi();
+
+    expect(() => getUnitHistory(api, UNIT_AVAILABLE.id, options)).toThrow(RangeError);
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  it('refuses an empty unit id', () => {
+    const { api, request } = fakeApi();
+
+    expect(() => getUnitHistory(api, '')).toThrow(RangeError);
     expect(request).not.toHaveBeenCalled();
   });
 });

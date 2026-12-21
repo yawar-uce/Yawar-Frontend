@@ -1,5 +1,5 @@
 import { ecuadorDayKey, formatEcuadorHour } from './guayaquilTime';
-import type { BloodType, DiscardReason, StaffDiscardReason, Unit, UnitComponent, UnitStatus } from './inventory';
+import type { BloodType, DiscardReason, QuarantineReason, StaffDiscardReason, Unit, UnitComponent, UnitStatus } from './inventory';
 
 /**
  * How the screens WRITE the inventory: names of blood types, components, statuses and discard reasons in Spanish, and instants
@@ -86,6 +86,16 @@ export function discardReasonText(reason: string): string {
   return lookup(DISCARD_REASON_TEXT, reason) ?? reason;
 }
 
+const QUARANTINE_REASON_TEXT: Readonly<Record<QuarantineReason, string>> = {
+  COLD_CHAIN_EXCURSION: 'Excursión de cadena de frío',
+  MANUAL: 'Manual',
+};
+
+/** The reason of an entry of the history of a unit (a discard or a return to quarantine); an unknown reason is shown as it came. */
+export function statusChangeReasonText(reason: string): string {
+  return lookup(DISCARD_REASON_TEXT, reason) ?? lookup(QUARANTINE_REASON_TEXT, reason) ?? reason;
+}
+
 /** The options of the reason selector of a discard, in the order of the contract (EXPIRED is the expiry job's, not staff's). */
 export function staffDiscardReasonOptions(reasons: readonly StaffDiscardReason[]): ReadonlyArray<{ value: StaffDiscardReason; label: string }> {
   return reasons.map((value) => ({ value, label: DISCARD_REASON_TEXT[value] }));
@@ -94,6 +104,16 @@ export function staffDiscardReasonOptions(reasons: readonly StaffDiscardReason[]
 /** The first eight characters of an id, for an entity the API gives no name to: «Unidad 3b0f5a52». */
 export function shortId(id: string): string {
   return id.slice(0, 8);
+}
+
+/**
+ * Who made a change of state: «Sistema» when the service did it itself (`system`), «Migración» for an entry written when the
+ * history began (`migration`), otherwise a staff member, shown by the start of the user id (the API gives no name).
+ */
+export function changeActorText(actor: string): string {
+  if (actor === 'system') return 'Sistema';
+  if (actor === 'migration') return 'Migración';
+  return `Personal · ${shortId(actor)}`;
 }
 
 /** The name of a bank when the catalogue of donation points has it; otherwise «Banco 7f3c1d0e» (the API sends only the id). */

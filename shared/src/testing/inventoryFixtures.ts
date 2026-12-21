@@ -10,8 +10,10 @@ import {
   type Thresholds,
   type Unit,
   type UnitComponent,
+  type UnitHistoryPage,
   type UnitPage,
   type UnitStatus,
+  type UnitStatusChange,
 } from '../inventory';
 
 /**
@@ -175,6 +177,60 @@ export function filterUnits(units: readonly Unit[], filters: UnitFilters = {}, n
 export function unitPageOf(units: readonly Unit[], page = 0, size = 20, filters: UnitFilters = {}, now: string = INVENTORY_NOW): UnitPage {
   const matching = filterUnits(units, filters, now);
   return { items: matching.slice(page * size, (page + 1) * size), page, size, totalItems: matching.length, totalPages: Math.ceil(matching.length / size) };
+}
+
+/** A staff member (the `sub` of a token): the actor of the changes people make. */
+export const STAFF_ACTOR = '0b7f6a3e-58c1-4a0e-9c36-1f2d3e4a5b6c';
+/** A cold-chain excursion (an id of ms-cold-chain). */
+export const EXCURSION_ID = 'e7000000-0000-4000-8000-0000000000e7';
+
+const hoursAfter = (instant: string, hours: number) => new Date(Date.parse(instant) + hours * 3_600_000).toISOString().replace('.000Z', 'Z');
+
+/** One entry of a history, with the explicit nulls the service sends; the service itself is the actor unless said otherwise. */
+export const statusChange = (to: UnitStatus, at: string, fields: Partial<UnitStatusChange> = {}): UnitStatusChange => ({
+  from: null,
+  to,
+  reason: null,
+  note: null,
+  excursionId: null,
+  actor: 'system',
+  at,
+  ...fields,
+});
+
+/**
+ * The history the service would hold for a fixture unit, oldest first: created in QUARANTINE by the recorded donation, released
+ * by a staff member two hours later (unless it is still untyped) and then, a day later, the changes that lead to its status.
+ */
+export function historyOf(unit: Unit): UnitStatusChange[] {
+  const at = (hours: number) => hoursAfter(unit.collectedAt, hours);
+  const changes = [statusChange('QUARANTINE', unit.collectedAt)];
+  if (unit.status === 'QUARANTINE' && !unit.bloodType) return changes;
+  changes.push(statusChange('AVAILABLE', at(2), { from: 'QUARANTINE', actor: STAFF_ACTOR }));
+  if (unit.status === 'QUARANTINE') {
+    changes.push(statusChange('QUARANTINE', at(26), { from: 'AVAILABLE', reason: 'MANUAL', note: 'Revisión del etiquetado', actor: STAFF_ACTOR }));
+  } else if (unit.status === 'DISCARDED') {
+    const expired = unit.discardReason === 'EXPIRED';
+    changes.push(statusChange('DISCARDED', at(26), { from: 'AVAILABLE', reason: unit.discardReason ?? 'OTHER', note: unit.discardNote ?? null, actor: expired ? 'system' : STAFF_ACTOR }));
+  } else if (unit.status !== 'AVAILABLE') {
+    changes.push(statusChange('RESERVED', at(26), { from: 'AVAILABLE' }));
+    if (unit.status !== 'RESERVED') changes.push(statusChange('IN_TRANSIT', at(28), { from: 'RESERVED' }));
+    if (unit.status === 'DELIVERED') changes.push(statusChange('DELIVERED', at(30), { from: 'IN_TRANSIT' }));
+  }
+  return changes;
+}
+
+/** A unit a cold-chain excursion took out: the service quarantined it when the excursion opened and discarded it when the allowed time ran out. */
+export const HISTORY_EXCURSION: readonly UnitStatusChange[] = [
+  statusChange('QUARANTINE', '2026-12-10T14:00:00Z'),
+  statusChange('AVAILABLE', '2026-12-10T16:30:00Z', { from: 'QUARANTINE', actor: STAFF_ACTOR }),
+  statusChange('QUARANTINE', '2026-12-13T08:05:00Z', { from: 'AVAILABLE', reason: 'COLD_CHAIN_EXCURSION', excursionId: EXCURSION_ID }),
+  statusChange('DISCARDED', '2026-12-13T10:05:00Z', { from: 'QUARANTINE', reason: 'COLD_CHAIN_BREACH', excursionId: EXCURSION_ID }),
+];
+
+/** One page of the history of a unit, as the API pages it (50 changes by default). */
+export function historyPageOf(unitId: string, changes: readonly UnitStatusChange[], page = 0, size = 50): UnitHistoryPage {
+  return { unitId, items: changes.slice(page * size, (page + 1) * size), page, size, totalItems: changes.length, totalPages: Math.ceil(changes.length / size) };
 }
 
 export const UNIT_PAGE: UnitPage = unitPageOf(INVENTORY_UNITS);

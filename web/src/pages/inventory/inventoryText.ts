@@ -7,6 +7,8 @@ export const INVENTORY_PATH = '/staff/inventory';
 export const UNITS_PATH = '/staff/inventory/units';
 export const THRESHOLDS_PATH = '/staff/inventory/thresholds';
 export const unitPath = (id: string) => `${UNITS_PATH}/${encodeURIComponent(id)}`;
+/** Where the cold-chain screen opens the detail of a refrigerator (coldChainText.ts: COLD_CHAIN_PATH and its `unidad` parameter). */
+export const coldChainUnitPath = (fridgeId: string) => `/staff/cold-chain?unidad=${encodeURIComponent(fridgeId)}`;
 
 /** Every query of the inventory starts with this key, so one invalidation refreshes them all. */
 export const INVENTORY_QUERY_KEY = ['inventory'] as const;

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { daysOf, filtersOf, paramsOf, rangeText, unitPath, unitsLink } from './inventoryText';
+import { COLD_CHAIN_PATH } from '../coldChain/coldChainText';
+import { coldChainUnitPath, daysOf, filtersOf, paramsOf, rangeText, unitPath, unitsLink } from './inventoryText';
 
 const BANK = '3f1b6a52-8c1e-4d6f-9a57-0b6f6c1d2e01';
 
@@ -44,5 +45,11 @@ describe('rangeText', () => {
     expect(rangeText(1, 20, 20, 57)).toBe('Mostrando 21–40 de 57 unidades');
     expect(rangeText(0, 20, 1, 1)).toBe('Mostrando 1–1 de 1 unidad');
     expect(rangeText(0, 20, 0, 0)).toBe('0 unidades');
+  });
+});
+
+describe('the link to the cold chain', () => {
+  it('opens the detail of a refrigerator in the cold-chain screen, by the parameter that screen reads', () => {
+    expect(coldChainUnitPath('f1000000-0000-4000-8000-0000003f9a1c')).toBe(`${COLD_CHAIN_PATH}?unidad=f1000000-0000-4000-8000-0000003f9a1c`);
   });
 });
