@@ -9,6 +9,8 @@ import {
   REQUEST_PENDING,
   REQUEST_REJECTED,
   REQUEST_RESERVED,
+  requestChange,
+  requestHistoryPageOf,
 } from '@yawar/shared/testing/distribution';
 import { gateway } from '@yawar/shared/testing/inventoryBackend';
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
@@ -282,5 +284,58 @@ describe('dispatch and delivery, for logistics', () => {
         cleanup();
       }
     }
+  });
+});
+
+describe('the history', () => {
+  const timeline = () => screen.findByRole('list', { name: 'Historial' });
+
+  it('tells every change, the oldest first, with its date, who made it and the reason', async () => {
+    open('hospital', REQUEST_ABANDONED.id);
+
+    const entries = within(await timeline()).getAllByRole('listitem').map((entry) => entry.textContent!);
+    expect(entries).toHaveLength(3);
+    expect(entries[0]).toContain('Estado inicial: Pendiente');
+    expect(entries[0]).toContain('13 de diciembre de 2026, 06:00');
+    expect(entries[1]).toMatch(/Pendiente.*pasa a.*Reservada/);
+    expect(entries[2]).toContain('Fallida');
+    expect(entries[2]).toContain('Motivo: La reserva venció varias veces');
+    expect(new Set([entries[0], entries[1]].map((entry) => entry.split(' · ')[1])).size).toBe(2);
+  });
+
+  it('turns the pages, ten changes each', async () => {
+    const changes = Array.from({ length: 11 }, (_, index) => requestChange(index % 2 ? 'RESERVED' : 'PENDING', DISTRIBUTION_NOW));
+    open('hospital', REQUEST_RESERVED.id, {
+      intercept: ({ path, query }) =>
+        path.endsWith('/history') ? new Response(JSON.stringify(requestHistoryPageOf(REQUEST_RESERVED.id, changes, Number(query.get('page')), Number(query.get('size')))), { headers: { 'Content-Type': 'application/json' } }) : undefined,
+    });
+    expect(within(await timeline()).getAllByRole('listitem')).toHaveLength(10);
+
+    press('Siguiente');
+
+    await waitFor(() => expect(within(screen.getByRole('list', { name: 'Historial' })).getAllByRole('listitem')).toHaveLength(1));
+  });
+
+  it('a failed history leaves the request on screen and can be repeated', async () => {
+    let broken = true;
+    open('hospital', REQUEST_RESERVED.id, { intercept: ({ path }) => (broken && path.endsWith('/history') ? gateway(503) : undefined) });
+    await heading(REQUEST_RESERVED.id);
+    await later(3000);
+    await screen.findByText('No pudimos cargar el historial');
+
+    broken = false;
+    press('Reintentar');
+
+    expect(await timeline()).toBeDefined();
+  });
+
+  it('gains an entry after a write', async () => {
+    open('hospital', REQUEST_PENDING.id);
+    expect(within(await timeline()).getAllByRole('listitem')).toHaveLength(1);
+
+    press('Cancelar solicitud');
+    await confirm('Cancelar solicitud');
+
+    await waitFor(() => expect(within(screen.getByRole('list', { name: 'Historial' })).getAllByRole('listitem')).toHaveLength(2));
   });
 });
