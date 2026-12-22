@@ -61,9 +61,17 @@ export function edgeScenarios(client: Client) {
 
     await page.clock.fastForward(INSIDE_THE_MARGIN_MS);
     await expect.poll(() => backend.tokens.issued().at(-1)).not.toBe(first);
+    const second = backend.tokens.issued().at(-1);
     // As the edge would an instant later: the first token is over, and the second one is renewed in its turn.
     api.expireTokens();
-    await page.clock.fastForward(INSIDE_THE_MARGIN_MS);
+    // The page sets the timer of the next renewal only once the second token has arrived, a moment after the backend
+    // issued it; so the clock moves on until a third token comes, and only then does the page call the edge.
+    await expect
+      .poll(async () => {
+        await page.clock.fastForward(INSIDE_THE_MARGIN_MS);
+        return backend.tokens.issued().at(-1);
+      })
+      .not.toBe(second);
     await openColdChain(page);
     await summary(page);
 
