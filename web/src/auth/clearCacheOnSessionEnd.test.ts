@@ -13,6 +13,7 @@ function setup() {
     loginWithGoogle: vi.fn(async () => {}),
     logout: vi.fn(async () => {}),
     getToken: vi.fn(async () => 'jwt'),
+    renewToken: vi.fn(),
     onSessionEnd: vi.fn((listener: () => void) => {
       end = listener;
       return unsubscribe;

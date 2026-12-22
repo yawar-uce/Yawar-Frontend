@@ -32,6 +32,7 @@ function renderApp(
     register: vi.fn(),
     loginWithGoogle: vi.fn(),
     getToken: vi.fn(),
+    renewToken: vi.fn(),
     onSessionEnd: (listener) => {
       endSession = listener;
       return () => {};

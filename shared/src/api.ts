@@ -14,6 +14,13 @@ export interface ProblemDetail {
   nextEligibleDate?: string;
 }
 
+/**
+ * Whether a token the edge refused with 403 was the cause (R20 of the backend's ADR-051: with the authorizer cached, the
+ * edge answers an expired token with 403, not 401). `valid`: it was good, so the 403 is about the role. `renewed`: it was
+ * expired or about to expire and there is another. `ended`: there is none, the user has to sign in again.
+ */
+export type TokenRenewal = { kind: 'valid' } | { kind: 'renewed'; token: string } | { kind: 'ended' };
+
 export interface ApiClientOptions {
   /** API Gateway origin. Clients never call a microservice directly. */
   baseUrl: string;
