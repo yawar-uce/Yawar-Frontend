@@ -52,6 +52,11 @@ const KEYCLOAK = 'http://localhost:8080/realms/yawar-dev/protocol/openid-connect
  * the canonical drive (14 to 18 December 2026) ends. It is 10:00 in Ecuador on the first day of that drive.
  */
 export const MOCK_NOW = '2026-12-14T15:00:00Z';
+/**
+ * The calls to the API, wherever it is: the local gateway, the execute-api address of the edge or, with the edge off, the
+ * origin of the app itself (YAW-332; edge.ts says which one the app uses).
+ */
+export const API_CALLS = /^(http:\/\/localhost:8000\/|https?:\/\/[^/]+\/api\/v1\/)/;
 /** The Vite server of web; the desktop app (localhost:5180) and the mobile bundle pass their own origin. */
 const ORIGIN = 'http://localhost:5173';
 
@@ -115,7 +120,18 @@ export interface ManagedPoints {
   loseNextAnswer(): void;
 }
 
+/** What Keycloak does with the tokens of the app. */
+export interface TokenControls {
+  /** How long the tokens issued from now on last, in seconds. */
+  lifetime(seconds: number): void;
+  /** What a refresh gets: a new token (default), no answer (`down`, 503) or a rejected refresh token (`ended`, 400). */
+  refresh(mode: 'ok' | 'down' | 'ended'): void;
+  /** The access tokens issued so far. */
+  issued(): string[];
+}
+
 export interface Backend {
+  tokens: TokenControls;
   /** Every request the app made to the API (preflights excluded), in order. */
   calls: ApiCall[];
   /** Another session saved the profile: the ETag the app holds is now stale. */
@@ -153,16 +169,16 @@ export interface Backend {
 const base64url = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
 
 /** An unsigned JWT: keycloak-js decodes it and never checks the signature (the gateway does). */
-function jwt(roles: string[], name: string): string {
+function jwt(roles: string[], name: string, lifetime?: number): string {
   const now = Math.floor(Date.now() / 1000);
   const claims = {
     // Valid at least until 01:00 UTC on 17 December 2026, so a test that fixes the clock of the page on 12 December (the
     // booking scenarios), on the 14th (the intake ones) or just after the midnight of Ecuador on the 15th (the day change)
     // or the 16th (a device ahead of the service) still holds a live token, and an hour after the real clock once that date
     // has passed.
-    exp: Math.max(now, Date.UTC(2026, 11, 17) / 1000) + 3600,
+    exp: lifetime === undefined ? Math.max(now, Date.UTC(2026, 11, 17) / 1000) + 3600 : now + lifetime,
     iat: now,
-    jti: 'e2e-mock',
+    jti: crypto.randomUUID(),
     iss: 'http://localhost:8080/realms/yawar-dev',
     aud: 'yawar-web',
     sub: 'e2e-mock-user',
@@ -192,7 +208,16 @@ export async function mockBackend(
   page: Page | BrowserContext,
   roles: string[] = ['donor'],
   origin: string = ORIGIN,
-  { startSignedIn = true, name = 'Ana Prueba' }: { startSignedIn?: boolean; name?: string } = {},
+  {
+    startSignedIn = true,
+    name = 'Ana Prueba',
+    scriptRedirect = false,
+  }: {
+    startSignedIn?: boolean;
+    name?: string;
+    /** Comes back from the sign-in page with a script and not with a 302, whose target Playwright does not intercept. */
+    scriptRedirect?: boolean;
+  } = {},
 ): Promise<Backend> {
   const CORS = {
     'Access-Control-Allow-Origin': origin,
@@ -201,6 +226,9 @@ export async function mockBackend(
     'Access-Control-Expose-Headers': 'ETag,Content-Disposition,X-Data-Age,Retry-After',
   };
   let signedIn = startSignedIn;
+  let tokenLifetime: number | undefined;
+  let refreshMode: 'ok' | 'down' | 'ended' = 'ok';
+  const issuedTokens: string[] = [];
   let deleted = false;
   let version = 1;
   const calls: ApiCall[] = [];
@@ -248,18 +276,26 @@ export async function mockBackend(
     const fragment = signedIn
       ? `state=${state}&session_state=e2e-session&iss=${encodeURIComponent('http://localhost:8080/realms/yawar-dev')}&code=e2e-code`
       : `error=login_required&state=${state}`;
-    return route.fulfill({ status: 302, headers: { Location: `${redirect}#${fragment}` } });
+    const location = `${redirect}#${fragment}`;
+    if (scriptRedirect && route.request().frame().parentFrame() === null) {
+      return route.fulfill({ contentType: 'text/html', body: `<script>location.replace(${JSON.stringify(location)})</script>` });
+    }
+    return route.fulfill({ status: 302, headers: { Location: location } });
   });
 
   await page.route(`${KEYCLOAK}/token`, (route) => {
-    const token = jwt(roles, name);
+    const refreshing = route.request().postData()?.includes('grant_type=refresh_token');
+    if (refreshing && refreshMode === 'down') return route.fulfill({ status: 503 });
+    if (refreshing && refreshMode === 'ended') return route.fulfill({ status: 400, json: { error: 'invalid_grant' } });
+    const token = jwt(roles, name, tokenLifetime);
+    issuedTokens.push(token);
     return route.fulfill({
       json: {
         access_token: token,
         refresh_token: token,
         id_token: undefined,
         token_type: 'Bearer',
-        expires_in: 3600,
+        expires_in: tokenLifetime ?? 3600,
         refresh_expires_in: 3600,
         session_state: 'e2e-session',
         scope: 'openid',
@@ -363,7 +399,7 @@ export async function mockBackend(
       ...new Set([...fieldsOf(validateAgainstSchema(CONTRACT, schema, body)), ...missingFields((body ?? {}) as { schedules?: PointResponse['schedules'] })]),
     ].sort();
 
-  await page.route('http://localhost:8000/**', async (route) => {
+  await page.route(API_CALLS, async (route) => {
     const request = route.request();
     if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS });
 
@@ -594,6 +630,15 @@ export async function mockBackend(
   });
 
   return {
+    tokens: {
+      lifetime: (seconds) => {
+        tokenLifetime = seconds;
+      },
+      refresh: (mode) => {
+        refreshMode = mode;
+      },
+      issued: () => [...issuedTokens],
+    },
     calls,
     changedElsewhere: () => {
       version += 1;
