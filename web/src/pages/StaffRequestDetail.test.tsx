@@ -77,7 +77,7 @@ describe('StaffRequestDetail', () => {
     open('hospital', REQUEST_EXPIRING.id);
 
     await screen.findByText('No pudimos cargar la solicitud');
-    expect(screen.getByText(/Solicitud no encontrada/)).toBeDefined();
+    expect(screen.getByText('Solicitud no encontrada. No existe una solicitud con ese id.')).toBeDefined();
     expect(screen.queryByRole('button', { name: 'Cancelar solicitud' })).toBeNull();
   });
 });

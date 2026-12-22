@@ -119,7 +119,7 @@ describe('StaffUnitDetail: reading a unit', () => {
 
     const alert = await screen.findByRole('alert');
     expect(within(alert).getByText('No pudimos cargar la unidad')).toBeDefined();
-    expect(within(alert).getByText('Unidad no encontrada No existe una unidad de sangre con ese id.')).toBeDefined();
+    expect(within(alert).getByText('Unidad no encontrada. No existe una unidad de sangre con ese id.')).toBeDefined();
     expect(screen.queryByRole('button', { name: 'Reintentar' })).toBeNull();
   });
 
@@ -932,7 +932,7 @@ describe('StaffUnitDetail: the pages and the states of the history', () => {
     await ready(UNIT_AVAILABLE);
 
     const alert = await within(await screen.findByRole('region', { name: 'Historial' })).findByRole('alert');
-    expect(within(alert).getByText('Sin permiso Tu cuenta no tiene permiso para esta acción.')).toBeDefined();
+    expect(within(alert).getByText('Sin permiso. Tu cuenta no tiene permiso para esta acción.')).toBeDefined();
     expect(within(alert).queryByRole('button', { name: 'Reintentar' })).toBeNull();
   });
 

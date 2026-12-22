@@ -197,7 +197,7 @@ describe('StaffUnits', () => {
     });
 
     const alert = await screen.findByRole('alert');
-    expect(within(alert).getByText('Datos no válidos Revisa los datos enviados.')).toBeDefined();
+    expect(within(alert).getByText('Datos no válidos. Revisa los datos enviados.')).toBeDefined();
     expect(screen.queryByRole('button', { name: 'Reintentar' })).toBeNull();
   });
 });

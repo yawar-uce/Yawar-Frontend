@@ -132,7 +132,7 @@ describe('HospitalStock', () => {
     open({ intercept: (sent) => (sent.path === '/api/v1/stock' ? gateway(403) : undefined) });
 
     const alert = await screen.findByRole('alert');
-    expect(within(alert).getByText('Sin permiso Tu cuenta no tiene permiso para esta acción.')).toBeDefined();
+    expect(within(alert).getByText('Sin permiso. Tu cuenta no tiene permiso para esta acción.')).toBeDefined();
     expect(screen.queryByRole('button', { name: 'Reintentar' })).toBeNull();
   });
 
