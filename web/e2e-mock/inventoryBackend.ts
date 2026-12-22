@@ -10,6 +10,7 @@ import {
   INVENTORY_NOW,
   INVENTORY_THRESHOLDS,
   INVENTORY_UNITS,
+  PROBLEM_RATE_LIMIT,
   statusChange,
   stockOf,
   summaryOf,
@@ -17,7 +18,7 @@ import {
   type UnitFilters,
 } from '@yawar/shared/testing/inventory';
 import { validateAgainstSchema, type OpenApiDocument } from '../../shared/src/testing/openapiSchema';
-import { reportViolation } from './contractGuard';
+import { checkProblemText, reportViolation } from './contractGuard';
 
 const { load } = createRequire(import.meta.url)('js-yaml') as { load: (text: string) => unknown };
 
@@ -92,7 +93,7 @@ const isInt = (value: string | null, min: number, max: number) => value !== null
 /**
  * A simulated ms-inventory behind the gateway of a test: the units and the thresholds of the fixtures, kept in memory and served
  * by the rules of the contract, written by hand and not by calling the client of the app: the role table (401 without a token,
- * 403 `about:blank` without the role), the filters of the lists (400 `invalid-request` with `fields`), a UUID in the path of a
+ * 403 without the role, both with no body), the filters of the lists (400 `invalid-request` with `fields`), a UUID in the path of a
  * unit that exists (404 `unit-not-found`), `If-Match` on every write (428 without it, 412 `stale-*` when it is not the current
  * `"<version>"`), the transitions of a unit (409 `invalid-unit-transition`, 422 `unit-expired`, `blood-type-required`,
  * `discard-reason-required`, `state-not-settable`) and one rule per bank and blood type (422 `invalid-thresholds`). It keeps the
@@ -153,11 +154,15 @@ export async function inventoryBackend(page: Page | BrowserContext, { origin = O
     const refuse = (status: number, code: string, title: string, detail: string, extra: Record<string, unknown> = {}) => {
       const payload = problemBody(status, code, title, detail, path, extra);
       check('Problem', payload, `${method} ${path} ${status}`);
+      checkProblemText('ms-inventory', `${method} ${path}`, payload);
       return route.fulfill({ status, headers: { ...CORS, 'Content-Type': 'application/problem+json' }, body: JSON.stringify(payload) });
     };
-    /** An answer of the gateway itself: `about:blank`, no code. */
-    const gateway = (status: number, extra: Record<string, string> = {}) =>
-      route.fulfill({ status, headers: { ...CORS, 'Content-Type': 'application/problem+json', ...extra }, body: JSON.stringify({ type: 'about:blank', status }) });
+    /** An answer that is not of an operation: no body for a 401 or 403, the limit per user for a 429, `about:blank` of the gateway for the rest. */
+    const gateway = (status: number, extra: Record<string, string> = {}) => {
+      if (status === 401 || status === 403) return route.fulfill({ status, headers: { ...CORS, ...extra } });
+      const payload = status === 429 ? { ...PROBLEM_RATE_LIMIT, instance: path } : { type: 'about:blank', status };
+      return route.fulfill({ status, headers: { ...CORS, 'Content-Type': 'application/problem+json', ...extra }, body: JSON.stringify(payload) });
+    };
     const invalid = (fields: string[]) => refuse(400, 'invalid-request', 'Datos no válidos', 'Revisa los datos enviados.', { fields });
 
     if (!headers.authorization?.startsWith('Bearer ')) return gateway(401);
@@ -224,8 +229,8 @@ export async function inventoryBackend(page: Page | BrowserContext, { origin = O
       const etag = { ETag: `"${thresholds.version}"` };
       if (method === 'GET') return reply('Thresholds', thresholds, etag);
       if (method !== 'PUT') return gateway(403);
-      if (headers['if-match'] === undefined) return refuse(428, 'if-match-required', 'Falta la versión', 'La solicitud debe indicar la versión que modifica.');
-      if (headers['if-match'] !== `"${thresholds.version}"`) return refuse(412, 'stale-thresholds', 'Los umbrales cambiaron', 'Otra persona modificó los umbrales. Vuelve a leerlos.');
+      if (headers['if-match'] === undefined) return refuse(428, 'if-match-required', 'Falta If-Match', 'Envía en If-Match la versión que estás editando.');
+      if (headers['if-match'] !== `"${thresholds.version}"`) return refuse(412, 'stale-thresholds', 'Los umbrales cambiaron', 'Los umbrales cambiaron desde que los leíste. Vuelve a cargarlos y repite el cambio.');
       const sent = body as { defaultMinimum?: unknown; rules?: Array<{ bankId?: string | null; bloodType?: string; minimum?: unknown }> } | undefined;
       const validMinimum = (value: unknown) => Number.isInteger(value) && (value as number) >= 0 && (value as number) <= 10_000;
       if (!sent || !validMinimum(sent.defaultMinimum)) return invalid(['defaultMinimum']);
@@ -237,7 +242,7 @@ export async function inventoryBackend(page: Page | BrowserContext, { origin = O
       }
       const pairs = sent.rules.map((rule) => `${rule.bankId ?? ''}|${rule.bloodType}`);
       if (new Set(pairs).size !== pairs.length) {
-        return refuse(422, 'invalid-thresholds', 'Umbrales no válidos', 'Hay dos reglas para el mismo banco y tipo de sangre.', { reason: 'duplicate rule for bank and blood type' });
+        return refuse(422, 'invalid-thresholds', 'Umbrales no válidos', 'Los umbrales no cumplen las reglas de negocio.', { reason: 'duplicate rule for bank and blood type' });
       }
       thresholds = {
         defaultMinimum: sent.defaultMinimum as number,
@@ -263,7 +268,7 @@ export async function inventoryBackend(page: Page | BrowserContext, { origin = O
 
     if (!UUID.test(segment)) return invalid(['id']);
     const unit = units.get(segment.toLowerCase());
-    if (!unit) return refuse(404, 'unit-not-found', 'Unidad no encontrada', 'No existe una unidad con ese identificador.');
+    if (!unit) return refuse(404, 'unit-not-found', 'Unidad no encontrada', 'No existe una unidad de sangre con ese id.');
     if (action === undefined) {
       if (method !== 'GET') return gateway(403);
       return reply('Unit', unit, { ETag: `"${unit.version}"` });
@@ -278,8 +283,8 @@ export async function inventoryBackend(page: Page | BrowserContext, { origin = O
     }
     if ((action === '/state' && method !== 'PATCH') || (action === '/release' && method !== 'POST')) return gateway(403);
 
-    if (headers['if-match'] === undefined) return refuse(428, 'if-match-required', 'Falta la versión', 'La solicitud debe indicar la versión que modifica.');
-    if (headers['if-match'] !== `"${unit.version}"`) return refuse(412, 'stale-unit', 'La unidad cambió', 'Otra persona modificó la unidad. Vuelve a leerla.');
+    if (headers['if-match'] === undefined) return refuse(428, 'if-match-required', 'Falta If-Match', 'Envía en If-Match la versión que estás editando.');
+    if (headers['if-match'] !== `"${unit.version}"`) return refuse(412, 'stale-unit', 'La unidad cambió', 'La unidad cambió desde que la leíste. Vuelve a cargarla y repite el cambio.');
     const sent = (body ?? {}) as { status?: string; reason?: string | null; note?: string | null; bloodType?: string | null; fridgeId?: string | null };
     const transition = (to: string) =>
       refuse(409, 'invalid-unit-transition', 'Cambio de estado no permitido', 'La unidad no puede pasar a ese estado desde su estado actual.', { from: unit.status, to });
@@ -294,9 +299,9 @@ export async function inventoryBackend(page: Page | BrowserContext, { origin = O
       if (sent.bloodType !== undefined && sent.bloodType !== null && !BLOOD_TYPES.includes(sent.bloodType)) return invalid(['bloodType']);
       if (sent.fridgeId !== undefined && sent.fridgeId !== null && !UUID.test(sent.fridgeId)) return invalid(['fridgeId']);
       if (unit.status !== 'QUARANTINE') return transition('AVAILABLE');
-      if (unit.expired) return refuse(422, 'unit-expired', 'La unidad está caducada', 'Una unidad caducada no se puede liberar.');
+      if (unit.expired) return refuse(422, 'unit-expired', 'Unidad caducada', 'La unidad ya caducó y no se puede liberar ni entregar.');
       const bloodType = (sent.bloodType ?? unit.bloodType) as Unit['bloodType'];
-      if (!bloodType) return refuse(422, 'blood-type-required', 'Falta el tipo de sangre', 'Confirma el tipo de sangre para liberar la unidad.');
+      if (!bloodType) return refuse(422, 'blood-type-required', 'Falta el grupo sanguíneo', 'Confirma el grupo sanguíneo de la unidad para liberarla.');
       return store({ ...unit, status: 'AVAILABLE', bloodType, fridgeId: sent.fridgeId ?? unit.fridgeId, version: unit.version + 1 });
     }
 
@@ -307,7 +312,7 @@ export async function inventoryBackend(page: Page | BrowserContext, { origin = O
       return store({ ...unit, status: 'QUARANTINE', reservationId: null, version: unit.version + 1 }, { reason: 'MANUAL', note: sent.note ?? null });
     }
     if (sent.status === 'DISCARDED') {
-      if (!sent.reason) return refuse(422, 'discard-reason-required', 'Falta el motivo del descarte', 'Indica por qué se descarta la unidad.');
+      if (!sent.reason) return refuse(422, 'discard-reason-required', 'Falta el motivo del descarte', 'Indica un motivo válido para descartar la unidad.');
       if (!STAFF_REASONS.includes(sent.reason)) return invalid(['reason']);
       if (unit.status === 'DELIVERED' || unit.status === 'DISCARDED') return transition('DISCARDED');
       return store(
@@ -315,7 +320,7 @@ export async function inventoryBackend(page: Page | BrowserContext, { origin = O
         { reason: sent.reason as UnitStatusChange['reason'], note: sent.note ?? null },
       );
     }
-    return refuse(422, 'state-not-settable', 'Estado no permitido', 'Solo se puede poner en cuarentena o descartar.');
+    return refuse(422, 'state-not-settable', 'Estado no permitido', 'Solo se puede poner una unidad en cuarentena o descartarla.');
   };
 
   await page.route('http://localhost:8000/**', handler);

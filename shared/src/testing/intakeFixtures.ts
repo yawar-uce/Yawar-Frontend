@@ -74,20 +74,20 @@ const problem = (code: string, status: number, title: string, detail: string, in
 });
 
 /** 400 of the list: the date is more than one day from today by the database clock. */
-export const PROBLEM_INTAKE_INVALID_DATE = problem('invalid-request', 400, 'Solicitud no válida', 'La fecha debe ser hoy, ayer o mañana.', LIST, { fields: ['date'] });
+export const PROBLEM_INTAKE_INVALID_DATE = problem('invalid-request', 400, 'Datos no válidos', 'Revisa los datos enviados.', LIST, { fields: ['date'] });
 /** 400 of the recording: the id is not a UUID. */
-export const PROBLEM_INTAKE_INVALID_REQUEST = problem('invalid-request', 400, 'Solicitud no válida', 'El identificador no es válido.', DONATION, { fields: ['id'] });
+export const PROBLEM_INTAKE_INVALID_REQUEST = problem('invalid-request', 400, 'Datos no válidos', 'Revisa los datos enviados.', DONATION, { fields: ['id'] });
 /** 404 of the list. */
-export const PROBLEM_INTAKE_POINT_NOT_FOUND = problem('point-not-found', 404, 'Punto no encontrado', 'No existe ese punto de donación.', LIST);
+export const PROBLEM_INTAKE_POINT_NOT_FOUND = problem('point-not-found', 404, 'Punto no encontrado', 'No existe un punto de donación con ese id.', LIST);
 /** 409 of the recording: COMPLETED already, by another request or the same key of another staff member. */
-export const PROBLEM_DONATION_ALREADY_RECORDED = problem('donation-already-recorded', 409, 'Donación ya registrada', 'La donación de esta cita ya está registrada.', DONATION);
+export const PROBLEM_DONATION_ALREADY_RECORDED = problem('donation-already-recorded', 409, 'Donación ya registrada', 'La donación de esta cita ya fue registrada.', DONATION);
 /** 422 of the recording: the appointment is dated another local day. */
-export const PROBLEM_APPOINTMENT_NOT_TODAY = problem('appointment-not-today', 422, 'La cita no es de hoy', 'La cita es de otro día.', DONATION);
+export const PROBLEM_APPOINTMENT_NOT_TODAY = problem('appointment-not-today', 422, 'La cita no es de hoy', 'Solo se puede registrar la donación de una cita del día de hoy.', DONATION);
 /** 422 of the recording: mandatory donor data is missing. */
-export const PROBLEM_PROFILE_INCOMPLETE = problem('profile-incomplete', 422, 'Perfil incompleto', 'Faltan datos obligatorios del donante.', DONATION);
+export const PROBLEM_PROFILE_INCOMPLETE = problem('profile-incomplete', 422, 'Perfil incompleto', 'Faltan datos obligatorios del donante. Complétalos antes de registrar la donación.', DONATION);
 /** 422 of the recording: not eligible, with the first day the donor can donate. */
-export const PROBLEM_DONATION_NOT_ELIGIBLE = problem('not-eligible', 422, 'No puede donar todavía', 'Aún no se cumple el intervalo entre donaciones.', DONATION, {
+export const PROBLEM_DONATION_NOT_ELIGIBLE = problem('not-eligible', 422, 'No puedes donar aún', 'Podrá donar o reservar a partir de la fecha indicada en nextEligibleDate.', DONATION, {
   nextEligibleDate: '2027-03-04',
 });
 /** 422 of the recording: not eligible and the date is not known. */
-export const PROBLEM_DONATION_NOT_ELIGIBLE_NO_DATE = problem('not-eligible', 422, 'No puede donar todavía', 'Aún no se cumple el intervalo entre donaciones.', DONATION);
+export const PROBLEM_DONATION_NOT_ELIGIBLE_NO_DATE = problem('not-eligible', 422, 'No puedes donar aún', 'No cumples los requisitos para donar en esa fecha.', DONATION);

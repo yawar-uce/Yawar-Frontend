@@ -60,6 +60,8 @@ describe('the simulated ms-distribution', () => {
     expect(post({ ...BODY, hospitalCode: 'otro' }).body).toMatchObject({ code: 'unknown-hospital' });
     expect(post({ ...BODY, quantity: 51, hospitalCode: 'quito-hcam' }).body).toMatchObject({ fields: ['quantity'] });
     expect(codeOf(call(HOSPITAL, 'POST', '', { body: BODY }))).toBe('idempotency-key-required');
+    // The real service reads the body before the key (web/e2e-real/problems.real.spec.ts).
+    expect(codeOf(call(HOSPITAL, 'POST', '', { body: { ...BODY, quantity: 0 } }))).toBe('invalid-request');
   });
 
   it('checks the role, the version, the step in progress and the transition of a write', () => {

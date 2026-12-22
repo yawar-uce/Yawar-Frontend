@@ -4,7 +4,7 @@ import type { BrowserContext, Page, Route } from '@playwright/test';
 import type { PointResponse } from '@yawar/shared';
 import { POINT_FIXED, POINT_NO_SLOTS, POINT_TEMPORARY } from '@yawar/shared/testing';
 import { validateAgainstSchema, type OpenApiDocument } from '../../shared/src/testing/openapiSchema';
-import { reportViolation } from './contractGuard';
+import { checkProblemText, reportViolation } from './contractGuard';
 
 const { load } = createRequire(import.meta.url)('js-yaml') as { load: (text: string) => unknown };
 const CONTRACT = load(readFileSync(new URL('../../contracts/ms-appointments.openapi.yaml', import.meta.url), 'utf8')) as OpenApiDocument;
@@ -103,6 +103,9 @@ interface Options {
   points?: PointResponse[];
   now?: string;
 }
+
+/** The detail of a 422 not-eligible: it speaks of the date only when the answer carries one. */
+const NOT_ELIGIBLE = (withDate: boolean) => (withDate ? 'Podrá donar o reservar a partir de la fecha indicada en nextEligibleDate.' : 'No cumples los requisitos para donar en esa fecha.');
 
 const problemBody = (status: number, code: string, title: string, detail: string, path: string, extra: Record<string, unknown> = {}) => ({
   type: `https://yawar.ec/problems/${code}`,
@@ -259,6 +262,7 @@ export async function appointmentsBackend(page: Page | BrowserContext, { origin 
     const refuse = (status: number, code: string, title: string, detail: string, extra: Record<string, unknown> = {}, headersOut: Record<string, string> = {}) => {
       const payload = problemBody(status, code, title, detail, path, extra);
       check('Problem', payload, `${method} ${path} ${status}`);
+      checkProblemText('ms-appointments', `${method} ${path}`, payload);
       return route.fulfill({
         status,
         headers: { ...CORS, 'Content-Type': 'application/problem+json', ...headersOut },
@@ -278,7 +282,7 @@ export async function appointmentsBackend(page: Page | BrowserContext, { origin 
       const size = Number(url.searchParams.get('size') ?? 20);
       const requested = Number(url.searchParams.get('page') ?? 0);
       if (!Number.isInteger(size) || size < 1 || size > 50 || !Number.isInteger(requested) || requested < 0) {
-        return refuse(400, 'invalid-request', 'Solicitud no válida', 'Revisa los parámetros de la solicitud.', { fields: ['size'] });
+        return refuse(400, 'invalid-request', 'Datos no válidos', 'Revisa los datos enviados.', { fields: ['size'] });
       }
       const open = store.filter((point) => point.status === 'ACTIVE').sort((a, b) => a.name.localeCompare(b.name, 'es'));
       const payload = { page: requested, size, hasNext: (requested + 1) * size < open.length, items: open.slice(requested * size, (requested + 1) * size) };
@@ -291,7 +295,7 @@ export async function appointmentsBackend(page: Page | BrowserContext, { origin 
       const size = Number(url.searchParams.get('size') ?? 20);
       const requested = Number(url.searchParams.get('page') ?? 0);
       if (!Number.isInteger(size) || size < 1 || size > 50 || !Number.isInteger(requested) || requested < 0) {
-        return refuse(400, 'invalid-request', 'Solicitud no válida', 'Revisa los parámetros de la solicitud.', { fields: ['size'] });
+        return refuse(400, 'invalid-request', 'Datos no válidos', 'Revisa los datos enviados.', { fields: ['size'] });
       }
       const newestFirst = [...records].sort((a, b) => Date.parse(b.startsAt) - Date.parse(a.startsAt));
       const payload = {
@@ -311,17 +315,17 @@ export async function appointmentsBackend(page: Page | BrowserContext, { origin 
       const date = url.searchParams.get('date');
       const size = Number(url.searchParams.get('size') ?? 20);
       const requested = Number(url.searchParams.get('page') ?? 0);
-      if (pointId === null || !UUID.test(pointId)) return refuse(400, 'invalid-request', 'Solicitud no válida', 'El punto no es válido.', { fields: ['pointId'] });
-      if (date === null || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return refuse(400, 'invalid-request', 'Solicitud no válida', 'La fecha no es válida.', { fields: ['date'] });
+      if (pointId === null || !UUID.test(pointId)) return refuse(400, 'invalid-request', 'Datos no válidos', 'Revisa los datos enviados.', { fields: ['pointId'] });
+      if (date === null || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return refuse(400, 'invalid-request', 'Datos no válidos', 'Revisa los datos enviados.', { fields: ['date'] });
       if (!Number.isInteger(size) || size < 1 || size > 50 || !Number.isInteger(requested) || requested < 0) {
-        return refuse(400, 'invalid-request', 'Solicitud no válida', 'Revisa los parámetros de la solicitud.', { fields: ['size'] });
+        return refuse(400, 'invalid-request', 'Datos no válidos', 'Revisa los datos enviados.', { fields: ['size'] });
       }
       // Today by the clock of the database, the day before or the day after: nothing else.
       const today = localDay(now);
       if (date !== shiftDay(today, -1) && date !== today && date !== shiftDay(today, 1)) {
-        return refuse(400, 'invalid-request', 'Solicitud no válida', 'La fecha debe ser hoy, ayer o mañana.', { fields: ['date'] });
+        return refuse(400, 'invalid-request', 'Datos no válidos', 'Revisa los datos enviados.', { fields: ['date'] });
       }
-      if (!store.some((point) => point.id === pointId)) return refuse(404, 'point-not-found', 'Punto no encontrado', 'No existe ese punto de donación.');
+      if (!store.some((point) => point.id === pointId)) return refuse(404, 'point-not-found', 'Punto no encontrado', 'No existe un punto de donación con ese id.');
       const lines = records
         .filter((record) => record.pointId === pointId && record.status !== 'CANCELLED' && localDay(record.startsAt) === date)
         .sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt));
@@ -353,9 +357,9 @@ export async function appointmentsBackend(page: Page | BrowserContext, { origin 
       const staff = claimsOf(headers.authorization);
       if (!staff.roles.includes('recruitment')) return route.fulfill({ status: 403, headers: CORS });
       const key = headers['idempotency-key'];
-      if (key === undefined || key.trim() === '') return refuse(400, 'idempotency-key-required', 'Falta la clave', 'Envía el encabezado Idempotency-Key.');
-      if (!KEY_PATTERN.test(key)) return refuse(400, 'idempotency-key-invalid', 'Clave no válida', 'La clave no es válida.');
-      if (!UUID.test(donationOf)) return refuse(400, 'invalid-request', 'Solicitud no válida', 'El identificador no es válido.', { fields: ['id'] });
+      if (key === undefined || key.trim() === '') return refuse(400, 'idempotency-key-required', 'Falta Idempotency-Key', 'Envía en Idempotency-Key un valor único por reserva (por ejemplo un UUID).');
+      if (!KEY_PATTERN.test(key)) return refuse(400, 'idempotency-key-invalid', 'Idempotency-Key no válido', 'Idempotency-Key debe tener de 8 a 64 caracteres: letras, dígitos y . _ : -');
+      if (!UUID.test(donationOf)) return refuse(400, 'invalid-request', 'Datos no válidos', 'Revisa los datos enviados.', { fields: ['id'] });
 
       if (postDelayMs > 0) {
         const wait = postDelayMs;
@@ -371,23 +375,23 @@ export async function appointmentsBackend(page: Page | BrowserContext, { origin 
       if (seen) {
         // The same key: the same staff member gets the stored donation again; another one is told it is recorded already; another
         // appointment is a mistake.
-        if (seen.appointmentId !== donationOf) return refuse(422, 'idempotency-key-reused', 'Clave ya usada', 'La clave ya se usó con otra cita.');
-        if (seen.staff !== staff.sub) return refuse(409, 'donation-already-recorded', 'Donación ya registrada', 'Esta cita ya tiene su donación.');
+        if (seen.appointmentId !== donationOf) return refuse(422, 'idempotency-key-reused', 'Idempotency-Key ya usado', 'Esa Idempotency-Key ya se usó para otra operación. Usa una nueva clave.');
+        if (seen.staff !== staff.sub) return refuse(409, 'donation-already-recorded', 'Donación ya registrada', 'La donación de esta cita ya fue registrada.');
         return created(donations.find((donation) => donation.appointmentId === donationOf)!, records.find((record) => record.id === donationOf)!);
       }
       if (busyLeft > 0) {
         busyLeft -= 1;
-        return refuse(503, 'busy-try-again', 'Servicio ocupado', 'Inténtalo de nuevo en unos segundos.', {}, { 'Retry-After': '1' });
+        return refuse(503, 'busy-try-again', 'Servicio ocupado', 'El recurso está ocupado. Repite la solicitud en un momento.', {}, { 'Retry-After': '1' });
       }
       const record = records.find((entry) => entry.id === donationOf);
-      if (!record) return refuse(404, 'appointment-not-found', 'Cita no encontrada', 'No existe esa cita.');
-      if (record.status === 'COMPLETED') return refuse(409, 'donation-already-recorded', 'Donación ya registrada', 'Esta cita ya tiene su donación.');
-      if (record.status !== 'BOOKED') return refuse(409, 'appointment-not-bookable-state', 'La cita ya no se puede cambiar', 'La cita ya no está reservada.');
-      if (!donorReady) return refuse(409, 'donor-not-ready', 'Datos del donante pendientes', 'Inténtalo de nuevo en unos segundos.', {}, { 'Retry-After': '1' });
-      if (localDay(record.startsAt) !== localDay(now)) return refuse(422, 'appointment-not-today', 'La cita no es de hoy', 'La donación se registra el día de la cita.');
-      if (!profileComplete) return refuse(422, 'profile-incomplete', 'Perfil incompleto', 'Faltan datos obligatorios del donante.');
+      if (!record) return refuse(404, 'appointment-not-found', 'Cita no encontrada', 'No existe una cita con ese id.');
+      if (record.status === 'COMPLETED') return refuse(409, 'donation-already-recorded', 'Donación ya registrada', 'La donación de esta cita ya fue registrada.');
+      if (record.status !== 'BOOKED') return refuse(409, 'appointment-not-bookable-state', 'La cita ya no se puede cambiar', 'Solo una cita reservada se puede cancelar, mover o completar con una donación.');
+      if (!donorReady) return refuse(409, 'donor-not-ready', 'Perfil aún no disponible', 'El perfil todavía no está listo para esta operación. Intenta de nuevo en unos segundos.', {}, { 'Retry-After': '1' });
+      if (localDay(record.startsAt) !== localDay(now)) return refuse(422, 'appointment-not-today', 'La cita no es de hoy', 'Solo se puede registrar la donación de una cita del día de hoy.');
+      if (!profileComplete) return refuse(422, 'profile-incomplete', 'Perfil incompleto', 'Faltan datos obligatorios del donante. Complétalos antes de registrar la donación.');
       if (!eligibleToday) {
-        return refuse(422, 'not-eligible', 'No puede donar todavía', 'Aún no se cumple el intervalo entre donaciones.', nextEligible === null ? {} : { nextEligibleDate: nextEligible });
+        return refuse(422, 'not-eligible', 'No puedes donar aún', NOT_ELIGIBLE(nextEligible !== null), nextEligible === null ? {} : { nextEligibleDate: nextEligible });
       }
       const donation = complete(record, staff.sub);
       donationKeys.set(key, { appointmentId: record.id, staff: staff.sub });
@@ -401,11 +405,11 @@ export async function appointmentsBackend(page: Page | BrowserContext, { origin 
     // --- POST /appointments
     if (path === '/api/v1/appointments' && method === 'POST') {
       const key = headers['idempotency-key'];
-      if (key === undefined) return refuse(400, 'idempotency-key-required', 'Falta la clave', 'Envía el encabezado Idempotency-Key.');
-      if (!KEY_PATTERN.test(key)) return refuse(400, 'idempotency-key-invalid', 'Clave no válida', 'La clave no es válida.');
+      if (key === undefined) return refuse(400, 'idempotency-key-required', 'Falta Idempotency-Key', 'Envía en Idempotency-Key un valor único por reserva (por ejemplo un UUID).');
+      if (!KEY_PATTERN.test(key)) return refuse(400, 'idempotency-key-invalid', 'Idempotency-Key no válido', 'Idempotency-Key debe tener de 8 a 64 caracteres: letras, dígitos y . _ : -');
       const wrong = validateAgainstSchema(CONTRACT, 'AppointmentRequest', body);
       if (wrong.length > 0 || typeof body?.slotId !== 'string' || !UUID.test(body.slotId)) {
-        return refuse(400, 'invalid-request', 'Solicitud no válida', 'Revisa los datos de la solicitud.', { fields: ['slotId'] });
+        return refuse(400, 'invalid-request', 'Datos no válidos', 'Revisa los datos enviados.', { fields: ['slotId'] });
       }
       const slotId = body.slotId;
 
@@ -417,31 +421,31 @@ export async function appointmentsBackend(page: Page | BrowserContext, { origin 
       // The same key: the same slot gives the stored answer again and takes no second place; another slot is a mistake.
       const seen = keys.get(key);
       if (seen) {
-        if (seen.slotId !== slotId) return refuse(422, 'idempotency-key-reused', 'Clave ya usada', 'La clave ya se usó con otro horario.');
+        if (seen.slotId !== slotId) return refuse(422, 'idempotency-key-reused', 'Idempotency-Key ya usado', 'Esa Idempotency-Key ya se usó para otra operación. Usa una nueva clave.');
         const stored = records.find((record) => record.id === seen.appointmentId)!;
         return ok(201, stored, { Location: `/api/v1/appointments/${stored.id}` });
       }
       if (busyLeft > 0) {
         busyLeft -= 1;
-        return refuse(503, 'busy-try-again', 'Servicio ocupado', 'Inténtalo de nuevo en unos segundos.', {}, { 'Retry-After': '1' });
+        return refuse(503, 'busy-try-again', 'Servicio ocupado', 'El recurso está ocupado. Repite la solicitud en un momento.', {}, { 'Retry-After': '1' });
       }
       const found = findSlot(slotId);
-      if (!found) return refuse(404, 'slot-not-found', 'Horario no encontrado', 'No existe ese horario.');
+      if (!found) return refuse(404, 'slot-not-found', 'Horario no encontrado', 'No existe un horario con ese id.');
       if (notReady > 0) {
         notReady -= 1;
         // The contract says Retry-After: 5; the mock says 1 so that the scenarios do not wait.
-        return refuse(409, 'donor-not-ready', 'Estamos preparando tu cuenta', 'Inténtalo de nuevo en unos segundos.', {}, { 'Retry-After': '1' });
+        return refuse(409, 'donor-not-ready', 'Perfil aún no disponible', 'El perfil todavía no está listo para esta operación. Intenta de nuevo en unos segundos.', {}, { 'Retry-After': '1' });
       }
-      if (started(found.slot.startsAt)) return refuse(422, 'slot-in-the-past', 'El horario ya pasó', 'Ese horario ya empezó.');
-      if (found.point.status !== 'ACTIVE') return refuse(422, 'point-closed', 'Punto cerrado', 'Este punto ya no recibe citas.');
+      if (started(found.slot.startsAt)) return refuse(422, 'slot-in-the-past', 'Horario ya iniciado', 'Ese horario ya comenzó.');
+      if (found.point.status !== 'ACTIVE') return refuse(422, 'point-closed', 'Punto cerrado', 'El punto está cerrado: no se puede modificar ni ofrecer para citas.');
       if (ineligible) {
-        return refuse(422, 'not-eligible', 'No puedes donar todavía', 'Aún no se cumple el intervalo entre donaciones.', ineligible.withDate ? { nextEligibleDate: ineligible.date } : {});
+        return refuse(422, 'not-eligible', 'No puedes donar aún', NOT_ELIGIBLE(ineligible.withDate), ineligible.withDate ? { nextEligibleDate: ineligible.date } : {});
       }
       if (records.some((record) => record.status === 'BOOKED')) {
-        return refuse(409, 'already-booked', 'Ya tienes una cita', 'Ya tienes una cita activa.');
+        return refuse(409, 'already-booked', 'Ya tienes una cita', 'Ya tienes una cita activa o una cita ese día.');
       }
       if (found.slot.free <= 0) {
-        return refuse(409, 'slot-full', 'Cupo agotado', 'Ese cupo ya no está disponible.', {}, { 'Retry-After': '5' });
+        return refuse(409, 'slot-full', 'Horario completo', 'Ya no quedan lugares en ese horario.', {}, { 'Retry-After': '5' });
       }
       const record = create(slotId);
       keys.set(key, { slotId, appointmentId: record.id });
@@ -455,36 +459,36 @@ export async function appointmentsBackend(page: Page | BrowserContext, { origin 
     // --- /appointments/{id}
     const id = /^\/api\/v1\/appointments\/([^/]+)$/.exec(path)?.[1];
     if (id !== undefined) {
-      if (!UUID.test(id)) return refuse(400, 'invalid-request', 'Solicitud no válida', 'El identificador no es válido.', { fields: ['id'] });
+      if (!UUID.test(id)) return refuse(400, 'invalid-request', 'Datos no válidos', 'Revisa los datos enviados.', { fields: ['id'] });
       const record = records.find((entry) => entry.id === id);
 
       if (method === 'GET') {
-        return record ? ok(200, record) : refuse(404, 'appointment-not-found', 'Cita no encontrada', 'No existe esa cita.');
+        return record ? ok(200, record) : refuse(404, 'appointment-not-found', 'Cita no encontrada', 'No existe una cita con ese id.');
       }
 
       if (method === 'PUT') {
         const wrong = validateAgainstSchema(CONTRACT, 'AppointmentRequest', body);
         if (wrong.length > 0 || typeof body?.slotId !== 'string' || !UUID.test(body.slotId)) {
-          return refuse(400, 'invalid-request', 'Solicitud no válida', 'Revisa los datos de la solicitud.', { fields: ['slotId'] });
+          return refuse(400, 'invalid-request', 'Datos no válidos', 'Revisa los datos enviados.', { fields: ['slotId'] });
         }
-        if (headers['if-match'] === undefined) return refuse(428, 'if-match-required', 'Falta If-Match', 'Envía la versión de la cita en If-Match.');
-        if (!record) return refuse(404, 'appointment-not-found', 'Cita no encontrada', 'No existe esa cita.');
+        if (headers['if-match'] === undefined) return refuse(428, 'if-match-required', 'Falta If-Match', 'Envía en If-Match la versión que estás editando.');
+        if (!record) return refuse(404, 'appointment-not-found', 'Cita no encontrada', 'No existe una cita con ese id.');
         // Only the strong form "<version>" of the current version matches.
-        if (headers['if-match'] !== etag(record)) return refuse(412, 'stale-appointment', 'Cita desactualizada', 'La cita cambió desde que la leíste.');
+        if (headers['if-match'] !== etag(record)) return refuse(412, 'stale-appointment', 'La cita cambió', 'La cita cambió desde que la leíste. Vuelve a cargarla y repite el cambio.');
         if (busyLeft > 0) {
           busyLeft -= 1;
-          return refuse(503, 'busy-try-again', 'Servicio ocupado', 'Inténtalo de nuevo en unos segundos.', {}, { 'Retry-After': '1' });
+          return refuse(503, 'busy-try-again', 'Servicio ocupado', 'El recurso está ocupado. Repite la solicitud en un momento.', {}, { 'Retry-After': '1' });
         }
-        if (record.status !== 'BOOKED') return refuse(409, 'appointment-not-bookable-state', 'La cita ya no se puede cambiar', 'La cita ya no está reservada.');
+        if (record.status !== 'BOOKED') return refuse(409, 'appointment-not-bookable-state', 'La cita ya no se puede cambiar', 'Solo una cita reservada se puede cancelar, mover o completar con una donación.');
         const target = findSlot(body.slotId);
-        if (!target) return refuse(404, 'slot-not-found', 'Horario no encontrado', 'No existe ese horario.');
+        if (!target) return refuse(404, 'slot-not-found', 'Horario no encontrado', 'No existe un horario con ese id.');
         if (target.slot.id === record.slotId) return ok(200, record);
-        if (started(record.startsAt) || started(target.slot.startsAt)) return refuse(422, 'slot-in-the-past', 'El horario ya pasó', 'Ese horario ya empezó.');
-        if (target.point.status !== 'ACTIVE') return refuse(422, 'point-closed', 'Punto cerrado', 'Este punto ya no recibe citas.');
+        if (started(record.startsAt) || started(target.slot.startsAt)) return refuse(422, 'slot-in-the-past', 'Horario ya iniciado', 'Ese horario ya comenzó.');
+        if (target.point.status !== 'ACTIVE') return refuse(422, 'point-closed', 'Punto cerrado', 'El punto está cerrado: no se puede modificar ni ofrecer para citas.');
         if (ineligible) {
-          return refuse(422, 'not-eligible', 'No puedes donar todavía', 'Aún no se cumple el intervalo entre donaciones.', ineligible.withDate ? { nextEligibleDate: ineligible.date } : {});
+          return refuse(422, 'not-eligible', 'No puedes donar aún', NOT_ELIGIBLE(ineligible.withDate), ineligible.withDate ? { nextEligibleDate: ineligible.date } : {});
         }
-        if (target.slot.free <= 0) return refuse(409, 'slot-full', 'Cupo agotado', 'Ese cupo ya no está disponible.', {}, { 'Retry-After': '5' });
+        if (target.slot.free <= 0) return refuse(409, 'slot-full', 'Horario completo', 'Ya no quedan lugares en ese horario.', {}, { 'Retry-After': '5' });
         // One transaction: the old place is freed and the new one taken.
         const old = findSlot(record.slotId);
         if (old) old.slot.free += 1;
@@ -501,15 +505,15 @@ export async function appointmentsBackend(page: Page | BrowserContext, { origin 
       }
 
       if (method === 'DELETE') {
-        if (!record) return refuse(404, 'appointment-not-found', 'Cita no encontrada', 'No existe esa cita.');
+        if (!record) return refuse(404, 'appointment-not-found', 'Cita no encontrada', 'No existe una cita con ese id.');
         // Idempotent: cancelling a cancelled appointment answers 204 again.
         if (record.status === 'CANCELLED') return reply(204, undefined);
         if (busyLeft > 0) {
           busyLeft -= 1;
-          return refuse(503, 'busy-try-again', 'Servicio ocupado', 'Inténtalo de nuevo en unos segundos.', {}, { 'Retry-After': '1' });
+          return refuse(503, 'busy-try-again', 'Servicio ocupado', 'El recurso está ocupado. Repite la solicitud en un momento.', {}, { 'Retry-After': '1' });
         }
-        if (record.status !== 'BOOKED') return refuse(409, 'appointment-not-bookable-state', 'La cita ya no se puede cambiar', 'La cita ya no está reservada.');
-        if (started(record.startsAt)) return refuse(422, 'slot-in-the-past', 'El horario ya pasó', 'Esa cita ya empezó.');
+        if (record.status !== 'BOOKED') return refuse(409, 'appointment-not-bookable-state', 'La cita ya no se puede cambiar', 'Solo una cita reservada se puede cancelar, mover o completar con una donación.');
+        if (started(record.startsAt)) return refuse(422, 'slot-in-the-past', 'Horario ya iniciado', 'Ese horario ya comenzó.');
         const held = findSlot(record.slotId);
         if (held) held.slot.free += 1;
         Object.assign(record, { status: 'CANCELLED', cancelReason: 'DONOR', version: record.version + 1 });

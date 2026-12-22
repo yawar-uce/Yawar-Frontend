@@ -94,9 +94,9 @@ const problem = (status: number, code: string, title: string, detail: string, pr
   ...(properties ? { properties } : {}),
 });
 
-export const PROBLEM_DONOR_INVALID_POINT = problem(400, 'invalid-profile', 'Datos no válidos', 'Un valor no es válido.', { fields: ['preferredPointId'] });
-export const PROBLEM_DONOR_INVALID_OTHER = problem(400, 'invalid-profile', 'Datos no válidos', 'Un valor no es válido.', { fields: ['phone'] });
-export const PROBLEM_DONOR_NOT_FOUND = problem(404, 'profile-not-found', 'Perfil no encontrado', 'Lee primero tu perfil.');
-export const PROBLEM_DONOR_CONCURRENT = problem(409, 'concurrent-change', 'Cambio simultáneo', 'Los datos se estaban modificando.');
-export const PROBLEM_DONOR_STALE = problem(412, 'stale-profile', 'Perfil desactualizado', 'El perfil cambió: léelo de nuevo.');
-export const PROBLEM_DONOR_IF_MATCH_REQUIRED = problem(428, 'if-match-required', 'Falta If-Match', 'Envía la versión del perfil.');
+export const PROBLEM_DONOR_INVALID_POINT = problem(400, 'invalid-profile', 'Datos no válidos', 'Revisa los datos del perfil.', { fields: ['preferredPointId'] });
+export const PROBLEM_DONOR_INVALID_OTHER = problem(400, 'invalid-profile', 'Datos no válidos', 'Revisa los datos del perfil.', { fields: ['phone'] });
+export const PROBLEM_DONOR_NOT_FOUND = problem(404, 'profile-not-found', 'Perfil no encontrado', 'Aún no tienes un perfil de donante: vuelve a iniciar sesión.');
+export const PROBLEM_DONOR_CONCURRENT = problem(409, 'concurrent-change', 'Cambio simultáneo', 'Los datos cambiaban al mismo tiempo y no se guardó nada. Repite la operación.');
+export const PROBLEM_DONOR_STALE = problem(412, 'stale-profile', 'El perfil cambió', 'Tu perfil cambió mientras lo editabas. Vuelve a cargarlo y repite el cambio.');
+export const PROBLEM_DONOR_IF_MATCH_REQUIRED = problem(428, 'if-match-required', 'Falta If-Match', 'Envía en If-Match la versión que estás editando.');

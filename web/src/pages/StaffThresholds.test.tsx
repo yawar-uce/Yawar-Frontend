@@ -315,7 +315,7 @@ describe('StaffThresholds: an administrator replaces the thresholds', () => {
 
     const alert = await screen.findByRole('alert');
     expect(within(alert).getByText('Umbrales no válidos')).toBeDefined();
-    expect(within(alert).getByText('Hay dos reglas para el mismo banco y tipo de sangre.')).toBeDefined();
+    expect(within(alert).getByText('Los umbrales no cumplen las reglas de negocio.')).toBeDefined();
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(field(screen.getByLabelText(/^Mínimo general/)).value).toBe('6');
     expect(writes()).toHaveLength(1);

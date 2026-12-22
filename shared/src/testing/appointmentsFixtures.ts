@@ -124,9 +124,9 @@ export const POINTS_PAGE_EMPTY: PointPageResponse = { page: 0, size: 20, hasNext
 
 export const PROBLEM_INVALID_REQUEST: Problem = {
   type: 'https://yawar.ec/problems/invalid-request',
-  title: 'Solicitud no válida',
+  title: 'Datos no válidos',
   status: 400,
-  detail: 'Revisa los parámetros de la solicitud.',
+  detail: 'Revisa los datos enviados.',
   instance: '/api/v1/donation-points',
   fields: ['size'],
 };
@@ -135,7 +135,7 @@ export const PROBLEM_POINT_NOT_FOUND: Problem = {
   type: 'https://yawar.ec/problems/point-not-found',
   title: 'Punto no encontrado',
   status: 404,
-  detail: 'No existe ese punto de donación.',
+  detail: 'No existe un punto de donación con ese id.',
   instance: '/api/v1/donation-points/3f1b6a52-8c1e-4d6f-9a57-0b6f6c1d2eff',
 };
 
@@ -204,9 +204,9 @@ export const POINT_CLOSE_TEMPORARY: UpdatePointRequest = {
 /** 400 of POST and PUT: the names of the invalid fields, sorted. */
 export const PROBLEM_INVALID_POINT_REQUEST: Problem = {
   type: 'https://yawar.ec/problems/invalid-request',
-  title: 'Solicitud no válida',
+  title: 'Datos no válidos',
   status: 400,
-  detail: 'Revisa los campos del punto.',
+  detail: 'Revisa los datos enviados.',
   instance: '/api/v1/donation-points',
   fields: ['lat', 'name'],
 };
@@ -214,9 +214,9 @@ export const PROBLEM_INVALID_POINT_REQUEST: Problem = {
 /** 422 of POST and PUT: a business rule; `reason` is English text for logs, `detail` is for the user. */
 export const PROBLEM_INVALID_POINT: Problem = {
   type: 'https://yawar.ec/problems/invalid-point',
-  title: 'Punto no válido',
+  title: 'Datos del punto no válidos',
   status: 422,
-  detail: 'La fecha final de la jornada ya pasó.',
+  detail: 'Los datos del punto no cumplen las reglas de negocio.',
   instance: '/api/v1/donation-points',
   reason: 'validTo is before today',
 };
@@ -226,7 +226,7 @@ export const PROBLEM_POINT_CLOSED: Problem = {
   type: 'https://yawar.ec/problems/point-closed',
   title: 'Punto cerrado',
   status: 422,
-  detail: 'Este punto ya está cerrado y no se puede modificar.',
+  detail: 'El punto está cerrado: no se puede modificar ni ofrecer para citas.',
   instance: '/api/v1/donation-points/3f1b6a52-8c1e-4d6f-9a57-0b6f6c1d2e05',
 };
 
@@ -235,16 +235,16 @@ export const PROBLEM_CONCURRENT_CHANGE: Problem = {
   type: 'https://yawar.ec/problems/concurrent-change',
   title: 'Cambio simultáneo',
   status: 409,
-  detail: 'El punto se estaba modificando al mismo tiempo. Inténtalo de nuevo.',
+  detail: 'Los datos cambiaban al mismo tiempo y no se guardó nada. Repite la operación.',
   instance: '/api/v1/donation-points/3f1b6a52-8c1e-4d6f-9a57-0b6f6c1d2e01',
 };
 
 /** 412 of PUT: If-Match is not the current version. */
 export const PROBLEM_STALE_POINT: Problem = {
   type: 'https://yawar.ec/problems/stale-point',
-  title: 'Punto desactualizado',
+  title: 'El punto cambió',
   status: 412,
-  detail: 'El punto cambió desde que lo leíste. Vuelve a cargarlo.',
+  detail: 'El punto cambió mientras lo editabas. Vuelve a cargarlo y repite el cambio.',
   instance: '/api/v1/donation-points/3f1b6a52-8c1e-4d6f-9a57-0b6f6c1d2e01',
 };
 
@@ -253,7 +253,7 @@ export const PROBLEM_IF_MATCH_REQUIRED: Problem = {
   type: 'https://yawar.ec/problems/if-match-required',
   title: 'Falta If-Match',
   status: 428,
-  detail: 'Envía la versión del punto en If-Match.',
+  detail: 'Envía en If-Match la versión que estás editando.',
   instance: '/api/v1/donation-points/3f1b6a52-8c1e-4d6f-9a57-0b6f6c1d2e01',
 };
 
@@ -261,6 +261,6 @@ export const PROBLEM_BUSY: Problem = {
   type: 'https://yawar.ec/problems/busy-try-again',
   title: 'Servicio ocupado',
   status: 503,
-  detail: 'Inténtalo de nuevo en unos segundos.',
+  detail: 'El recurso está ocupado. Repite la solicitud en un momento.',
   instance: '/api/v1/donation-points',
 };

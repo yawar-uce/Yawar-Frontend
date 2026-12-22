@@ -170,9 +170,9 @@ test('action → visible rejection: releasing a unit that expired meanwhile show
 
   await dialog.getByRole('button', { name: 'Liberar unidad' }).click();
 
-  const alert = page.getByRole('alert').filter({ hasText: 'La unidad está caducada' });
+  const alert = page.getByRole('alert').filter({ hasText: 'Unidad caducada' });
   await expect(alert).toBeVisible();
-  await expect(alert).toContainText('Una unidad caducada no se puede liberar.');
+  await expect(alert).toContainText('La unidad ya caducó y no se puede liberar ni entregar.');
   await expect(alert).toContainText('La acción ya no está disponible para esta unidad.');
   await expect(dialog).toHaveCount(0);
   await expect(page.getByText('Esta unidad está caducada.')).toBeVisible();

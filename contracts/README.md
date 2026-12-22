@@ -11,6 +11,12 @@ vendored here because GitHub CI cannot read the backend repository.
 | `ms-inventory.openapi.yaml` | `docs/openapi/ms-inventory.yaml` of the backend checkout (branch `dev`, commit `8e20721`) | `shared/src/inventory.contract.test.ts` (the nine operations of the inventory screens) |
 | `ms-distribution.openapi.yaml` | `docs/openapi/ms-distribution.yaml` of the backend checkout (branch `dev`, commit `8e20721`) | `shared/src/distribution.contract.test.ts` (the seven operations of the blood requests) |
 
+`problem-texts.json` is not a snapshot of OpenAPI: the contracts fix the code and the shape of an error but not its words, so this
+file has the status, title and detail each service answers by code (read from the `ProblemExceptionHandler` and the controllers of
+the five services at backend commit `6b9f374`, YAW-345). The fixtures (`shared/src/testing/problemTexts.contract.test.ts`) and
+every error the simulated backends serve (`web/e2e-mock/contractGuard.ts`) are checked against it, and `npm run e2e:real -w
+@yawar/web` checks part of it against the running services. `contracts:check` does not compare it.
+
 ## What they are for
 
 The simulated API of the end-to-end tests must match what the backend really answers. The payloads it serves live in

@@ -398,7 +398,7 @@ test('the other answers of a save: 409 repeat, 422 with the detail, 403, and a 5
 
   await backendCalls(409, 'El punto se estaba modificando al mismo tiempo. No se guardó nada: vuelve a pulsar Guardar.');
   await expect(page.getByLabel(/Nombre del punto/)).toHaveValue('Cruz Roja Quito');
-  await backendCalls(422, 'La fecha final de la jornada ya pasó.');
+  await backendCalls(422, 'Los datos del punto no cumplen las reglas de negocio.');
   await expect(page.getByRole('alert')).not.toContainText('validTo is before today');
   await backendCalls(403, 'Tu cuenta no tiene permiso para guardar puntos de donación.');
   await backendCalls(503, 'No pudimos guardar el punto.');
