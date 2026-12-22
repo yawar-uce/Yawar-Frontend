@@ -61,6 +61,28 @@ Each run creates a fictional `e2e.*@example.test` account. Set `E2E_KEYCLOAK_ADM
 `E2E_KEYCLOAK_ADMIN_USER` if it is not `admin`) to remove it from Keycloak afterwards; its donor row
 stays in the local `donors_db`.
 
+### The whole chain against the real services
+`npm run e2e:real -w @yawar/web` walks from the booking of a donor to the delivery in the hospital (YAW-342), the sign-in of
+every role, the real 403, 409, 412 and 429, and the renewal of the token (over 5 minutes; leave it out with
+`-- --grep-invert "token is renewed"`). It needs the five services, Keycloak with the Active Directory of `deploy/ad` and
+Mailpit running, reads the staff passwords from `deploy/ad/.secrets/passwords.env` of a Yawar-Backend checkout beside this
+one, and refuses to run in CI or against anything but `localhost`.
+
+| Variable | Use |
+|---|---|
+| `E2E_REAL_SHOTS` | folder for the screenshots |
+| `E2E_REAL_RECORD=1` | video and trace of the chain; **a trace holds the typed passwords and the tokens**: redact it before sharing |
+| `E2E_REAL_SLOWMO` | milliseconds between actions, for a video people can follow |
+| `E2E_REAL_OUTPUT` | folder of the results (`web/test-results/real`) |
+
+Every full run leaves data in the local databases: two fictional donors, two open points, two appointments, a donation with its
+unit (delivered) and a delivered request; the first one also registers a demonstration fridge. The thresholds end as they were.
+Do not edit the sources or a `tsconfig` while it runs: Vite reloads the page.
+
+The file of the errors runs alone, after the others (`-- --project errors --no-deps` runs only that one). If Redis is late the
+services let the requests pass, by design, so there is no 429: the test looks for it in the log of the `ms-inventory` container
+and reports «omitido por fail open de Redis». It fails only when Redis was healthy and there was no 429.
+
 ## Desktop
 `desktop/` wraps the web build in Electron, with its own PKCE client (`yawar-desktop`) and a portable Windows
 `.exe` built by CI. See [desktop/README.md](desktop/README.md).
