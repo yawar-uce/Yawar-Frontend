@@ -1,4 +1,4 @@
-/** RFC 9457 error body returned by the gateway and the services. */
+/** RFC 9457 error body of the services. The edge in front of them does not send it: see `isEdgeBody`. */
 export interface ProblemDetail {
   type?: string;
   title?: string;
@@ -25,6 +25,8 @@ export interface ApiClientOptions {
   /** API Gateway origin. Clients never call a microservice directly. */
   baseUrl: string;
   getToken: () => Promise<string | undefined>;
+  /** Asked once when the edge refuses a request with 403; without it every 403 is about the role. */
+  renewToken?: (sent: string) => Promise<TokenRenewal>;
   fetch?: typeof fetch;
   timeoutMs?: number;
 }
@@ -77,6 +79,15 @@ export class ApiError extends Error {
     this.problem = problem;
     this.retryAfterSeconds = retryAfterSeconds;
   }
+}
+
+/**
+ * True for the body of an error the edge answers by itself, `{"message": "..."}` (ADR-051 of the backend): no request with
+ * it reached a service. A problem of a service has a type, a title or a status.
+ */
+function isEdgeBody(body: unknown): boolean {
+  if (body === null || typeof body !== 'object') return false;
+  return 'message' in body && typeof body.message === 'string' && !('type' in body || 'title' in body || 'status' in body);
 }
 
 /** Retry-After as a number of seconds; the HTTP-date form and anything else unusable give undefined. */
@@ -165,21 +176,27 @@ function withoutTrailingSlashes(text: string): string {
 export function createApiClient({
   baseUrl,
   getToken,
+  renewToken,
   fetch: doFetch = (input, init) => fetch(input, init),
   timeoutMs = 10_000,
 }: ApiClientOptions) {
   const root = withoutTrailingSlashes(baseUrl);
 
-  /** Sends the request and returns the response, or throws ApiError for a failure. */
+  /**
+   * Sends the request and returns the response, or throws ApiError for a failure. `renewed` is the token of the only retry:
+   * the edge refused the first one for being expired. The edge answered before any service, so repeating a write is safe.
+   */
   async function send(
     path: string,
     accept: string,
-    { method = 'GET', body, signal, headers: extra }: RequestOptions,
+    options: RequestOptions,
+    renewed?: string,
   ): Promise<Response> {
+    const { method = 'GET', body, signal, headers: extra } = options;
     const headers = new Headers(extra);
     headers.set('Accept', accept);
     if (body !== undefined) headers.set('Content-Type', 'application/json');
-    const token = await getToken();
+    const token = renewed ?? (await getToken());
     if (token) headers.set('Authorization', `Bearer ${token}`);
 
     let response: Response;
@@ -196,10 +213,16 @@ export function createApiClient({
 
     if (!response.ok) {
       const isJson = response.headers.get('Content-Type')?.includes('json') ?? false;
-      const problem: unknown = isJson ? await response.json().catch(() => undefined) : undefined;
+      const answer: unknown = isJson ? await response.json().catch(() => undefined) : undefined;
+      const fromEdge = isEdgeBody(answer);
+      if (fromEdge && response.status === 403 && token && renewed === undefined && renewToken) {
+        const renewal = await renewToken(token);
+        if (renewal.kind === 'renewed') return send(path, accept, options, renewal.token);
+        if (renewal.kind === 'ended') throw new ApiError(401);
+      }
       throw new ApiError(
         response.status,
-        problem as ProblemDetail | undefined,
+        fromEdge ? undefined : (answer as ProblemDetail | undefined),
         retryAfterOf(response.headers.get('Retry-After')),
       );
     }

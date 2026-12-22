@@ -25,7 +25,7 @@ const auth = clearCacheOnSessionEnd(
   }),
   queryClient,
 );
-const api = createApiClient({ baseUrl: apiUrl, getToken: auth.getToken });
+const api = createApiClient({ baseUrl: apiUrl, getToken: auth.getToken, renewToken: auth.renewToken });
 // Chosen from the URL as it arrives: keycloak-js removes the sign-in response from it once it starts.
 const initTimeoutMs = initTimeoutFor(window.location);
 
