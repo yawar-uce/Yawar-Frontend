@@ -31,6 +31,10 @@ export type InventoryFailureKind =
   | 'not-found'
   /** 409 `invalid-unit-transition` and every 422: a business rule said no; `title` and `detail` say why. */
   | 'rejected'
+  /** 409 `saga-step-in-progress` (ms-distribution, distributionFailure.ts): ms-inventory has not answered the last step yet. */
+  | 'step-in-progress'
+  /** 422 `idempotency-key-reused` (ms-distribution): the key of this intent already created a request. */
+  | 'already-sent'
   /** 428 `if-match-required` (or an error that is not an ApiError): a bug of this client, to be logged, not something staff can fix. */
   | 'client-bug'
   /** A code this version of the client does not know, or a status it has no reading for: a generic text, never the service's. */
