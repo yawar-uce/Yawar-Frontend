@@ -27,8 +27,11 @@ const KB = 1000;
  *   what the initial load already has, each file counted once. A chunk two routes import counts for both.
  * - chartChunk: chunks named `vendor-chart-*` (the chart library of the dashboards, not in the build yet) may weigh more;
  *   a route that imports one gets that allowance on top of `route`.
- * - lazyTotal: a tripwire for all the lazy JS together, high on purpose: pages are added every sprint and each one has
- *   its own budgets. Total CSS has no limit; it is only reported.
+ * - staffCore: the chunk named `staff-core-*`, the code the staff screens share (web/src/build/staffCore.ts). It is downloaded
+ *   once and cached, so the route of a staff page (STAFF_PAGE) is measured without its JS; any other route that imported it
+ *   would count it whole.
+ * - lazyTotal: a tripwire for all the lazy JS together, high on purpose: nobody downloads it whole, it grows with every screen
+ *   by design, and each one has its own budgets (docs/performance.md, "The deferred total"). Total CSS has no limit; it is only reported.
  */
 export const BUDGET = {
   entryJs: 130 * KB,
@@ -39,10 +42,13 @@ export const BUDGET = {
   lazyCssChunk: 2 * KB,
   route: 20 * KB,
   chartChunk: 40 * KB,
-  lazyTotal: 120 * KB,
+  staffCore: 20 * KB,
+  lazyTotal: 140 * KB,
 };
 
 const CHART_CHUNK = /(^|\/)vendor-chart-[^/]*\.js$/;
+const STAFF_CORE_CHUNK = /(^|\/)staff-core-[^/]*\.js$/;
+const STAFF_PAGE = /\/(Staff|Hospital)[^/]*\.tsx$/;
 
 export const gzipBytes = (buffer) => gzipSync(buffer, { level: 9 }).length;
 
@@ -134,9 +140,14 @@ export function evaluate(indexHtml, sizes, budget = BUDGET, fonts = {}, manifest
   const lazyCss = css.filter((name) => !stylesheets.includes(name));
   const fontNames = Object.keys(fonts);
   const isChart = (name) => CHART_CHUNK.test(name);
+  const classOf = (name) => {
+    if (isChart(name)) return ['chart chunk', budget.chartChunk];
+    return STAFF_CORE_CHUNK.test(name) ? ['staff core chunk', budget.staffCore] : ['lazy chunk', budget.lazyChunk];
+  };
 
   const routes = manifest
-    ? routesOf(manifest, initialFiles).map(({ route, files }) => {
+    ? routesOf(manifest, initialFiles).map(({ route, files: needed }) => {
+        const files = STAFF_PAGE.test(route) ? needed.filter((name) => !STAFF_CORE_CHUNK.test(name)) : needed;
         const charts = files.filter(isChart).length;
         return {
           name: `route ${route} (${files.length} files)`,
@@ -150,15 +161,15 @@ export function evaluate(indexHtml, sizes, budget = BUDGET, fonts = {}, manifest
     { name: `entry JS (${entry})`, bytes: sizes[entry], limit: budget.entryJs },
     { name: `initial CSS (${stylesheets.length} stylesheets of index.html)`, bytes: sum(stylesheets), limit: budget.initialCss },
     { name: 'initial load (entry + preloads + stylesheets of index.html)', bytes: sum([...initialFiles]), limit: budget.initial },
+    { name: 'initial JS (entry + preloads; its limits are the two rows above)', bytes: sum([...eager]) },
     { name: `all lazy JS (${lazy.length} chunks)`, bytes: sum(lazy), limit: budget.lazyTotal },
     ...(fontNames.length > 0
       ? [{ name: `fonts of the first paint of "/" (${fontNames.length} woff2)`, bytes: fontNames.reduce((total, name) => total + fonts[name], 0), limit: budget.fonts }]
       : []),
-    ...lazy.map((name) => ({
-      name: `${isChart(name) ? 'chart chunk' : 'lazy chunk'} ${name}`,
-      bytes: sizes[name],
-      limit: isChart(name) ? budget.chartChunk : budget.lazyChunk,
-    })),
+    ...lazy.map((name) => {
+      const [label, limit] = classOf(name);
+      return { name: `${label} ${name}`, bytes: sizes[name], limit };
+    }),
     ...lazyCss.map((name) => ({ name: `lazy CSS ${name}`, bytes: sizes[name], limit: budget.lazyCssChunk })),
     ...routes,
     { name: 'total CSS (reported, no limit)', bytes: sum(css) },
