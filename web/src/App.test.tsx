@@ -32,6 +32,7 @@ function renderApp(
     register: vi.fn(),
     loginWithGoogle: vi.fn(),
     getToken: vi.fn(),
+    renewToken: vi.fn(),
     onSessionEnd: (listener) => {
       endSession = listener;
       return () => {};
@@ -458,7 +459,7 @@ describe('App', () => {
   it.each(ROLES)('opens every link of the %s dashboard on a registered route', async (role) => {
     const linked = DASHBOARD_CARDS[role].filter((card) => card.to);
     // Pin the count: when a staff card gains a link this fails until its route is registered and listed here.
-    expect(linked).toHaveLength(role === 'donor' ? 6 : role === 'recruitment' ? 2 : role === 'administrator' || role === 'logistics' ? 1 : 0);
+    expect(linked).toHaveLength({ donor: 6, recruitment: 2, logistics: 3, hospital: 2, administrator: 4, auditor: 2 }[role]);
     for (const card of linked) {
       renderApp(card.to!, signedIn(role));
 
@@ -514,6 +515,71 @@ describe('App', () => {
     fireEvent.click(screen.getAllByRole('button', { name: 'Iniciar sesión' })[1]);
 
     expect(client.login).toHaveBeenCalledWith('/staff/cold-chain');
+  });
+
+  // ms-inventory (contracts/ms-inventory.openapi.yaml): the stock is for the hospital and the three inventory roles; the units, the
+  // summary and the thresholds are closed to the hospital.
+  it.each(['hospital', 'logistics', 'administrator', 'auditor'] as const)('opens the blood availability to the %s role', async (role) => {
+    renderApp('/staff/stock', signedIn(role));
+
+    expect(await heading('Disponibilidad de sangre')).toBeDefined();
+  });
+
+  it.each(['donor', 'recruitment'] as const)('denies /staff/stock to the %s role', async (role) => {
+    renderApp('/staff/stock', signedIn(role));
+
+    expect(await heading('Acceso no autorizado')).toBeDefined();
+    expect(screen.queryByRole('heading', { name: 'Disponibilidad de sangre' })).toBeNull();
+  });
+
+  const INVENTORY_SCREENS = [
+    ['/staff/inventory', 'Resumen de inventario'],
+    ['/staff/inventory/units', 'Unidades'],
+    ['/staff/inventory/units/c1000002-0000-4000-8000-000000000002', 'Detalle de unidad'],
+    ['/staff/inventory/thresholds', 'Umbrales de existencias'],
+  ] as const;
+
+  describe.each(INVENTORY_SCREENS)('%s', (path, title) => {
+    it.each(['logistics', 'administrator', 'auditor'] as const)('opens to the %s role', async (role) => {
+      renderApp(path, signedIn(role));
+
+      expect(await heading(title)).toBeDefined();
+    });
+
+    // The hospital sees the aggregated stock only: never a unit, the summary or the thresholds.
+    it.each(['donor', 'recruitment', 'hospital'] as const)('is denied to the %s role', async (role) => {
+      renderApp(path, signedIn(role));
+
+      expect(await heading('Acceso no autorizado')).toBeDefined();
+      expect(screen.queryByRole('heading', { name: title })).toBeNull();
+    });
+
+    it('asks a visitor to sign in first, and keeps the page they asked for', async () => {
+      const { client } = renderApp(path, anonymous);
+      await heading('Inicia sesión para continuar');
+
+      fireEvent.click(screen.getAllByRole('button', { name: 'Iniciar sesión' })[1]);
+
+      expect(client.login).toHaveBeenCalledWith(path);
+    });
+  });
+
+  // ms-distribution (contracts/ms-distribution.openapi.yaml): reads for four roles; only the hospital and logistics create.
+  const REQUEST_SCREENS = [
+    ['/staff/requests', { hospital: 'Mis solicitudes', logistics: 'Bandeja de solicitudes', administrator: 'Bandeja de solicitudes', auditor: 'Bandeja de solicitudes' }],
+    [
+      '/staff/requests/a1000002-0000-4000-8000-000000000002',
+      { hospital: 'Detalle de la solicitud', logistics: 'Detalle de la solicitud', administrator: 'Detalle de la solicitud', auditor: 'Detalle de la solicitud' },
+    ],
+    ['/staff/requests/new', { hospital: 'Nueva solicitud de sangre', logistics: 'Registrar solicitud para un hospital' }],
+  ] as const;
+
+  it.each(REQUEST_SCREENS)('opens %s to the roles of the contract only', async (path, titles: Partial<Record<string, string>>) => {
+    for (const role of ['donor', 'recruitment', 'hospital', 'logistics', 'administrator', 'auditor'] as const) {
+      renderApp(path, signedIn(role));
+      expect(await heading(titles[role] ?? 'Acceso no autorizado'), role).toBeDefined();
+      cleanup();
+    }
   });
 
   it.each([

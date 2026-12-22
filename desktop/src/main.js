@@ -25,7 +25,9 @@ let failedUrl;
 
 function guard(contents, policy) {
   const openOutside = (url) => {
-    if (policy.isWebLink(url)) shell.openExternal(url);
+    if (!policy.isWebLink(url)) return;
+    // No browser registered, or the system refused: the app keeps running and the failure stays in the log.
+    shell.openExternal(url).catch((error) => console.warn('Could not open the link in the browser', error));
   };
   const keepInside = (details) => {
     if (!details.isMainFrame || policy.staysInWindow(details.url)) return;

@@ -11,7 +11,7 @@ import { clearCacheOnSessionEnd } from './auth/clearCacheOnSessionEnd';
 import { initTimeoutFor } from './auth/initTimeout';
 import { createKeycloakAuth } from './auth/keycloakAuth';
 import { applyStoredTheme } from './theme';
-import { apiUrl, keycloakConfig, silentSso } from './config';
+import { apiUrl, keycloakConfig, refreshMarginSeconds, silentSso } from './config';
 import '@fontsource-variable/atkinson-hyperlegible-next';
 import '@fontsource-variable/bricolage-grotesque/standard.css';
 import './styles.css';
@@ -21,10 +21,11 @@ const queryClient = new QueryClient();
 const auth = clearCacheOnSessionEnd(
   createKeycloakAuth(new Keycloak(keycloakConfig), window.location.origin, {
     silentSso,
+    refreshMarginSeconds,
   }),
   queryClient,
 );
-const api = createApiClient({ baseUrl: apiUrl, getToken: auth.getToken });
+const api = createApiClient({ baseUrl: apiUrl, getToken: auth.getToken, renewToken: auth.renewToken });
 // Chosen from the URL as it arrives: keycloak-js removes the sign-in response from it once it starts.
 const initTimeoutMs = initTimeoutFor(window.location);
 

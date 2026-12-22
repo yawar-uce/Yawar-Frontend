@@ -54,7 +54,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ['web/e2e/**/*.ts', 'web/e2e-mock/**/*.ts', 'web/playwright.config.ts', 'web/playwright.mock.config.ts', 'desktop/**/*.{js,mjs,ts}', 'mobile/**/*.{mjs,ts}', 'mobile/test/**/*.js', 'mobile/vitest.config.js', 'scripts/**/*.mjs'],
+    files: ['web/e2e/**/*.ts', 'web/e2e-mock/**/*.ts', 'web/e2e-real/**/*.ts', 'web/playwright*.config.ts', 'desktop/**/*.{js,mjs,ts}', 'mobile/**/*.{mjs,ts}', 'mobile/test/**/*.js', 'mobile/vitest.config.js', 'scripts/**/*.mjs'],
     languageOptions: { globals: globals.node },
   },
   {

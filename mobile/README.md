@@ -108,6 +108,7 @@ app uses the local stack; for a deployed environment set both of these before th
 ```bash
 PUBLIC_URL=https://<host> YAWAR_ENV=qa npm run apk:windows --workspace @yawar/mobile
 ```
+While the edge of that environment is on, add `EDGE_API_URL` ([README](../README.md#the-api-address-and-the-edge-yaw-292)).
 On Windows with Android Studio's SDK and JDK (this is what `apk:windows` does, by hand): build the bundle (`npm run build --workspace
 @yawar/mobile`), copy `mobile/android`, `mobile/package.json` and `node_modules/@capacitor/{android,app,filesystem,share}` to a
 folder outside the repository keeping the layout (`<folder>/mobile/android`, `<folder>/node_modules/@capacitor/...`: Gradle does not

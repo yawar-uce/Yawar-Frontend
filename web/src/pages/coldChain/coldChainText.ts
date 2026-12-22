@@ -1,5 +1,5 @@
 import { ApiError } from '@yawar/shared';
-import type { FridgeOverview, FridgeStatus } from '@yawar/shared/coldChain';
+import type { FridgeDashboardItem, FridgeOverview, FridgeStatus } from '@yawar/shared/coldChain';
 import { FRIDGE_STATUS_TEXT } from '@yawar/shared/coldChainView';
 import { CircleCheck, CircleHelp, CircleX, TriangleAlert, type LucideIcon } from 'lucide-react';
 
@@ -32,6 +32,13 @@ export const STATUS_LABEL: Readonly<Record<FridgeStatus, string>> = FRIDGE_STATU
 /** An open excursion that lasted the allowed time (the server decides it: `exceededAllowedTime`): icon plus these words. */
 export const EXCEEDED_ICON: LucideIcon = CircleX;
 export const EXCEEDED_ALLOWED_TEXT = 'Tiempo permitido superado';
+
+/** A fridge of a demonstration (`demo`): nothing it reports is about real blood. */
+export const DEMO_TEXT = 'Demostración';
+export const NOTE_DEMO = 'Los totales incluyen las unidades de demostración: sus lecturas vienen de un simulador, no de sangre real.';
+
+/** The name of a unit inside a sentence, where the mark has to be words. */
+export const unitInText = (fridge: Pick<FridgeDashboardItem, 'label' | 'demo'>) => (fridge.demo ? `${fridge.label} (demostración)` : fridge.label);
 
 /** A unit the server says is in excursion (the last fresh reading is out of range) before its excursion is registered. */
 export const EXCURSION_NOT_REGISTERED = 'Fuera de rango (excursión aún no registrada)';

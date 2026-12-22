@@ -61,6 +61,28 @@ Each run creates a fictional `e2e.*@example.test` account. Set `E2E_KEYCLOAK_ADM
 `E2E_KEYCLOAK_ADMIN_USER` if it is not `admin`) to remove it from Keycloak afterwards; its donor row
 stays in the local `donors_db`.
 
+### The whole chain against the real services
+`npm run e2e:real -w @yawar/web` walks from the booking of a donor to the delivery in the hospital (YAW-342), the sign-in of
+every role, the real 403, 409, 412 and 429, and the renewal of the token (over 5 minutes; leave it out with
+`-- --grep-invert "token is renewed"`). It needs the five services, Keycloak with the Active Directory of `deploy/ad` and
+Mailpit running, reads the staff passwords from `deploy/ad/.secrets/passwords.env` of a Yawar-Backend checkout beside this
+one, and refuses to run in CI or against anything but `localhost`.
+
+| Variable | Use |
+|---|---|
+| `E2E_REAL_SHOTS` | folder for the screenshots |
+| `E2E_REAL_RECORD=1` | video and trace of the chain; **a trace holds the typed passwords and the tokens**: redact it before sharing |
+| `E2E_REAL_SLOWMO` | milliseconds between actions, for a video people can follow |
+| `E2E_REAL_OUTPUT` | folder of the results (`web/test-results/real`) |
+
+Every full run leaves data in the local databases: two fictional donors, two open points, two appointments, a donation with its
+unit (delivered) and a delivered request; the first one also registers a demonstration fridge. The thresholds end as they were.
+Do not edit the sources or a `tsconfig` while it runs: Vite reloads the page.
+
+The file of the errors runs alone, after the others (`-- --project errors --no-deps` runs only that one). If Redis is late the
+services let the requests pass, by design, so there is no 429: the test looks for it in the log of the `ms-inventory` container
+and reports «omitido por fail open de Redis». It fails only when Redis was healthy and there was no 429.
+
 ## Desktop
 `desktop/` wraps the web build in Electron, with its own PKCE client (`yawar-desktop`) and a portable Windows
 `.exe` built by CI. See [desktop/README.md](desktop/README.md).
@@ -79,7 +101,7 @@ Every `ci` run builds both apps; download them from the run page (Actions → ci
 
 | Run | Artifacts | The apps talk to |
 |---|---|---|
-| push to `qa` | `yawar-windows-qa`, `yawar-android-qa` | the address in the variable `PUBLIC_URL` of the environment `qa` |
+| push to `qa` | `yawar-windows-qa`, `yawar-android-qa` | the addresses in the variables `PUBLIC_URL` and, while the edge is on, `EDGE_API_URL` of the environment `qa` |
 | pull request, push to `dev` | `yawar-windows-local`, `yawar-android-local` | the local stack (`localhost`) |
 
 Set the variable once, and again if the qa address changes (then re-run the workflow):
@@ -87,10 +109,34 @@ Set the variable once, and again if the qa address changes (then re-run the work
 gh variable set PUBLIC_URL --env qa --body https://<host>   # no path, no trailing slash
 ```
 The address is built into the apps. To build them for an environment on your machine, set `PUBLIC_URL` and
-`YAWAR_ENV` (`qa` or `production`) before the build command of each app. There is no production job: using that
+`YAWAR_ENV` (`qa` or `production`), and `EDGE_API_URL` while its edge is on, before the build command of each app. There is no production job: using that
 environment asks for an approval.
 
 In qa, creating an account sends the verification email to the Mailpit of the cluster, not to a real inbox.
+
+### The API address and the edge (YAW-292)
+The API of an environment is at one of two addresses (ADR-051 of Yawar-Backend). Keycloak is always at `https://<host>/auth`.
+
+| Edge | API | Web container | Windows and Android build |
+|---|---|---|---|
+| on | `https://<id>.execute-api.<region>.amazonaws.com` (Terraform output `edge_api_url`) | `API_URL=<edge_api_url>` | `PUBLIC_URL` and `EDGE_API_URL=<edge_api_url>` |
+| off | the public host, same origin as the site | `API_URL=https://<host>` | `PUBLIC_URL` only |
+| local | `http://localhost:8000` | `API_URL=http://localhost:8000` | nothing |
+
+`qa.yml` reads `EDGE_API_URL` from the environment `qa` and `release.yml` the repository variable `PRODUCTION_EDGE_API_URL`.
+Set it when the edge is created, delete it when the edge is destroyed, and run the workflow again: the address changes with
+every new edge, and an app built for the old one cannot reach the API.
+```bash
+gh variable set EDGE_API_URL --env qa --body "<edge_api_url>"   # edge on
+gh variable delete EDGE_API_URL --env qa                         # edge off
+```
+- **Content-Security-Policy.** `connect-src` allows the app itself, the API and Keycloak of the environment. The web container
+  writes it from `API_URL` and `KEYCLOAK_URL`; the Windows and Android builds carry it in the page (`scripts/connectPolicy.mjs`).
+- **Origins the backend allows:** the site, `http://localhost:5180` (Windows), `http://localhost` (Android) and `https://localhost`.
+- **Errors.** The edge answers 401, 403 and 429 with `{"message"}`, the services with `application/problem+json`. The client
+  decides by the status. Through the edge an expired token gets 403, so the access token is renewed 60 seconds before it expires
+  (`TOKEN_REFRESH_MARGIN_SECONDS` in the container, `VITE_TOKEN_REFRESH_MARGIN_SECONDS` in a build). A 403 of the edge with a
+  token that was expiring renews it and repeats the request once, or asks to sign in again; any other 403 is about the role.
 
 ## Screens and the services they use
 | Screens | Backend it uses | Jira | Works in |
@@ -99,6 +145,12 @@ In qa, creating an account sends the verification email to the Mailpit of the cl
 | Donor profile, consents and data export | `ms-donors` | EP-01 | qa and production |
 | Donation points, appointments and intake | `ms-appointments` | EP-02 | qa and production |
 | Cold-chain dashboard | `ms-cold-chain` | EP-03 | qa and production (simulated sensors only in qa) |
+| Blood availability, inventory, units and stock thresholds | `ms-inventory` | YAW-275 | nowhere yet: the service is not on the backend's `dev` branch |
+| Blood requests: ask, follow, cancel, dispatch and deliver | `ms-distribution` | YAW-299 | nowhere yet: the service is not on the backend's `dev` branch |
+
+**Accounts with several roles (assumption).** In the blood requests, an account with the role `hospital` is treated as a hospital
+whatever other roles it has: it sees and creates only the requests of its own hospital, and the form never asks for which one.
+The rule is `ownRequestsOnly` in `shared/src/distributionAccess.ts`.
 
 ## qa and production
 
@@ -108,7 +160,7 @@ The same code runs in both; only the configuration changes.
 |---|---|---|
 | Web image | published to ECR on every push to `qa` | the image verified in qa, never rebuilt |
 | Address and realm | `/config.js` of the Helm chart, realm `yawar-qa` | `/config.js` of the Helm chart, realm `yawar-production` |
-| Windows `.exe` and Android APK | built by `qa.yml` against the variable `PUBLIC_URL` of the environment `qa` | built by `release.yml` against the repository variable `PRODUCTION_PUBLIC_URL` |
+| Windows `.exe` and Android APK | built by `qa.yml` against the variables `PUBLIC_URL` and `EDGE_API_URL` of the environment `qa` | built by `release.yml` against the repository variables `PRODUCTION_PUBLIC_URL` and `PRODUCTION_EDGE_API_URL` |
 | Where to download the apps | artifacts of the run | the GitHub Release |
 
 No production build talks to qa. Each lab session needs `make aws-secrets ENV=qa` (or `ENV=production`) in
@@ -145,15 +197,16 @@ of Yawar-Backend sets them per environment.
 
 | Variable | Example (production) |
 |---|---|
-| `API_URL` | `https://<host>` |
+| `API_URL` | `https://<host>`, or the execute-api address [while the edge is on](#the-api-address-and-the-edge-yaw-292) |
 | `KEYCLOAK_URL` | `https://<host>/auth` |
 | `REALM` | `yawar-production` |
 | `CLIENT_ID` | `yawar-web` |
 | `GOOGLE_SIGN_IN` (optional) | `on` (default); `off` hides «Continuar con Google» where the realm has no Google identity provider |
+| `TOKEN_REFRESH_MARGIN_SECONDS` (optional) | `60` (default): seconds before its expiry at which the access token is renewed |
 
 nginx serves the build with a `.gz` next to each text file (`gzip_static`), `Cache-Control: immutable` for `/assets/*`,
-`no-cache` for `index.html` and the SPA routes and `no-store` for `/config.js`, plus `nosniff`, `Referrer-Policy` and
-`X-Frame-Options: SAMEORIGIN`. [docs/performance.md](docs/performance.md) (sections 4 and 5) has the reasons, the k6
+`no-cache` for `index.html` and the SPA routes and `no-store` for `/config.js`, plus `nosniff`, `Referrer-Policy`,
+`X-Frame-Options: SAMEORIGIN` and the `connect-src` policy. [docs/performance.md](docs/performance.md) (sections 4 and 5) has the reasons, the k6
 load, stress and spike tests and how to run them.
 
 The app takes each value from `/config.js`, else from the `VITE_*` variable of the build (`web/.env.example`: local

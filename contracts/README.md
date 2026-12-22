@@ -7,7 +7,15 @@ vendored here because GitHub CI cannot read the backend repository.
 |---|---|---|
 | `ms-appointments.openapi.yaml` | `docs/openapi/ms-appointments.yaml` of the backend checkout (see "Keep them in sync") | `shared/src/appointments.contract.test.ts` (points), `shared/src/appointmentOps.contract.test.ts` (appointments) |
 | `ms-donors.openapi.yaml` | `docs/openapi/ms-donors.yaml` of the backend checkout (the backend's YAW-43 work) | `shared/src/donors.contract.test.ts` (the preferred donation point of the profile, YAW-248) |
-| `ms-cold-chain.openapi.yaml` | `docs/openapi/ms-cold-chain.yaml` of the backend checkout (the backend's YAW-242 and YAW-244 work) | `shared/src/coldChain.contract.test.ts` (the five dashboard reads, YAW-249) |
+| `ms-cold-chain.openapi.yaml` | `docs/openapi/ms-cold-chain.yaml` of the backend checkout (branch `feature/YAW-261-amazon-api-gateway`, commit `6b9f374`) | `shared/src/coldChain.contract.test.ts` (the five dashboard reads, YAW-249) |
+| `ms-inventory.openapi.yaml` | `docs/openapi/ms-inventory.yaml` of the backend checkout (branch `dev`, commit `8e20721`) | `shared/src/inventory.contract.test.ts` (the nine operations of the inventory screens) |
+| `ms-distribution.openapi.yaml` | `docs/openapi/ms-distribution.yaml` of the backend checkout (branch `dev`, commit `8e20721`) | `shared/src/distribution.contract.test.ts` (the seven operations of the blood requests) |
+
+`problem-texts.json` is not a snapshot of OpenAPI: the contracts fix the code and the shape of an error but not its words, so this
+file has the status, title and detail each service answers by code (read from the `ProblemExceptionHandler` and the controllers of
+the five services at backend commit `6b9f374`, YAW-345). The fixtures (`shared/src/testing/problemTexts.contract.test.ts`) and
+every error the simulated backends serve (`web/e2e-mock/contractGuard.ts`) are checked against it, and `npm run e2e:real -w
+@yawar/web` checks part of it against the running services. `contracts:check` does not compare it.
 
 ## What they are for
 
@@ -93,8 +101,8 @@ npm run contracts:check -- --strict     # or: CONTRACTS_REQUIRED=1 npm run contr
 What the snapshot does not settle, and what the client does meanwhile. None of them is a bug of the client; each one is
 a question to answer in `ms-appointments` (or the gateway) so the contract says it.
 
-There are 52: 38 about `ms-appointments` (the number 28 appears twice), 5 about `ms-donors` and 9 about `ms-cold-chain`,
-further down. The ones marked "Answered" are settled by the backend as built in December 2026 and stay here for the
+There are 60: 38 about `ms-appointments` (the number 28 appears twice), 5 about `ms-donors`, 10 about `ms-cold-chain` and 7
+about `ms-inventory`, further down. The ones marked "Answered" are settled by the backend as built in December 2026 and stay here for the
 record; the others are still open. Every service also answers, as a problem with a code, 404 `not-found`, 405
 `method-not-allowed`, 415 `unsupported-media-type` and 500 `internal-error`.
 
@@ -338,3 +346,58 @@ Questions for the backend:
    screen says «Los tramos de 5 minutos llegan con hasta 10 min de retraso.» next to the 24-hour chart and takes the last
    value of the header from `lastReading` of the fridge (the server), never from the last bucket. Is there a way to fill
    the tail (the last raw hour) in the same answer?
+
+10. **`demo` in the dashboard reads.** Answered: `FridgeDashboardItem` and `ExcursionItem` carry `demo`, always present (YAW-343).
+   The summary still counts the demonstration fridges with the real ones; the screen says so.
+
+### The ms-inventory snapshot
+
+`ms-inventory.openapi.yaml` is the backend's `ms-inventory` OpenAPI, copied from its `dev` branch (commit `8e20721`). To compare,
+point `YAWAR_BACKEND_DIR` at a checkout of that branch and run `npm run contracts:check -- --strict`.
+
+The client uses the nine operations of the file: `GET /api/v1/stock` (hospital, logistics, administrator, auditor), `GET
+/api/v1/stock/summary`, `GET /api/v1/units` (pages from 0, at most 50), `GET /api/v1/units/{id}`, `GET /api/v1/units/{id}/history` (pages from 0, at most 50, oldest change first) and `GET
+/api/v1/thresholds` (logistics, administrator, auditor), `PATCH /api/v1/units/{id}/state` and `POST /api/v1/units/{id}/release` (logistics) and `PUT
+/api/v1/thresholds` (administrator). Every write sends `If-Match` with the ETag of the last read (`"<version>"`) and takes the
+new ETag from the answer. The server counts the stock, says which lines are `critical` (also the ones that ran out, listed with
+`available` 0 and a null `earliestExpiry` while their minimum is above 0) and whether a unit is `expired`; the client derives none
+of them. The history is written by the service; the `note` of a quarantine or a discard is kept there.
+
+Unlike the other snapshots, this one shares its parameters and its error responses by reference (`#/components/parameters`,
+`#/components/responses`); `inventory.contract.test.ts` follows those references itself.
+
+Questions for the backend:
+
+1. **Names of the banks.** `bankId` is the id of a donation point and no operation gives its name. The screens name a bank
+   from the catalogue of OPEN donation points (`GET /api/v1/donation-points` of `ms-appointments`) and show «Banco 7f3c1d0e»
+   for one the catalogue does not list (a closed point). Could the stock, the summary and the units carry the name, or is
+   there a catalogue of banks?
+2. **Names of the fridges.** `fridgeId` is an id of `ms-cold-chain`, whose reads are for the role logistics only, so an
+   administrator or an auditor cannot be shown a label. The detail shows the short id; the release form (logistics) offers the
+   first 50 fridges of `GET /api/v1/fridges`. Should the unit carry the label of its fridge?
+3. **The stock a hospital sees.** `GET /stock` answers the lines by bank; a line below its minimum is only known from
+   `critical` of the summary, which a hospital may not read. The hospital screen therefore shows counts and the earliest
+   expiry, and no «low stock» mark. Should `StockItem` carry a `critical` (or `minimum`) member?
+4. **ETag through CORS.** The client reads the `ETag` header and, when the browser does not expose it, builds `"<version>"`
+   from the `version` member (the contract says both are the same number). Does the gateway list `ETag` and `Retry-After` in
+   `Access-Control-Expose-Headers`?
+5. **Names in `fields`.** The contract does not say how a member of a list is named (`rules[2].minimum`, `rules.minimum`?).
+   The forms match a name by its last word.
+6. **Who discarded a unit, and when.** A unit carries the reason and the note of its discard but no instant and no history of
+   its transitions, so the detail cannot show them (HU-19 asks for a traceable discard; `ms-traceability` may be the answer).
+7. **The documents.** YAW-DOC lists four inventory operations (`GET /stock`, `PATCH /units/{id}/state`, `POST
+   /units/{id}/release`, `PUT /thresholds`) and gives the role hospital no stock view; the contract has eight and lets a
+   hospital read the stock. The documents should follow the contract.
+
+### The ms-distribution snapshot
+
+Vendored for the blood request screens (YAW-299) from the backend's `dev` branch (commit `8e20721`). The client uses its seven operations. `shared/src/distribution.contract.test.ts` checks the calls, the enums and
+the fixtures, and the simulated service of the tests (`shared/src/testing/distributionBackend.ts`) is validated against it.
+
+Open questions and what the client assumes meanwhile:
+
+1. **The hospitals.** No operation lists the codes the service accepts (its setting `DISTRIBUTION_HOSPITALS`). They are copied in
+   `shared/src/hospitals.ts` with display names confirmed by the product owner (HCAM and HTMC of the IESS); RF-24 should replace the file.
+2. **The end of a step.** The result of a 202 is read again for ten seconds at most, because nothing serves `/ws` yet.
+3. **The stock for a hospital.** The form reads `GET /stock` of ms-inventory, the aggregate of every bank. It is a reference: a
+   request is accepted whatever it says.

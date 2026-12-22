@@ -81,21 +81,23 @@ describe('dashboard config', () => {
       'Historial de una unidad',
       'Despacho de solicitudes',
     ]);
-    expect(titles('hospital')).toEqual(['Solicitudes de sangre']);
+    expect(titles('hospital')).toEqual(['Disponibilidad de sangre', 'Solicitudes de sangre']);
     expect(titles('administrator')).toEqual([
       'Cuentas del personal',
       'Bancos de sangre y sedes',
       'Umbrales de existencias',
+      'Inventario',
+      'Solicitudes de sangre',
       'Puntos de donación',
     ]);
-    expect(titles('auditor')).toEqual(['Registro de auditoría', 'Accesos a datos personales']);
+    expect(titles('auditor')).toEqual(['Registro de auditoría', 'Accesos a datos personales', 'Inventario', 'Solicitudes de sangre']);
   });
 
   it('leaves the screens that do not exist yet without a link', () => {
     const soon = ROLES.flatMap((role) => DASHBOARD_CARDS[role].filter((card) => !card.to).map((card) => `${role}/${card.id}`));
 
     expect(soon).toEqual(
-      expect.arrayContaining(['recruitment/campaigns', 'logistics/record-units', 'hospital/requests']),
+      expect.arrayContaining(['recruitment/campaigns', 'logistics/record-units']),
     );
     expect(soon).not.toContain('recruitment/record-donation');
     expect(soon).not.toContain('logistics/cold-chain');
@@ -107,6 +109,35 @@ describe('dashboard config', () => {
       to: '/staff/cold-chain',
     });
     expect(ROLES.filter((role) => DASHBOARD_CARDS[role].some((card) => card.to === '/staff/cold-chain'))).toEqual(['logistics']);
+  });
+
+  // ms-inventory: the role table of contracts/ms-inventory.openapi.yaml.
+  it('links «Inventario» to the summary for logistics, administrator and auditor, never for the hospital', () => {
+    const withInventory = ROLES.filter((role) => DASHBOARD_CARDS[role].some((card) => card.to === '/staff/inventory'));
+
+    expect(withInventory).toEqual(['logistics', 'administrator', 'auditor']);
+    for (const role of withInventory) expect(DASHBOARD_CARDS[role].find((card) => card.id === 'inventory')).toMatchObject({ title: 'Inventario', to: '/staff/inventory' });
+  });
+
+  // ms-distribution: the role table of contracts/ms-distribution.openapi.yaml (HU-21, HU-40).
+  it('links the blood requests for the four roles that read them', () => {
+    const linked = ROLES.filter((role) => DASHBOARD_CARDS[role].some((card) => card.to === '/staff/requests'));
+
+    expect(linked).toEqual(['logistics', 'hospital', 'administrator', 'auditor']);
+    expect(DASHBOARD_CARDS.logistics.find((card) => card.id === 'dispatch')?.to).toBe('/staff/requests');
+    expect(DASHBOARD_CARDS.hospital.find((card) => card.id === 'requests')?.to).toBe('/staff/requests');
+  });
+
+  it('links «Disponibilidad de sangre» of the hospital, and only the hospital, to the aggregated stock', () => {
+    expect(DASHBOARD_CARDS.hospital.find((card) => card.id === 'stock')).toMatchObject({ title: 'Disponibilidad de sangre', to: '/staff/stock' });
+    expect(ROLES.filter((role) => DASHBOARD_CARDS[role].some((card) => card.to === '/staff/stock'))).toEqual(['hospital']);
+    // Nothing of the hospital leads to a unit, the summary or the thresholds.
+    expect(DASHBOARD_CARDS.hospital.filter((card) => card.to?.startsWith('/staff/inventory'))).toEqual([]);
+  });
+
+  it('links «Umbrales de existencias» of the administrator, the only role that edits them (HU-22)', () => {
+    expect(DASHBOARD_CARDS.administrator.find((card) => card.id === 'thresholds')).toMatchObject({ to: '/staff/inventory/thresholds' });
+    expect(ROLES.filter((role) => DASHBOARD_CARDS[role].some((card) => card.to === '/staff/inventory/thresholds'))).toEqual(['administrator']);
   });
 
   it('links «Registrar donación» of recruitment, and only recruitment, to the reception of donors (HU-11)', () => {

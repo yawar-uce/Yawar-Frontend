@@ -182,6 +182,13 @@
   color: var(--success-fg);
 }
 
+/* A unit of a demonstration: a dashed border and the info pair, so it looks like none of the states. */
+.cold-chip--demo {
+  border: 1px dashed var(--info);
+  background: var(--info-bg);
+  color: var(--info-fg);
+}
+
 /* The excursion lasted the allowed time: the same danger pair with a heavier border, its own icon and its own words. */
 .cold-chip--exceeded {
   border: 2px solid var(--danger-fg);

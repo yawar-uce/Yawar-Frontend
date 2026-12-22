@@ -59,6 +59,7 @@ export const FRIDGE_RED: FridgeDashboardItem = {
     exceededAllowedTime: false,
     exceededAt: null,
   },
+  demo: false,
 };
 export const FRIDGE_PLASMA: FridgeDashboardItem = {
   id: 'f1000000-0000-4000-8000-000000b7e2d4',
@@ -72,6 +73,7 @@ export const FRIDGE_PLASMA: FridgeDashboardItem = {
   silent: false,
   lastReading: { measuredAt: at(1), temperature: -21 },
   openExcursion: null,
+  demo: false,
 };
 export const FRIDGE_PLATELETS: FridgeDashboardItem = {
   id: 'f1000000-0000-4000-8000-0000009c01aa',
@@ -85,6 +87,7 @@ export const FRIDGE_PLATELETS: FridgeDashboardItem = {
   silent: true,
   lastReading: { measuredAt: at(40), temperature: 22.6 },
   openExcursion: null,
+  demo: false,
 };
 export const FRIDGE_WHOLE: FridgeDashboardItem = {
   id: 'f1000000-0000-4000-8000-00000051ac2e',
@@ -105,6 +108,26 @@ export const FRIDGE_WHOLE: FridgeDashboardItem = {
     exceededAllowedTime: true,
     exceededAt: at(69),
   },
+  demo: false,
+};
+
+/**
+ * A fridge of a demonstration (YAW-316) with an OPEN excursion of 12 minutes: plasma at -10 °C. Not part of COLD_FRIDGES: a test
+ * that wants it adds it.
+ */
+export const FRIDGE_DEMO: FridgeDashboardItem = {
+  id: 'f1000000-0000-4000-8000-00000000de30',
+  label: 'Nevera del simulador',
+  component: 'PLASMA',
+  locationId: SITE_A,
+  createdAt: '2026-12-12T13:00:00Z',
+  tempMin: -30,
+  tempMax: -18,
+  status: 'EXCURSION',
+  silent: false,
+  lastReading: { measuredAt: at(1), temperature: -10 },
+  openExcursion: { id: 'e1000000-0000-4000-8000-0000000000de', startedAt: at(12), durationSeconds: 12 * 60, exceededAllowedTime: false, exceededAt: null },
+  demo: true,
 };
 
 /** By label, as the API lists them. */
@@ -153,6 +176,7 @@ export const COLD_EXCURSIONS: Readonly<Record<string, readonly ExcursionItem[]>>
       exceededAllowedTime: false,
       exceededAt: null,
       status: 'OPEN',
+      demo: false,
     },
   ],
   [FRIDGE_PLASMA.id]: [
@@ -164,9 +188,22 @@ export const COLD_EXCURSIONS: Readonly<Record<string, readonly ExcursionItem[]>>
       exceededAllowedTime: false,
       exceededAt: null,
       status: 'CLOSED',
+      demo: false,
     },
   ],
   [FRIDGE_PLATELETS.id]: [],
+  [FRIDGE_DEMO.id]: [
+    {
+      id: FRIDGE_DEMO.openExcursion!.id,
+      startedAt: FRIDGE_DEMO.openExcursion!.startedAt,
+      endedAt: null,
+      durationSeconds: 12 * 60,
+      exceededAllowedTime: false,
+      exceededAt: null,
+      status: 'OPEN',
+      demo: true,
+    },
+  ],
   [FRIDGE_WHOLE.id]: [
     {
       id: FRIDGE_WHOLE.openExcursion!.id,
@@ -176,6 +213,7 @@ export const COLD_EXCURSIONS: Readonly<Record<string, readonly ExcursionItem[]>>
       exceededAllowedTime: true,
       exceededAt: FRIDGE_WHOLE.openExcursion!.exceededAt!,
       status: 'OPEN',
+      demo: false,
     },
   ],
 };
@@ -212,6 +250,7 @@ function temperatureAt(fridgeId: string, m: number): number | undefined {
     if (m >= 180 && m <= 205) return round(-21 + 4.8 * Math.sin((Math.PI * (205 - m)) / 25));
     return round(-21 + Math.sin(m / 53));
   }
+  if (fridgeId === FRIDGE_DEMO.id) return m <= 12 ? -10 : -21;
   if (fridgeId === FRIDGE_PLATELETS.id) {
     if (m < 40) return undefined;
     return round(22 + 0.6 * Math.sin(m / 29));
@@ -281,9 +320,9 @@ export const COLD_FROM_6H = at(6 * 60);
 
 export const PROBLEM_COLD_INVALID_REQUEST: Problem = {
   type: 'https://yawar.ec/problems/invalid-request',
-  title: 'Solicitud no válida',
+  title: 'Datos no válidos',
   status: 400,
-  detail: 'Un valor no es válido.',
+  detail: 'Revisa los datos enviados.',
   instance: '/api/v1/fridges/f1000000-0000-4000-8000-0000003f9a1c/readings',
   fields: ['to'],
 };
@@ -291,6 +330,6 @@ export const PROBLEM_FRIDGE_NOT_FOUND: Problem = {
   type: 'https://yawar.ec/problems/fridge-not-found',
   title: 'Refrigerador no encontrado',
   status: 404,
-  detail: 'No existe ese refrigerador.',
+  detail: 'No existe un refrigerador con ese id.',
   instance: '/api/v1/fridges/f1000000-0000-4000-8000-0000003f9a1c',
 };
