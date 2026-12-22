@@ -208,3 +208,79 @@ describe('the bounded re-read after creating', () => {
     expect(reads(log(), REQUEST_PENDING.id)).toBe(1);
   });
 });
+
+describe('dispatch and delivery, for logistics', () => {
+  it('dispatches a RESERVED request with If-Match and reads it until it is DISPATCHED', async () => {
+    const { writes } = open('logistics', REQUEST_RESERVED.id);
+    await heading(REQUEST_RESERVED.id);
+    expect(screen.queryByRole('button', { name: 'Cancelar solicitud' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Confirmar entrega' })).toBeNull();
+
+    press('Despachar');
+    await confirm('Despachar');
+    await screen.findByText('Despacho enviado. Esperando la respuesta del inventario…');
+    expect(writes()).toMatchObject([{ path: `/api/v1/requests/${REQUEST_RESERVED.id}/dispatch`, ifMatch: '"2"' }]);
+    expect(screen.queryByRole('button', { name: 'Despachar' })).toBeNull();
+
+    await later(2000);
+    expect(screen.getAllByText('Despachada').length).toBeGreaterThan(0);
+    expect(screen.getByRole('button', { name: 'Confirmar entrega' })).toBeDefined();
+  });
+
+  it('confirms the delivery of a DISPATCHED request', async () => {
+    const { writes } = open('logistics', REQUEST_DISPATCHED.id);
+    await heading(REQUEST_DISPATCHED.id);
+
+    press('Confirmar entrega');
+    await confirm('Confirmar entrega');
+    await screen.findByText(/^Entrega enviada\./);
+    await later(2000);
+
+    expect(screen.getAllByText('Entregada').length).toBeGreaterThan(0);
+    expect(writes()).toMatchObject([{ path: `/api/v1/requests/${REQUEST_DISPATCHED.id}/deliver`, ifMatch: '"4"' }]);
+  });
+
+  it('shows «En proceso» when ms-inventory does not answer in time', async () => {
+    open('logistics', REQUEST_RESERVED.id, { saga: 'silent' });
+    await heading(REQUEST_RESERVED.id);
+    press('Despachar');
+    await confirm('Despachar');
+    await screen.findByText(/^Despacho enviado\./);
+
+    await later(12_000);
+
+    expect(screen.getByText('En proceso')).toBeDefined();
+    expect(screen.getByText(/Se está confirmando el despacho\. Pulsa Actualizar/)).toBeDefined();
+  });
+
+  it('says there is an action in progress after a 409 saga-step-in-progress', async () => {
+    const problem = { type: 'https://yawar.ec/problems/saga-step-in-progress', title: 'Paso en curso', status: 409, detail: 'x', pendingStep: 'DISPATCH' };
+    open('logistics', REQUEST_RESERVED.id, {
+      intercept: ({ method }) => (method === 'POST' ? new Response(JSON.stringify(problem), { status: 409, headers: { 'Content-Type': 'application/problem+json' } }) : undefined),
+    });
+    await heading(REQUEST_RESERVED.id);
+    press('Despachar');
+    await confirm('Despachar');
+
+    expect(await screen.findByText('Hay una acción en curso, espera un momento.')).toBeDefined();
+  });
+
+  it('warns that the reservation is about to run out', async () => {
+    open('logistics', REQUEST_EXPIRING.id);
+    await heading(REQUEST_EXPIRING.id);
+
+    expect(screen.getByText('La reserva vence pronto')).toBeDefined();
+  });
+
+  it('administrator and auditor see no write button', async () => {
+    for (const role of ['administrator', 'auditor'] as const) {
+      for (const request of [REQUEST_PENDING, REQUEST_RESERVED, REQUEST_DISPATCHED]) {
+        open(role, request.id);
+        await heading(request.id);
+        expect(screen.queryByRole('button', { name: /^(Despachar|Confirmar entrega|Cancelar solicitud)$/ })).toBeNull();
+        expect(screen.getByText('Tu rol solo permite consultar las solicitudes.')).toBeDefined();
+        cleanup();
+      }
+    }
+  });
+});

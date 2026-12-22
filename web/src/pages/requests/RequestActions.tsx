@@ -1,7 +1,7 @@
 import type { ApiResponse } from '@yawar/shared';
-import { cancelRequest, type BloodRequest } from '@yawar/shared/distribution';
+import { cancelRequest, deliverRequest, dispatchRequest, type BloodRequest } from '@yawar/shared/distribution';
 import { distributionFailure, distributionFailureText, mustReload, type DistributionFailure } from '@yawar/shared/distributionFailure';
-import { requestActionsOf } from '@yawar/shared/distributionView';
+import { requestActionsOf, type RequestAction } from '@yawar/shared/distributionView';
 import { etagOf } from '@yawar/shared/inventory';
 import { logClientBug, needsSignIn } from '@yawar/shared/inventoryFailure';
 import { useEffect, useRef, useState } from 'react';
@@ -9,21 +9,23 @@ import { useApi } from '../../api/context';
 import { useAuth } from '../../auth/context';
 import { Alert, Button, Modal } from '../../ui';
 import { useRetryWait } from '../inventory/useInventory';
-import { ACTION_LABEL, requestName, requestPath, type OfferedAction } from './requestsText';
+import { ACTION_LABEL, requestName, requestPath } from './requestsText';
 
-const SEND = { cancel: cancelRequest } as const;
+const SEND = { cancel: cancelRequest, dispatch: dispatchRequest, deliver: deliverRequest } as const;
 
-const DESCRIPTION: Readonly<Record<OfferedAction, string>> = {
+const DESCRIPTION: Readonly<Record<RequestAction, string>> = {
   cancel: 'Las unidades reservadas volverán al inventario. No se puede deshacer.',
+  dispatch: 'Confirma que las unidades salen hacia el hospital.',
+  deliver: 'Confirma que el hospital recibió las unidades.',
 };
 
 export interface RequestActionDialogProps {
-  action: OfferedAction;
+  action: RequestAction;
   /** The request as last read, and the ETag of that read: the write sends it in If-Match. */
   response: ApiResponse<BloodRequest>;
   onClose: () => void;
   /** The service took the write: its answer carries the request and its NEW ETag. */
-  onDone: (action: OfferedAction, response: ApiResponse<BloodRequest>) => void;
+  onDone: (action: RequestAction, response: ApiResponse<BloodRequest>) => void;
   /** Reads the request again; resolves with the fresh one, or undefined when the read failed. */
   onReload: () => Promise<BloodRequest | undefined>;
   /** After a reload the request no longer admits the action: the dialog closes and the page says why. */

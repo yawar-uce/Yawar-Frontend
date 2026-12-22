@@ -177,3 +177,36 @@ describe('StaffRequestForm for a hospital', () => {
     expect(auth.login).not.toHaveBeenCalled();
   });
 });
+
+describe('StaffRequestForm for logistics', () => {
+  it('asks for the hospital, out of the list, and sends it', async () => {
+    const { writes } = open('logistics');
+    expect(screen.getByRole('heading', { level: 1, name: 'Registrar solicitud para un hospital' })).toBeDefined();
+    const select = screen.getByLabelText(/^Hospital/);
+    expect(within(select).getAllByRole('option').map((option) => option.textContent)).toEqual([
+      'Elige una opción',
+      'Hospital Carlos Andrade Marín (Quito)',
+      'Hospital Teodoro Maldonado Carbo (Guayaquil)',
+    ]);
+    fill();
+    submit();
+    expect(screen.getByText('Elige el hospital.')).toBeDefined();
+    expect(writes()).toEqual([]);
+
+    choose(/^Hospital/, 'guayaquil-htmc');
+    submit();
+    await screen.findByText(/Dirección: \/staff\/requests\/b1000001/);
+    expect(writes()[0].body).toEqual({ hospitalCode: 'guayaquil-htmc', bloodType: 'O_NEG', component: 'RBC', quantity: 2, priority: 'URGENT' });
+  });
+
+  it('marks the hospital the service does not know', async () => {
+    const problem = { type: 'https://yawar.ec/problems/invalid-request', title: 'Datos no válidos', status: 400, detail: 'Ese hospital no está registrado.', fields: ['hospitalCode'], code: 'unknown-hospital' };
+    open('logistics', { intercept: ({ method }) => (method === 'POST' ? new Response(JSON.stringify(problem), { status: 400, headers: { 'Content-Type': 'application/problem+json' } }) : undefined) });
+    fill();
+    choose(/^Hospital/, 'guayaquil-htmc');
+
+    submit();
+
+    await waitFor(() => expect(screen.getByLabelText(/^Hospital/).getAttribute('aria-invalid')).toBe('true'));
+  });
+});

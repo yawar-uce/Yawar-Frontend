@@ -458,7 +458,7 @@ describe('App', () => {
   it.each(ROLES)('opens every link of the %s dashboard on a registered route', async (role) => {
     const linked = DASHBOARD_CARDS[role].filter((card) => card.to);
     // Pin the count: when a staff card gains a link this fails until its route is registered and listed here.
-    expect(linked).toHaveLength({ donor: 6, recruitment: 2, logistics: 2, hospital: 1, administrator: 3, auditor: 1 }[role]);
+    expect(linked).toHaveLength({ donor: 6, recruitment: 2, logistics: 3, hospital: 2, administrator: 4, auditor: 2 }[role]);
     for (const card of linked) {
       renderApp(card.to!, signedIn(role));
 
@@ -561,6 +561,24 @@ describe('App', () => {
 
       expect(client.login).toHaveBeenCalledWith(path);
     });
+  });
+
+  // ms-distribution (contracts/ms-distribution.openapi.yaml): reads for four roles; only the hospital and logistics create.
+  const REQUEST_SCREENS = [
+    ['/staff/requests', { hospital: 'Mis solicitudes', logistics: 'Bandeja de solicitudes', administrator: 'Bandeja de solicitudes', auditor: 'Bandeja de solicitudes' }],
+    [
+      '/staff/requests/a1000002-0000-4000-8000-000000000002',
+      { hospital: 'Detalle de la solicitud', logistics: 'Detalle de la solicitud', administrator: 'Detalle de la solicitud', auditor: 'Detalle de la solicitud' },
+    ],
+    ['/staff/requests/new', { hospital: 'Nueva solicitud de sangre', logistics: 'Registrar solicitud para un hospital' }],
+  ] as const;
+
+  it.each(REQUEST_SCREENS)('opens %s to the roles of the contract only', async (path, titles: Partial<Record<string, string>>) => {
+    for (const role of ['donor', 'recruitment', 'hospital', 'logistics', 'administrator', 'auditor'] as const) {
+      renderApp(path, signedIn(role));
+      expect(await heading(titles[role] ?? 'Acceso no autorizado'), role).toBeDefined();
+      cleanup();
+    }
   });
 
   it.each([

@@ -163,6 +163,7 @@ export const DASHBOARD_CARDS: Readonly<Record<Role, readonly DashboardCard[]>> =
       title: 'Despacho de solicitudes',
       description: 'Atiende las solicitudes de los hospitales y despacha primero las unidades que vencen antes.',
       icon: Truck,
+      to: '/staff/requests',
     },
   ],
   hospital: [
@@ -180,6 +181,7 @@ export const DASHBOARD_CARDS: Readonly<Record<Role, readonly DashboardCard[]>> =
       title: 'Solicitudes de sangre',
       description: 'Pide unidades y sigue el estado de cada despacho.',
       icon: ClipboardList,
+      to: '/staff/requests',
     },
   ],
   administrator: [
@@ -213,6 +215,14 @@ export const DASHBOARD_CARDS: Readonly<Record<Role, readonly DashboardCard[]>> =
       icon: Boxes,
       to: '/staff/inventory',
     },
+    // ms-distribution: the administrator reads every request and changes nothing.
+    {
+      id: 'requests',
+      title: 'Solicitudes de sangre',
+      description: 'Consulta las solicitudes de los hospitales y su estado.',
+      icon: ClipboardList,
+      to: '/staff/requests',
+    },
     // HU-10: the API lets the administrator create, edit and close the donation points too.
     {
       id: 'points',
@@ -244,6 +254,14 @@ export const DASHBOARD_CARDS: Readonly<Record<Role, readonly DashboardCard[]>> =
       description: 'Consulta las existencias, las unidades y los umbrales.',
       icon: Boxes,
       to: '/staff/inventory',
+    },
+    // ms-distribution: the auditor reads every request and changes nothing.
+    {
+      id: 'requests',
+      title: 'Solicitudes de sangre',
+      description: 'Consulta las solicitudes de los hospitales y su estado.',
+      icon: ClipboardList,
+      to: '/staff/requests',
     },
   ],
 };
