@@ -13,8 +13,9 @@ const FIRST_WAIT_MS = 500;
  * Resolves true when nothing is pending any more (a PENDING request without a step waits its turn), false when it gave up.
  */
 export async function settleRequest(read: () => Promise<{ data: Pick<BloodRequest, 'pendingStep'> }>, signal: AbortSignal): Promise<boolean> {
-  const end = Date.now() + SETTLE_MAX_MS;
-  for (let wait = FIRST_WAIT_MS; Date.now() + wait <= end; wait *= 2) {
+  // A monotonic clock: a device whose time is corrected meanwhile must not read for longer.
+  const end = performance.now() + SETTLE_MAX_MS;
+  for (let wait = FIRST_WAIT_MS; performance.now() + wait <= end; wait *= 2) {
     await new Promise((resolve) => setTimeout(resolve, wait));
     if (signal.aborted) return false;
     try {
