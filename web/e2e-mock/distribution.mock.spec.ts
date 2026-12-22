@@ -102,6 +102,24 @@ test('hospital: an EMERGENCY is confirmed apart, and a send whose answer was los
   await expect(page.getByText('Mostrando 1–8 de 8 solicitudes')).toBeVisible();
 });
 
+test('hospital: a change after a lost answer is another request, with its own key', async ({ page }) => {
+  const api = await setup(page, ['hospital']);
+  await page.goto('/staff/requests/new');
+  await fill(page);
+  api.loseNextAnswer();
+  await page.getByRole('button', { name: 'Enviar solicitud' }).click();
+  await expect(page.getByText('No sabemos si la solicitud se registró.')).toBeVisible();
+
+  await page.getByLabel('Cantidad de unidades').fill('1');
+  await page.getByRole('button', { name: 'Enviar solicitud' }).click();
+
+  await expect(h1(page, 'Detalle de la solicitud')).toBeVisible();
+  await expect(value(page, 'Cantidad')).toHaveText('1 unidad');
+  await expect(page.getByText('Esta solicitud ya fue enviada.')).toHaveCount(0);
+  const [first, second] = api.writes();
+  expect(second.idempotencyKey).not.toBe(first.idempotencyKey);
+});
+
 test('hospital: filters by status, reads why a request failed, and cannot open the one of another hospital', async ({ page }) => {
   await setup(page, ['hospital']);
   await page.goto('/staff/requests');

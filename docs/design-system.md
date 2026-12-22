@@ -1023,8 +1023,9 @@ yet**). The logic is in `shared` (`distribution`, `distributionAccess`, `distrib
   hospital is treated as a hospital even if it has other roles. Administrator and auditor see no button that writes.
 - **The hospital.** A hospital never sends `hospitalCode`: the service takes it from the account. Logistics chooses it from
   `shared/src/hospitals.ts`, a fixed list because no endpoint gives it; the catalogue of sites (RF-24) replaces it.
-- **One key per intent.** The form makes one `Idempotency-Key` when it opens and sends it with every attempt. After a lost answer
-  (504) it says that sending again does not duplicate; a 422 `idempotency-key-reused` reads «Esta solicitud ya fue enviada» with a
+- **One key per content.** The form makes an `Idempotency-Key` for each content it sends and reuses it only to repeat exactly that
+  content (lost answer, 5xx, timeout). A changed field is another request, with another key. After a lost answer the form says both:
+  the same content is not duplicated, a changed one is a new request. A 422 `idempotency-key-reused` reads «Esta solicitud ya fue enviada» with a
   link to the list, and the form offers no new send.
 - **The bounded re-read: the only exception to "no polling".** Create, dispatch and deliver answer 202 and the result comes
   later. No service serves the WebSocket channel yet, so `settleRequest` reads the request again after 0.5, 1, 2 and 4 s, and no

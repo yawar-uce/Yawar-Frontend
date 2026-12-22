@@ -391,7 +391,7 @@ the fixtures, and the simulated service of the tests (`shared/src/testing/distri
 Open questions and what the client assumes meanwhile:
 
 1. **The hospitals.** No operation lists the codes the service accepts (its setting `DISTRIBUTION_HOSPITALS`). They are copied in
-   `shared/src/hospitals.ts` with display names this repository chose; RF-24 should replace the file.
+   `shared/src/hospitals.ts` with display names confirmed by the product owner (HCAM and HTMC of the IESS); RF-24 should replace the file.
 2. **The end of a step.** The result of a 202 is read again for ten seconds at most, because nothing serves `/ws` yet.
 3. **The stock for a hospital.** The form reads `GET /stock` of ms-inventory, the aggregate of every bank. It is a reference: a
    request is accepted whatever it says.

@@ -25,8 +25,8 @@ const HOSPITAL_OPTIONS = HOSPITALS.map(({ code, name }) => ({ value: code, label
 /**
  * «Nueva solicitud de sangre» (POST /requests) for a hospital, or «Registrar solicitud para un hospital» for logistics, which
  * also chooses the hospital; a hospital never sends one, the service takes it from its account. The stock of the chosen blood is only a reference: the service
- * reserves later. One Idempotency-Key is made when the form opens and goes with every send of it, so a retry after a lost answer
- * never asks twice; if the form changed meanwhile the service answers 422 and the screen says it was already sent.
+ * reserves later. Each content has its own Idempotency-Key: sending the same one again after a lost answer never asks twice, and a
+ * changed form is another request, with another key.
  */
 export function StaffRequestForm() {
   const api = useApi();
@@ -36,7 +36,8 @@ export function StaffRequestForm() {
   const { refresh } = useInventoryCache();
   const stock = useStock({});
   const forHospital = !ownRequestsOnly(useRoles());
-  const [key] = useState(idempotencyKey);
+  /** The key of each content this form has sent. */
+  const keys = useRef(new Map<string, string>());
   const [draft, setDraft] = useState<RequestDraft>(EMPTY_REQUEST_DRAFT);
   const [errors, setErrors] = useState<RequestDraftErrors>({});
   const [confirming, setConfirming] = useState(false);
@@ -51,7 +52,11 @@ export function StaffRequestForm() {
     setPending(true);
     setFailure(undefined);
     try {
-      const response = await createRequest(api, toCreateRequest(draft, forHospital), key);
+      const body = toCreateRequest(draft, forHospital);
+      const content = JSON.stringify(body);
+      const key = keys.current.get(content) ?? idempotencyKey();
+      keys.current.set(content, key);
+      const response = await createRequest(api, body, key);
       store(response);
       void navigate(requestPath(response.data.id), { replace: true, state: { settle: true } satisfies SettleState });
     } catch (error) {
@@ -98,7 +103,7 @@ export function StaffRequestForm() {
   const available = lines.reduce((sum, line) => sum + line.available, 0);
   const text =
     failure?.kind === 'unknown-outcome'
-      ? { title: 'No sabemos si la solicitud se registró.', detail: 'Vuelve a enviarla: no se duplicará.' }
+      ? { title: 'No sabemos si la solicitud se registró.', detail: 'Si la envías de nuevo sin cambios, no se duplicará. Si cambias algún dato, será otra solicitud.' }
       : failure && distributionFailureText(failure);
 
   return (

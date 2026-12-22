@@ -99,11 +99,10 @@ describe('StaffRequestForm for a hospital', () => {
     expect(writes()[0].body).toMatchObject({ priority: 'EMERGENCY' });
   });
 
-  it('reuses the key when the answer was lost, so the retry does not ask twice', async () => {
-    // The gateway cut the first answer (504) after the service had stored the request.
+  /** The service stores the first request, but the gateway cuts its answer (504). */
+  function openLosingTheFirstAnswer() {
     let lost = true;
     const backend = createDistributionBackend({ caller: { roles: ['hospital'], site: HOSPITAL_QUITO } });
-    const before = backend.all().length;
     const fetch: typeof globalThis.fetch = async (input, init) => {
       const response = await backend.fetch(input as string, init);
       if (init?.method !== 'POST' || !lost) return response;
@@ -111,36 +110,64 @@ describe('StaffRequestForm for a hospital', () => {
       return gateway(504);
     };
     renderScreens([{ path: PATH, element: <StaffRequestForm /> }], PATH, fetch, ['hospital']);
+    return { ...backend, before: backend.all().length };
+  }
+
+  it('reuses the key to repeat the same content after a lost answer, so it does not ask twice', async () => {
+    const { writes, all, before } = openLosingTheFirstAnswer();
     fill();
 
     submit();
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toContain('No sabemos si la solicitud se registró.');
-    expect(alert.textContent).toContain('Vuelve a enviarla: no se duplicará.');
+    expect(alert.textContent).toContain('Si la envías de nuevo sin cambios, no se duplicará. Si cambias algún dato, será otra solicitud.');
     submit();
 
     await screen.findByText(/Dirección: \/staff\/requests\/b1000001/);
-    const keys = backend.writes().map((write) => write.idempotencyKey);
+    const keys = writes().map((write) => write.idempotencyKey);
     expect(keys).toHaveLength(2);
-    expect(new Set(keys).size).toBe(1);
-    expect(backend.all()).toHaveLength(before + 1);
+    expect(keys[1]).toBe(keys[0]);
+    expect(all()).toHaveLength(before + 1);
   });
 
-  it('takes a 422 idempotency-key-reused as already sent: it leads to the list and offers no new send', async () => {
-    let lost = true;
-    const backend = createDistributionBackend({ caller: { roles: ['hospital'], site: HOSPITAL_QUITO } });
-    const fetch: typeof globalThis.fetch = async (input, init) => {
-      const response = await backend.fetch(input as string, init);
-      if (init?.method !== 'POST' || !lost) return response;
-      lost = false;
-      return gateway(504);
-    };
-    renderScreens([{ path: PATH, element: <StaffRequestForm /> }], PATH, fetch, ['hospital']);
+  it('sends a new key when the content changed after a lost answer, and does not say it was already sent', async () => {
+    const { writes } = openLosingTheFirstAnswer();
     fill();
     submit();
     await screen.findByRole('alert');
-    // The person changes the form before sending again: the key already belongs to the first body.
+
     choose(/^Cantidad/, '3');
+    submit();
+
+    await waitFor(() => expect(writes()).toHaveLength(2));
+    const [first, second] = writes();
+    expect(second.idempotencyKey).toMatch(/^[0-9a-f-]{36}$/);
+    expect(second.idempotencyKey).not.toBe(first.idempotencyKey);
+    expect(second.body).toMatchObject({ quantity: 3 });
+    // It opens the second request: the service had stored the first one too.
+    await screen.findByText(/Dirección: \/staff\/requests\/b1000002/);
+    expect(screen.queryByText('Esta solicitud ya fue enviada.')).toBeNull();
+  });
+
+  it('goes back to the first key when the content is the first one again', async () => {
+    const { writes } = open('hospital', { intercept: ({ method }) => (method === 'POST' ? gateway(503) : undefined) });
+    fill();
+    for (const [index, quantity] of ['2', '3', '2'].entries()) {
+      choose(/^Cantidad/, quantity);
+      submit();
+      await waitFor(() => expect(writes()).toHaveLength(index + 1));
+      await screen.findByRole('alert');
+    }
+
+    const [first, second, third] = writes().map((write) => write.idempotencyKey);
+    expect(second).not.toBe(first);
+    expect(third).toBe(first);
+  });
+
+  it('takes a 422 idempotency-key-reused as already sent: it leads to the list and offers no new send', async () => {
+    const problem = { type: 'https://yawar.ec/problems/idempotency-key-reused', title: 'Clave ya usada', status: 422, detail: 'La clave pertenece a otra solicitud.' };
+    open('hospital', { intercept: ({ method }) => (method === 'POST' ? new Response(JSON.stringify(problem), { status: 422, headers: { 'Content-Type': 'application/problem+json' } }) : undefined) });
+    fill();
     submit();
 
     const alert = await screen.findByText('Esta solicitud ya fue enviada.');
