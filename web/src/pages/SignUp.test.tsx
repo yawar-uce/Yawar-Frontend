@@ -57,9 +57,9 @@ describe('SignUp', () => {
     expect(auth.register).not.toHaveBeenCalled();
   });
 
-  it('rejects an invalid email', () => {
+  it.each(['ana', 'ana@example', 'ana@example..test', 'ana@.example.test', `${'a'.repeat(250)}@example.test`])('rejects the invalid email %s', (invalid) => {
     const auth = renderSignUp();
-    typeEmail('ana');
+    typeEmail(invalid);
     acceptConsent();
 
     press('Continuar con correo');

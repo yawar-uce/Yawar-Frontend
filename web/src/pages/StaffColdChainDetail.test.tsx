@@ -6,6 +6,7 @@ import {
   COLD_NOW,
   COLD_OVERVIEW,
   excursionPageOf,
+  FRIDGE_DEMO,
   FRIDGE_PLASMA,
   FRIDGE_RED,
   FRIDGE_WHOLE,
@@ -326,6 +327,24 @@ describe('StaffColdChain detail', () => {
   });
 
   describe('excursions', () => {
+    it('marks the detail of a demonstration unit and each of its excursions (YAW-316)', async () => {
+      renderDetail(`/staff/cold-chain?unidad=${FRIDGE_DEMO.id}`, { fleet: [FRIDGE_DEMO, FRIDGE_RED] });
+      const detail = await screen.findByRole('region', { name: `Detalle de ${FRIDGE_DEMO.label}` });
+      const excursions = await within(detail).findByRole('region', { name: /^Excursiones de / });
+      const [line] = await within(excursions).findAllByRole('listitem');
+
+      expect(line.textContent).toContain('Demostración');
+      expect(detail.querySelector('.cold-detail__state')?.textContent).toContain('Demostración');
+    });
+
+    it('does not mark a real unit', async () => {
+      renderDetail(`/staff/cold-chain?unidad=${FRIDGE_RED.id}`);
+      const detail = await screen.findByRole('region', { name: `Detalle de ${FRIDGE_RED.label}` });
+      await within(await within(detail).findByRole('region', { name: /^Excursiones de / })).findAllByRole('listitem');
+
+      expect(within(detail).queryByText('Demostración')).toBeNull();
+    });
+
     it('lists the open one of the red cells in words: since when in Ecuador time, until now and for how long', async () => {
       renderDetail(openRed());
       const region = await detail();
@@ -353,7 +372,7 @@ describe('StaffColdChain detail', () => {
           fridgeId: id,
           from: began,
           to: COLD_NOW,
-          items: [{ id: FRIDGE_WHOLE.openExcursion!.id, startedAt: began, durationSeconds: 8 * 3600, exceededAllowedTime: true, status: 'OPEN' }],
+          items: [{ id: FRIDGE_WHOLE.openExcursion!.id, startedAt: began, durationSeconds: 8 * 3600, exceededAllowedTime: true, status: 'OPEN', demo: false }],
           page: 0,
           size: 50,
           total: 1,

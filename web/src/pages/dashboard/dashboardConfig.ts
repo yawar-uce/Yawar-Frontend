@@ -148,6 +148,7 @@ export const DASHBOARD_CARDS: Readonly<Record<Role, readonly DashboardCard[]>> =
       title: 'Inventario',
       description: 'Consulta las existencias y cambia el estado de una unidad.',
       icon: Boxes,
+      to: '/staff/inventory',
     },
     // HU-38 (a logistics story: "As logistics staff, I want to see the complete history of a unit")
     {
@@ -162,15 +163,25 @@ export const DASHBOARD_CARDS: Readonly<Record<Role, readonly DashboardCard[]>> =
       title: 'Despacho de solicitudes',
       description: 'Atiende las solicitudes de los hospitales y despacha primero las unidades que vencen antes.',
       icon: Truck,
+      to: '/staff/requests',
     },
   ],
   hospital: [
+    // ms-inventory lets a hospital read the aggregated stock (never a unit); no user story covers it yet.
+    {
+      id: 'stock',
+      title: 'Disponibilidad de sangre',
+      description: 'Consulta las unidades disponibles por tipo de sangre y componente.',
+      icon: Boxes,
+      to: '/staff/stock',
+    },
     // HU-40
     {
       id: 'requests',
       title: 'Solicitudes de sangre',
       description: 'Pide unidades y sigue el estado de cada despacho.',
       icon: ClipboardList,
+      to: '/staff/requests',
     },
   ],
   administrator: [
@@ -194,6 +205,23 @@ export const DASHBOARD_CARDS: Readonly<Record<Role, readonly DashboardCard[]>> =
       title: 'Umbrales de existencias',
       description: 'Define el mínimo de unidades por tipo de sangre y sede.',
       icon: SlidersHorizontal,
+      to: '/staff/inventory/thresholds',
+    },
+    // ms-inventory: the administrator reads the summary and the units; only logistics changes a unit.
+    {
+      id: 'inventory',
+      title: 'Inventario',
+      description: 'Consulta las existencias y las unidades de cada banco.',
+      icon: Boxes,
+      to: '/staff/inventory',
+    },
+    // ms-distribution: the administrator reads every request and changes nothing.
+    {
+      id: 'requests',
+      title: 'Solicitudes de sangre',
+      description: 'Consulta las solicitudes de los hospitales y su estado.',
+      icon: ClipboardList,
+      to: '/staff/requests',
     },
     // HU-10: the API lets the administrator create, edit and close the donation points too.
     {
@@ -218,6 +246,22 @@ export const DASHBOARD_CARDS: Readonly<Record<Role, readonly DashboardCard[]>> =
       title: 'Accesos a datos personales',
       description: 'Consulta quién vio los datos de un donante y cuándo.',
       icon: UserSearch,
+    },
+    // ms-inventory: the auditor reads everything of the inventory and changes nothing.
+    {
+      id: 'inventory',
+      title: 'Inventario',
+      description: 'Consulta las existencias, las unidades y los umbrales.',
+      icon: Boxes,
+      to: '/staff/inventory',
+    },
+    // ms-distribution: the auditor reads every request and changes nothing.
+    {
+      id: 'requests',
+      title: 'Solicitudes de sangre',
+      description: 'Consulta las solicitudes de los hospitales y su estado.',
+      icon: ClipboardList,
+      to: '/staff/requests',
     },
   ],
 };

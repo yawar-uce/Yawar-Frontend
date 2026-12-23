@@ -150,40 +150,40 @@ const problem = (code: string, status: number, title: string, detail: string, in
 });
 
 /** 409 of POST and PUT: no place left in the slot. */
-export const PROBLEM_SLOT_FULL = problem('slot-full', 409, 'Cupo agotado', 'Ese cupo ya no está disponible.', BOOK);
+export const PROBLEM_SLOT_FULL = problem('slot-full', 409, 'Horario completo', 'Ya no quedan lugares en ese horario.', BOOK);
 /** 409 of POST and PUT: the donor has an active appointment, or one that day. */
-export const PROBLEM_ALREADY_BOOKED = problem('already-booked', 409, 'Ya tienes una cita', 'Ya tienes una cita activa.', BOOK);
+export const PROBLEM_ALREADY_BOOKED = problem('already-booked', 409, 'Ya tienes una cita', 'Ya tienes una cita activa o una cita ese día.', BOOK);
 /** 409 of POST (with Retry-After: 5): the donor profile has not reached the service. */
-export const PROBLEM_DONOR_NOT_READY = problem('donor-not-ready', 409, 'Estamos preparando tu cuenta', 'Inténtalo de nuevo en unos segundos.', BOOK);
+export const PROBLEM_DONOR_NOT_READY = problem('donor-not-ready', 409, 'Perfil aún no disponible', 'El perfil todavía no está listo para esta operación. Intenta de nuevo en unos segundos.', BOOK);
 /** 422: the interval since the last donation is not over, with the first day the donor can book for. */
-export const PROBLEM_NOT_ELIGIBLE = problem('not-eligible', 422, 'No puedes donar todavía', 'Aún no se cumple el intervalo entre donaciones.', BOOK, {
+export const PROBLEM_NOT_ELIGIBLE = problem('not-eligible', 422, 'No puedes donar aún', 'Podrá donar o reservar a partir de la fecha indicada en nextEligibleDate.', BOOK, {
   nextEligibleDate: '2027-03-04',
 });
 /** 422: not eligible and the date is not known. */
-export const PROBLEM_NOT_ELIGIBLE_NO_DATE = problem('not-eligible', 422, 'No puedes donar todavía', 'Aún no se cumple el intervalo entre donaciones.', BOOK);
+export const PROBLEM_NOT_ELIGIBLE_NO_DATE = problem('not-eligible', 422, 'No puedes donar aún', 'No cumples los requisitos para donar en esa fecha.', BOOK);
 /** 422 of POST and PUT: the point closed. */
-export const PROBLEM_APPOINTMENT_POINT_CLOSED = problem('point-closed', 422, 'Punto cerrado', 'Este punto ya no recibe citas.', BOOK);
+export const PROBLEM_APPOINTMENT_POINT_CLOSED = problem('point-closed', 422, 'Punto cerrado', 'El punto está cerrado: no se puede modificar ni ofrecer para citas.', BOOK);
 /** 422 of POST, PUT and DELETE: the slot has started. */
-export const PROBLEM_SLOT_IN_THE_PAST = problem('slot-in-the-past', 422, 'El horario ya pasó', 'Ese horario ya empezó.', BOOK);
+export const PROBLEM_SLOT_IN_THE_PAST = problem('slot-in-the-past', 422, 'Horario ya iniciado', 'Ese horario ya comenzó.', BOOK);
 /** 422 of POST: the Idempotency-Key was used for another slot. */
-export const PROBLEM_KEY_REUSED = problem('idempotency-key-reused', 422, 'Clave ya usada', 'La clave ya se usó con otro horario.', BOOK);
+export const PROBLEM_KEY_REUSED = problem('idempotency-key-reused', 422, 'Idempotency-Key ya usado', 'Esa Idempotency-Key ya se usó para otra operación. Usa una nueva clave.', BOOK);
 /** 404 of POST and PUT. */
-export const PROBLEM_SLOT_NOT_FOUND = problem('slot-not-found', 404, 'Horario no encontrado', 'No existe ese horario.', BOOK);
+export const PROBLEM_SLOT_NOT_FOUND = problem('slot-not-found', 404, 'Horario no encontrado', 'No existe un horario con ese id.', BOOK);
 /** 400 of POST: the header is missing. */
-export const PROBLEM_KEY_REQUIRED = problem('idempotency-key-required', 400, 'Falta la clave', 'Envía Idempotency-Key.', BOOK);
+export const PROBLEM_KEY_REQUIRED = problem('idempotency-key-required', 400, 'Falta Idempotency-Key', 'Envía en Idempotency-Key un valor único por reserva (por ejemplo un UUID).', BOOK);
 /** 400 of POST: the header is not 8 to 64 characters of the allowed set. */
-export const PROBLEM_KEY_INVALID = problem('idempotency-key-invalid', 400, 'Clave no válida', 'La clave no es válida.', BOOK);
+export const PROBLEM_KEY_INVALID = problem('idempotency-key-invalid', 400, 'Idempotency-Key no válido', 'Idempotency-Key debe tener de 8 a 64 caracteres: letras, dígitos y . _ : -', BOOK);
 /** 400: the body has no valid slotId, or the id is not a UUID. */
-export const PROBLEM_INVALID_APPOINTMENT_REQUEST = problem('invalid-request', 400, 'Solicitud no válida', 'Revisa los datos de la solicitud.', BOOK, {
+export const PROBLEM_INVALID_APPOINTMENT_REQUEST = problem('invalid-request', 400, 'Datos no válidos', 'Revisa los datos enviados.', BOOK, {
   fields: ['slotId'],
 });
 /** 404 of GET, PUT and DELETE. */
-export const PROBLEM_APPOINTMENT_NOT_FOUND = problem('appointment-not-found', 404, 'Cita no encontrada', 'No existe esa cita.', ONE);
+export const PROBLEM_APPOINTMENT_NOT_FOUND = problem('appointment-not-found', 404, 'Cita no encontrada', 'No existe una cita con ese id.', ONE);
 /** 409 of PUT and DELETE: the appointment is no longer BOOKED. */
-export const PROBLEM_NOT_BOOKABLE_STATE = problem('appointment-not-bookable-state', 409, 'La cita ya no se puede cambiar', 'La cita ya no está reservada.', ONE);
+export const PROBLEM_NOT_BOOKABLE_STATE = problem('appointment-not-bookable-state', 409, 'La cita ya no se puede cambiar', 'Solo una cita reservada se puede cancelar, mover o completar con una donación.', ONE);
 /** 412 of PUT: If-Match is not the current version. */
-export const PROBLEM_STALE_APPOINTMENT = problem('stale-appointment', 412, 'Cita desactualizada', 'La cita cambió desde que la leíste.', ONE);
+export const PROBLEM_STALE_APPOINTMENT = problem('stale-appointment', 412, 'La cita cambió', 'La cita cambió desde que la leíste. Vuelve a cargarla y repite el cambio.', ONE);
 /** 428 of PUT: If-Match is missing. */
-export const PROBLEM_APPOINTMENT_IF_MATCH_REQUIRED = problem('if-match-required', 428, 'Falta If-Match', 'Envía la versión de la cita en If-Match.', ONE);
+export const PROBLEM_APPOINTMENT_IF_MATCH_REQUIRED = problem('if-match-required', 428, 'Falta If-Match', 'Envía en If-Match la versión que estás editando.', ONE);
 /** 503 of POST, PUT and DELETE: nothing changed; repeat after Retry-After. */
-export const PROBLEM_APPOINTMENT_BUSY = problem('busy-try-again', 503, 'Servicio ocupado', 'Inténtalo de nuevo en unos segundos.', BOOK);
+export const PROBLEM_APPOINTMENT_BUSY = problem('busy-try-again', 503, 'Servicio ocupado', 'El recurso está ocupado. Repite la solicitud en un momento.', BOOK);

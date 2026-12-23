@@ -150,7 +150,7 @@ function PointEditor({ loaded, onReplace }: EditorProps) {
       else await createDonationPoint(api, draftToCreateRequest(draft));
       await queryClient.invalidateQueries({ queryKey: ['donation-points'] });
       if (loaded) queryClient.removeQueries({ queryKey: ['donation-point', loaded.point.id] });
-      navigate(STAFF_POINTS_PATH, { state: { notice: editing ? 'updated' : 'created' } });
+      void navigate(STAFF_POINTS_PATH, { state: { notice: editing ? 'updated' : 'created' } });
     } catch (error) {
       inFlight.current = false;
       setSaving(false);

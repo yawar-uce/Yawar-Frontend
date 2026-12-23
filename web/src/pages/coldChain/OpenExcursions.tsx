@@ -3,7 +3,7 @@ import { componentName, formatDuration, formatSince, formatTemperature, rangeTex
 import type { ReactNode } from 'react';
 import { Alert, Card, EmptyState, Icon } from '../../ui';
 import { EXCURSION_NOT_REGISTERED, NO_OPEN_EXCURSIONS, NO_OPEN_EXCURSIONS_DETAIL, openMismatchText, STATUS_ICON, STATUS_LABEL } from './coldChainText';
-import { ExceededChip } from './UnitsList';
+import { DemoChip, ExceededChip } from './UnitsList';
 
 interface Props {
   /** Every fridge the server returns in excursion; one without `openExcursion` has not got its excursion registered yet. */
@@ -48,6 +48,11 @@ export function OpenExcursions({ fridges, total, complete, summaryCount, now, ac
             return (
               <li key={fridge.id}>
                 <Card as="article" className="cold-open__card" headingLevel={3} heading={fridge.label} footer={action?.(fridge)}>
+                  {fridge.demo && (
+                    <p className="cold-open__demo">
+                      <DemoChip />
+                    </p>
+                  )}
                   <p className="cold-open__since">
                     <Icon icon={STATUS_ICON.EXCURSION} size={20} />
                     {excursion ? (

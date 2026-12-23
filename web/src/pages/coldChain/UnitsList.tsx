@@ -1,11 +1,13 @@
 import { formatEcuadorHour } from '@yawar/shared';
 import type { FridgeDashboardItem } from '@yawar/shared/coldChain';
 import { componentName, countText, formatTemperature, rangeText, silenceNote } from '@yawar/shared/coldChainView';
+import { Info } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Button, Card, EmptyState, ErrorState, Icon, Select, Table, type TableColumn } from '../../ui';
 import { isTransient, statusOf } from '../donorMessages';
 import {
   coldChainErrorMessage,
+  DEMO_TEXT,
   EXCEEDED_ALLOWED_TEXT,
   EXCEEDED_ICON,
   LOAD_MORE_ERROR,
@@ -28,12 +30,23 @@ export function StatusChip({ fridge, now }: { fridge: FridgeDashboardItem; now: 
   const note = silenceNote(fridge, now);
   return (
     <span className="cold-state">
+      {fridge.demo && <DemoChip />}
       <span className={`cold-chip cold-chip--${fridge.status.toLowerCase().replace('_', '-')}`}>
         <Icon icon={STATUS_ICON[fridge.status]} size={16} />
         {STATUS_LABEL[fridge.status]}
       </span>
       {fridge.openExcursion?.exceededAllowedTime && <ExceededChip />}
       {note && <span className="cold-silence">{note}</span>}
+    </span>
+  );
+}
+
+/** «Demostración»: the unit is fed by the simulator. Icon plus words, never colour alone. */
+export function DemoChip() {
+  return (
+    <span className="cold-chip cold-chip--demo">
+      <Icon icon={Info} size={16} />
+      {DEMO_TEXT}
     </span>
   );
 }

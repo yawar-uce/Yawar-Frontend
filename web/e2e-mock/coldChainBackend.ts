@@ -4,7 +4,8 @@ import type { BrowserContext, Page, Route } from '@playwright/test';
 import type { FridgeDashboardItem, FridgeOverview } from '@yawar/shared/coldChain';
 import { bucketsOf, COLD_EXCURSIONS, COLD_FRIDGES, COLD_NOW, rawReadingsOf } from '@yawar/shared/testing/coldChain';
 import { validateAgainstSchema, type OpenApiDocument } from '../../shared/src/testing/openapiSchema';
-import { reportViolation } from './contractGuard';
+import { checkProblemText, reportViolation } from './contractGuard';
+import { API_CALLS } from './mockBackend';
 
 const { load } = createRequire(import.meta.url)('js-yaml') as { load: (text: string) => unknown };
 
@@ -138,9 +139,15 @@ export async function coldChainBackend(page: Page | BrowserContext, { origin = O
     const refuse = (status: number, code: string, title: string, detail: string, extra: Record<string, unknown> = {}) => {
       const payload = problemBody(status, code, title, detail, path, extra);
       check('Problem', payload, `${method} ${path} ${status}`);
-      return route.fulfill({ status, headers: { ...CORS, 'Content-Type': 'application/problem+json', ...(status === 503 ? { 'Retry-After': '0' } : {}) }, body: JSON.stringify(payload) });
+      checkProblemText('ms-cold-chain', `${method} ${path}`, payload);
+      return route.fulfill({ status, headers: { ...CORS, 'Content-Type': 'application/problem+json' }, body: JSON.stringify(payload) });
     };
-    const invalid = (detail: string, fields: string[]) => refuse(400, 'invalid-request', 'Solicitud no válida', detail, { fields });
+    const invalid = (fields: string[]) => refuse(400, 'invalid-request', 'Datos no válidos', 'Revisa los datos enviados.', { fields });
+    /** A 500 of the service has its problem; a 503 is the gateway's (no instance ready): `about:blank`, no code. */
+    const unavailable = (status: number) =>
+      status === 503
+        ? route.fulfill({ status, headers: { ...CORS, 'Content-Type': 'application/problem+json', 'Retry-After': '0' }, body: JSON.stringify({ type: 'about:blank', status }) })
+        : refuse(status, 'internal-error', 'Error interno', 'Ocurrió un error inesperado. Inténtalo de nuevo más tarde.');
 
     if (!headers.authorization?.startsWith('Bearer ')) return route.fulfill({ status: 401, headers: CORS });
     // Every operation of the dashboard is for logistics staff only: the rest get 403 with an empty body.
@@ -151,22 +158,22 @@ export async function coldChainBackend(page: Page | BrowserContext, { origin = O
     if (segment === undefined) {
       if (listFailure.left > 0) {
         listFailure.left -= 1;
-        return refuse(listFailure.status, listFailure.status === 503 ? 'busy-try-again' : 'internal-error', 'Servicio no disponible', 'Inténtalo de nuevo.');
+        return unavailable(listFailure.status);
       }
       const status = url.searchParams.get('status');
       const size = intParam(url.searchParams.get('size'), 20, 1, 50);
       const requested = intParam(url.searchParams.get('page'), 0, 0, 10_000);
-      if (status !== null && !STATUSES.includes(status)) return invalid('El estado no es válido.', ['status']);
-      if (size === undefined || requested === undefined) return invalid('La página o el tamaño están fuera de rango.', ['page', 'size']);
+      if (status !== null && !STATUSES.includes(status)) return invalid(['status']);
+      if (size === undefined || requested === undefined) return invalid(['page', 'size']);
       const matching = status === null ? fleet : fleet.filter((fridge) => fridge.status === status);
       return reply('FridgePage', 200, { items: matching.slice(requested * size, (requested + 1) * size), page: requested, size, total: matching.length });
     }
 
     if (segment === 'summary') return reply('FridgeOverview', 200, overviewOf(fleet));
 
-    if (!UUID.test(segment)) return invalid('El identificador no es un UUID.', ['id']);
+    if (!UUID.test(segment)) return invalid(['id']);
     const fridge = fleet.find((entry) => entry.id === segment.toLowerCase());
-    if (!fridge) return refuse(404, 'fridge-not-found', 'Refrigerador no encontrado', 'No existe un refrigerador con ese identificador.');
+    if (!fridge) return refuse(404, 'fridge-not-found', 'Refrigerador no encontrado', 'No existe un refrigerador con ese id.');
     if (sub === undefined) return reply('FridgeDashboardItem', 200, fridge);
 
     const now = Date.parse(COLD_NOW);
@@ -175,14 +182,14 @@ export async function coldChainBackend(page: Page | BrowserContext, { origin = O
     const from = url.searchParams.has('from') ? Date.parse(url.searchParams.get('from')!) : to - defaultSpan;
     const size = intParam(url.searchParams.get('size'), sub === 'excursions' ? 20 : 50, 1, 50);
     const requested = intParam(url.searchParams.get('page'), 0, 0, sub === 'excursions' ? 10_000 : 100_000);
-    if (Number.isNaN(from) || Number.isNaN(to)) return invalid('Un instante no es válido.', ['from', 'to']);
-    if (size === undefined || requested === undefined) return invalid('La página o el tamaño están fuera de rango.', ['page', 'size']);
-    if (from >= to) return invalid('from debe ser anterior a to.', ['from', 'to']);
+    if (Number.isNaN(from) || Number.isNaN(to)) return invalid(['from', 'to']);
+    if (size === undefined || requested === undefined) return invalid(['page', 'size']);
+    if (from >= to) return invalid(['from', 'to']);
 
     if (sub === 'excursions') {
       const status = url.searchParams.get('status');
-      if (status !== null && status !== 'OPEN' && status !== 'CLOSED') return invalid('El estado no es válido.', ['status']);
-      if (to - from > 366 * 24 * HOUR_MS) return invalid('El periodo es de a lo sumo 366 días.', ['from', 'to']);
+      if (status !== null && status !== 'OPEN' && status !== 'CLOSED') return invalid(['status']);
+      if (to - from > 366 * 24 * HOUR_MS) return invalid(['from', 'to']);
       // Those that STARTED in [from, to), newest first, optionally only OPEN or CLOSED.
       const matching = (COLD_EXCURSIONS[fridge.id] ?? [])
         .filter((item) => Date.parse(item.startedAt) >= from && Date.parse(item.startedAt) < to && (status === null || item.status === status))
@@ -199,10 +206,10 @@ export async function coldChainBackend(page: Page | BrowserContext, { origin = O
     }
 
     const resolution = url.searchParams.get('resolution') ?? 'raw';
-    if (resolution !== 'raw' && resolution !== '5min') return invalid('La resolución no es válida.', ['resolution']);
-    if (to - from > (resolution === '5min' ? 31 * 24 : 24) * HOUR_MS) return invalid('El periodo es más largo de lo que permite la resolución.', ['from', 'to']);
+    if (resolution !== 'raw' && resolution !== '5min') return invalid(['resolution']);
+    if (to - from > (resolution === '5min' ? 31 * 24 : 24) * HOUR_MS) return invalid(['from', 'to']);
     const failure = readingFailures.get(fridge.id);
-    if (failure) return refuse(failure, failure === 503 ? 'busy-try-again' : 'internal-error', 'Servicio no disponible', 'Inténtalo de nuevo.');
+    if (failure) return unavailable(failure);
 
     const head = { fridgeId: fridge.id, from: new Date(from).toISOString(), to: new Date(to).toISOString(), resolution, page: requested, size };
     if (resolution === '5min') {
@@ -213,10 +220,10 @@ export async function coldChainBackend(page: Page | BrowserContext, { origin = O
     return reply('ReadingsPage', 200, { ...head, total: all.length, readings: all.slice(requested * size, (requested + 1) * size) });
   };
 
-  await page.route('http://localhost:8000/**', handler);
+  await page.route(API_CALLS, handler);
 
   return {
-    attach: (other) => other.route('http://localhost:8000/**', handler),
+    attach: (other) => other.route(API_CALLS, handler),
     calls,
     readingRequests: (fridgeId) => calls.filter((call) => call.path.endsWith('/readings') && (fridgeId === undefined || call.path.includes(fridgeId))),
     callsTo: (path) => calls.filter((call) => call.path === path),

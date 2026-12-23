@@ -22,7 +22,7 @@ const PROVISIONAL = /^([^.]+)\.provisional\.openapi\.yaml$/;
 
 /** The provisional contracts in a folder: listed by the check, never compared. */
 export function provisionalContracts(contractsDir) {
-  return readdirSync(contractsDir).filter((name) => PROVISIONAL.test(name)).sort();
+  return readdirSync(contractsDir).filter((name) => PROVISIONAL.test(name)).sort((a, b) => a.localeCompare(b));
 }
 
 /** The provisional contracts whose service the backend has published: each one must be replaced by the real file. */
@@ -62,7 +62,7 @@ export function checkContracts(contractsDir, backendDir) {
 
   const results = readdirSync(contractsDir)
     .filter((name) => SNAPSHOT.test(name))
-    .sort()
+    .sort((a, b) => a.localeCompare(b))
     .map((name) => {
       const original = backendFileOf(backendDir, name);
       if (!original || !existsSync(original)) {

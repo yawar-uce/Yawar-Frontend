@@ -8,6 +8,8 @@ export interface RuntimeConfig {
   clientId?: string;
   /** `off` hides the Google sign-in where the realm has no Google identity provider. */
   googleSignIn?: string;
+  /** Seconds before its expiry at which the access token is renewed. */
+  refreshMarginSeconds?: string;
 }
 
 declare global {
@@ -24,6 +26,10 @@ export const apiUrl = runtime.apiUrl || env.VITE_API_URL || 'http://localhost:80
 
 /** False only when the environment says `off`: a realm without the Google identity provider would show the plain form. */
 export const googleSignIn = (runtime.googleSignIn || env.VITE_GOOGLE_SIGN_IN) !== 'off';
+
+const margin = runtime.refreshMarginSeconds || env.VITE_TOKEN_REFRESH_MARGIN_SECONDS || '';
+/** Seconds before its expiry at which the access token is renewed; anything that is not a positive integer gives 60. */
+export const refreshMarginSeconds = /^[1-9]\d*$/.test(margin) ? Number(margin) : 60;
 
 /** `off` in the Android build, whose WebView cannot load the redirect into the silent-check frame. */
 export const silentSso = env.VITE_SILENT_SSO !== 'off';

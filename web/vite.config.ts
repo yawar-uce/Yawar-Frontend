@@ -4,6 +4,7 @@ import { createRequire } from 'node:module';
 import { dirname } from 'node:path';
 import { defineConfig, type Plugin } from 'vitest/config';
 import { fontPreload } from './src/build/fontPreload';
+import { chunkFileName } from './src/build/staffCore';
 
 /** Packages whose licence we must ship with the build: the icon library and the two self-hosted fonts. */
 const LICENSED_PACKAGES = [
@@ -40,7 +41,7 @@ export default defineConfig({
   server: { port: 5173, strictPort: true },
   // dist/.vite/manifest.json: which chunks and stylesheets each lazy route needs. scripts/check-bundle-size.mjs reads it to
   // budget a route as a whole. It only lists file names, so it is harmless if served.
-  build: { manifest: true },
+  build: { manifest: true, rolldownOptions: { output: { chunkFileNames: chunkFileName } } },
   test: {
     name: 'web',
     include: ['src/**/*.test.{ts,tsx}'],

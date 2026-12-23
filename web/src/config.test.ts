@@ -58,6 +58,17 @@ describe('config', () => {
     expect(config.keycloakConfig).toEqual({ url: 'http://build.test/auth', realm: 'build-realm', clientId: 'yawar-mobile' });
   });
 
+  it('renews the token 60 s before it expires unless /config.js or the build gives another margin', async () => {
+    expect((await load({})).refreshMarginSeconds).toBe(60);
+    vi.stubEnv('VITE_TOKEN_REFRESH_MARGIN_SECONDS', '90');
+    expect((await load({})).refreshMarginSeconds).toBe(90);
+    expect((await load({ refreshMarginSeconds: '45' })).refreshMarginSeconds).toBe(45);
+  });
+
+  it.each(['0', '-5', 'soon', '1.5'])('ignores the margin %j', async (value) => {
+    expect((await load({ refreshMarginSeconds: value })).refreshMarginSeconds).toBe(60);
+  });
+
   it('falls back to the local defaults', async () => {
     viteEnv('', '', '', '');
 

@@ -134,12 +134,19 @@ redirect=$(headers /assets)
 expect "/assets (no slash) redirects" "$(status "$redirect")" 301
 expect "/assets (no slash) Location is relative, without the container port" "$(header "$redirect" location)" /assets/
 
+# The page may call itself, the API and Keycloak of its environment (YAW-331): the addresses of /config.js, origins only.
+config=$(curl_ -s "$base/config.js")
+address() { sed -nE "s#^ *\"$1\": \"(https?://[^/\"]+).*#\1#p" <<<"$config"; }
+policy="connect-src 'self' $(address apiUrl)"
+[ "$(address keycloakUrl)" = "$(address apiUrl)" ] || policy+=" $(address keycloakUrl)"
+
 # Security headers on html, assets, the runtime file and an error.
 for path in / /donor/profile "$entry" "$css" "$font" /config.js /assets/does-not-exist.js; do
   response=$(headers "$path")
   expect "$path X-Content-Type-Options" "$(header "$response" x-content-type-options)" nosniff
   expect "$path Referrer-Policy" "$(header "$response" referrer-policy)" strict-origin-when-cross-origin
   expect "$path X-Frame-Options" "$(header "$response" x-frame-options)" SAMEORIGIN
+  expect "$path Content-Security-Policy" "$(header "$response" content-security-policy)" "$policy"
 done
 # ... and on the errors that nginx makes before any location is chosen: a path that climbs above the root (400) and a request
 # line longer than the buffers (414).

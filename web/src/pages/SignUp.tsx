@@ -4,7 +4,10 @@ import { googleSignIn } from '../config';
 import { Button, Card, Field } from '../ui';
 import './donor.css';
 
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+/** The longest address a mailbox can have (RFC 5321): longer input is rejected before the pattern runs. */
+const MAX_EMAIL_LENGTH = 254;
+const EMAIL = /^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/;
+const isEmail = (value: string) => value.length <= MAX_EMAIL_LENGTH && EMAIL.test(value);
 const AFTER_SIGN_UP = '/donor';
 
 /**
@@ -18,13 +21,13 @@ export function SignUp({ google = googleSignIn }: { google?: boolean }) {
   const [consent, setConsent] = useState(false);
   const [submitted, setSubmitted] = useState(false);
 
-  const emailError = submitted && !EMAIL.test(email.trim());
+  const emailError = submitted && !isEmail(email.trim());
   const consentError = submitted && !consent;
 
   function submit(event: FormEvent) {
     event.preventDefault();
     setSubmitted(true);
-    if (EMAIL.test(email.trim()) && consent) void register(AFTER_SIGN_UP, email.trim());
+    if (isEmail(email.trim()) && consent) void register(AFTER_SIGN_UP, email.trim());
   }
 
   return (

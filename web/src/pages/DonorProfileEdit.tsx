@@ -124,7 +124,7 @@ function EditForm({ profile, etag, stale, kept, onStale }: EditFormProps) {
     try {
       const saved = await updateMyDonorProfile(api, toRequest(profile, values), etag);
       queryClient.setQueryData(['donors', 'me'], saved);
-      navigate('/donor/profile', { state: { saved: true } });
+      void navigate('/donor/profile', { state: { saved: true } });
     } catch (failure) {
       const status = failure instanceof Error ? statusOf(failure) : 0;
       setSaving(false);

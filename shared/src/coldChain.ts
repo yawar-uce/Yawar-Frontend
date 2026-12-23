@@ -66,6 +66,8 @@ export interface FridgeDashboardItem {
   silent: boolean;
   lastReading?: LastReading | null;
   openExcursion?: OpenExcursion | null;
+  /** True for a fridge of a demonstration, whose sensor is the simulator: the screens mark it and its excursions. */
+  demo: boolean;
 }
 
 /** One page of fridges, by label. `page` starts at 0. */
@@ -109,6 +111,8 @@ export interface ExcursionItem {
   exceededAllowedTime: boolean;
   exceededAt?: string | null;
   status: ExcursionStatus;
+  /** True when the fridge is of a demonstration: this excursion is not a real one. */
+  demo: boolean;
 }
 
 /** The excursions that STARTED in [from, to), newest first. */

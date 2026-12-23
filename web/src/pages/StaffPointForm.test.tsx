@@ -493,7 +493,7 @@ describe('creating a point', () => {
       const alert = await screen.findByRole('alert');
 
       expect(alert.textContent).toContain('El punto no cumple una regla de Yawar, así que no se guardó.');
-      expect(alert.textContent).toContain('La fecha final de la jornada ya pasó.');
+      expect(alert.textContent).toContain('Los datos del punto no cumplen las reglas de negocio.');
       expect(document.body.textContent).not.toContain('validTo is before today');
     });
 
@@ -764,7 +764,7 @@ describe('editing a point', () => {
     it('422 invalid-point: shows the detail of the API', async () => {
       await fail(() => problem(PROBLEM_INVALID_POINT, 422));
 
-      expect((await screen.findByRole('alert')).textContent).toContain('La fecha final de la jornada ya pasó.');
+      expect((await screen.findByRole('alert')).textContent).toContain('Los datos del punto no cumplen las reglas de negocio.');
     });
 
     it('428 if-match-required: offers to load the current version, saying that the changes are discarded', async () => {

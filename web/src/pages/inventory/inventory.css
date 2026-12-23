@@ -1,0 +1,309 @@
+/*
+ * Inventory (ms-inventory). Layout only: the frame comes from donor.css, the table, cards, buttons and fields from ../../ui/ui.css,
+ * colours and spacing from the tokens. Mobile first: one column at 320 px; the table of units appears from 60rem.
+ */
+.inv-page,
+.inv-page > :where(h1, p, div, ul, section, form, nav, dl) {
+  max-width: none;
+}
+
+.inv-page .donor-note {
+  max-width: var(--measure);
+}
+
+/* The live region keeps its height so the text appearing in it never moves the page. */
+.inv-status p {
+  margin: 0;
+  min-height: 1.5em;
+}
+
+.inv-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.inv-toolbar .donor-freshness {
+  margin: 0;
+  min-height: 1.5em;
+}
+
+.inv-filters {
+  display: grid;
+  gap: var(--space-3);
+  align-items: end;
+}
+
+@media (min-width: 40rem) {
+  .inv-filters {
+    grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  }
+}
+
+.inv-filters__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.inv-section {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.inv-section > h2 {
+  margin: 0;
+}
+
+.inv-tiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+  margin: 0;
+}
+
+@media (min-width: 40rem) {
+  .inv-tiles {
+    grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  }
+
+  .inv-tiles--types {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.inv-tile {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+
+.inv-tile--warning {
+  border-inline-start: 4px solid var(--warning-fg);
+}
+
+.inv-tile dt {
+  color: var(--text-muted);
+  font-size: var(--step--1);
+}
+
+.inv-tile dd {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--step-3);
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.inv-cards {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+@media (min-width: 40rem) {
+  .inv-cards:not(.inv-cards--list) {
+    grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr));
+  }
+}
+
+.inv-stock-card__total {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--step-2);
+  font-weight: 700;
+}
+
+.inv-lines {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.inv-lines > li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0 var(--space-3);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--border);
+}
+
+.inv-lines__count {
+  font-weight: 650;
+}
+
+.inv-lines__detail {
+  grid-column: 1 / -1;
+  color: var(--text-muted);
+  font-size: var(--step--1);
+}
+
+/* A stock below its minimum: an icon and the words «Stock crítico». The colour only reinforces them. */
+.inv-critical {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--danger-fg);
+  font-size: var(--step--1);
+  font-weight: 650;
+}
+
+.inv-lines .inv-critical {
+  grid-column: 1 / -1;
+}
+
+/* The status: its words inside the colour family of the status. The words are always there. */
+.inv-badge {
+  display: inline-block;
+  padding: 0 var(--space-2);
+  border: 1px solid currentColor;
+  border-radius: var(--radius-md);
+  font-size: var(--step--1);
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.inv-badge--success {
+  color: var(--success-fg);
+  background: var(--success-bg);
+}
+
+.inv-badge--warning {
+  color: var(--warning-fg);
+  background: var(--warning-bg);
+}
+
+.inv-badge--info {
+  color: var(--info-fg);
+  background: var(--info-bg);
+}
+
+.inv-badge--danger {
+  color: var(--danger-fg);
+  background: var(--danger-bg);
+}
+
+.inv-badge--neutral {
+  color: var(--text-muted);
+}
+
+.inv-expiry {
+  display: inline-grid;
+}
+
+.inv-expiry__left {
+  color: var(--text-muted);
+  font-size: var(--step--1);
+}
+
+.inv-expiry--soon .inv-expiry__left,
+.inv-expiry--expired .inv-expiry__left {
+  font-weight: 650;
+}
+
+.inv-expiry--soon .inv-expiry__left {
+  color: var(--warning-fg);
+}
+
+.inv-expiry--expired .inv-expiry__left {
+  color: var(--danger-fg);
+}
+
+/* The history of a unit: one entry per change of state, oldest first. */
+.inv-history {
+  display: grid;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.inv-history > li {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--border);
+}
+
+.inv-history p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.inv-history__change {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  font-weight: 650;
+}
+
+.inv-history__meta {
+  color: var(--text-muted);
+  font-size: var(--step--1);
+}
+
+.inv-pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.inv-pager p {
+  margin: 0;
+}
+
+.inv-form {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.inv-unit-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.inv-unit-head h2 {
+  margin: 0;
+}
+
+/* One rule of the thresholds form: a fieldset, so its legend («Regla 1») names the three fields for a screen reader. */
+.inv-rule {
+  display: grid;
+  gap: var(--space-3);
+  align-items: start;
+  min-width: 0;
+  margin: 0;
+  padding: var(--space-3) 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+
+.inv-rule > legend {
+  padding: 0 var(--space-2) 0 0;
+  font-weight: 600;
+}
+
+@media (min-width: 60rem) {
+  /* Wide enough for «Tipo de sangre (obligatorio)» on one line, so the three fields start at the same height. */
+  .inv-rule {
+    grid-template-columns: minmax(0, 2fr) minmax(15rem, 1fr) minmax(11rem, 1fr) auto;
+  }
+
+  .inv-rule > button {
+    align-self: center;
+  }
+}

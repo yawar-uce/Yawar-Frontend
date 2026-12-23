@@ -1,5 +1,5 @@
 import type Keycloak from 'keycloak-js';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { KEYCLOAK_MESSAGE_TIMEOUT_MS } from './initTimeout';
 import { createKeycloakAuth } from './keycloakAuth';
 import { readReturnTo, saveReturnTo } from './returnTo';
@@ -240,7 +240,7 @@ describe('createKeycloakAuth', () => {
     const keycloak = fakeKeycloak();
 
     await expect(authFor(keycloak).getToken()).resolves.toBe('jwt');
-    expect(keycloak.updateToken).toHaveBeenCalledWith(30);
+    expect(keycloak.updateToken).toHaveBeenCalledWith(60);
   });
 
   it('gives no token without a session or when the refresh fails', async () => {
@@ -263,6 +263,160 @@ describe('createKeycloakAuth', () => {
     keycloak.onAuthLogout?.();
 
     expect(listener).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('token renewal', () => {
+  const NOW = Date.parse('2026-12-18T15:00:00Z');
+  const LIFETIME = 300;
+
+  /** A Keycloak whose token lasts LIFETIME seconds from the last renewal, with the arithmetic of keycloak-js. */
+  function livingKeycloak({ lifetime = LIFETIME, skew = 0 } = {}) {
+    let serial = 1;
+    const seconds = () => Math.ceil(Date.now() / 1000) - skew;
+    const keycloak = {
+      ...fakeKeycloak(),
+      token: 'jwt-1',
+      timeSkew: skew,
+      tokenParsed: { name: 'Ana Torres', iat: seconds(), exp: seconds() + lifetime },
+      isTokenExpired: vi.fn((margin = 0) => keycloak.tokenParsed.exp - seconds() - margin < 0),
+      updateToken: vi.fn(async (margin: number) => {
+        if (margin !== -1 && !keycloak.isTokenExpired(margin)) return false;
+        serial += 1;
+        keycloak.token = `jwt-${serial}`;
+        keycloak.tokenParsed = { ...keycloak.tokenParsed, iat: seconds(), exp: seconds() + lifetime };
+        return true;
+      }),
+      onAuthLogout: undefined as (() => void) | undefined,
+    };
+    return keycloak;
+  }
+  const start = async (keycloak: ReturnType<typeof livingKeycloak>, options = {}) => {
+    const auth = createKeycloakAuth(keycloak as unknown as Keycloak, 'http://app', options);
+    await auth.init();
+    return auth;
+  };
+  const elapse = (seconds: number) => vi.advanceTimersByTimeAsync(seconds * 1000);
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  });
+
+  it('renews by itself 60 s before the token expires, again and again', async () => {
+    const keycloak = livingKeycloak();
+    await start(keycloak);
+
+    await elapse(LIFETIME - 61);
+    expect(keycloak.token).toBe('jwt-1');
+    await elapse(2);
+    expect(keycloak.token).toBe('jwt-2');
+    await elapse(LIFETIME - 60 + 1);
+    expect(keycloak.token).toBe('jwt-3');
+  });
+
+  it('takes the margin from the configuration', async () => {
+    const keycloak = livingKeycloak();
+    const auth = await start(keycloak, { refreshMarginSeconds: 120 });
+
+    await auth.getToken();
+    expect(keycloak.updateToken).toHaveBeenLastCalledWith(120);
+    await elapse(LIFETIME - 120 + 1);
+    expect(keycloak.token).toBe('jwt-2');
+  });
+
+  it('renews on the clock of Keycloak when the one of the device is wrong', async () => {
+    const keycloak = livingKeycloak({ skew: 3600 });
+    await start(keycloak);
+
+    await elapse(LIFETIME - 61);
+    expect(keycloak.token).toBe('jwt-1');
+    await elapse(2);
+    expect(keycloak.token).toBe('jwt-2');
+  });
+
+  it('never uses a margin above half the life of the token, which would renew on every request', async () => {
+    const keycloak = livingKeycloak({ lifetime: 60 });
+    const auth = await start(keycloak);
+
+    await auth.getToken();
+
+    expect(keycloak.updateToken).toHaveBeenLastCalledWith(30);
+    expect(keycloak.token).toBe('jwt-1');
+  });
+
+  it('leaves a hidden page alone: an unattended tab does not keep the session alive, and the next request renews', async () => {
+    const keycloak = livingKeycloak();
+    const auth = await start(keycloak);
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+
+    await elapse(LIFETIME * 3);
+    expect(keycloak.token).toBe('jwt-1');
+
+    await expect(auth.getToken()).resolves.toBe('jwt-2');
+  });
+
+  it('stops when the session ends', async () => {
+    const keycloak = livingKeycloak();
+    await start(keycloak);
+
+    keycloak.authenticated = false;
+    keycloak.onAuthLogout?.();
+    await elapse(LIFETIME * 2);
+
+    expect(keycloak.updateToken).not.toHaveBeenCalled();
+  });
+
+  it('keeps using a token that is still good when the renewal fails, and gives none once it expired', async () => {
+    const keycloak = livingKeycloak();
+    const auth = await start(keycloak);
+    keycloak.updateToken.mockRejectedValue(new Error('network'));
+
+    await elapse(LIFETIME - 30);
+    await expect(auth.getToken()).resolves.toBe('jwt-1');
+    await elapse(31);
+    await expect(auth.getToken()).resolves.toBeUndefined();
+  });
+
+  describe('after the edge refused a token (403, R20 of ADR-051)', () => {
+    it('says the token was good, so the refusal is about the role', async () => {
+      const auth = await start(livingKeycloak());
+
+      await expect(auth.renewToken('jwt-1')).resolves.toEqual({ kind: 'valid' });
+    });
+
+    it('renews a token that expired or is about to', async () => {
+      const keycloak = livingKeycloak();
+      vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+      const auth = await start(keycloak);
+      await elapse(LIFETIME - 10);
+
+      await expect(auth.renewToken('jwt-1')).resolves.toEqual({ kind: 'renewed', token: 'jwt-2' });
+    });
+
+    it('gives the current token when another request already renewed it', async () => {
+      const keycloak = livingKeycloak();
+      const auth = await start(keycloak);
+      await keycloak.updateToken(-1);
+
+      await expect(auth.renewToken('jwt-1')).resolves.toEqual({ kind: 'renewed', token: 'jwt-2' });
+      expect(keycloak.updateToken).toHaveBeenCalledTimes(1);
+    });
+
+    it('says the session ended when the renewal fails or there is no session', async () => {
+      const keycloak = livingKeycloak();
+      const auth = await start(keycloak);
+      keycloak.updateToken.mockRejectedValue(new Error('refresh token expired'));
+      await elapse(LIFETIME);
+      await expect(auth.renewToken('jwt-1')).resolves.toEqual({ kind: 'ended' });
+
+      keycloak.authenticated = false;
+      await expect(auth.renewToken('jwt-1')).resolves.toEqual({ kind: 'ended' });
+    });
   });
 });
 

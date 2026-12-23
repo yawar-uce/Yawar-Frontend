@@ -39,13 +39,13 @@ describe('detailModel', () => {
   });
 
   describe('excursions', () => {
-    const closed: ExcursionItem = { id: 'x1', startedAt: at(200), endedAt: at(170), durationSeconds: 1800, exceededAllowedTime: false, status: 'CLOSED' };
+    const closed: ExcursionItem = { id: 'x1', startedAt: at(200), endedAt: at(170), durationSeconds: 1800, exceededAllowedTime: false, status: 'CLOSED', demo: false };
 
     it('keeps the ones that touch the window, newest first, and counts the open excursion of the fridge once', () => {
       const history: ExcursionItem[] = [
         closed,
-        { id: FRIDGE_RED.openExcursion!.id, startedAt: FRIDGE_RED.openExcursion!.startedAt, durationSeconds: 3000, exceededAllowedTime: false, status: 'OPEN' },
-        { id: 'old', startedAt: at(2000), endedAt: at(1900), durationSeconds: 6000, exceededAllowedTime: false, status: 'CLOSED' },
+        { id: FRIDGE_RED.openExcursion!.id, startedAt: FRIDGE_RED.openExcursion!.startedAt, durationSeconds: 3000, exceededAllowedTime: false, status: 'OPEN', demo: false },
+        { id: 'old', startedAt: at(2000), endedAt: at(1900), durationSeconds: 6000, exceededAllowedTime: false, status: 'CLOSED', demo: false },
       ];
 
       const result = excursionsOf(FRIDGE_RED, history, at(360), COLD_NOW);
