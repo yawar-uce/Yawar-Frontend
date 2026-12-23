@@ -19,7 +19,7 @@ afterEach(() => {
 
 describe('the starting points', () => {
   it('are the home page and the portals, with or without a trailing slash', () => {
-    expect(['/', '/donor', '/donor/', '/staff'].map(isRootPath)).toEqual([true, true, true, true]);
+    expect(['/', '/donor', '/donor/', '/staff', '/staff///', '//'].map(isRootPath)).toEqual(Array(6).fill(true));
     expect(['/donor/appointments', '/donor/profile/edit', '/staff/points', '/signup', '/auth/callback'].map(isRootPath)).toEqual(Array(5).fill(false));
   });
 });
