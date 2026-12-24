@@ -52,7 +52,7 @@ export const ICONS_IN_USE: ReadonlyArray<IconInUse> = [
   { name: 'X', icon: X, usage: 'Cerrar aviso y diálogo' },
   { name: 'CircleAlert', icon: CircleAlert, usage: 'Estado de error' },
   { name: 'Inbox', icon: Inbox, usage: 'Estado vacío' },
-  { name: 'Network', icon: Network, usage: 'Inicio: una red de donación' },
+  { name: 'Network', icon: Network, usage: 'Inicio: una red de donación; paneles de administración y auditoría: registro de eventos' },
   { name: 'CalendarCheck', icon: CalendarCheck, usage: 'Inicio y panel del donante: citas' },
   { name: 'Snowflake', icon: Snowflake, usage: 'Inicio y panel de logística: cadena de frío' },
   { name: 'UserPlus', icon: UserPlus, usage: 'Inicio: crear cuenta' },

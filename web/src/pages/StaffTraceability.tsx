@@ -1,4 +1,5 @@
 import { searchUnits, type UnitSummary } from '@yawar/shared/traceability';
+import { canSeeDonor } from '@yawar/shared/traceabilityAccess';
 import { bloodTypeText, formatUnitDateTime, shortId, unitComponentText } from '@yawar/shared/inventoryView';
 import { useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router';
@@ -6,8 +7,9 @@ import { Button, Card, EmptyState, Select, Table, TextInput, type TableColumn } 
 import { InventoryFrame, ReadError } from './inventory/InventoryFrame';
 import { rangeText } from './inventory/inventoryText';
 import { Pager } from './inventory/Pager';
+import { useRoles } from './inventory/useInventory';
 import { ChainMark, TraceState } from './traceability/TraceBits';
-import { ID_ERROR, idOf, pageOf, SEARCH_BY, TITLE_SEARCH, TRACE_PATH, tracePath, withPage } from './traceability/traceabilityText';
+import { ID_ERROR, idOf, LEDGER_PATH, pageOf, SEARCH_BY, TITLE_SEARCH, TRACE_PATH, tracePath, withPage } from './traceability/traceabilityText';
 import { useTraceRead } from './traceability/useTraceability';
 import { useWideScreen } from './useWideScreen';
 
@@ -37,6 +39,7 @@ export function StaffTraceability() {
   const [draft, setDraft] = useState(start);
   // The address changed by itself (back button, a link): the form follows it.
   if (draft.key !== key) setDraft(start);
+  const readsLedger = canSeeDonor(useRoles());
   const wide = useWideScreen();
   const page = pageOf(params);
   const { data, failure, busy, retry, frame } = useTraceRead(
@@ -63,6 +66,12 @@ export function StaffTraceability() {
       status={frame.loading ? 'Buscando unidades…' : data ? rangeText(data.page, data.size, data.items.length, data.totalItems) : ''}
       {...frame}
     >
+      {readsLedger && (
+        <p>
+          <Link to={LEDGER_PATH}>Ver el registro de eventos</Link>
+        </p>
+      )}
+
       <form className="inv-filters" aria-label="Búsqueda" noValidate onSubmit={apply}>
         <Select label="Buscar por" value={draft.by} onChange={(event) => setDraft({ ...draft, by: event.target.value as typeof draft.by })}>
           {SEARCH_BY.map(({ value, label }) => (
