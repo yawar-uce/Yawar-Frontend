@@ -1,15 +1,15 @@
-import { formatUnitDateTime } from '@yawar/shared/inventoryView';
+import { formatEcuadorDateTime } from '@yawar/shared';
 import { listNotifications, markAllRead, markRead, type Notification } from '@yawar/shared/notifications';
 import { notificationsFailure } from '@yawar/shared/notificationsFailure';
 import { internalLink } from '@yawar/shared/notificationsView';
 import { useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { Button, EmptyState } from '../ui';
-import { InventoryFrame, ReadError } from './inventory/InventoryFrame';
 import { Pager } from './inventory/Pager';
+import { ReadError, WriteError } from './notifications/Failures';
 import { DONOR_INBOX_PATH, linkText, NOTIFICATIONS_QUERY_KEY, shownText, STAFF_INBOX_PATH, TITLE_INBOX } from './notifications/notificationsText';
-import { WriteError } from './notifications/WriteError';
-import { pageOf, withPage } from './traceability/traceabilityText';
+import { PageFrame } from './PageFrame';
+import { pageOf, withPage } from './pageParam';
 import { useAction } from './useAction';
 import { useRead } from './useRead';
 
@@ -31,7 +31,7 @@ function Message({ message, busy, onRead }: MessageProps) {
       </h2>
       {/* Beside the heading, not inside it: the name of the message is its title. */}
       <p className="inv-history__meta">
-        {!readAt && <span className="inv-badge inv-badge--info">Sin leer</span>} <time dateTime={createdAt}>{formatUnitDateTime(createdAt)}</time>
+        {!readAt && <span className="inv-badge inv-badge--info">Sin leer</span>} <time dateTime={createdAt}>{formatEcuadorDateTime(createdAt)}</time>
       </p>
       <p>{body}</p>
       {(link || !readAt) && (
@@ -83,7 +83,7 @@ function Inbox({ path, back }: { path: string; back?: { to: string; label: strin
   };
 
   return (
-    <InventoryFrame
+    <PageFrame
       title={TITLE_INBOX}
       back={back}
       note="Las fechas son hora de Ecuador."
@@ -108,7 +108,7 @@ function Inbox({ path, back }: { path: string; back?: { to: string; label: strin
           <Pager page={data.page} totalPages={data.totalPages} busy={busy} onPage={(next) => setParams(withPage(params, next))} />
         </>
       )}
-    </InventoryFrame>
+    </PageFrame>
   );
 }
 

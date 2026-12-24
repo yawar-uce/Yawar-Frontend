@@ -3,8 +3,10 @@ import type { ApiClient, ApiResponse } from '@yawar/shared';
 import type { InventoryFailure } from '@yawar/shared/inventoryFailure';
 import { useMemo } from 'react';
 import { useApi } from '../api/context';
-import { INVENTORY_STALE_TIME_MS } from './inventory/inventoryText';
 import { READ_RETRY } from './readRetry';
+
+/** How long what was read counts as fresh. */
+const STALE_TIME_MS = 30_000;
 
 /**
  * One read of a service with its failure and what the frame of the screen needs. `root` is the key every query of the service
@@ -25,7 +27,7 @@ export function useRead<Data>(
     queryFn: ({ signal }) => read(api, signal),
     // A new page or search keeps the old answer on screen while it is read.
     placeholderData: paged ? keepPreviousData : undefined,
-    staleTime: INVENTORY_STALE_TIME_MS,
+    staleTime: STALE_TIME_MS,
     ...READ_RETRY,
   });
   const error = query.data ? null : query.error;
