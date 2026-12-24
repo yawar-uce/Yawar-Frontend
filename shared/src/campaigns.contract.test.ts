@@ -176,9 +176,10 @@ describe('the fixtures of the campaigns', () => {
   });
 
   it('mask for the auditor the totals that could point at one person, and only those', () => {
-    const { campaignId: _id, status: _status, updatedAt: _at, ...totals } = CAMPAIGN_RESULTS_MASKED;
-    expect(Object.values(totals).filter(({ masked }) => masked)).toEqual([{ value: null, masked: true }, { value: null, masked: true }]);
-    expect(Object.values(totals).filter(({ masked }) => !masked).every(({ value }) => value === 0 || value! >= 5)).toBe(true);
+    const { recipients, pending, invited, notSent, appointments, donations } = CAMPAIGN_RESULTS_MASKED;
+    const totals = [recipients, pending, invited, notSent, appointments, donations];
+    expect(totals.filter(({ masked }) => masked)).toEqual([{ value: null, masked: true }, { value: null, masked: true }]);
+    expect(totals.filter(({ masked }) => !masked).every(({ value }) => value === 0 || value! >= 5)).toBe(true);
   });
 
   it('are problems of the contract, with the words the service answers', () => {

@@ -65,8 +65,8 @@ describe('the words of a campaign', () => {
 describe('campaignActions', () => {
   const NONE = { edit: false, count: false, launch: false, cancel: false, close: false };
   const allowed = (campaign: Campaign, roles: readonly string[] = ['recruitment']) => {
-    const { launchBlocked: _reason, ...actions } = campaignActions(campaign, roles);
-    return Object.entries(actions).filter(([, may]) => may).map(([action]) => action).join();
+    const actions = campaignActions(campaign, roles);
+    return (['edit', 'count', 'launch', 'cancel', 'close'] as const).filter((action) => actions[action]).join();
   };
 
   it('offers what the status allows', () => {
@@ -198,7 +198,9 @@ describe('campaignsFailure', () => {
   it('keeps the campaign that is already open, to link it', () => {
     expect(failed(PROBLEMS.alreadyOpen).campaignId).toBe(CAMPAIGN_READY.id);
     expect(failed(PROBLEMS.notFound).campaignId).toBeUndefined();
-    expect(failed({ ...PROBLEMS.alreadyOpen, campaignId: 7 }).campaignId).toBeUndefined();
+    // A member of another type (a newer or a broken service) is not taken.
+    const odd = { ...PROBLEMS.alreadyOpen, campaignId: 7 };
+    expect(failed(odd).campaignId).toBeUndefined();
   });
 
   it('names the fields the service refused', () => {

@@ -8,7 +8,7 @@ import { POINT_FIXED, POINT_SECOND_PAGE } from './appointmentsFixtures';
  */
 export const CAMPAIGNS_NOW = '2026-12-24T15:00:00Z';
 
-export type CampaignProblem = ProblemDetail & { campaignId?: string; from?: string; to?: string };
+export type CampaignProblem = ProblemDetail & { type: string; status: number; campaignId?: string; from?: string; to?: string };
 
 /** A point ms-appointments no longer lists. */
 export const POINT_GONE_ID = '3f1b6a52-8c1e-4d6f-9a57-0b6f6c1d2eff';
