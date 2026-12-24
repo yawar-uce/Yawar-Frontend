@@ -135,7 +135,10 @@ describe('Unsubscribe: the link of a campaign invitation', () => {
     expect(waiting.disabled).toBe(true);
     expect(screen.queryByText(DONE)).toBeNull();
     limited = false;
-    await act(() => vi.advanceTimersByTimeAsync(31_000));
+    // The countdown is one timer per second, each started after the screen shows the second before.
+    for (let second = 0; second < 29; second += 1) await act(() => vi.advanceTimersByTimeAsync(1000));
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Podrás intentarlo en 1 s' }).disabled).toBe(true);
+    await act(() => vi.advanceTimersByTimeAsync(1000));
 
     press();
 
