@@ -44,6 +44,8 @@ const RESERVATION_TEXT: Readonly<Record<string, string>> = {
 const lookup = (table: Readonly<Record<string, string>>, key: string): string | undefined => (Object.hasOwn(table, key) ? table[key] : undefined);
 
 /** What happened, in words; a type this client does not know (a newer service) is shown as it came. */
+export const EVENT_TYPES: readonly string[] = [];
+
 export const eventTypeText = (type: string): string => lookup(EVENT_TEXT, type) ?? type;
 
 export const missingLinkText = (link: MissingLink): string => lookup(LINK_TEXT, link) ?? `Falta un dato (${link})`;

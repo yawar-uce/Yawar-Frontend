@@ -3,7 +3,7 @@ import { ApiError } from './api';
 import { inventoryFailureText } from './inventoryFailure';
 import { MISSING_LINKS, RESERVATION_STATUSES, type MissingLink } from './traceability';
 import { traceabilityFailure } from './traceabilityFailure';
-import { eventTypeText, exportRangeError, missingLinkText, reservationStatusText, timelineOf } from './traceabilityView';
+import { EVENT_TYPES, eventTypeText, exportRangeError, missingLinkText, reservationStatusText, timelineOf } from './traceabilityView';
 import { CHAIN_DELIVERED, CHAIN_INCOMPLETE, TRACEABILITY_PROBLEMS } from './testing/traceabilityFixtures';
 
 /** The timeline as one line an entry: a missing link between brackets. */
@@ -74,6 +74,15 @@ describe('words', () => {
   it('shows a type of event this client does not know as it came', () => {
     expect(eventTypeText('inventory.unit.irradiated')).toBe('inventory.unit.irradiated');
     expect(eventTypeText('toString')).toBe('toString');
+  });
+
+  it('has different words for every event the services publish today', () => {
+    const domains = new Set(EVENT_TYPES.map((type) => type.split('.')[0]));
+    expect([...domains].sort()).toEqual(['appointments', 'coldchain', 'distribution', 'donors', 'inventory', 'notifications']);
+    const words = EVENT_TYPES.map(eventTypeText);
+    expect(new Set(words).size).toBe(words.length);
+    for (const text of words) expect(text).toMatch(/^[A-ZÁÉÍÓÚ][a-záéíóúñ ]+$/);
+    expect(eventTypeText('donors.consent.revoked')).toBe('Consentimiento retirado');
   });
 
   it('has words for every link and every status of a reservation, and shows an unknown one as it came', () => {
