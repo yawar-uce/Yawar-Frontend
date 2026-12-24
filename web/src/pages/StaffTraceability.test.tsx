@@ -163,4 +163,13 @@ describe('StaffTraceability', () => {
     for (const name of ['Ingresar de nuevo', 'Reintentar']) expect(screen.queryByRole('button', { name }) !== null, name).toBe(name === button);
     if (status === 429) expect(screen.getByText('Podrás reintentar en 42 s.')).toBeDefined();
   });
+
+  it('links the ledger for those who may read it only', async () => {
+    for (const [role, linked] of [['logistics', false], ['auditor', true], ['administrator', true]] as const) {
+      open(undefined, { roles: [role] });
+      await screen.findByText('Mostrando 1–3 de 3 unidades');
+      expect(screen.queryByRole('link', { name: 'Ver el registro de eventos' }) !== null, role).toBe(linked);
+      cleanup();
+    }
+  });
 });
