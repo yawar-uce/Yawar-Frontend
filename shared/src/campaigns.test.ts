@@ -40,7 +40,7 @@ describe('listCampaigns', () => {
   it('asks for the first page of 20 without filters', async () => {
     const { api, calls } = clientOf(page);
 
-    expect((await listCampaigns(api)).data.items).toEqual([]);
+    expect((await listCampaigns(api)).data).toEqual(page);
     expect(calls()).toEqual(['GET ?page=0&size=20']);
   });
 
@@ -82,7 +82,7 @@ describe('the reads of one campaign', () => {
   it('reads the templates', async () => {
     const { api, calls } = clientOf({ items: [{ id: 'URGENT_NEED' }] });
 
-    expect((await listTemplates(api)).data.items).toEqual([{ id: 'URGENT_NEED' }]);
+    expect((await listTemplates(api)).data).toEqual({ items: [{ id: 'URGENT_NEED' }] });
     expect(calls()).toEqual(['GET /templates']);
   });
 
@@ -113,7 +113,7 @@ describe('createCampaign', () => {
 
     await createCampaign(api, { bloodType: 'A_POS', templateId: 'URGENT_NEED' }, KEY);
 
-    expect(sent[0].body).toEqual({ bloodType: 'A_POS', pointId: null, templateId: 'URGENT_NEED' });
+    expect(sent.map(({ body }) => body)).toEqual([{ bloodType: 'A_POS', pointId: null, templateId: 'URGENT_NEED' }]);
   });
 
   it('never sends a member that is not of the contract, whatever the caller holds', async () => {
@@ -121,7 +121,7 @@ describe('createCampaign', () => {
 
     await createCampaign(api, { bloodType: 'A_POS', templateId: 'URGENT_NEED', message: 'texto libre', donorId: 'x' } as never, KEY);
 
-    expect(Object.keys(sent[0].body as object)).toEqual(['bloodType', 'pointId', 'templateId']);
+    expect(sent.map(({ body }) => Object.keys(body as object))).toEqual([['bloodType', 'pointId', 'templateId']]);
   });
 
   it.each(['', 'short', 'with spaces in it'])('refuses the key «%s» before anything leaves the device', (key) => {
@@ -161,7 +161,7 @@ describe('the writes of one campaign', () => {
 
     await launchCampaign(api, { data: { ...CAMPAIGN, version: 7 } });
 
-    expect(sent[0].ifMatch).toBe('"7"');
+    expect(sent.map(({ ifMatch }) => ifMatch)).toEqual(['"7"']);
   });
 
   it('asks for the count again without If-Match: the contract has none there', async () => {

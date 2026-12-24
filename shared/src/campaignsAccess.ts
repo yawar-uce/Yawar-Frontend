@@ -10,3 +10,6 @@ export const CAMPAIGN_READ_ROLES: readonly Role[] = ['recruitment', 'administrat
 
 /** Create, change, count again, launch, cancel and close. */
 export const CAMPAIGN_WRITE_ROLES: readonly Role[] = ['recruitment', 'administrator'];
+
+/** May create, change, launch, cancel and close: a caller with several roles gets the widest of them. */
+export const canManageCampaigns = (_roles: readonly string[]): boolean => false;

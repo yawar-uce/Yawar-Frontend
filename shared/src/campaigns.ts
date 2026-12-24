@@ -1,3 +1,6 @@
+import type { ApiClient, ApiResponse } from './api';
+import type { Page } from './traceability';
+
 /**
  * The campaigns (ms-campaigns): a shortage of one blood type becomes invitations to the donors who can help. Typed exactly as
  * contracts/ms-campaigns.openapi.yaml says (campaigns.contract.test.ts keeps both equal). No answer holds a donor: only totals.
@@ -103,3 +106,57 @@ export const CAMPAIGN_DAYS_DEFAULT = 14;
 export const CAMPAIGN_PAGE_SIZE = 20;
 export const CAMPAIGN_PAGE_SIZE_MAX = 50;
 export const CAMPAIGN_PAGE_MAX = 10_000;
+
+export interface CampaignFilters {
+  status?: CampaignStatus;
+  bloodType?: CampaignBloodType;
+  /** Only the campaigns of this point; the ones for every point are not included. */
+  pointId?: string;
+  page?: number;
+  size?: number;
+}
+
+/** A campaign as it was read: its ETag goes in If-Match. */
+export type CampaignRead = Pick<ApiResponse<Campaign>, 'data'> & { etag?: string };
+
+const nothing = <Data>(): Promise<ApiResponse<Data>> => Promise.resolve({ status: 0, data: undefined as Data });
+
+export function listCampaigns(_api: ApiClient, _filters: CampaignFilters = {}, _signal?: AbortSignal): Promise<ApiResponse<Page<Campaign>>> {
+  return nothing();
+}
+
+export function getCampaign(_api: ApiClient, _id: string, _signal?: AbortSignal): Promise<ApiResponse<Campaign>> {
+  return nothing();
+}
+
+export function listTemplates(_api: ApiClient, _signal?: AbortSignal): Promise<ApiResponse<{ items: Template[] }>> {
+  return nothing();
+}
+
+export function getCampaignResults(_api: ApiClient, _id: string, _signal?: AbortSignal): Promise<ApiResponse<CampaignResults>> {
+  return nothing();
+}
+
+export function createCampaign(_api: ApiClient, _draft: CampaignDraft, _key: string): Promise<ApiResponse<Campaign>> {
+  return nothing();
+}
+
+export function updateCampaign(_api: ApiClient, _draft: CampaignDraft, _read: CampaignRead): Promise<ApiResponse<Campaign>> {
+  return nothing();
+}
+
+export function countAudience(_api: ApiClient, _id: string): Promise<ApiResponse<Campaign>> {
+  return nothing();
+}
+
+export function launchCampaign(_api: ApiClient, _read: CampaignRead): Promise<ApiResponse<Campaign>> {
+  return nothing();
+}
+
+export function cancelCampaign(_api: ApiClient, _read: CampaignRead): Promise<ApiResponse<Campaign>> {
+  return nothing();
+}
+
+export function closeCampaign(_api: ApiClient, _read: CampaignRead): Promise<ApiResponse<Campaign>> {
+  return nothing();
+}
