@@ -38,9 +38,14 @@ test('a donor reads the messages on the phone', async ({ page }) => {
 
 test('a donor connects Telegram from the link on the phone, without a QR', async ({ page }) => {
   await signIn(page, '/donor/notifications/settings', ['donor']);
+  // The QR and its encoder are a chunk of their own: a phone never downloads it. Its image alone would arrive after the check.
+  const chunks: string[] = [];
+  page.on('request', (request) => void (/\/Qr-[^/]*\.js$/.test(request.url()) && chunks.push(request.url())));
   await page.getByRole('button', { name: 'Vincular Telegram' }).tap();
 
   await expect(page.getByRole('link', { name: 'Abrir Telegram' })).toBeVisible();
+  await page.waitForTimeout(500);
+  expect(chunks).toEqual([]);
   await expect(page.getByRole('img', { name: /^Código QR/ })).toHaveCount(0);
   expect(await fits(page)).toBe(true);
 });

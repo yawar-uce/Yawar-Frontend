@@ -53,6 +53,27 @@ describe('targetVariables', () => {
       expect(() => targetVariables({ PUBLIC_URL, EDGE_API_URL: url, YAWAR_ENV: 'qa' })).toThrow('EDGE_API_URL');
     });
 
+    describe('the WebSocket, which the edge cannot carry', () => {
+      const WS_URL = 'wss://yawar.example.test';
+
+      it('has its own host when WS_URL gives one, with the edge on or off', () => {
+        expect(targetVariables({ PUBLIC_URL, EDGE_API_URL, WS_URL, YAWAR_ENV: 'qa' })).toMatchObject({ VITE_API_URL: EDGE_API_URL, VITE_WS_URL: WS_URL });
+        expect(targetVariables({ PUBLIC_URL, WS_URL, YAWAR_ENV: 'qa' })).toMatchObject({ VITE_API_URL: PUBLIC_URL, VITE_WS_URL: WS_URL });
+      });
+
+      it.each([undefined, ''])('is not in the build without it (%j): the app takes the host of the API', (value) => {
+        expect(targetVariables({ PUBLIC_URL, EDGE_API_URL, WS_URL: value, YAWAR_ENV: 'qa' })).not.toHaveProperty('VITE_WS_URL');
+      });
+
+      it.each(['ws://yawar.example.test', PUBLIC_URL, `${WS_URL}/`, `${WS_URL}/ws`, 'wss://user@yawar.example.test', `${WS_URL}\nVITE_API_URL=x`])('refuses the address %j', (value) => {
+        expect(() => targetVariables({ PUBLIC_URL, WS_URL: value, YAWAR_ENV: 'qa' })).toThrow('WS_URL');
+      });
+
+      it('is refused without the public host', () => {
+        expect(() => targetVariables({ WS_URL })).toThrow('PUBLIC_URL');
+      });
+    });
+
     it('refuses an edge without the public host: the build would sign in against localhost', () => {
       expect(() => targetVariables({ EDGE_API_URL })).toThrow('PUBLIC_URL');
     });
@@ -63,16 +84,20 @@ describe('how the builds receive the target', () => {
   const read = (file) => readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
 
   it('is part of the cache key of the builds, so a change of edge never serves an old bundle', () => {
-    expect(JSON.parse(read('turbo.json')).tasks.build.env).toEqual(expect.arrayContaining(['PUBLIC_URL', 'EDGE_API_URL', 'YAWAR_ENV']));
+    expect(JSON.parse(read('turbo.json')).tasks.build.env).toEqual(expect.arrayContaining(['PUBLIC_URL', 'EDGE_API_URL', 'WS_URL', 'YAWAR_ENV']));
   });
 
   it.each([
-    ['qa', '.github/workflows/qa.yml', 'vars.EDGE_API_URL'],
-    ['production', '.github/workflows/release.yml', 'vars.PRODUCTION_EDGE_API_URL'],
-  ])('comes from a variable in the pipeline of %s, for both apps', (_name, workflow, variable) => {
+    ['qa', '.github/workflows/qa.yml', 'vars.EDGE_API_URL', 'vars.WS_URL'],
+    ['production', '.github/workflows/release.yml', 'vars.PRODUCTION_EDGE_API_URL', 'vars.PRODUCTION_WS_URL'],
+  ])('comes from a variable in the pipeline of %s, for both apps', (_name, workflow, variable, socket) => {
     const text = read(workflow);
     expect(text).toContain(variable);
+    expect(text).toContain(`WS_URL: \${{ ${socket} }}`);
     expect(text.match(/EDGE_API_URL: \$\{\{ needs\.[\w-]+\.outputs\.edge_api_url \}\}/g)).toHaveLength(2);
+    expect(text.match(/WS_URL: \$\{\{ needs\.[\w-]+\.outputs\.ws_url \}\}/g)).toHaveLength(2);
+    // The job that reads the variables hands it on.
+    expect(text).toContain('echo "ws_url=$WS_URL"');
   });
 });
 

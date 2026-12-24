@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { ApiError, createApiClient } from './api';
+import { ApiError, createApiClient, type ApiClient } from './api';
 import { exportEvents, getUnitChain, listEvents, searchUnits, verifyLedger } from './traceability';
 import { canSeeDonor, LEDGER_ROLES, TRACE_ROLES } from './traceabilityAccess';
 import { CHAIN_DELIVERED, INTEGRITY_BROKEN, INTEGRITY_PARTIAL, INTEGRITY_VALID, tracePageOf } from './testing/traceabilityFixtures';
@@ -85,6 +85,13 @@ describe('verifyLedger', () => {
     expect(urls).toHaveLength(2);
   });
 
+  it('stops there even when the service says that rows are left', async () => {
+    const { api, urls } = clientOf({ ...INTEGRITY_BROKEN, finished: false, nextPosition: 201 });
+
+    expect(await verifyLedger(api)).toMatchObject({ valid: false, firstBrokenPosition: 132 });
+    expect(urls).toHaveLength(1);
+  });
+
   it.each([null, 1])('does not loop for ever when the service does not move on (nextPosition %s): the check stays unfinished', async (nextPosition) => {
     const { api, urls } = clientOf({ ...INTEGRITY_PARTIAL, nextPosition });
 
@@ -96,6 +103,25 @@ describe('verifyLedger', () => {
     const { api } = clientOf(INTEGRITY_PARTIAL, new Response(null, { status: 503 }));
 
     await expect(verifyLedger(api)).rejects.toThrow(ApiError);
+  });
+});
+
+describe('a read that nobody waits for any more', () => {
+  it.each([
+    ['searchUnits', (api: ApiClient, signal: AbortSignal) => searchUnits(api, {}, signal)],
+    ['getUnitChain', (api: ApiClient, signal: AbortSignal) => getUnitChain(api, 'u-1', signal)],
+    ['listEvents', (api: ApiClient, signal: AbortSignal) => listEvents(api, {}, signal)],
+  ])('%s is cancelled with its signal', async (_name, read) => {
+    let sent: AbortSignal | null | undefined;
+    const fetch = (_input: RequestInfo | URL, init?: RequestInit) => new Promise<Response>(() => void (sent = init?.signal));
+    const abort = new AbortController();
+    void read(createApiClient({ baseUrl: 'http://gateway', getToken: async () => 'jwt', fetch }), abort.signal);
+    await vi.waitFor(() => expect(sent).toBeDefined());
+    expect(sent!.aborted).toBe(false);
+
+    abort.abort();
+
+    expect(sent!.aborted).toBe(true);
   });
 });
 

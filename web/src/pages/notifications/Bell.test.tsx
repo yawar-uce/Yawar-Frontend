@@ -13,6 +13,13 @@ import { NOTIFICATIONS_QUERY_KEY } from './notificationsText';
 /** The connection has its own tests (notificationsSocket.test.ts): here the test plays it. */
 const live = vi.hoisted(() => ({ connect: vi.fn(), stop: vi.fn() }));
 vi.mock('@yawar/shared/notificationsSocket', () => ({ connectNotifications: live.connect }));
+const address = vi.hoisted(() => ({ wsUrl: undefined as string | undefined }));
+vi.mock('../../config', async (original) => ({
+  ...(await original<typeof import('../../config')>()),
+  get wsUrl() {
+    return address.wsUrl;
+  },
+}));
 const socket = () => live.connect.mock.calls.at(-1)![0] as NotificationsSocketOptions;
 beforeEach(() => void live.connect.mockReset().mockReturnValue(live.stop));
 
@@ -24,6 +31,8 @@ const bell = () => screen.findByRole('link', { name: /^Notificaciones/ });
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
+  address.wsUrl = undefined;
   live.stop.mockReset();
   focusManager.setFocused(undefined);
 });
@@ -87,6 +96,32 @@ describe('Bell', () => {
     expect((await bell()).textContent).toBe('3');
   });
 
+  it('asks once more when nobody answered', async () => {
+    let lost = true;
+    const { log } = open({ intercept: () => (lost ? ((lost = false), Promise.reject(new TypeError('Failed to fetch'))) : undefined) });
+
+    expect((await bell()).textContent).toBe('3');
+    expect(log()).toHaveLength(2);
+  });
+
+  it('reads again when the window gets the focus only if the count is older than half a minute', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const { log } = open();
+    await bell();
+    const comeBack = () =>
+      act(async () => {
+        focusManager.setFocused(false);
+        focusManager.setFocused(true);
+      });
+
+    vi.setSystemTime(Date.now() + 29_000);
+    await comeBack();
+    expect(log()).toHaveLength(1);
+    vi.setSystemTime(Date.now() + 2_000);
+    await comeBack();
+    await waitFor(() => expect(log()).toHaveLength(2));
+  });
+
   it('comes back when the service answers again and the window gets the focus, without polling', async () => {
     let down = true;
     const { log } = open({ intercept: () => (down ? gateway(403) : undefined) });
@@ -112,6 +147,15 @@ describe('Bell in real time', () => {
 
     expect(live.connect).toHaveBeenCalledTimes(1);
     expect(socket().apiUrl).toBe('http://localhost:8000');
+    expect(socket().wsUrl).toBeUndefined();
+  });
+
+  it('connects to the host of the environment for the WebSocket when it has one', async () => {
+    address.wsUrl = 'wss://yawar.example.test';
+    open();
+    await bell();
+
+    expect(socket().wsUrl).toBe('wss://yawar.example.test');
   });
 
   it('does not connect when the service does not answer', async () => {

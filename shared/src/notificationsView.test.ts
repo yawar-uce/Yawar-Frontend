@@ -74,6 +74,11 @@ describe('notificationsFailure', () => {
     expect(canRepeat(failed(PROBLEMS.notReachable))).toBe(false);
   });
 
+  it('lets who asked too often repeat after the wait, and not who has no permission', () => {
+    expect(canRepeat(failed({ status: 429 }, 42))).toBe(true);
+    expect(canRepeat(failed({ status: 403 }))).toBe(false);
+  });
+
   it('says that the old settings were read again', () => {
     const failure = failed(PROBLEMS.stale);
     expect(failure.kind).toBe('stale');

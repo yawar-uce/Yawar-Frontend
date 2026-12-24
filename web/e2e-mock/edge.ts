@@ -2,6 +2,8 @@ import type { BrowserContext, Page, Route } from '@playwright/test';
 import { connectPolicy } from '../../scripts/connectPolicy.mjs';
 import { API_CALLS, type Backend } from './mockBackend';
 
+/** The load balancer of that environment, which keeps `/ws`: an execute-api address cannot carry a WebSocket (ADR-051). */
+export const BALANCER_WS_URL = 'wss://yawar.example.test';
 /** The execute-api address of an environment whose edge is on (`terraform output edge_api_url` of the backend). */
 export const EDGE_URL = 'https://abcdef1234.execute-api.us-east-1.amazonaws.com';
 const KEYCLOAK_URL = 'http://localhost:8080';
@@ -28,6 +30,8 @@ export interface Edge {
   expireTokens(onRefusal?: () => void): void;
   /** Every request answers this from now on, whatever its token; null goes back to normal. */
   refuseAll(status: 403 | 429 | null): void;
+  /** The addresses the app opened a WebSocket to. */
+  sockets: string[];
   /** What the Content-Security-Policy of the page blocked. */
   blocked: string[];
   /** Whether the page came with its own policy (the desktop and Android builds carry it in a meta element). */
@@ -39,10 +43,11 @@ export interface Edge {
  * services, whose routes it falls back to. It points the app at `apiUrl` the way the web container does (/config.js) and gives
  * the page the Content-Security-Policy of that environment, so a call to any other host fails like in production.
  */
-export async function edge(target: Page | BrowserContext, backend: Backend, { origin, apiUrl = EDGE_URL }: { origin: string; apiUrl?: string }): Promise<Edge> {
+export async function edge(target: Page | BrowserContext, backend: Backend, { origin, apiUrl = EDGE_URL, wsUrl }: { origin: string; apiUrl?: string; wsUrl?: string }): Promise<Edge> {
   const calls: EdgeCall[] = [];
   const blocked: string[] = [];
-  const policy = connectPolicy({ apiUrl, keycloakUrl: KEYCLOAK_URL });
+  const sockets: string[] = [];
+  const policy = connectPolicy({ apiUrl, wsUrl, keycloakUrl: KEYCLOAK_URL });
   let expired = new Set<string>();
   let refusing: 403 | 429 | null = null;
   let whenRefused: (() => void) | undefined;
@@ -57,10 +62,10 @@ export async function edge(target: Page | BrowserContext, backend: Backend, { or
   });
 
   await target.route(`${origin}/config.js`, (route) => {
-    // The Electron window opens at the home page before this is set: what that page called is not a call of this environment.
-    if (!pointed) calls.length = 0;
+    // The Electron window opens at the home page before this is set: what that page called, or opened, is not of this environment.
+    if (!pointed) calls.length = sockets.length = 0;
     pointed = true;
-    return route.fulfill({ contentType: 'text/javascript', body: `window.__YAWAR_CONFIG__ = ${JSON.stringify({ apiUrl })};` });
+    return route.fulfill({ contentType: 'text/javascript', body: `window.__YAWAR_CONFIG__ = ${JSON.stringify({ apiUrl, wsUrl })};` });
   });
   await target.route(
     (url) => url.origin === origin,
@@ -75,6 +80,7 @@ export async function edge(target: Page | BrowserContext, backend: Backend, { or
     },
   );
 
+  await target.routeWebSocket(/^wss?:\/\/[^/]+\/ws$/, (socket) => void sockets.push(socket.url()));
   await target.route(API_CALLS, async (route: Route) => {
     const request = route.request();
     const url = new URL(request.url());
@@ -92,6 +98,7 @@ export async function edge(target: Page | BrowserContext, backend: Backend, { or
 
   return {
     calls,
+    sockets,
     blocked,
     bakedPolicy: () => baked,
     expireTokens(onRefusal) {

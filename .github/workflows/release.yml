@@ -40,6 +40,7 @@ jobs:
       version: ${{ steps.version.outputs.version }}
       public_url: ${{ steps.version.outputs.public_url }}
       edge_api_url: ${{ steps.version.outputs.edge_api_url }}
+      ws_url: ${{ steps.version.outputs.ws_url }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
         with:
@@ -53,6 +54,8 @@ jobs:
           PUBLIC_URL: ${{ vars.PRODUCTION_PUBLIC_URL }}
           # Only while the edge of production is on; empty, the apps call the API at PUBLIC_URL (YAW-292).
           EDGE_API_URL: ${{ vars.PRODUCTION_EDGE_API_URL }}
+          # The host of /ws, which the edge cannot carry (YAW-378); empty, it is the host of the API.
+          WS_URL: ${{ vars.PRODUCTION_WS_URL }}
           GH_TOKEN: ${{ github.token }}
         run: |
           git fetch -q origin production
@@ -65,7 +68,7 @@ jobs:
             echo "::error::Set the repository variable PRODUCTION_PUBLIC_URL (https://<host> of production)."
             exit 1
           fi
-          { echo "version=$version"; echo "public_url=$PUBLIC_URL"; echo "edge_api_url=$EDGE_API_URL"; } >> "$GITHUB_OUTPUT"
+          { echo "version=$version"; echo "public_url=$PUBLIC_URL"; echo "edge_api_url=$EDGE_API_URL"; echo "ws_url=$WS_URL"; } >> "$GITHUB_OUTPUT"
 
   desktop:
     needs: version
@@ -75,6 +78,7 @@ jobs:
     env:
       PUBLIC_URL: ${{ needs.version.outputs.public_url }}
       EDGE_API_URL: ${{ needs.version.outputs.edge_api_url }}
+      WS_URL: ${{ needs.version.outputs.ws_url }}
       YAWAR_ENV: production
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
@@ -110,6 +114,7 @@ jobs:
     env:
       PUBLIC_URL: ${{ needs.version.outputs.public_url }}
       EDGE_API_URL: ${{ needs.version.outputs.edge_api_url }}
+      WS_URL: ${{ needs.version.outputs.ws_url }}
       YAWAR_ENV: production
       VERSION: ${{ needs.version.outputs.version }}
     steps:

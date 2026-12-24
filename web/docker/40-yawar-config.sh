@@ -31,8 +31,21 @@ origin() {
 }
 api_origin=$(origin API_URL "$API_URL")
 keycloak_origin=$(origin KEYCLOAK_URL "$KEYCLOAK_URL")
-# The API is also a WebSocket (/ws, the messages in real time): ws or wss of the same host, and of no other.
-connect="'self' $api_origin ws${api_origin#http}"
+
+# Optional: the host of the WebSocket (/ws, the messages in real time) where it is not the one of the API. An API behind Amazon API
+# Gateway cannot carry it, so it stays on the load balancer (ADR-051 of the backend). The app adds /ws by itself.
+WS_URL=${WS_URL:-}
+case $WS_URL in
+  *[!A-Za-z0-9:/._-]*) socket_origin= ;;
+  '') socket_origin=ws${api_origin#http} ;;
+  *) socket_origin=$(printf '%s\n' "$WS_URL" | sed -nE '/^wss?:\/\/[A-Za-z0-9._-]+(:[0-9]+)?$/p') ;;
+esac
+if [ -z "$socket_origin" ]; then
+  echo "yawar: the environment variable WS_URL must be ws(s)://<host>[:port], without a path" >&2
+  exit 1
+fi
+# The WebSocket may go to that host and to no other.
+connect="'self' $api_origin $socket_origin"
 [ "$keycloak_origin" = "$api_origin" ] || connect="$connect $keycloak_origin"
 
 # Optional: `off` hides the Google sign-in where the realm has no Google identity provider. On by default.
@@ -58,6 +71,7 @@ mkdir -p /tmp/yawar
 cat >/tmp/yawar/config.js <<CONFIG
 window.__YAWAR_CONFIG__ = {
   "apiUrl": "$API_URL",
+  "wsUrl": "$WS_URL",
   "keycloakUrl": "$KEYCLOAK_URL",
   "realm": "$REALM",
   "clientId": "$CLIENT_ID",

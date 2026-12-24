@@ -69,6 +69,25 @@ describe('config', () => {
     expect((await load({ refreshMarginSeconds: value })).refreshMarginSeconds).toBe(60);
   });
 
+  describe('the address of the WebSocket', () => {
+    it('is empty unless /config.js or the build gives one: then it is on the host of the API', async () => {
+      expect((await load({})).wsUrl).toBeUndefined();
+      expect((await load({ wsUrl: '' })).wsUrl).toBeUndefined();
+    });
+
+    it('comes from /config.js, else from the build', async () => {
+      vi.stubEnv('VITE_WS_URL', 'ws://localhost:8086');
+      expect((await load({})).wsUrl).toBe('ws://localhost:8086');
+      expect((await load({ wsUrl: 'wss://yawar.example.test' })).wsUrl).toBe('wss://yawar.example.test');
+    });
+
+    it.each(['https://yawar.example.test', 'wss://yawar.example.test/', 'wss://yawar.example.test/ws', 'wss://user@yawar.example.test', 'yawar.example.test'])('ignores %j', async (value) => {
+      vi.stubEnv('VITE_WS_URL', value);
+      expect((await load({})).wsUrl).toBeUndefined();
+      expect((await load({ wsUrl: value })).wsUrl).toBeUndefined();
+    });
+  });
+
   it('falls back to the local defaults', async () => {
     viteEnv('', '', '', '');
 

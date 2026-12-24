@@ -16,10 +16,10 @@ const outDir = path.join(mobile, 'dist', 'web');
 process.env.VITE_KEYCLOAK_CLIENT_ID = 'yawar-mobile';
 // Android does not let the app answer the redirect into the silent single sign-on frame.
 process.env.VITE_SILENT_SSO = 'off';
-Object.assign(process.env, targetVariables(process.env)); // PUBLIC_URL, EDGE_API_URL, YAWAR_ENV
+Object.assign(process.env, targetVariables(process.env)); // PUBLIC_URL, EDGE_API_URL, WS_URL, YAWAR_ENV
 
-const { VITE_API_URL: apiUrl, VITE_KEYCLOAK_URL: keycloakUrl } = loadEnv('production', web, 'VITE_');
-await build({ root: web, plugins: [connectPolicyPlugin({ apiUrl, keycloakUrl })], build: { outDir, emptyOutDir: true } });
+const { VITE_API_URL: apiUrl, VITE_WS_URL: wsUrl, VITE_KEYCLOAK_URL: keycloakUrl } = loadEnv('production', web, 'VITE_');
+await build({ root: web, plugins: [connectPolicyPlugin({ apiUrl, wsUrl, keycloakUrl })], build: { outDir, emptyOutDir: true } });
 await copyFile(path.join(mobile, 'static', 'error.html'), path.join(outDir, 'error.html'));
 // The shell of the app (mobile/shell: theme of the system bars, ...) next to the web app, which does not import it.
 await installShell({ shell: path.join(mobile, 'shell'), outDir });

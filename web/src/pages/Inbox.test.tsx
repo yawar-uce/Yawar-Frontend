@@ -41,6 +41,8 @@ describe('the inbox of the donor', () => {
     expect(item(booked).getByText(booked.body)).toBeDefined();
     expect(item(booked).getByText('Sin leer')).toBeDefined();
     expect(item(reminder).queryByText('Sin leer')).toBeNull();
+    expect(item(booked).getByRole('button', { name: `Marcar como leído: ${booked.title}` })).toBeDefined();
+    expect(item(reminder).queryByRole('button')).toBeNull();
     expect(item(booked).getByText(/23 de diciembre de 2026/)).toBeDefined();
     expect(screen.getByRole('link', { name: 'Volver al portal del donante' }).getAttribute('href')).toBe('/donor');
   });

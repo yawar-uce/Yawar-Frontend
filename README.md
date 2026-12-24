@@ -101,7 +101,7 @@ Every `ci` run builds both apps; download them from the run page (Actions → ci
 
 | Run | Artifacts | The apps talk to |
 |---|---|---|
-| push to `qa` | `yawar-windows-qa`, `yawar-android-qa` | the addresses in the variables `PUBLIC_URL` and, while the edge is on, `EDGE_API_URL` of the environment `qa` |
+| push to `qa` | `yawar-windows-qa`, `yawar-android-qa` | the addresses in the variables `PUBLIC_URL` and, while the edge is on, `EDGE_API_URL` and `WS_URL` of the environment `qa` |
 | pull request, push to `dev` | `yawar-windows-local`, `yawar-android-local` | the local stack (`localhost`) |
 
 Set the variable once, and again if the qa address changes (then re-run the workflow):
@@ -109,7 +109,7 @@ Set the variable once, and again if the qa address changes (then re-run the work
 gh variable set PUBLIC_URL --env qa --body https://<host>   # no path, no trailing slash
 ```
 The address is built into the apps. To build them for an environment on your machine, set `PUBLIC_URL` and
-`YAWAR_ENV` (`qa` or `production`), and `EDGE_API_URL` while its edge is on, before the build command of each app. There is no production job: using that
+`YAWAR_ENV` (`qa` or `production`), and `EDGE_API_URL` and `WS_URL` while its edge is on, before the build command of each app. There is no production job: using that
 environment asks for an approval.
 
 In qa, creating an account sends the verification email to the Mailpit of the cluster, not to a real inbox.
@@ -119,19 +119,25 @@ The API of an environment is at one of two addresses (ADR-051 of Yawar-Backend).
 
 | Edge | API | Web container | Windows and Android build |
 |---|---|---|---|
-| on | `https://<id>.execute-api.<region>.amazonaws.com` (Terraform output `edge_api_url`) | `API_URL=<edge_api_url>` | `PUBLIC_URL` and `EDGE_API_URL=<edge_api_url>` |
+| on | `https://<id>.execute-api.<region>.amazonaws.com` (Terraform output `edge_api_url`) | `API_URL=<edge_api_url>` and `WS_URL=wss://<host>` | `PUBLIC_URL`, `EDGE_API_URL=<edge_api_url>` and `WS_URL=wss://<host>` |
 | off | the public host, same origin as the site | `API_URL=https://<host>` | `PUBLIC_URL` only |
 | local | `http://localhost:8000` | `API_URL=http://localhost:8000` | nothing |
 
-`qa.yml` reads `EDGE_API_URL` from the environment `qa` and `release.yml` the repository variable `PRODUCTION_EDGE_API_URL`.
+`qa.yml` reads `EDGE_API_URL` from the environment `qa` and `release.yml` the repository variable `PRODUCTION_EDGE_API_URL`; `WS_URL` and `PRODUCTION_WS_URL` go with them.
 Set it when the edge is created, delete it when the edge is destroyed, and run the workflow again: the address changes with
 every new edge, and an app built for the old one cannot reach the API.
 ```bash
 gh variable set EDGE_API_URL --env qa --body "<edge_api_url>"   # edge on
+gh variable set WS_URL --env qa --body "wss://<host>"            # edge on: the host of the load balancer
 gh variable delete EDGE_API_URL --env qa                         # edge off
+gh variable delete WS_URL --env qa                               # edge off
 ```
-- **Content-Security-Policy.** `connect-src` allows the app itself, the API (with `ws`/`wss` on the same host, for `/ws`) and Keycloak of the environment. The web container
-  writes it from `API_URL` and `KEYCLOAK_URL`; the Windows and Android builds carry it in the page (`scripts/connectPolicy.mjs`).
+- **Messages in real time (YAW-378).** An HTTP API of Amazon API Gateway cannot carry a WebSocket, so `/ws` stays on the load balancer.
+  `WS_URL` is optional and says that host: `wss://<host>`, or `ws://` in local, without a path (the app adds `/ws`). Without it `/ws` is
+  on the host of the API. With the edge on and no `WS_URL` the app works, but the bell only changes when the page is opened or gets the focus.
+  In local development and in a build for another environment it is `VITE_WS_URL`.
+- **Content-Security-Policy.** `connect-src` allows the app itself, the API, the WebSocket (the host of `WS_URL`, else the one of the API with `ws`/`wss`) and Keycloak of the environment. The web container
+  writes it from `API_URL`, `WS_URL` and `KEYCLOAK_URL`; the Windows and Android builds carry it in the page (`scripts/connectPolicy.mjs`).
 - **Origins the backend allows:** the site, `http://localhost:5180` (Windows), `http://localhost` (Android) and `https://localhost`.
 - **Errors.** The edge answers 401, 403 and 429 with `{"message"}`, the services with `application/problem+json`. The client
   decides by the status. Through the edge an expired token gets 403, so the access token is renewed 60 seconds before it expires
@@ -160,7 +166,7 @@ The same code runs in both; only the configuration changes.
 |---|---|---|
 | Web image | published to ECR on every push to `qa` | the image verified in qa, never rebuilt |
 | Address and realm | `/config.js` of the Helm chart, realm `yawar-qa` | `/config.js` of the Helm chart, realm `yawar-production` |
-| Windows `.exe` and Android APK | built by `qa.yml` against the variables `PUBLIC_URL` and `EDGE_API_URL` of the environment `qa` | built by `release.yml` against the repository variables `PRODUCTION_PUBLIC_URL` and `PRODUCTION_EDGE_API_URL` |
+| Windows `.exe` and Android APK | built by `qa.yml` against the variables `PUBLIC_URL`, `EDGE_API_URL` and `WS_URL` of the environment `qa` | built by `release.yml` against the repository variables `PRODUCTION_PUBLIC_URL`, `PRODUCTION_EDGE_API_URL` and `PRODUCTION_WS_URL` |
 | Where to download the apps | artifacts of the run | the GitHub Release |
 
 No production build talks to qa. Each lab session needs `make aws-secrets ENV=qa` (or `ENV=production`) in
@@ -198,6 +204,7 @@ of Yawar-Backend sets them per environment.
 | Variable | Example (production) |
 |---|---|
 | `API_URL` | `https://<host>`, or the execute-api address [while the edge is on](#the-api-address-and-the-edge-yaw-292) |
+| `WS_URL` (optional) | empty (default): `/ws` is on the host of `API_URL`; `wss://<host>` [while the edge is on](#the-api-address-and-the-edge-yaw-292) |
 | `KEYCLOAK_URL` | `https://<host>/auth` |
 | `REALM` | `yawar-production` |
 | `CLIENT_ID` | `yawar-web` |

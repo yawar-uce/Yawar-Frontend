@@ -3,6 +3,7 @@ import { gateway } from '@yawar/shared/testing/inventoryBackend';
 import { CHAIN_DISCARDED, LEDGER_EVENTS, TRACE_NOW } from '@yawar/shared/testing/traceability';
 import { createTraceabilityBackend, type ServeTraceability } from '@yawar/shared/testing/traceabilityBackend';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { Link } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderScreens } from './inventory/inventoryHarness';
 import { StaffLedger } from './StaffLedger';
@@ -10,14 +11,30 @@ import { StaffLedger } from './StaffLedger';
 const saveFile = vi.hoisted(() => vi.fn());
 vi.mock('./saveFile', () => ({ saveFile }));
 
+/** The link stands for whatever changes the address from outside the form, such as the back button. */
+const screenWithLink = (
+  <>
+    <Link to="/staff/traceability/events?tipo=inventory.unit.discarded&desde=2026-12-13">Otro filtro</Link>
+    <StaffLedger />
+  </>
+);
+
 function open(serve: Partial<ServeTraceability> = {}, entry = '/staff/traceability/events', role: Role = 'auditor') {
   const backend = createTraceabilityBackend({ roles: [role], ...serve });
-  return { ...backend, ...renderScreens([{ path: '/staff/traceability/events', element: <StaffLedger /> }], entry, backend.fetch, [role]) };
+  return { ...backend, ...renderScreens([{ path: '/staff/traceability/events', element: screenWithLink }], entry, backend.fetch, [role]) };
 }
 const address = () => screen.getByText(/^Dirección: /).textContent;
 const type = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
 const press = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
 const ready = () => screen.findByText('Mostrando 1–4 de 4 eventos');
+/** An export that wrongly started would be over by the time a check of the whole ledger is, so its absence means something. */
+async function nothingExported(log: () => readonly string[]) {
+  await import('./saveFile');
+  press('Verificar integridad');
+  await screen.findByText('El registro está íntegro');
+  expect(log().filter((call) => call.startsWith('/events/export'))).toEqual([]);
+  expect(saveFile).not.toHaveBeenCalled();
+}
 const button = (name: string) => screen.getByRole('button', { name }) as HTMLButtonElement;
 
 beforeEach(() => {
@@ -86,6 +103,30 @@ describe('StaffLedger', () => {
 
     expect(screen.getByText('La fecha final no puede ser anterior a la inicial.')).toBeDefined();
     expect(log()).toEqual(['/events?page=0&size=20']);
+  });
+
+  it('follows an address that changes by itself: the form says what is on screen', async () => {
+    open();
+    await ready();
+    type('Desde', '2026-12-01');
+
+    fireEvent.click(screen.getByRole('link', { name: 'Otro filtro' }));
+
+    await screen.findByText('Mostrando 1–1 de 1 evento');
+    expect((screen.getByLabelText('Tipo de evento') as HTMLSelectElement).value).toBe('inventory.unit.discarded');
+    expect((screen.getByLabelText('Desde') as HTMLInputElement).value).toBe('2026-12-13');
+  });
+
+  it('moves through the pages without losing the filters', async () => {
+    const page = (number: number) => ({ items: [{ ...LEDGER_EVENTS[0], position: 200 - number }], page: number, size: 20, totalItems: 21, totalPages: 2 });
+    const { log } = open({ intercept: (path, query) => (path.endsWith('/events') ? Response.json(page(Number(query.get('page')))) : undefined) }, '/staff/traceability/events?desde=2026-12-13');
+    await screen.findByText(/^Posición 200/);
+
+    press('Siguiente');
+
+    await screen.findByText(/^Posición 199/);
+    expect(log().at(-1)).toBe('/events?from=2026-12-13&page=1&size=20');
+    expect(address()).toBe('Dirección: /staff/traceability/events?desde=2026-12-13&pagina=2');
   });
 
   it('says when no event matches', async () => {
@@ -163,8 +204,7 @@ describe('StaffLedger', () => {
     press('Exportar CSV');
 
     expect(screen.getByText(text)).toBeDefined();
-    expect(log()).toHaveLength(1);
-    expect(saveFile).not.toHaveBeenCalled();
+    await nothingExported(log);
   });
 
   it('asks to apply the dates that are typed but not applied, instead of exporting other ones', async () => {
@@ -175,7 +215,7 @@ describe('StaffLedger', () => {
     press('Exportar CSV');
 
     expect(screen.getByText('Pulsa Filtrar para aplicar los cambios antes de exportar.')).toBeDefined();
-    expect(log()).toHaveLength(1);
+    await nothingExported(log);
   });
 
   it('exports once however many times the button is pressed', async () => {
