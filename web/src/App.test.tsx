@@ -594,6 +594,32 @@ describe('App', () => {
     });
   });
 
+  // The link at the foot of a campaign invitation (ms-notifications): public, and it must never start a sign-in.
+  describe('/unsubscribe', () => {
+    it('opens to a visitor without asking to sign in', async () => {
+      const { client } = renderApp('/unsubscribe#b3B0LW91dA', anonymous);
+
+      expect(await heading('Invitaciones a donar')).toBeDefined();
+      expect(await screen.findByRole('button', { name: 'No recibir más invitaciones' })).toBeDefined();
+      expect(screen.queryByRole('heading', { name: 'Inicia sesión para continuar' })).toBeNull();
+      expect(client.login).not.toHaveBeenCalled();
+    });
+
+    it('does not wait for the session: it shows while Keycloak has not answered', async () => {
+      const { client } = renderApp('/unsubscribe#b3B0LW91dA', () => new Promise(() => {}));
+
+      expect(await heading('Invitaciones a donar')).toBeDefined();
+      expect(client.login).not.toHaveBeenCalled();
+    });
+
+    it.each(ROLES)('opens the same to somebody signed in as %s', async (role) => {
+      renderApp('/unsubscribe', signedIn(role));
+
+      expect(await heading('Invitaciones a donar')).toBeDefined();
+      expect(await screen.findByText('Este enlace está incompleto')).toBeDefined();
+    });
+  });
+
   // ms-campaigns (contracts/ms-campaigns.openapi.yaml): recruitment and administration manage the campaigns, audit reads them.
   describe.each([
     ['/staff/campaigns', 'Campañas de donación'],
