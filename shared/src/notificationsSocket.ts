@@ -3,7 +3,9 @@ import type { Notification } from './notifications';
 /**
  * The real time of the messages: the WebSocket `/ws` of ms-notifications (docs/asyncapi/ms-notifications.yaml of the backend). It
  * only saves a reload, so the screens work the same without it. The browser's own WebSocket; nothing is written to the console,
- * and the token goes in the first message, never in the address. Import it from `@yawar/shared/notificationsSocket`.
+ * and the token goes in the first message, never in the address. A page nobody looks at does not connect again: that would
+ * renew the token, and so the session, of somebody who left; it connects when it is seen again. Import it from
+ * `@yawar/shared/notificationsSocket`.
  */
 export interface NotificationsSocketOptions {
   /** The address of the API; the channel is `/ws` of the same host unless `wsUrl` says another. */
@@ -27,6 +29,9 @@ const FINAL_CODES: readonly number[] = [4400, 4403];
 /** The address of the channel: on its own host when it has one, else on the host of the API. */
 export const socketUrl = (apiUrl: string, wsUrl?: string): string => `${wsUrl || new URL(apiUrl).origin.replace(/^http/, 'ws')}/ws`;
 
+/** Node, and a shell without a page, have no document: there everything is on screen. */
+const hidden = (): boolean => typeof document !== 'undefined' && document.visibilityState === 'hidden';
+
 interface Frame {
   type?: unknown;
   unread?: unknown;
@@ -47,6 +52,22 @@ export function connectNotifications({ apiUrl, wsUrl, getToken, onReady, onUnrea
   let socket: WebSocket | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let attempts = 0;
+  let forgetPage: (() => void) | undefined;
+
+  /** Opens when somebody looks at the page again. */
+  const whenSeen = () => {
+    forgetPage?.();
+    const seen = () => {
+      if (hidden()) return;
+      forgetPage?.();
+      void open();
+    };
+    forgetPage = () => {
+      document.removeEventListener('visibilitychange', seen);
+      forgetPage = undefined;
+    };
+    document.addEventListener('visibilitychange', seen);
+  };
 
   const again = () => {
     const wait = Math.min(FIRST_WAIT_MS * 2 ** attempts, LONGEST_WAIT_MS);
@@ -56,6 +77,7 @@ export function connectNotifications({ apiUrl, wsUrl, getToken, onReady, onUnrea
   };
 
   const open = async () => {
+    if (hidden()) return whenSeen();
     try {
       const token = await getToken();
       if (stopped || token === undefined) return;
@@ -87,6 +109,7 @@ export function connectNotifications({ apiUrl, wsUrl, getToken, onReady, onUnrea
   void open();
   return () => {
     stopped = true;
+    forgetPage?.();
     clearTimeout(timer);
     socket?.close();
   };
