@@ -649,7 +649,10 @@ describe('App', () => {
   });
 
   // ms-analytics (contracts/ms-analytics.openapi.yaml): recruitment, logistics, administration and audit read the indicators.
-  describe.each([['/staff/analytics', 'Tablero de indicadores']] as const)('%s', (path, title) => {
+  describe.each([
+    ['/staff/analytics', 'Tablero de indicadores'],
+    ['/staff/analytics/forecast', 'Pronóstico de demanda'],
+  ] as const)('%s', (path, title) => {
     it.each(['recruitment', 'logistics', 'administrator', 'auditor'] as const)('opens to the %s role', async (role) => {
       renderApp(path, signedIn(role));
 
