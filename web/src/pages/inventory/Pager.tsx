@@ -1,4 +1,3 @@
-import { pageText } from '@yawar/shared/inventoryView';
 import { Button } from '../../ui';
 
 export interface PagerProps {
@@ -18,7 +17,7 @@ export function Pager({ label = 'Páginas', page, totalPages, busy, onPage }: Pa
       <Button variant="secondary" disabled={page <= 0 || busy} onClick={() => onPage(page - 1)}>
         Anterior
       </Button>
-      <p>{pageText(page, totalPages)}</p>
+      <p>{`Página ${page + 1} de ${Math.max(totalPages, 1)}`}</p>
       <Button variant="secondary" disabled={page + 1 >= totalPages || busy} onClick={() => onPage(page + 1)}>
         Siguiente
       </Button>

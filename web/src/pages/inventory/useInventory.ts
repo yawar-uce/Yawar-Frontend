@@ -2,7 +2,7 @@ import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-quer
 import type { ApiResponse } from '@yawar/shared';
 import { getStock, getStockSummary, getThresholds, getUnit, listUnits, UNIT_PAGE_SIZE_DEFAULT, type BloodType, type Thresholds, type Unit, type UnitComponent } from '@yawar/shared/inventory';
 import { inventoryFailure, type InventoryFailure } from '@yawar/shared/inventoryFailure';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useMemo } from 'react';
 import { useApi } from '../../api/context';
 import { useAuth } from '../../auth/context';
 import { READ_RETRY } from '../readRetry';
@@ -135,24 +135,7 @@ export function useReadFailure(error: Error | null): InventoryFailure | undefine
   return useMemo(() => (error ? inventoryFailure(error) : undefined), [error]);
 }
 
-/**
- * Seconds still to wait before repeating after a 429 (its Retry-After), counted down once a second; 0 when there is nothing to
- * wait for. It only moves a number on screen: it never calls the API.
- */
-export function useRetryWait(failure: InventoryFailure | undefined): number {
-  const seconds = failure?.kind === 'rate-limited' ? Math.max(0, Math.ceil(failure.retryAfterSeconds ?? 0)) : 0;
-  const [wait, setWait] = useState<{ failure: InventoryFailure | undefined; left: number }>({ failure, left: seconds });
-  if (wait.failure !== failure) setWait({ failure, left: seconds });
-  const left = wait.failure === failure ? wait.left : seconds;
-
-  useEffect(() => {
-    if (left <= 0) return;
-    const timer = setTimeout(() => setWait((current) => (current.failure === failure ? { failure, left: current.left - 1 } : current)), 1000);
-    return () => clearTimeout(timer);
-  }, [failure, left]);
-
-  return left;
-}
+export { useRetryWait } from '../useRetryWait';
 
 /** The server's "now" when the gateway exposes its `Date`; otherwise the clock of the device at the time of the read. */
 export function asOfOf(response: Pick<ApiResponse<unknown>, 'serverTime'> | undefined, readAt: number): string {

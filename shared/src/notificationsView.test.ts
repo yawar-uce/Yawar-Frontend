@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ApiError } from './api';
-import { isInventoryRetryable } from './inventoryFailure';
 import { CHANNELS, DELIVERY_STATUSES, NOTIFICATION_KINDS } from './notifications';
-import { notificationsFailure, notificationsFailureText } from './notificationsFailure';
+import { canRepeat, notificationsFailure, notificationsFailureText } from './notificationsFailure';
 import { badgeText, channelText, deliveryErrorText, deliveryStatusText, internalLink, kindText, unreadText } from './notificationsView';
 import { NOTIFICATION_PROBLEMS as PROBLEMS } from './testing/notificationsFixtures';
 
@@ -71,8 +70,8 @@ describe('notificationsFailure', () => {
   });
 
   it('lets a donor who is not ready repeat', () => {
-    expect(isInventoryRetryable(failed(PROBLEMS.notReady, 3))).toBe(true);
-    expect(isInventoryRetryable(failed(PROBLEMS.notReachable))).toBe(false);
+    expect(canRepeat(failed(PROBLEMS.notReady, 3))).toBe(true);
+    expect(canRepeat(failed(PROBLEMS.notReachable))).toBe(false);
   });
 
   it('says that the old settings were read again', () => {
@@ -92,6 +91,15 @@ describe('notificationsFailure', () => {
     const reused = failed(PROBLEMS.keyReused);
     expect(reused.kind).toBe('already-sent');
     expect(notificationsFailureText(reused)).toEqual({ title: 'Esta solicitud ya fue enviada.', detail: 'Actualiza para ver su estado.' });
+  });
+
+  it('has words for an answer without any, and says that a lost write may have been saved', () => {
+    expect(notificationsFailure(new Error('bug')).kind).toBe('client-bug');
+    expect([0, 503, 504].map((status) => failed({ status }).kind)).toEqual(['unknown-outcome', 'unavailable', 'unknown-outcome']);
+    expect(notificationsFailure(new ApiError(504)).kind).toBe('unavailable');
+    expect(notificationsFailureText(failed({ status: 429 })).title).toBe('Demasiadas solicitudes en poco tiempo.');
+    expect(notificationsFailureText(failed({ status: 404 })).title).toBe('No se pudo completar la acción.');
+    expect(notificationsFailureText(failed({ status: 418 })).title).toBe('No se pudo completar la acción.');
   });
 
   it('leaves the answers of the gateway as they are everywhere', () => {

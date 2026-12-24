@@ -180,12 +180,7 @@ export function pageText(page: number, totalPages: number): string {
 }
 
 /** "Actualizado hace 12 s", "hace 3 min" or "hace 1 h": how old the data on screen is. */
-export function inventoryUpdatedText(ageSeconds: number): string {
-  const age = Math.max(0, Math.floor(ageSeconds));
-  if (age < 60) return `Actualizado hace ${age} s`;
-  if (age < 3600) return `Actualizado hace ${Math.floor(age / 60)} min`;
-  return `Actualizado hace ${Math.floor(age / 3600)} h`;
-}
+export { updatedAgoText as inventoryUpdatedText } from './guayaquilTime';
 
 /** What staff may do with a unit in its current status, as the contract describes the lifecycle. The server has the last word. */
 export interface UnitActions {

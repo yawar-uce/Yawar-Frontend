@@ -47,6 +47,17 @@ export function formatEcuadorHour(instant: string | Date): string {
   return hourFormat.format(new Date(instant));
 }
 
+/** "23 de diciembre de 2026, 10:04": the Ecuador day and hour of an instant. */
+export const formatEcuadorDateTime = (instant: string): string => `${formatLocalDate(ecuadorDayKey(instant))}, ${formatEcuadorHour(instant)}`;
+
+/** "Actualizado hace 12 s", "hace 3 min" or "hace 1 h": how old the data on screen is. */
+export function updatedAgoText(ageSeconds: number): string {
+  const age = Math.max(0, Math.floor(ageSeconds));
+  if (age < 60) return `Actualizado hace ${age} s`;
+  if (age < 3600) return `Actualizado hace ${Math.floor(age / 60)} min`;
+  return `Actualizado hace ${Math.floor(age / 3600)} h`;
+}
+
 /** A local date (yyyy-mm-dd, as validFrom and validTo) as "14 de diciembre de 2026"; the date never shifts a day. */
 export function formatLocalDate(date: string): string {
   const parsed = new Date(`${date}T00:00:00Z`);
