@@ -328,3 +328,94 @@ describe('Qr', () => {
     expect(container.textContent).toBe('');
   });
 });
+
+// Agreed for YAW-410 of the backend: `campaignInvitations` in the settings, apart from the consents and from the channel.
+describe('the campaign invitations of the donor', () => {
+  const invitations = () => screen.findByRole<HTMLInputElement>('switch', { name: 'Recibir invitaciones a donar' });
+  const puts = (calls: ReadonlyArray<{ method: string }>) => calls.filter(({ method }) => method === 'PUT');
+  const OFF = 'Ya no recibirás invitaciones a donar. Los avisos de tus citas siguen llegando.';
+
+  it('shows them on, in a section of their own, and says that the appointment notices do not depend on them', async () => {
+    open();
+    expect((await invitations()).checked).toBe(true);
+
+    const section = within(screen.getByRole('region', { name: 'Invitaciones a donar' }));
+    expect(section.getByText('Te escribimos cuando hace falta sangre de tu tipo. Si las apagas, seguirás recibiendo los avisos de tus citas.')).toBeDefined();
+    expect(section.getByText('Apagarlas no cambia tus consentimientos.')).toBeDefined();
+    // Apart from the consents: their section has no switch and still says what each consent allows.
+    expect(within(screen.getByRole('region', { name: 'Tus consentimientos' })).queryByRole('switch')).toBeNull();
+    expect(screen.getAllByRole('switch')).toHaveLength(1);
+  });
+
+  it('turns them off at once, with the version on screen and the channel as it is stored, and says what follows', async () => {
+    const { calls } = open({ settings: SETTINGS_TELEGRAM });
+    const toggle = await invitations();
+    // A channel chosen and not saved stays out of this.
+    fireEvent.click(option('Correo electrónico'));
+
+    fireEvent.click(toggle);
+
+    expect(await screen.findByText(OFF)).toBeDefined();
+    expect(puts(calls)).toHaveLength(1);
+    expect(puts(calls)[0]).toMatchObject({ ifMatch: '"5"', body: { channel: 'TELEGRAM', campaignInvitations: false } });
+    await waitFor(async () => expect((await invitations()).checked).toBe(false));
+  });
+
+  it('turns them on again from the same place', async () => {
+    const { calls } = open({ settings: settings({ campaignInvitations: false }) });
+    const toggle = await invitations();
+    expect(toggle.checked).toBe(false);
+
+    fireEvent.click(toggle);
+
+    expect(await screen.findByText('Volverás a recibir invitaciones a donar.')).toBeDefined();
+    expect(puts(calls)[0]).toMatchObject({ ifMatch: '"4"', body: { channel: 'EMAIL', campaignInvitations: true } });
+    await waitFor(async () => expect((await invitations()).checked).toBe(true));
+  });
+
+  it('asks once, however many times the switch is pressed', async () => {
+    const { calls } = open();
+    const toggle = await invitations();
+
+    fireEvent.click(toggle);
+    fireEvent.click(toggle);
+
+    await screen.findByText(OFF);
+    expect(puts(calls)).toHaveLength(1);
+  });
+
+  it('reads the settings again and says so when they changed elsewhere (412), leaving the switch as the service has it', async () => {
+    const { touchSettings, log } = open();
+    const toggle = await invitations();
+    touchSettings();
+
+    fireEvent.click(toggle);
+
+    const section = within(screen.getByRole('region', { name: 'Invitaciones a donar' }));
+    expect((await section.findByRole('alert')).textContent).toContain('Tus preferencias cambiaron, se recargaron.');
+    await waitFor(() => expect(log().filter((call) => call === 'GET /settings')).toHaveLength(2));
+    expect((await invitations()).checked).toBe(true);
+    expect(screen.queryByText(OFF)).toBeNull();
+  });
+
+  it.each([[403], [429], [503]])('says that a %i did not change them, in their section', async (status) => {
+    open({ intercept: ({ method }) => (method === 'PUT' ? gateway(status, status === 429 ? { 'Retry-After': '30' } : {}) : undefined) });
+
+    fireEvent.click(await invitations());
+
+    const section = within(screen.getByRole('region', { name: 'Invitaciones a donar' }));
+    expect(await section.findByRole('alert')).toBeDefined();
+    expect((await invitations()).checked).toBe(true);
+    expect(screen.queryByText(OFF)).toBeNull();
+    // The failure of one section does not show in the form of the channel.
+    expect(within(screen.getByRole('region', { name: 'Por dónde te escribimos' })).queryByRole('alert')).toBeNull();
+  });
+
+  it('shows no switch when the service does not send the value (a service older than the agreement)', async () => {
+    open({ settings: settings({ campaignInvitations: undefined }) });
+    await ready();
+
+    expect(screen.queryByRole('switch')).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Invitaciones a donar' })).toBeNull();
+  });
+});
