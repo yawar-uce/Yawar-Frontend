@@ -21,7 +21,7 @@ const pendingApi = createApiClient({
 function renderApp(
   path: string,
   init: () => Promise<Session | null>,
-  { timeoutMs, snapshot }: { timeoutMs?: number; snapshot?: AuthClient['snapshot'] } = {},
+  { timeoutMs, snapshot, api = pendingApi }: { timeoutMs?: number; snapshot?: AuthClient['snapshot']; api?: typeof pendingApi } = {},
 ) {
   let endSession = () => {};
   const client: AuthClient = {
@@ -42,7 +42,7 @@ function renderApp(
     <MemoryRouter initialEntries={[path]}>
       <QueryClientProvider client={new QueryClient()}>
         <AuthProvider client={client} timeoutMs={timeoutMs}>
-          <ApiContext.Provider value={pendingApi}>
+          <ApiContext.Provider value={api}>
             <App />
           </ApiContext.Provider>
         </AuthProvider>
@@ -598,6 +598,41 @@ describe('App', () => {
       expect(await heading(['administrator', 'auditor'].includes(role) ? 'Registro de eventos' : 'Acceso no autorizado'), role).toBeDefined();
       cleanup();
     }
+  });
+
+  // ms-notifications (contracts/ms-notifications.openapi.yaml): the inbox is of every role, each one on its own side of the app.
+  describe('the messages', () => {
+    const apiAnswering = () => {
+      const fetch = vi.fn(async () => Response.json({ unread: 2 }));
+      return { fetch, api: createApiClient({ baseUrl: 'http://gateway', getToken: async () => 'jwt', fetch }) };
+    };
+
+    it.each(ROLES)('shows the bell in the header to the %s role', async (role) => {
+      const { api } = apiAnswering();
+      renderApp('/', signedIn(...new Set<Role>(['donor', role])), { api });
+
+      const bell = await within(screen.getByRole('banner')).findByRole('link', { name: 'Notificaciones: 2 mensajes sin leer' });
+      expect(bell.getAttribute('href')).toBe(role === 'donor' ? '/donor/notifications' : '/staff/notifications');
+    });
+
+    it('asks for nothing before the visitor signs in', async () => {
+      const { api, fetch } = apiAnswering();
+      renderApp('/', anonymous, { api });
+      await within(screen.getByRole('banner')).findByRole('button', { name: 'Iniciar sesión' });
+
+      expect(screen.queryByRole('link', { name: /^Notificaciones/ })).toBeNull();
+      expect(fetch).not.toHaveBeenCalled();
+    });
+
+    it('opens each inbox to its roles only', async () => {
+      for (const role of ROLES) {
+        for (const [path, open] of [['/donor/notifications', role === 'donor'], ['/staff/notifications', role !== 'donor']] as const) {
+          renderApp(path, signedIn(role));
+          expect(await heading(open ? 'Notificaciones' : 'Acceso no autorizado'), `${role} ${path}`).toBeDefined();
+          cleanup();
+        }
+      }
+    });
   });
 
   // ms-distribution (contracts/ms-distribution.openapi.yaml): reads for four roles; only the hospital and logistics create.
