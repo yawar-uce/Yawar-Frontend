@@ -25,6 +25,10 @@
     "./inventoryView": "./src/inventoryView.ts",
     "./intakeDays": "./src/intakeDays.ts",
     "./intakeFailure": "./src/intakeFailure.ts",
+    "./notifications": "./src/notifications.ts",
+    "./notificationsAccess": "./src/notificationsAccess.ts",
+    "./notificationsFailure": "./src/notificationsFailure.ts",
+    "./notificationsView": "./src/notificationsView.ts",
     "./pointDraft": "./src/pointDraft.ts",
     "./preferredPoint": "./src/preferredPoint.ts",
     "./traceability": "./src/traceability.ts",
@@ -43,6 +47,8 @@
     "./testing/contractDocument": "./src/testing/contractDocument.ts",
     "./testing/traceability": "./src/testing/traceabilityFixtures.ts",
     "./testing/traceabilityBackend": "./src/testing/traceabilityBackend.ts",
+    "./testing/notifications": "./src/testing/notificationsFixtures.ts",
+    "./testing/notificationsBackend": "./src/testing/notificationsBackend.ts",
     "./testing/problemTexts": "./src/testing/problemTexts.ts"
   },
   "scripts": {

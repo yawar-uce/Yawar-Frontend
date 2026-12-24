@@ -3,6 +3,7 @@ import * as appointments from './appointmentsFixtures';
 import * as booking from './bookingFixtures';
 import * as coldChain from './coldChainFixtures';
 import { TRACEABILITY_PROBLEMS } from './traceabilityFixtures';
+import { NOTIFICATION_PROBLEMS } from './notificationsFixtures';
 import { DISTRIBUTION_PROBLEMS } from './distributionFixtures';
 import * as donors from './donorsFixtures';
 import * as intake from './intakeFixtures';
@@ -23,6 +24,7 @@ describe('the simulated errors say what the services say', () => {
     ['ms-distribution', DISTRIBUTION_PROBLEMS],
     ['ms-donors', donors],
     ['ms-inventory', inventory],
+    ['ms-notifications', NOTIFICATION_PROBLEMS],
     ['ms-traceability', TRACEABILITY_PROBLEMS],
   ])('%s', (service, module) => {
     const problems = problemsOf(module);

@@ -11,10 +11,11 @@ vendored here because GitHub CI cannot read the backend repository.
 | `ms-inventory.openapi.yaml` | `docs/openapi/ms-inventory.yaml` of the backend checkout (branch `dev`, commit `8e20721`) | `shared/src/inventory.contract.test.ts` (the nine operations of the inventory screens) |
 | `ms-distribution.openapi.yaml` | `docs/openapi/ms-distribution.yaml` of the backend checkout (branch `dev`, commit `8e20721`) | `shared/src/distribution.contract.test.ts` (the seven operations of the blood requests) |
 | `ms-traceability.openapi.yaml` | `docs/openapi/ms-traceability.yaml` of the backend checkout (branch `feature/YAW-382-traceability-contract`, commit `640a78c`, not in `dev` yet) | `shared/src/traceability.contract.test.ts` (the five reads of the traceability) |
+| `ms-notifications.openapi.yaml` | `docs/openapi/ms-notifications.yaml` of the backend checkout (branch `feature/YAW-392-b-notifications-gateway`, commit `2c72705`, not in `dev` yet) | `shared/src/notifications.contract.test.ts` (the inbox, the channel of the donor, the deliveries and the contact requests) |
 
 `problem-texts.json` is not a snapshot of OpenAPI: the contracts fix the code and the shape of an error but not its words, so this
 file has the status, title and detail each service answers by code (read from the `ProblemExceptionHandler` and the controllers of
-the five services at backend commit `6b9f374`, YAW-345; the ones of ms-traceability come from the examples of its contract, YAW-384,
+the five services at backend commit `6b9f374`, YAW-345; the ones of ms-traceability and ms-notifications come from their contracts and the answers of the backend, YAW-384 and YAW-393,
 and the generic codes from the services that share the same platform). The fixtures (`shared/src/testing/problemTexts.contract.test.ts`) and
 every error the simulated backends serve (`web/e2e-mock/contractGuard.ts`) are checked against it, and `npm run e2e:real -w
 @yawar/web` checks part of it against the running services. `contracts:check` does not compare it.
