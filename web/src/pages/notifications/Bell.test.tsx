@@ -4,10 +4,17 @@ import { createNotificationsBackend, type ServeNotifications } from '@yawar/shar
 import { gateway } from '@yawar/shared/testing/inventoryBackend';
 import { focusManager } from '@tanstack/react-query';
 import { act, cleanup, screen, waitFor } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import type { NotificationsSocketOptions } from '@yawar/shared/notificationsSocket';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderScreens } from '../inventory/inventoryHarness';
 import Bell from './Bell';
 import { NOTIFICATIONS_QUERY_KEY } from './notificationsText';
+
+/** The connection has its own tests (notificationsSocket.test.ts): here the test plays it. */
+const live = vi.hoisted(() => ({ connect: vi.fn(), stop: vi.fn() }));
+vi.mock('@yawar/shared/notificationsSocket', () => ({ connectNotifications: live.connect }));
+const socket = () => live.connect.mock.calls.at(-1)![0] as NotificationsSocketOptions;
+beforeEach(() => void live.connect.mockReset().mockReturnValue(live.stop));
 
 function open(serve: Partial<ServeNotifications> = {}, role: Role = 'donor') {
   const backend = createNotificationsBackend({ roles: [role], ...serve });
@@ -17,6 +24,7 @@ const bell = () => screen.findByRole('link', { name: /^Notificaciones/ });
 
 afterEach(() => {
   cleanup();
+  live.stop.mockReset();
   focusManager.setFocused(undefined);
 });
 
@@ -93,5 +101,87 @@ describe('Bell', () => {
 
     expect((await bell()).textContent).toBe('3');
     expect(log()).toHaveLength(2);
+  });
+});
+
+describe('Bell in real time', () => {
+  it('connects once, to the API, when there is a count to keep', async () => {
+    open();
+    expect(live.connect).not.toHaveBeenCalled();
+    await bell();
+
+    expect(live.connect).toHaveBeenCalledTimes(1);
+    expect(socket().apiUrl).toBe('http://localhost:8000');
+  });
+
+  it('does not connect when the service does not answer', async () => {
+    const { log } = open({ intercept: () => gateway(503) });
+    await waitFor(() => expect(log().length).toBeGreaterThan(0));
+    await waitFor(() => expect(document.querySelector('.header-placeholder')).toBeNull(), { timeout: 3000 });
+
+    expect(live.connect).not.toHaveBeenCalled();
+  });
+
+  it('shows and announces the count that arrives, without asking the API for it', async () => {
+    const { log } = open();
+    await bell();
+    act(() => socket().onUnread(4));
+
+    expect((await bell()).textContent).toBe('4');
+    expect(document.querySelector('[aria-live="polite"]')?.textContent).toBe('4 mensajes sin leer');
+    expect(log().filter((call) => call === 'GET /unread-count')).toHaveLength(1);
+  });
+
+  it('reads again after each connection, because nothing is repeated', async () => {
+    const { log } = open();
+    await bell();
+    act(() => socket().onReady());
+
+    await waitFor(() => expect(log()).toHaveLength(2));
+  });
+
+  it('leaves the settings on screen alone when it connects: their version is what tells of a change made elsewhere', async () => {
+    const { client } = open();
+    await bell();
+    const settings = [...NOTIFICATIONS_QUERY_KEY, 'settings'];
+    const inbox = [...NOTIFICATIONS_QUERY_KEY, 'inbox', 0];
+    for (const key of [settings, inbox]) client.setQueryData(key, {});
+    act(() => socket().onReady());
+
+    expect(client.getQueryState(settings)?.isInvalidated).toBe(false);
+    expect(client.getQueryState(inbox)?.isInvalidated).toBe(true);
+  });
+
+  it('keeps the count that arrived when a read that started before answers later', async () => {
+    let answer: () => void = () => {};
+    let slow = false;
+    const { log } = open({ intercept: () => (slow ? new Promise<Response>((resolve) => (answer = () => resolve(Response.json({ unread: 3 })))) : undefined) });
+    await bell();
+    slow = true;
+    act(() => socket().onReady());
+    await waitFor(() => expect(log()).toHaveLength(2));
+    act(() => socket().onUnread(4));
+    await act(async () => answer());
+
+    expect((await bell()).textContent).toBe('4');
+  });
+
+  it('marks the inbox as old when a message arrives or is read in another tab', async () => {
+    const { client } = open();
+    await bell();
+    const inbox = [...NOTIFICATIONS_QUERY_KEY, 'inbox', 0];
+    for (const arrive of [() => socket().onNotification(DONOR_MESSAGES[0]), () => socket().onUnread(2)]) {
+      client.setQueryData(inbox, {});
+      act(arrive);
+      expect(client.getQueryState(inbox)?.isInvalidated).toBe(true);
+    }
+  });
+
+  it('closes the connection when the session ends (the bell goes away)', async () => {
+    open();
+    await bell();
+    cleanup();
+
+    expect(live.stop).toHaveBeenCalledTimes(1);
   });
 });

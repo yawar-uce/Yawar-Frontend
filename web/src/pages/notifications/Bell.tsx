@@ -1,17 +1,19 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiError } from '@yawar/shared';
 import { getUnreadCount } from '@yawar/shared/notifications';
 import { badgeText, unreadText } from '@yawar/shared/notificationsView';
 import { Bell as BellIcon } from 'lucide-react';
-import { useRef } from 'react';
+import { useCallback, useRef } from 'react';
 import { Link } from 'react-router';
 import { useApi } from '../../api/context';
 import { Icon } from '../../ui';
 import { DONOR_INBOX_PATH, NOTIFICATIONS_QUERY_KEY, STAFF_INBOX_PATH } from './notificationsText';
+import { useLiveMessages } from './useLiveMessages';
 import './bell.css';
 
-/** Nothing polls: the count is read on opening, when the window gets the focus and after the inbox changes. */
+/** Nothing polls: the count arrives by the WebSocket, and is read on opening, when the window gets the focus and after the inbox changes. */
 const STALE_TIME_MS = 30_000;
+const UNREAD_KEY = [...NOTIFICATIONS_QUERY_KEY, 'unread'];
 
 /**
  * The bell of the header (GET /notifications/unread-count) for every role. A chunk of its own, loaded after the page: it is never
@@ -20,18 +22,31 @@ const STALE_TIME_MS = 30_000;
  */
 export default function Bell({ staff }: { staff: boolean }) {
   const api = useApi();
+  const client = useQueryClient();
   const first = useRef<number>(undefined);
+  // A count is news once it is not the one the page opened with.
+  const count = useCallback((unread: number) => {
+    first.current ??= unread;
+    return { unread, changed: unread !== first.current };
+  }, []);
   const { data, isPending } = useQuery({
-    queryKey: [...NOTIFICATIONS_QUERY_KEY, 'unread'],
-    queryFn: async ({ signal }) => {
-      const { unread } = (await getUnreadCount(api, signal)).data;
-      first.current ??= unread;
-      return { unread, changed: unread !== first.current };
-    },
+    queryKey: UNREAD_KEY,
+    queryFn: async ({ signal }) => count((await getUnreadCount(api, signal)).data.unread),
     staleTime: STALE_TIME_MS,
     // Once, and only when nobody answered: a refusal will not change by itself.
     retry: (failures, error) => failures < 1 && error instanceof ApiError && error.status === 0,
   });
+
+  const setCount = useCallback(
+    (unread: number) => {
+      // A read that started before this message would bring an older number.
+      void client.cancelQueries({ queryKey: UNREAD_KEY });
+      client.setQueryData(UNREAD_KEY, count(unread));
+    },
+    [client, count],
+  );
+  // Without a count there is no service to listen to.
+  useLiveMessages(data !== undefined, setCount);
 
   if (isPending) return <span className="header-placeholder header-placeholder--icon" aria-hidden="true" />;
   if (!data) return null;

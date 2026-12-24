@@ -28,6 +28,7 @@
     "./notifications": "./src/notifications.ts",
     "./notificationsAccess": "./src/notificationsAccess.ts",
     "./notificationsFailure": "./src/notificationsFailure.ts",
+    "./notificationsSocket": "./src/notificationsSocket.ts",
     "./notificationsView": "./src/notificationsView.ts",
     "./pointDraft": "./src/pointDraft.ts",
     "./preferredPoint": "./src/preferredPoint.ts",

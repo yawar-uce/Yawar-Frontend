@@ -1,0 +1,90 @@
+import type { Notification } from './notifications';
+
+/**
+ * The real time of the messages: the WebSocket `/ws` of ms-notifications (docs/asyncapi/ms-notifications.yaml of the backend). It
+ * only saves a reload, so the screens work the same without it. The browser's own WebSocket; nothing is written to the console,
+ * and the token goes in the first message, never in the address. Import it from `@yawar/shared/notificationsSocket`.
+ */
+export interface NotificationsSocketOptions {
+  /** The address of the API; the channel is `/ws` of the same host. */
+  apiUrl: string;
+  /** A valid access token, renewed when it is about to expire; undefined without a session. */
+  getToken: () => Promise<string | undefined>;
+  /** Connected: what arrived meanwhile is not repeated, so the inbox has to be read again. */
+  onReady: () => void;
+  onUnread: (unread: number) => void;
+  onNotification: (notification: Notification) => void;
+}
+
+const FIRST_WAIT_MS = 1000;
+const LONGEST_WAIT_MS = 30_000;
+const TOKEN_EXPIRED = 4401;
+/** Repeating would not help: a defect of this client, or a person without an inbox. */
+const FINAL_CODES: readonly number[] = [4400, 4403];
+
+export const socketUrl = (apiUrl: string): string => `${new URL(apiUrl).origin.replace(/^http/, 'ws')}/ws`;
+
+interface Frame {
+  type?: unknown;
+  unread?: unknown;
+  notification?: Notification;
+}
+
+function parse(data: unknown): Frame {
+  try {
+    return (JSON.parse(String(data)) as Frame | null) ?? {};
+  } catch {
+    return {};
+  }
+}
+
+/** Connects, and connects again when the connection is lost, until the function it returns is called. */
+export function connectNotifications({ apiUrl, getToken, onReady, onUnread, onNotification }: NotificationsSocketOptions): () => void {
+  let stopped = false;
+  let socket: WebSocket | undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let attempts = 0;
+
+  const again = () => {
+    const wait = Math.min(FIRST_WAIT_MS * 2 ** attempts, LONGEST_WAIT_MS);
+    attempts += 1;
+    // From half of the wait to all of it, so the clients do not come back at once after a restart.
+    timer = setTimeout(open, wait * (0.5 + Math.random() / 2));
+  };
+
+  const open = async () => {
+    try {
+      const token = await getToken();
+      if (stopped || token === undefined) return;
+      const current = new WebSocket(socketUrl(apiUrl));
+      socket = current;
+      let ready = false;
+      current.onopen = () => current.send(JSON.stringify({ type: 'auth', token }));
+      current.onmessage = ({ data }: { data: unknown }) => {
+        if (stopped) return;
+        const frame = parse(data);
+        if (frame.type === 'ready') {
+          ready = true;
+          attempts = 0;
+          onReady();
+        } else if (frame.type === 'unread-count' && typeof frame.unread === 'number') onUnread(frame.unread);
+        else if (frame.type === 'notification' && frame.notification) onNotification(frame.notification);
+      };
+      current.onclose = ({ code }: { code: number }) => {
+        if (stopped || FINAL_CODES.includes(code)) return;
+        // The token of a good connection expired: go on with a new one. A new one that is refused waits like any other failure.
+        if (code === TOKEN_EXPIRED && ready) void open();
+        else again();
+      };
+    } catch {
+      if (!stopped) again();
+    }
+  };
+
+  void open();
+  return () => {
+    stopped = true;
+    clearTimeout(timer);
+    socket?.close();
+  };
+}
