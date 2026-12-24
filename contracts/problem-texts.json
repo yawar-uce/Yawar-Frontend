@@ -101,6 +101,28 @@
     "unit-not-found": [{"status": 404, "title": "Unidad no encontrada", "detail": "No existe una unidad de sangre con ese id."}],
     "unsupported-media-type": [{"status": 415, "title": "Formato no admitido", "detail": "Envía el cuerpo de la solicitud como application/json."}]
   },
+  "ms-notifications": {
+    "donor-not-found": [{"status": 404, "title": "Donante no encontrado", "detail": "No existe un donante con ese id."}],
+    "donor-not-reachable": [{"status": 409, "title": "Donante no contactable", "detail": "La persona eliminó su cuenta y no conservamos sus datos de contacto."}],
+    "donor-not-ready": [{"status": 409, "title": "Tu perfil se está preparando", "detail": "Estamos terminando de preparar tu perfil. Intenta de nuevo en unos segundos."}],
+    "hospital-site-invalid": [{"status": 403, "title": "Hospital no válido", "detail": "La sede de tu cuenta no tiene un formato válido. Pide al administrador que la corrija."}],
+    "hospital-site-missing": [{"status": 403, "title": "Cuenta sin hospital asignado", "detail": "Tu cuenta no tiene un hospital asignado. Pide al administrador que registre tu sede."}],
+    "idempotency-key-invalid": [{"status": 400, "title": "Idempotency-Key no válida", "detail": "La clave debe tener de 8 a 64 letras, dígitos o los signos . _ : -"}],
+    "idempotency-key-required": [{"status": 400, "title": "Falta Idempotency-Key", "detail": "Envía en Idempotency-Key una clave única para esta solicitud."}],
+    "idempotency-key-reused": [{"status": 422, "title": "Clave de idempotencia ya usada", "detail": "Esa clave ya se usó para una solicitud con otros datos."}],
+    "if-match-required": [{"status": 428, "title": "Falta If-Match", "detail": "Envía en If-Match la versión que estás editando."}],
+    "internal-error": [{"status": 500, "title": "Error interno", "detail": "Ocurrió un error inesperado. Inténtalo de nuevo más tarde."}],
+    "invalid-request": [{"status": 400, "title": "Datos no válidos", "detail": "Revisa los datos enviados."}],
+    "method-not-allowed": [{"status": 405, "title": "Método no permitido", "detail": "Esa operación no existe para esta dirección."}],
+    "not-found": [{"status": 404, "title": "No encontrado", "detail": "La dirección solicitada no existe."}],
+    "notification-not-found": [{"status": 404, "title": "Mensaje no encontrado", "detail": "No encontramos ese mensaje en tu bandeja."}],
+    "rate-limit-exceeded": [{"status": 429, "title": "Demasiadas solicitudes", "detail": "Superaste el límite de solicitudes. Vuelve a intentarlo en unos segundos."}],
+    "stale-settings": [{"status": 412, "title": "Tus preferencias cambiaron", "detail": "Tus preferencias cambiaron desde que las leíste. Vuelve a cargarlas y repite el cambio."}],
+    "telegram-link-limit": [{"status": 429, "title": "Demasiados enlaces", "detail": "Pediste demasiados enlaces en la última hora. Espera un momento e inténtalo de nuevo."}],
+    "telegram-not-available": [{"status": 409, "title": "Telegram no disponible", "detail": "Por ahora solo podemos escribirte por correo."}],
+    "telegram-not-linked": [{"status": 409, "title": "Telegram sin vincular", "detail": "Vincula primero tu cuenta de Telegram."}],
+    "unsupported-media-type": [{"status": 415, "title": "Formato no admitido", "detail": "Envía el cuerpo de la solicitud como application/json."}]
+  },
   "ms-traceability": {
     "donor-filter-not-allowed": [{"status": 403, "title": "Búsqueda no permitida", "detail": "Solo auditoría y administración pueden buscar por donante."}],
     "internal-error": [{"status": 500, "title": "Error interno", "detail": "Ocurrió un error inesperado. Inténtalo de nuevo más tarde."}],
