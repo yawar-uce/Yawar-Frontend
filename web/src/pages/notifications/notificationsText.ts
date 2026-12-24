@@ -4,3 +4,20 @@ export const STAFF_INBOX_PATH = '/staff/notifications';
 
 /** Every query of the messages starts with this key, so one invalidation refreshes the bell and the inbox. */
 export const NOTIFICATIONS_QUERY_KEY = ['notifications'] as const;
+
+export const TITLE_INBOX = 'Notificaciones';
+
+/** What the link of a message opens, in words. */
+export function linkText(link: string): string {
+  if (link.startsWith('/donor/appointments')) return 'Ver mis citas';
+  if (link.startsWith('/staff/requests/')) return 'Ver la solicitud';
+  if (/^\/staff\/(stock|inventory)/.test(link)) return 'Ver las existencias';
+  return 'Ver más';
+}
+
+/** «Mostrando 1–20 de 21 mensajes». */
+export function shownText({ page, size, items, totalItems }: { page: number; size: number; items: readonly unknown[]; totalItems: number }, one: string, many: string): string {
+  if (items.length === 0) return '';
+  const first = page * size + 1;
+  return `Mostrando ${first}–${first + items.length - 1} de ${totalItems} ${totalItems === 1 ? one : many}`;
+}
