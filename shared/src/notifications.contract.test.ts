@@ -63,6 +63,10 @@ describe('the ms-notifications snapshot', () => {
     expect(Object.keys(schemas.CreateContactRequest.properties!)).toEqual(['donorId']);
   });
 
+  it('says which rule the dates broke in the code of a problem, and nothing else in it', () => {
+    expect(schemas.Problem.properties!.code.description).toContain('date-range-inverted');
+  });
+
   it('answers the statuses the client handles, so a new one is noticed', () => {
     const statuses = Object.fromEntries(operations.map(({ operation }) => [operation.operationId, Object.keys(operation.responses ?? {}).join()]));
     expect(statuses).toEqual({

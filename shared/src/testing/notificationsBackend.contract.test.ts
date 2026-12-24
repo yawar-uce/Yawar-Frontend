@@ -88,7 +88,7 @@ describe('the simulated ms-notifications', () => {
     const { call } = open('auditor');
     const count = (query: string) => items(call('GET', `/deliveries${query}`)).length;
     expect([count(''), count('?status=FAILED'), count('?channel=EMAIL'), count('?status=SENT&channel=EMAIL'), count('?from=2026-12-22&to=2026-12-22')]).toEqual([4, 1, 2, 0, 1]);
-    expect(codeOf(call('GET', '/deliveries?from=2026-12-23&to=2026-12-22'))).toBe('invalid-request');
+    expect(call('GET', '/deliveries?from=2026-12-23&to=2026-12-22').body).toMatchObject({ type: 'https://yawar.ec/problems/invalid-request', code: 'date-range-inverted', fields: ['from', 'to'] });
   });
 
   it('asks a donor once per key, and says who cannot be reached', () => {
