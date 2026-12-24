@@ -3,20 +3,21 @@
  * contracts/ms-campaigns.openapi.yaml says (campaigns.contract.test.ts keeps both equal). No answer holds a donor: only totals.
  * Staff code: import it from `@yawar/shared/campaigns`.
  */
-export type CampaignStatus = 'DRAFT' | 'READY' | 'ACTIVE' | 'CLOSED' | 'CANCELLED';
-export const CAMPAIGN_STATUSES: readonly CampaignStatus[] = [];
+export const CAMPAIGN_STATUSES = ['DRAFT', 'READY', 'ACTIVE', 'CLOSED', 'CANCELLED'] as const;
+export type CampaignStatus = (typeof CAMPAIGN_STATUSES)[number];
 
-export type CampaignOrigin = 'MANUAL' | 'STOCK_ALERT' | 'SHORTAGE_FORECAST';
-export const CAMPAIGN_ORIGINS: readonly CampaignOrigin[] = [];
+export const CAMPAIGN_ORIGINS = ['MANUAL', 'STOCK_ALERT', 'SHORTAGE_FORECAST'] as const;
+export type CampaignOrigin = (typeof CAMPAIGN_ORIGINS)[number];
 
-export type AudienceStatus = 'PENDING' | 'COUNTED';
-export const AUDIENCE_STATUSES: readonly AudienceStatus[] = [];
+export const AUDIENCE_STATUSES = ['PENDING', 'COUNTED'] as const;
+export type AudienceStatus = (typeof AUDIENCE_STATUSES)[number];
 
-export type CloseReason = 'MANUAL' | 'EXPIRED' | 'NO_RECIPIENTS';
-export const CLOSE_REASONS: readonly CloseReason[] = [];
+export const CLOSE_REASONS = ['MANUAL', 'EXPIRED', 'NO_RECIPIENTS'] as const;
+export type CloseReason = (typeof CLOSE_REASONS)[number];
 
-export type CampaignBloodType = 'O_NEG' | 'O_POS' | 'A_NEG' | 'A_POS' | 'B_NEG' | 'B_POS' | 'AB_NEG' | 'AB_POS';
-export const CAMPAIGN_BLOOD_TYPES: readonly CampaignBloodType[] = [];
+/** The blood type a campaign asks for. Never the blood type of a person. */
+export const CAMPAIGN_BLOOD_TYPES = ['O_NEG', 'O_POS', 'A_NEG', 'A_POS', 'B_NEG', 'B_POS', 'AB_NEG', 'AB_POS'] as const;
+export type CampaignBloodType = (typeof CAMPAIGN_BLOOD_TYPES)[number];
 
 /** How many donors could be invited, as of `countedAt`. Never who. */
 export interface Audience {
@@ -88,6 +89,6 @@ export interface CampaignResults {
   updatedAt: string;
 }
 
-export const CAMPAIGN_PAGE_SIZE = 0;
-export const CAMPAIGN_PAGE_SIZE_MAX = 0;
-export const CAMPAIGN_PAGE_MAX = 0;
+export const CAMPAIGN_PAGE_SIZE = 20;
+export const CAMPAIGN_PAGE_SIZE_MAX = 50;
+export const CAMPAIGN_PAGE_MAX = 10_000;

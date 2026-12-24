@@ -6,7 +6,7 @@ import type { Role } from './roles';
  */
 
 /** The list, one campaign, the templates and the results. */
-export const CAMPAIGN_READ_ROLES: readonly Role[] = [];
+export const CAMPAIGN_READ_ROLES: readonly Role[] = ['recruitment', 'administrator', 'auditor'];
 
 /** Create, change, count again, launch, cancel and close. */
-export const CAMPAIGN_WRITE_ROLES: readonly Role[] = [];
+export const CAMPAIGN_WRITE_ROLES: readonly Role[] = ['recruitment', 'administrator'];

@@ -6,6 +6,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./appointmentReference": "./src/appointmentReference.ts",
+    "./campaigns": "./src/campaigns.ts",
+    "./campaignsAccess": "./src/campaignsAccess.ts",
     "./coldChain": "./src/coldChain.ts",
     "./coldChainLive": "./src/coldChainLive.ts",
     "./coldChainReadings": "./src/coldChainReadings.ts",
