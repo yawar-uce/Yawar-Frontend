@@ -1,4 +1,5 @@
 import type { ApiClient, ApiResponse } from './api';
+import { isIdempotencyKey } from './idempotencyKey';
 import type { Page } from './traceability';
 
 /**
@@ -119,44 +120,65 @@ export interface CampaignFilters {
 /** A campaign as it was read: its ETag goes in If-Match. */
 export type CampaignRead = Pick<ApiResponse<Campaign>, 'data'> & { etag?: string };
 
-const nothing = <Data>(): Promise<ApiResponse<Data>> => Promise.resolve({ status: 0, data: undefined as Data });
+const BASE = '/api/v1/campaigns';
 
-export function listCampaigns(_api: ApiClient, _filters: CampaignFilters = {}, _signal?: AbortSignal): Promise<ApiResponse<Page<Campaign>>> {
-  return nothing();
+const one = (id: string, rest = ''): `/${string}` => {
+  if (id === '') throw new RangeError('A campaign is required');
+  return `${BASE}/${encodeURIComponent(id)}${rest}`;
+};
+
+/** The ETag of a read, or the one its version makes when the browser hides the header (the contract says both are the same). */
+const ifMatch = ({ etag, data }: CampaignRead) => ({ 'If-Match': etag ?? `"${data.version}"` });
+
+/** Only the members of the contract: whatever else the caller holds never travels. `pointId` null says «every point». */
+const bodyOf = ({ bloodType, pointId, templateId, durationDays }: CampaignDraft) => ({ bloodType, pointId: pointId ?? null, templateId, ...(durationDays !== undefined && { durationDays }) });
+
+/** Campaigns, the newest first. The filters combine with AND; an empty one is not sent. */
+export function listCampaigns(api: ApiClient, { page = 0, size = CAMPAIGN_PAGE_SIZE, ...filters }: CampaignFilters = {}, signal?: AbortSignal): Promise<ApiResponse<Page<Campaign>>> {
+  if (!Number.isInteger(page) || page < 0 || page > CAMPAIGN_PAGE_MAX) throw new RangeError(`The page must be an integer from 0 to ${CAMPAIGN_PAGE_MAX}`);
+  if (!Number.isInteger(size) || size < 1 || size > CAMPAIGN_PAGE_SIZE_MAX) throw new RangeError(`The size must be an integer from 1 to ${CAMPAIGN_PAGE_SIZE_MAX}`);
+  const query = new URLSearchParams();
+  for (const [name, value] of Object.entries({ ...filters, page, size })) if (value !== undefined && value !== '') query.set(name, String(value));
+  return api.request(`${BASE}?${query.toString()}`, { signal });
 }
 
-export function getCampaign(_api: ApiClient, _id: string, _signal?: AbortSignal): Promise<ApiResponse<Campaign>> {
-  return nothing();
+/** One campaign, with its ETag. 404 `campaign-not-found`. */
+export function getCampaign(api: ApiClient, id: string, signal?: AbortSignal): Promise<ApiResponse<Campaign>> {
+  return api.request(one(id), { signal });
 }
 
-export function listTemplates(_api: ApiClient, _signal?: AbortSignal): Promise<ApiResponse<{ items: Template[] }>> {
-  return nothing();
+/** The fixed texts of the invitations, the current version of each. */
+export function listTemplates(api: ApiClient, signal?: AbortSignal): Promise<ApiResponse<{ items: Template[] }>> {
+  return api.request(`${BASE}/templates`, { signal });
 }
 
-export function getCampaignResults(_api: ApiClient, _id: string, _signal?: AbortSignal): Promise<ApiResponse<CampaignResults>> {
-  return nothing();
+/** What a campaign achieved: totals only. */
+export function getCampaignResults(api: ApiClient, id: string, signal?: AbortSignal): Promise<ApiResponse<CampaignResults>> {
+  return api.request(one(id, '/results'), { signal });
 }
 
-export function createCampaign(_api: ApiClient, _draft: CampaignDraft, _key: string): Promise<ApiResponse<Campaign>> {
-  return nothing();
+/** Creates a campaign by hand (DRAFT). `key`: one per intent, the same on every retry of it. */
+export function createCampaign(api: ApiClient, draft: CampaignDraft, key: string): Promise<ApiResponse<Campaign>> {
+  if (!isIdempotencyKey(key)) throw new RangeError('The Idempotency-Key is not valid');
+  return api.request(BASE, { method: 'POST', body: bodyOf(draft), headers: { 'Idempotency-Key': key } });
 }
 
-export function updateCampaign(_api: ApiClient, _draft: CampaignDraft, _read: CampaignRead): Promise<ApiResponse<Campaign>> {
-  return nothing();
+/** Changes a campaign that was not launched. `read` is the answer being changed (412 `stale-campaign` when it is old). */
+export function updateCampaign(api: ApiClient, draft: CampaignDraft, read: CampaignRead): Promise<ApiResponse<Campaign>> {
+  return api.request(one(read.data.id), { method: 'PUT', body: bodyOf(draft), headers: ifMatch(read) });
 }
 
-export function countAudience(_api: ApiClient, _id: string): Promise<ApiResponse<Campaign>> {
-  return nothing();
+/** Asks again how many donors could be invited (202): the number arrives later, read the campaign again. */
+export function countAudience(api: ApiClient, id: string): Promise<ApiResponse<Campaign>> {
+  return api.request(one(id, '/audience'), { method: 'POST' });
 }
 
-export function launchCampaign(_api: ApiClient, _read: CampaignRead): Promise<ApiResponse<Campaign>> {
-  return nothing();
-}
+const write = (action: 'launch' | 'cancel' | 'close') => (api: ApiClient, read: CampaignRead): Promise<ApiResponse<Campaign>> =>
+  api.request(one(read.data.id, `/${action}`), { method: 'POST', headers: ifMatch(read) });
 
-export function cancelCampaign(_api: ApiClient, _read: CampaignRead): Promise<ApiResponse<Campaign>> {
-  return nothing();
-}
-
-export function closeCampaign(_api: ApiClient, _read: CampaignRead): Promise<ApiResponse<Campaign>> {
-  return nothing();
-}
+/** READY → ACTIVE (202): the invitations go out in the background. A second launch over the same read answers 412. */
+export const launchCampaign = write('launch');
+/** From DRAFT, READY or ACTIVE: the invitations that have not gone out are stopped. */
+export const cancelCampaign = write('cancel');
+/** ACTIVE → CLOSED with `closeReason` MANUAL. */
+export const closeCampaign = write('close');

@@ -12,4 +12,4 @@ export const CAMPAIGN_READ_ROLES: readonly Role[] = ['recruitment', 'administrat
 export const CAMPAIGN_WRITE_ROLES: readonly Role[] = ['recruitment', 'administrator'];
 
 /** May create, change, launch, cancel and close: a caller with several roles gets the widest of them. */
-export const canManageCampaigns = (_roles: readonly string[]): boolean => false;
+export const canManageCampaigns = (roles: readonly string[]): boolean => roles.some((role) => (CAMPAIGN_WRITE_ROLES as readonly string[]).includes(role));
