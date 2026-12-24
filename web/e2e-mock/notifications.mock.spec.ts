@@ -136,7 +136,10 @@ test('administrator: asks the donor of a unit to contact the blood bank, once, w
   await inventoryBackend(page);
   await traceabilityBackend(page);
   await page.goto(`/staff/traceability/units/${CHAIN_DELIVERED.unitId}`);
-  await page.getByRole('button', { name: 'Pedir al donante que nos contacte' }).click();
+  const ask = page.getByRole('button', { name: 'Pedir al donante que nos contacte' });
+  // On a wide screen the button is as wide as its text.
+  expect((await ask.boundingBox())!.width).toBeLessThan(400);
+  await ask.click();
   const dialog = page.getByRole('dialog');
   await expect(dialog).toContainText('«Comunícate con el banco de sangre»');
   await expect(dialog.getByRole('textbox')).toHaveCount(0);
