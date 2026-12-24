@@ -104,7 +104,7 @@ describe('the simulated ms-notifications', () => {
     expect(codeOf(ask(TRACE_REQUEST_ID, 'key-00001'))).toBe('idempotency-key-reused');
     // The message goes out in the background: the next read finds it sent.
     expect(list()).toMatchObject({ items: [{ status: 'SENT' }] });
-    for (const [reachability, code] of [['UNREACHABLE', 'donor-not-reachable'], ['UNKNOWN', 'donor-not-found']]) {
+    for (const [reachability, code] of [['UNREACHABLE', 'donor-not-reachable'], ['UNKNOWN', 'donor-not-found']] as const) {
       const other = open('administrator', { reachability });
       expect(codeOf(other.call('POST', '/contact-requests', { body: { donorId: DONOR_ID }, idempotencyKey: 'key-00002' }))).toBe(code);
       expect(other.call('GET', `/contact-requests?donorId=${DONOR_ID}`).body).toMatchObject({ reachability });
