@@ -103,7 +103,7 @@ describe('exportEvents', () => {
   it('downloads the CSV with the filters and the name of the server', async () => {
     const { api, urls } = clientOf(new Response('"position"', { headers: { 'Content-Type': 'text/csv', 'Content-Disposition': 'attachment; filename="yawar-events.csv"' } }));
 
-    const file = await exportEvents(api, { from: '2026-12-01', to: '2026-12-14', eventType: 'inventory.unit.discarded' });
+    const file = await exportEvents(api, { eventType: 'inventory.unit.discarded', from: '2026-12-01', to: '2026-12-14' });
 
     expect(urls).toEqual(['/events/export?eventType=inventory.unit.discarded&from=2026-12-01&to=2026-12-14']);
     expect(file.fileName).toBe('yawar-events.csv');

@@ -164,22 +164,59 @@ export interface EventFilters {
   to?: string;
 }
 
-export function searchUnits(api: ApiClient, search: UnitSearch = {}, signal?: AbortSignal): Promise<ApiResponse<Page<UnitSummary>>> {
-  throw new Error(`not implemented ${typeof api} ${typeof search} ${typeof signal}`);
+const BASE = '/api/v1/traceability';
+
+/** The path with the parameters that are set: an empty one is not sent. */
+function withParams(path: string, params: object): `/${string}` {
+  const query = new URLSearchParams();
+  for (const [name, value] of Object.entries(params)) if (value !== undefined && value !== '') query.set(name, String(value));
+  return `${BASE}${path}?${query.toString()}`;
 }
 
+function pageOf(page = 0, size = TRACE_PAGE_SIZE) {
+  if (!Number.isInteger(page) || page < 0 || page > TRACE_PAGE_MAX) throw new RangeError(`The page must be an integer from 0 to ${TRACE_PAGE_MAX}`);
+  if (!Number.isInteger(size) || size < 1 || size > TRACE_PAGE_SIZE_MAX) throw new RangeError(`The size must be an integer from 1 to ${TRACE_PAGE_SIZE_MAX}`);
+  return { page, size };
+}
+
+/** Units, the one with the latest event first. The filters combine with AND; an id nobody knows gives an empty page. */
+export function searchUnits(api: ApiClient, { page, size, ...filters }: UnitSearch = {}, signal?: AbortSignal): Promise<ApiResponse<Page<UnitSummary>>> {
+  return api.request(withParams('/units', { ...filters, ...pageOf(page, size) }), { signal });
+}
+
+/** The whole chain of one unit. 404 `unit-not-found` when no event names it. */
 export function getUnitChain(api: ApiClient, id: string, signal?: AbortSignal): Promise<ApiResponse<UnitChain>> {
-  throw new Error(`not implemented ${typeof api} ${id} ${typeof signal}`);
+  if (id === '') throw new RangeError('A unit is required');
+  return api.request(`${BASE}/units/${encodeURIComponent(id)}`, { signal });
 }
 
-export function listEvents(api: ApiClient, filters: EventFilters & { page?: number; size?: number } = {}, signal?: AbortSignal): Promise<ApiResponse<Page<LedgerEvent>>> {
-  throw new Error(`not implemented ${typeof api} ${typeof filters} ${typeof signal}`);
+/** A page of the ledger, the last event recorded first. */
+export function listEvents(
+  api: ApiClient,
+  { page, size, ...filters }: EventFilters & { page?: number; size?: number } = {},
+  signal?: AbortSignal,
+): Promise<ApiResponse<Page<LedgerEvent>>> {
+  return api.request(withParams('/events', { ...filters, ...pageOf(page, size) }), { signal });
 }
 
+/**
+ * Checks the whole hash chain. One call of the service covers a limited number of rows, so it is repeated from `nextPosition`
+ * until the end or the first broken row, and the rows are added up. A service that does not move on ends the check with
+ * `finished: false`: it proves nothing about the rows that are left.
+ */
 export async function verifyLedger(api: ApiClient, signal?: AbortSignal): Promise<IntegrityReport> {
-  throw new Error(`not implemented ${typeof api} ${typeof signal}`);
+  let from = 1;
+  let checkedRows = 0;
+  for (;;) {
+    const { data } = await api.request<IntegrityReport>(withParams('/integrity', { fromPosition: from }), { signal });
+    checkedRows += data.checkedRows;
+    const next = data.nextPosition ?? 0;
+    if (data.finished || !data.valid || next <= from) return { ...data, checkedRows };
+    from = next;
+  }
 }
 
+/** The events of a range of dates (both included, 31 days at most) as a CSV file. */
 export function exportEvents(api: ApiClient, filters: EventFilters & { from: string; to: string }): Promise<ApiFile> {
-  throw new Error(`not implemented ${typeof api} ${typeof filters}`);
+  return api.download(withParams('/events/export', filters), { fallbackFileName: `yawar-events-${filters.from}-${filters.to}.csv` });
 }

@@ -6,10 +6,10 @@ import type { Role } from './roles';
  */
 
 /** GET /traceability/units and /traceability/units/{id}. */
-export const TRACE_ROLES: readonly Role[] = [];
+export const TRACE_ROLES: readonly Role[] = ['logistics', 'administrator', 'auditor'];
 
 /** GET /traceability/events, its export and /traceability/integrity; and the filter `donorId`. */
-export const LEDGER_ROLES: readonly Role[] = [];
+export const LEDGER_ROLES: readonly Role[] = ['administrator', 'auditor'];
 
 /** May read the ledger and see `donorId`: a caller with several roles gets the widest of them. */
-export const canSeeDonor = (roles: readonly string[]): boolean => roles.length < 0;
+export const canSeeDonor = (roles: readonly string[]): boolean => roles.some((role) => (LEDGER_ROLES as readonly string[]).includes(role));
