@@ -107,20 +107,29 @@ const ROWS: ReadonlyArray<[ResultRow['key'], string, string, string]> = [
   ['donations', 'Donaciones', 'donación', 'donaciones'],
 ];
 
-/** «12 reservaron una cita», «1 donó», «menos de 5 donaron». */
-const said = ({ value, masked }: Total, one: string, many: string): string => (masked ? `menos de 5 ${many}` : value === 1 ? `1 ${one}` : `${value} ${many}`);
+const known = ({ value, masked }: Total): boolean => masked || value !== null;
+const isOne = ({ value, masked }: Total): boolean => !masked && value === 1;
+
+/** «12 reservaron una cita», «1 donó», «ninguna donó», «menos de 5 donaron». Only for a total that is known. */
+function said(total: Total, one: string, many: string): string {
+  if (total.masked) return `menos de 5 ${many}`;
+  if (total.value === 0) return `ninguna ${one}`;
+  return isOne(total) ? `1 ${one}` : `${total.value} ${many}`;
+}
 
 /** The results of a campaign as rows and as one sentence. */
 export function resultsView(results: CampaignResults): { rows: ResultRow[]; summary: string } {
   const rows = ROWS.map(([key, label, one, many]): ResultRow => {
     const total = results[key];
-    return { key, label, figure: totalText(total), text: `${totalText(total)} ${total.value === 1 && !total.masked ? one : many}` };
+    return { key, label, figure: totalText(total), text: known(total) ? `${totalText(total)} ${isOne(total) ? one : many}` : `Sin datos de ${many}` };
   });
   const { invited, appointments, donations } = results;
-  if (!invited.masked && invited.value === null) return { rows, summary: 'Todavía no hay datos de esta campaña.' };
-  if (!invited.masked && invited.value === 0) return { rows, summary: 'Todavía no se envió ninguna invitación.' };
-  return {
-    rows,
-    summary: `De ${said(invited, 'persona invitada', 'personas invitadas')}, ${said(appointments, 'reservó una cita', 'reservaron una cita')} y ${said(donations, 'donó', 'donaron')}.`,
-  };
+  if (!known(invited)) return { rows, summary: 'Todavía no hay datos de esta campaña.' };
+  if (invited.value === 0 && !invited.masked) return { rows, summary: 'Todavía no se envió ninguna invitación.' };
+
+  const achieved = [known(appointments) && said(appointments, 'reservó una cita', 'reservaron una cita'), known(donations) && said(donations, 'donó', 'donaron')].filter((part) => part !== false);
+  const missing = [!known(appointments) && 'citas', !known(donations) && 'donaciones'].filter((part) => part !== false);
+  const sent = isOne(invited) ? 'Se envió 1 invitación' : `Se enviaron ${invited.masked ? 'menos de 5' : invited.value} invitaciones`;
+  const main = achieved.length > 0 ? `De ${said(invited, 'persona invitada', 'personas invitadas')}, ${achieved.join(' y ')}.` : `${sent}.`;
+  return { rows, summary: missing.length > 0 ? `${main} Todavía no hay datos de ${missing.join(' ni de ')}.` : main };
 }
