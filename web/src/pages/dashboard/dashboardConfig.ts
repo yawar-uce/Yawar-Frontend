@@ -8,6 +8,7 @@ import {
   Download,
   History,
   MapPin,
+  Network,
   Megaphone,
   ScrollText,
   ShieldCheck,
@@ -224,6 +225,14 @@ export const DASHBOARD_CARDS: Readonly<Record<Role, readonly DashboardCard[]>> =
       icon: History,
       to: '/staff/traceability',
     },
+    // ms-traceability: the ledger of events, its check and its export.
+    {
+      id: 'ledger',
+      title: 'Registro de eventos',
+      description: 'Revisa cada evento de la red, verifica su integridad y expórtalo.',
+      icon: Network,
+      to: '/staff/traceability/events',
+    },
     // ms-distribution: the administrator reads every request and changes nothing.
     {
       id: 'requests',
@@ -271,6 +280,14 @@ export const DASHBOARD_CARDS: Readonly<Record<Role, readonly DashboardCard[]>> =
       description: 'Sigue una unidad de sangre desde la donación hasta su destino.',
       icon: History,
       to: '/staff/traceability',
+    },
+    // ms-traceability: the ledger of events, its check and its export.
+    {
+      id: 'ledger',
+      title: 'Registro de eventos',
+      description: 'Revisa cada evento de la red, verifica su integridad y expórtalo.',
+      icon: Network,
+      to: '/staff/traceability/events',
     },
     // ms-distribution: the auditor reads every request and changes nothing.
     {

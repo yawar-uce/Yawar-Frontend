@@ -1050,6 +1050,7 @@ frame, the table, the cards and the badges of the inventory.
 |---|---|---|---|
 | «Trazabilidad de unidades» | `/staff/traceability` | `GET /traceability/units` (page from 0, size 20) | logistics, administrator, auditor |
 | «Trazabilidad de la unidad» | `/staff/traceability/units/:id` | `GET /traceability/units/{id}`; administrator and auditor also `GET /traceability/units?donorId=` | logistics, administrator, auditor |
+| «Registro de eventos» | `/staff/traceability/events` | `GET /traceability/events` (page from 0, size 20); on demand `GET /traceability/integrity` and `GET /traceability/events/export` | administrator, auditor |
 
 - **The donor.** Logistics never sees `donorId` nor anything about a donor: the service leaves it out and the screen does not draw it
   even if it came. Administrator and auditor see the id and «Otras unidades del donante» (the 50 with the latest events). There is no
@@ -1057,6 +1058,11 @@ frame, the table, the cards and the badges of the inventory.
 - **An incomplete chain is an answer, not an error**: a warning that is there from the start (no live region) says what is missing,
   and each missing link is in the timeline where it belongs (`timelineOf`), with words and a badge.
 - **The timeline** keeps the order of the service. A type of event, a reason or a status this version does not know is shown as it came.
+- **The check of the ledger** repeats the call from `nextPosition` and says «El registro está íntegro» only when it reached the end;
+  otherwise «El registro fue alterado» with the first altered position and why, or «La verificación no terminó». Icon and words, never
+  colour alone.
+- **The export** uses the filters that are applied and needs both dates, 31 days at most; typed but not applied changes ask to filter
+  first. The id of an entity may be of a donor, so it is the one filter that is not in the address.
 - **Search.** By unit, donation or request, with the whole id; the search and the page live in the address.
 
 #### Tests of the inventory

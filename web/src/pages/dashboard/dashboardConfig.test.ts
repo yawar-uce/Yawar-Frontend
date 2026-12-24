@@ -88,10 +88,11 @@ describe('dashboard config', () => {
       'Umbrales de existencias',
       'Inventario',
       'Trazabilidad',
+      'Registro de eventos',
       'Solicitudes de sangre',
       'Puntos de donación',
     ]);
-    expect(titles('auditor')).toEqual(['Registro de auditoría', 'Accesos a datos personales', 'Inventario', 'Trazabilidad', 'Solicitudes de sangre']);
+    expect(titles('auditor')).toEqual(['Registro de auditoría', 'Accesos a datos personales', 'Inventario', 'Trazabilidad', 'Registro de eventos', 'Solicitudes de sangre']);
   });
 
   it('leaves the screens that do not exist yet without a link', () => {
@@ -125,6 +126,10 @@ describe('dashboard config', () => {
     const linked = ROLES.flatMap((role) => DASHBOARD_CARDS[role].filter((card) => card.to === '/staff/traceability').map((card) => `${role}/${card.title}`));
 
     expect(linked).toEqual(['logistics/Historial de una unidad', 'administrator/Trazabilidad', 'auditor/Trazabilidad']);
+  });
+
+  it('links the ledger of events for administrator and auditor only', () => {
+    expect(ROLES.filter((role) => DASHBOARD_CARDS[role].some((card) => card.to === '/staff/traceability/events'))).toEqual(['administrator', 'auditor']);
   });
 
   // ms-distribution: the role table of contracts/ms-distribution.openapi.yaml (HU-21, HU-40).

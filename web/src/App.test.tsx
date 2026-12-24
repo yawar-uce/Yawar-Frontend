@@ -459,7 +459,7 @@ describe('App', () => {
   it.each(ROLES)('opens every link of the %s dashboard on a registered route', async (role) => {
     const linked = DASHBOARD_CARDS[role].filter((card) => card.to);
     // Pin the count: when a staff card gains a link this fails until its route is registered and listed here.
-    expect(linked).toHaveLength({ donor: 6, recruitment: 2, logistics: 4, hospital: 2, administrator: 5, auditor: 3 }[role]);
+    expect(linked).toHaveLength({ donor: 6, recruitment: 2, logistics: 4, hospital: 2, administrator: 6, auditor: 4 }[role]);
     for (const card of linked) {
       renderApp(card.to!, signedIn(role));
 
@@ -590,6 +590,14 @@ describe('App', () => {
 
       expect(client.login).toHaveBeenCalledWith(path);
     });
+  });
+
+  it('opens the ledger of events to audit and administration only', async () => {
+    for (const role of ROLES) {
+      renderApp('/staff/traceability/events', signedIn(role));
+      expect(await heading(['administrator', 'auditor'].includes(role) ? 'Registro de eventos' : 'Acceso no autorizado'), role).toBeDefined();
+      cleanup();
+    }
   });
 
   // ms-distribution (contracts/ms-distribution.openapi.yaml): reads for four roles; only the hospital and logistics create.
