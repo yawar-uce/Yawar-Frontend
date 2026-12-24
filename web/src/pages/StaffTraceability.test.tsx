@@ -157,10 +157,10 @@ describe('StaffTraceability', () => {
     [429, null],
     [503, 'Reintentar'],
   ])('explains a %i and offers what helps', async (status, button) => {
-    open(undefined, { intercept: () => gateway(status, status === 429 ? { 'Retry-After': '7' } : {}) });
+    open(undefined, { intercept: () => gateway(status, status === 429 ? { 'Retry-After': '42' } : {}) });
 
     expect(await screen.findByText('No pudimos buscar las unidades')).toBeDefined();
     for (const name of ['Ingresar de nuevo', 'Reintentar']) expect(screen.queryByRole('button', { name }) !== null, name).toBe(name === button);
-    if (status === 429) expect(screen.getByText('Podrás reintentar en 7 s.')).toBeDefined();
+    if (status === 429) expect(screen.getByText('Podrás reintentar en 42 s.')).toBeDefined();
   });
 });
