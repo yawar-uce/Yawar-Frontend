@@ -1,4 +1,5 @@
 import { STAFF_ROLES, type Role } from '@yawar/shared';
+import { ANALYTICS_READ_ROLES } from '@yawar/shared/analyticsAccess';
 import { CAMPAIGN_READ_ROLES, CAMPAIGN_WRITE_ROLES } from '@yawar/shared/campaignsAccess';
 import { REQUEST_READ_ROLES, REQUEST_WRITE_ROLES } from '@yawar/shared/distributionAccess';
 import { DELIVERY_ROLES } from '@yawar/shared/notificationsAccess';
@@ -68,6 +69,7 @@ const DonorProfileEdit = lazyRoute(() => import('./pages/DonorProfileEdit'), 'Do
 const DonorConsents = lazyRoute(() => import('./pages/DonorConsents'), 'DonorConsents');
 const DonorExport = lazyRoute(() => import('./pages/DonorExport'), 'DonorExport');
 const DonorDeleteAccount = lazyRoute(() => import('./pages/DonorDeleteAccount'), 'DonorDeleteAccount');
+const StaffAnalytics = lazyRoute(() => import('./pages/StaffAnalytics'), 'StaffAnalytics');
 
 /** The bell and its client are never part of the first load: they arrive once there is a session. */
 const Bell = quietLazy(() => import('./pages/notifications/Bell'));
@@ -398,6 +400,15 @@ export function App() {
             element={
               <RequireRole allowed={CAMPAIGN_READ_ROLES}>
                 <StaffCampaignDetail />
+              </RequireRole>
+            }
+          />
+          {/* ms-analytics: recruitment, logistics, administration and audit read the indicators. */}
+          <Route
+            path="/staff/analytics"
+            element={
+              <RequireRole allowed={ANALYTICS_READ_ROLES}>
+                <StaffAnalytics />
               </RequireRole>
             }
           />
