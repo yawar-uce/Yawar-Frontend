@@ -156,6 +156,7 @@ export const DASHBOARD_CARDS: Readonly<Record<Role, readonly DashboardCard[]>> =
       title: 'Historial de una unidad',
       description: 'Sigue una unidad de sangre desde la donación hasta su destino.',
       icon: History,
+      to: '/staff/traceability',
     },
     // HU-21
     {
@@ -215,6 +216,14 @@ export const DASHBOARD_CARDS: Readonly<Record<Role, readonly DashboardCard[]>> =
       icon: Boxes,
       to: '/staff/inventory',
     },
+    // HU-38, ms-traceability: the administrator and the auditor follow a unit as logistics does.
+    {
+      id: 'traceability',
+      title: 'Trazabilidad',
+      description: 'Sigue una unidad de sangre desde la donación hasta su destino.',
+      icon: History,
+      to: '/staff/traceability',
+    },
     // ms-distribution: the administrator reads every request and changes nothing.
     {
       id: 'requests',
@@ -254,6 +263,14 @@ export const DASHBOARD_CARDS: Readonly<Record<Role, readonly DashboardCard[]>> =
       description: 'Consulta las existencias, las unidades y los umbrales.',
       icon: Boxes,
       to: '/staff/inventory',
+    },
+    // HU-38, ms-traceability: the administrator and the auditor follow a unit as logistics does.
+    {
+      id: 'traceability',
+      title: 'Trazabilidad',
+      description: 'Sigue una unidad de sangre desde la donación hasta su destino.',
+      icon: History,
+      to: '/staff/traceability',
     },
     // ms-distribution: the auditor reads every request and changes nothing.
     {
