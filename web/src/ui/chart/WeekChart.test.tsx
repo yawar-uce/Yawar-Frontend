@@ -19,7 +19,8 @@ const WITH_FORECAST: WeekChartPoint[] = [
 ];
 
 const show = (more: Partial<WeekChartProps> = {}) => render(<WeekChart title="Donaciones por semana" summary="4 semanas, 5 donaciones en total." points={REAL} noun={NOUN} {...more} />);
-const frame = () => screen.getByRole('group');
+// The table sits in a <details>, a group too: the chart is the one that explains its keys.
+const frame = () => screen.getByRole('group', { name: (name) => name.endsWith(WEEK_KEYS_HELP) });
 const press = (key: string) => fireEvent.keyDown(frame(), { key });
 const readout = () => screen.getByTestId('chart-readout').textContent;
 const rows = () => within(screen.getByRole('table')).getAllByRole('row').slice(1).map((row) => Array.from(row.querySelectorAll('th, td'), (cell) => cell.textContent));
@@ -148,6 +149,6 @@ describe('WeekChart', () => {
     expect(screen.getByText('Sin datos en este período.')).toBeDefined();
     press('ArrowRight');
     expect(readout()).toBe('');
-    expect(within(screen.getByRole('table')).getByText('Sin datos en este período.')).toBeDefined();
+    expect(within(screen.getByRole('table')).getByText('Ninguna semana que mostrar.')).toBeDefined();
   });
 });

@@ -1,0 +1,96 @@
+/*
+ * Week chart (YAW-425): what it adds to temperatureChart.css. One series, so one colour (--chart-line); the forecast is told
+ * apart by its stroke and its band, never by a second colour. Text uses the text tokens.
+ */
+.chart__summary,
+.chart__now,
+.chart__strokes {
+  margin: 0;
+  font-size: var(--step--1);
+  color: var(--text-muted);
+}
+
+/* The week the keyboard or the pointer is on: its room is kept, so nothing moves when it appears. */
+.chart__now {
+  min-height: 1.5em;
+  color: var(--text);
+}
+
+.chart__strokes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+  padding: 0;
+  list-style: none;
+}
+
+.chart__strokes li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.chart__stroke {
+  width: 1.5rem;
+  border-top: 2px solid var(--chart-line);
+}
+
+.chart__stroke--forecast {
+  border-top-style: dashed;
+}
+
+.chart__stroke--interval {
+  height: 0.75rem;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--chart-line);
+  opacity: 0.16;
+}
+
+.chart__line--forecast {
+  stroke-dasharray: 6 5;
+}
+
+.chart__interval {
+  fill: var(--chart-line);
+  fill-opacity: 0.16;
+  stroke: none;
+}
+
+/* A week of forecast alone: a ring, where a real week alone is a dot. */
+.chart__lone--forecast {
+  fill: var(--surface);
+  stroke: var(--chart-line);
+  stroke-width: 2;
+}
+
+.chart__values summary {
+  min-height: 2.75rem;
+  display: flex;
+  align-items: center;
+  width: fit-content;
+  cursor: pointer;
+  color: var(--text);
+  font-size: var(--step--1);
+}
+
+.chart__values summary:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+
+@media (forced-colors: active) {
+  .chart__stroke {
+    border-top-color: CanvasText;
+  }
+  .chart__stroke--interval,
+  .chart__interval {
+    background: CanvasText;
+    fill: CanvasText;
+  }
+  .chart__lone--forecast {
+    fill: Canvas;
+    stroke: CanvasText;
+  }
+}
