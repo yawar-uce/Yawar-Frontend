@@ -1065,6 +1065,31 @@ frame, the table, the cards and the badges of the inventory.
   first. The id of an entity may be of a donor, so it is the one filter that is not in the address.
 - **Search.** By unit, donation or request, with the whole id; the search and the page live in the address.
 
+### Messages (`/donor/notifications`, `/staff/notifications`, ms-notifications, YAW-393)
+
+The bell, the inbox, the channel of a donor, the log of deliveries and the request to a donor to call, over
+`contracts/ms-notifications.openapi.yaml` (the service is **not on the backend's `dev` yet**). The logic is in `shared`
+(`notifications`, `notificationsAccess`, `notificationsView`, `notificationsFailure`, `notificationsSocket`).
+
+| Screen | Route | Calls | Roles |
+|---|---|---|---|
+| The bell of the header | every page | `GET /notifications/unread-count`, `WS /ws` | every role |
+| «Notificaciones» | `/donor/notifications`, `/staff/notifications` | `GET /notifications` (page from 0, size 20), `POST /{id}/read`, `POST /read-all` | donor; the staff roles |
+| «Canal de los avisos» | `/donor/notifications/settings` | `GET` and `PUT /settings` (`If-Match`), `POST /telegram-links`, `DELETE /telegram-link` | donor |
+| «Envíos de mensajes» | `/staff/notifications/deliveries` | `GET /deliveries` | administrator, auditor |
+| «Contactar al donante», in the detail of a unit | `/staff/traceability/units/:id` | `GET` and `POST /contact-requests` (`Idempotency-Key`) | administrator |
+
+- **The bell** loads after the page, only with a session, and keeps its room meanwhile, so nothing moves. When the service does not
+  answer it is not there: nobody asked for it. Its name says the count in words; a count that changes is announced (`aria-live`,
+  not `role="status"`: that one is of the screen). On a phone the header keeps one row with tighter gaps.
+- **Real time** only saves a reload. The connection opens once there is a count, sends the token in its first message, never in the
+  address, and marks the lists as old when something arrives. Without it the screens read on focus and on «Actualizar».
+- **A link** is followed only when it is a path under `/donor/` or `/staff/`. The text of a message is drawn as text.
+- **The channel.** What is on screen is what the service answered; the choice in the profile is only a starting point while
+  Telegram is not connected. A computer also gets the link as a QR (dark on light in both themes). The link is never stored.
+- **The deliveries** draw only the members they name: never an address, a chat nor a text.
+- **Contacting a donor** has no field to write in, and no text says why. The id of the donor is never in an address of the app.
+
 #### Tests of the inventory
 
 Written test-first, one red run before each piece of production code. **Shared:** `inventory.test.ts` (the client, `If-Match` and
