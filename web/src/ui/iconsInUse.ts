@@ -1,4 +1,5 @@
 import {
+  Bell,
   Boxes,
   Building2,
   CalendarCheck,
@@ -73,6 +74,7 @@ export const ICONS_IN_USE: ReadonlyArray<IconInUse> = [
   { name: 'ScrollText', icon: ScrollText, usage: 'Panel de auditoría: registro de auditoría' },
   { name: 'UserSearch', icon: UserSearch, usage: 'Panel de auditoría: accesos a datos personales' },
   { name: 'History', icon: History, usage: 'Paneles de logística, administración y auditoría: trazabilidad de una unidad' },
+  { name: 'Bell', icon: Bell, usage: 'Cabecera: notificaciones' },
   { name: 'Star', icon: Star, usage: 'Puntos de donación: «Tu punto preferido»' },
   { name: 'CircleHelp', icon: CircleHelp, usage: 'Cadena de frío: unidad sin datos' },
 ];
