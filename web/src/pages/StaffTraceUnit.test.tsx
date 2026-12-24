@@ -62,6 +62,16 @@ describe('StaffTraceUnit', () => {
     expect(region('Excursiones de temperatura').getByText('No hay excursiones registradas.')).toBeDefined();
   });
 
+  it('says that an excursion blocked or discarded the unit when it did', async () => {
+    const excursions = CHAIN_DELIVERED.excursions.map((excursion) => ({ ...excursion, exceededAllowedTime: true, affectedUnit: true }));
+    open(CHAIN_DELIVERED.unitId, 'logistics', { chains: [{ ...CHAIN_DELIVERED, excursions }] });
+    await loaded();
+
+    const shown = region('Excursiones de temperatura');
+    expect(shown.getByText('De 6,2 °C a 6,8 °C. Bloqueó o descartó la unidad.')).toBeDefined();
+    expect(shown.queryByText(/No afectó a la unidad/)).toBeNull();
+  });
+
   it('shows the excursion, both reservations with a link to their request, and only the real destination', async () => {
     open();
     await loaded();
