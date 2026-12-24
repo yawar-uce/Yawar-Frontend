@@ -1,3 +1,4 @@
+import type { ApiClient, ApiFile, ApiResponse } from './api';
 import type { Page } from './traceability';
 
 /**
@@ -232,4 +233,68 @@ export interface TrainingRun {
   modelVersion?: number | null;
   /** Only when FAILED: DATABASE_UNAVAILABLE or INTERNAL; new values may be added. */
   errorCode?: string | null;
+}
+
+// --- calls
+/* eslint-disable @typescript-eslint/no-unused-vars -- skeleton: the next commit fills it */
+
+/** Days a period covers, both ends included. */
+export function periodDays(_from: string, _to: string): number {
+  return -1;
+}
+
+export interface DashboardQuery {
+  from?: string;
+  to?: string;
+  pointId?: string;
+  dataset?: Dataset;
+}
+
+export interface ForecastQuery {
+  bloodType?: AnalyticsBloodType;
+  component?: AnalyticsComponent;
+  dataset?: Dataset;
+}
+
+export interface ModelQuery {
+  dataset?: Dataset;
+  page?: number;
+  size?: number;
+}
+
+export interface ReportQuery {
+  format: ReportFormat;
+  from: string;
+  to: string;
+  dataset?: Dataset;
+}
+
+const BASE = '/api/v1/analytics';
+
+export function getDashboard(api: ApiClient, _query: DashboardQuery = {}, _signal?: AbortSignal): Promise<ApiResponse<Dashboard>> {
+  return api.request(BASE);
+}
+
+export function getExpiryRisk(api: ApiClient, _dataset?: Dataset, _signal?: AbortSignal): Promise<ApiResponse<ExpiryRisk>> {
+  return api.request(BASE);
+}
+
+export function listForecasts(api: ApiClient, _query: ForecastQuery = {}, _signal?: AbortSignal): Promise<ApiResponse<ForecastList>> {
+  return api.request(BASE);
+}
+
+export function listModels(api: ApiClient, _query: ModelQuery = {}, _signal?: AbortSignal): Promise<ApiResponse<ModelPage>> {
+  return api.request(BASE);
+}
+
+export function getTrainingRun(api: ApiClient, _id: string, _signal?: AbortSignal): Promise<ApiResponse<TrainingRun>> {
+  return api.request(BASE);
+}
+
+export function trainModels(api: ApiClient, _dataset: Dataset, _key: string): Promise<ApiResponse<TrainingRun>> {
+  return api.request(BASE);
+}
+
+export function downloadReport(api: ApiClient, _query: ReportQuery): Promise<ApiFile> {
+  return api.download(BASE, { fallbackFileName: 'x' });
 }

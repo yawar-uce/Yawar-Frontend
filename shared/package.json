@@ -7,6 +7,7 @@
     ".": "./src/index.ts",
     "./analytics": "./src/analytics.ts",
     "./analyticsAccess": "./src/analyticsAccess.ts",
+    "./analyticsFailure": "./src/analyticsFailure.ts",
     "./appointmentReference": "./src/appointmentReference.ts",
     "./campaigns": "./src/campaigns.ts",
     "./campaignsAccess": "./src/campaignsAccess.ts",
