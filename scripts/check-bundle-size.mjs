@@ -43,7 +43,7 @@ export const BUDGET = {
   route: 20 * KB,
   chartChunk: 40 * KB,
   staffCore: 20 * KB,
-  lazyTotal: 140 * KB,
+  lazyTotal: 150 * KB,
 };
 
 const CHART_CHUNK = /(^|\/)vendor-chart-[^/]*\.js$/;

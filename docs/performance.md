@@ -30,7 +30,7 @@ on the sum would punish adding a page.
 | A lazy route as a whole (JS + CSS) | 20 kB | 10.2 kB (`DonorHome`, with the dashboard it embeds) | 17.3 kB (`StaffPointForm`) | 17.4 kB (`StaffPointForm`); `DonorPoints` 14.2 kB, `DonorAppointments` 13.1 kB | 17.4 kB (`StaffPointForm`); `StaffIntake` 15.8 kB; `DonorPoints` 14.4 kB, `DonorAppointments` 13.9 kB (with the code of an appointment) | 16.4 kB (`StaffColdChain`, without the detail and the chart chunks); `StaffPointForm` 17.5 kB | 18.9 kB (`StaffUnits`); `StaffUnitDetail` 18.8 kB, `StaffInventory` 18.1 kB, `HospitalStock` 18.0 kB, `StaffThresholds` 17.9 kB; `StaffPointForm` 18.2 kB | 18.2 kB (`StaffPointForm`); without `staff-core`: `StaffRequests` and `StaffRequestForm` 15.9 kB, `StaffRequestDetail` 15.5 kB, `StaffUnits` and `StaffUnitDetail` 12.4 kB |
 | Chunks named `vendor-chart-*` | 40 kB | none yet | none yet (a route that imports one gets this on top of its 20 kB) | none yet | none yet | none yet (the chart is hand-written SVG, no library) | none yet | none yet |
 | The staff chunk (`staff-core-*`, YAW-326) | 20 kB | – | – | – | – | – | – | 7.0 kB |
-| All lazy JS together | 140 kB (120 kB until YAW-326) | 37.0 kB (20 chunks) | 49.0 kB (25 chunks) | 62.6 kB (34 chunks) | 72.6 kB (39 chunks) | 90.3 kB (45 chunks) | 114.5 kB (59 chunks) | 127.3 kB (67 chunks) |
+| All lazy JS together | 150 kB (120 kB until YAW-326, 140 kB until YAW-393) | 37.0 kB (20 chunks) | 49.0 kB (25 chunks) | 62.6 kB (34 chunks) | 72.6 kB (39 chunks) | 90.3 kB (45 chunks) | 114.5 kB (59 chunks) | 127.3 kB (67 chunks) |
 | All CSS | reported only | 8.9 kB | 9.8 kB | 10.7 kB | 11.9 kB | 14.0 kB | 15.2 kB | 15.3 kB |
 
 **The staff chunk.** The frame, the reads, the texts and the failure handling of ms-inventory are one chunk that the eight screens
@@ -59,6 +59,15 @@ screen, nobody opens all of them, and the sum grows with every feature by design
 for. What protects the visitor are the limits of the initial JS (130 kB for the entry, 135 kB for the whole initial load; they did
 not change, and the check now prints the initial JS) and the 20 kB of each route. The total stays as a tripwire for a library that
 slips into a lazy chunk.
+
+The traceability (YAW-385) brought that total to 138.2 kB. The bell and the inbox (YAW-393, measured 2026-12-23) bring it to **143.6 kB
+in 85 chunks**, so the limit went from 140 to 150 kB; no other limit changed. The visitor does not wait for any of it: the entry
+is 113.8 kB of 130 kB and the initial load 120.1 kB of 135 kB (113.5 and 119.8 kB before the bell), because the bell and its client
+are a chunk that is asked for once there is a session. The first measure of the inbox was over the 20 kB of a route (22.4 kB): it
+used the frame of the inventory, and a donor downloaded `staff-core` with it. The limit stayed and the code moved: the frame of a
+page (`PageFrame`) and the wait after a 429 are outside `staff-core` now, and the failures of the messages do not import the ones of
+the inventory. The inbox is 13.7 kB; `staff-core` went from 7.0 to 6.3 kB and each staff route that uses the frame counts 1 kB more
+(the largest, `StaffTraceUnit`, 18.1 kB).
 
 The inventory (ms-inventory, YAW-275) adds five routes that share one chunk (`InventoryFrame`, 6.7 kB: the frame, the hooks, the
 texts and the failure handling), so each route stays under 19 kB of the 20 kB limit. The dialogs of the unit writes and the form
