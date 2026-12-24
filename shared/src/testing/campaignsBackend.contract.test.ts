@@ -226,7 +226,8 @@ describe('the simulated ms-campaigns', () => {
     expect((results('administrator', CAMPAIGN_CLOSED_MANUAL.id).body as CampaignResults | undefined)?.donations).toEqual({ value: 2, masked: false });
     // Nobody was invited: zeros, which point at nobody and are never masked.
     expect(results('auditor', CAMPAIGN_CLOSED_NO_RECIPIENTS.id).body).toMatchObject({ recipients: { value: 0, masked: false }, invited: { value: 0, masked: false }, donations: { value: 0, masked: false } });
-    expect(results('auditor', CAMPAIGN_READY.id).body).toMatchObject({ status: 'READY', invited: { value: 0, masked: false } });
+    // Not launched: every total is zero, as of the day it was created.
+    expect(results('auditor', CAMPAIGN_READY.id).body).toMatchObject({ status: 'READY', recipients: { value: 0, masked: false }, invited: { value: 0, masked: false }, updatedAt: CAMPAIGN_READY.createdAt });
     expect(codeOf(results('auditor', 'c1000000-0000-4000-8000-000000000999'))).toBe('campaign-not-found');
   });
 
