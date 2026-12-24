@@ -14,11 +14,16 @@ export function useLiveMessages(on: boolean, onUnread: (unread: number) => void)
   const client = useQueryClient();
   useEffect(() => {
     if (!on) return;
-    const readListAgain = () => void client.invalidateQueries({ queryKey: [...NOTIFICATIONS_QUERY_KEY, 'inbox'] });
+    const readAgain = (list: string) => void client.invalidateQueries({ queryKey: [...NOTIFICATIONS_QUERY_KEY, list] });
+    const readListAgain = () => readAgain('inbox');
     return connectNotifications({
       apiUrl,
       getToken,
-      onReady: () => void client.invalidateQueries({ queryKey: NOTIFICATIONS_QUERY_KEY }),
+      // Only what the connection brings: a form on screen (the channel) keeps its version, so a 412 still tells of a change.
+      onReady: () => {
+        readAgain('unread');
+        readListAgain();
+      },
       onUnread: (unread) => {
         onUnread(unread);
         readListAgain();
