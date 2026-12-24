@@ -3,7 +3,7 @@ const env = import.meta.env;
 /** Values of /config.js, written by the web container at start (web/docker/40-yawar-config.sh). Empty otherwise. */
 export interface RuntimeConfig {
   apiUrl?: string;
-  /** The host of the WebSocket when it is not the one of the API. */
+  /** `ws(s)://<host>[:port]` of the WebSocket when it is not the host of the API. */
   wsUrl?: string;
   keycloakUrl?: string;
   realm?: string;
@@ -26,8 +26,12 @@ const runtime: RuntimeConfig = window.__YAWAR_CONFIG__ ?? {};
 /** API Gateway origin: the only backend address the app calls. */
 export const apiUrl = runtime.apiUrl || env.VITE_API_URL || 'http://localhost:8000';
 
-/** Stub. */
-export const wsUrl: string | undefined = undefined;
+const socket = runtime.wsUrl || env.VITE_WS_URL || '';
+/**
+ * `ws(s)://<host>[:port]` of the messages in real time where it is not the host of the API: an API behind Amazon API Gateway cannot
+ * carry a WebSocket (ADR-051 of the backend). Undefined without a value, or with anything else: then it is the host of the API.
+ */
+export const wsUrl: string | undefined = /^wss?:\/\/[\w.-]+(:\d+)?$/.test(socket) ? socket : undefined;
 
 /** False only when the environment says `off`: a realm without the Google identity provider would show the plain form. */
 export const googleSignIn = (runtime.googleSignIn || env.VITE_GOOGLE_SIGN_IN) !== 'off';

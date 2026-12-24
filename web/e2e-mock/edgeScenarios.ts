@@ -1,5 +1,6 @@
 import type { BrowserContext, Page } from '@playwright/test';
 import { COLD_FRIDGES, COLD_NOW, FRIDGE_DEMO, FRIDGE_RED } from '@yawar/shared/testing/coldChain';
+import { connectPolicy } from '../../scripts/connectPolicy.mjs';
 import { coldChainBackend } from './coldChainBackend';
 import { BALANCER_WS_URL, edge, EDGE_URL } from './edge';
 import { expect, test } from './fixtures';
@@ -65,6 +66,28 @@ export function edgeScenarios(client: Client) {
       expect(api.blocked).toEqual([]);
     });
   }
+
+  // The scenarios play the server of the WebSocket, and a WebSocket that is played does not go through the policy. Here it is the one of the browser.
+  test('the policy lets a WebSocket go to the balancer, and to no other host', async ({ page: fixture }) => {
+    const { page, target } = client.open(fixture);
+    const policy = connectPolicy({ apiUrl: EDGE_URL, wsUrl: BALANCER_WS_URL, keycloakUrl: 'http://localhost:8080' });
+    await target.route(`${client.origin}/policy`, (route) => route.fulfill({ contentType: 'text/html', headers: { 'content-security-policy': policy }, body: '<p>policy</p>' }));
+    await page.goto(`${client.origin}/policy`);
+
+    const blocked = (address: string) =>
+      page.evaluate(
+        (url) =>
+          new Promise<boolean>((resolve) => {
+            document.addEventListener('securitypolicyviolation', () => resolve(true), { once: true });
+            // Nobody answers at that address: an error without a violation means that the policy let it try.
+            new WebSocket(url).onerror = () => setTimeout(() => resolve(false), 100);
+          }),
+        address,
+      );
+    expect(await blocked(`${BALANCER_WS_URL}/ws`)).toBe(false);
+    expect(await blocked(`${EDGE_URL.replace('https', 'wss')}/ws`)).toBe(true);
+    expect(await blocked('wss://other.example.test/ws')).toBe(true);
+  });
 
   test('edge on: the token is renewed before it expires, so the edge never sees an old one', async ({ page: fixture }) => {
     const { page, backend, api } = await start(fixture);

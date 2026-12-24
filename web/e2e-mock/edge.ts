@@ -62,8 +62,8 @@ export async function edge(target: Page | BrowserContext, backend: Backend, { or
   });
 
   await target.route(`${origin}/config.js`, (route) => {
-    // The Electron window opens at the home page before this is set: what that page called is not a call of this environment.
-    if (!pointed) calls.length = 0;
+    // The Electron window opens at the home page before this is set: what that page called, or opened, is not of this environment.
+    if (!pointed) calls.length = sockets.length = 0;
     pointed = true;
     return route.fulfill({ contentType: 'text/javascript', body: `window.__YAWAR_CONFIG__ = ${JSON.stringify({ apiUrl, wsUrl })};` });
   });

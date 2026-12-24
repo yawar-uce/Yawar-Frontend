@@ -2,7 +2,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { connectNotifications } from '@yawar/shared/notificationsSocket';
 import { useEffect } from 'react';
 import { useAuth } from '../../auth/context';
-import { apiUrl } from '../../config';
+import { apiUrl, wsUrl } from '../../config';
 import { NOTIFICATIONS_QUERY_KEY } from './notificationsText';
 
 /**
@@ -18,6 +18,7 @@ export function useLiveMessages(on: boolean, onUnread: (unread: number) => void)
     const readListAgain = () => readAgain('inbox');
     return connectNotifications({
       apiUrl,
+      wsUrl,
       getToken,
       // Only what the connection brings: a form on screen (the channel) keeps its version, so a 412 still tells of a change.
       onReady: () => {

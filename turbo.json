@@ -15,6 +15,7 @@
       "env": [
         "PUBLIC_URL",
         "EDGE_API_URL",
+        "WS_URL",
         "YAWAR_ENV",
         "VITE_*"
       ]

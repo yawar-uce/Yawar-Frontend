@@ -2,10 +2,16 @@
 // fixed at build time, so the policy is too. The web image writes the same one when it starts (web/docker/40-yawar-config.sh).
 // Only connect-src: it is the directive that depends on the environment, and the others are not restricted today.
 
-/** `connect-src` for the app itself, the API (the execute-api host while the edge is on; also as a WebSocket, YAW-378) and Keycloak. Origins only. */
-export function connectPolicy({ apiUrl, keycloakUrl }) {
+const SOCKET_ORIGIN = /^wss?:\/\/[A-Za-z0-9._-]+(:[0-9]+)?$/;
+
+/**
+ * `connect-src` for the app itself, the API (the execute-api host while the edge is on), the WebSocket of the messages (YAW-378: on
+ * `wsUrl` when it has its own host, else on the host of the API) and Keycloak. Origins only.
+ */
+export function connectPolicy({ apiUrl, wsUrl, keycloakUrl }) {
+  if (wsUrl && !SOCKET_ORIGIN.test(wsUrl)) throw new Error('The address of the WebSocket must be ws(s)://<host>[:port], without a path or a trailing slash.');
   const [api, keycloak] = [apiUrl || 'http://localhost:8000', keycloakUrl || 'http://localhost:8080'].map((url) => new URL(url).origin);
-  return `connect-src 'self' ${[...new Set([api, api.replace(/^http/, 'ws'), keycloak])].join(' ')}`;
+  return `connect-src 'self' ${[...new Set([api, wsUrl || api.replace(/^http/, 'ws'), keycloak])].join(' ')}`;
 }
 
 /** Vite plugin: the policy as the first element of the head, so it applies to everything the page loads. */

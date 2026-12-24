@@ -6,7 +6,7 @@ import type { Notification } from './notifications';
  * and the token goes in the first message, never in the address. Import it from `@yawar/shared/notificationsSocket`.
  */
 export interface NotificationsSocketOptions {
-  /** The address of the API; the channel is `/ws` of the same host. */
+  /** The address of the API; the channel is `/ws` of the same host unless `wsUrl` says another. */
   apiUrl: string;
   /** Another host for the channel, `ws(s)://<host>[:port]`; without it, the host of the API. */
   wsUrl?: string;
@@ -24,7 +24,8 @@ const TOKEN_EXPIRED = 4401;
 /** Repeating would not help: a defect of this client, or a person without an inbox. */
 const FINAL_CODES: readonly number[] = [4400, 4403];
 
-export const socketUrl = (apiUrl: string): string => `${new URL(apiUrl).origin.replace(/^http/, 'ws')}/ws`;
+/** The address of the channel: on its own host when it has one, else on the host of the API. */
+export const socketUrl = (apiUrl: string, wsUrl?: string): string => `${wsUrl || new URL(apiUrl).origin.replace(/^http/, 'ws')}/ws`;
 
 interface Frame {
   type?: unknown;
@@ -41,7 +42,7 @@ function parse(data: unknown): Frame {
 }
 
 /** Connects, and connects again when the connection is lost, until the function it returns is called. */
-export function connectNotifications({ apiUrl, getToken, onReady, onUnread, onNotification }: NotificationsSocketOptions): () => void {
+export function connectNotifications({ apiUrl, wsUrl, getToken, onReady, onUnread, onNotification }: NotificationsSocketOptions): () => void {
   let stopped = false;
   let socket: WebSocket | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -58,7 +59,7 @@ export function connectNotifications({ apiUrl, getToken, onReady, onUnread, onNo
     try {
       const token = await getToken();
       if (stopped || token === undefined) return;
-      const current = new WebSocket(socketUrl(apiUrl));
+      const current = new WebSocket(socketUrl(apiUrl, wsUrl));
       socket = current;
       let ready = false;
       current.onopen = () => current.send(JSON.stringify({ type: 'auth', token }));
