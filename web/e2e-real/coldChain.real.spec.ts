@@ -1,11 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
-import { API, h1, shot, signIn, staff, tokenOf } from './support';
+import { API, COLD_CHAIN, h1, shot, signIn, staff, tokenOf } from './support';
 
 // The panel of the cold chain. No screen registers a refrigerator, so the demonstration one is registered through the public API
 // with the session of logistics, once: the next runs find it.
 
 const DEMO = 'Demo: nevera de la exposición';
+
+test.skip(!COLD_CHAIN, 'the stack runs without ms-cold-chain');
 
 test('h) logistics sees the refrigerators, and the demonstration one says «Demostración»', async ({ page }) => {
   let authorization = '';
