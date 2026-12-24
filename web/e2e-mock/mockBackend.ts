@@ -404,6 +404,8 @@ export async function mockBackend(
     if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS });
 
     const path = new URL(request.url()).pathname;
+    // The bell of the header asks on every page of a signed-in person; it is not a call of the screen (notificationsBackend.ts serves more).
+    if (path === '/api/v1/notifications/unread-count') return route.fulfill({ json: { unread: 0 }, headers: CORS });
     const body = request.postDataJSON() as Record<string, unknown> | null;
     const headers = request.headers();
     calls.push({ method: request.method(), path, authorization: headers.authorization, ifMatch: headers['if-match'], body });
