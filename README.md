@@ -71,6 +71,8 @@ one, and refuses to run in CI or against anything but `localhost`.
 | Variable | Use |
 |---|---|
 | `E2E_REAL_SHOTS` | folder for the screenshots |
+| `E2E_REAL_COLD_CHAIN=off` | the stack runs without the profile `coldchain`: the panel of the refrigerators and the errors of ms-cold-chain are left out |
+| `E2E_REAL_FRONT_DOOR=gateway` | the Spring gateway answers on the port of the API, not the edge proxy: its 401 and 403 carry a problem document |
 | `E2E_REAL_RECORD=1` | video and trace of the chain; **a trace holds the typed passwords and the tokens**: redact it before sharing |
 | `E2E_REAL_SLOWMO` | milliseconds between actions, for a video people can follow |
 | `E2E_REAL_OUTPUT` | folder of the results (`web/test-results/real`) |

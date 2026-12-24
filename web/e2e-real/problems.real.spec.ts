@@ -1,6 +1,6 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type APIResponse } from '@playwright/test';
 import { problemTextErrors, type ProblemService } from '@yawar/shared/testing/problemTexts';
-import { API, signIn, staff, tokenOf } from './support';
+import { API, COLD_CHAIN, signIn, SPRING_GATEWAY, staff, tokenOf } from './support';
 
 // The words of contracts/problem-texts.json, which the simulated backends use, against what the services really answer. Only
 // requests that are refused before anything is written.
@@ -40,7 +40,7 @@ test('the services answer the errors of contracts/problem-texts.json', async ({ 
     ['ms-cold-chain', 404, 'fridge-not-found', ['logistics', 'GET', `/fridges/${NONE}`]],
     ['ms-cold-chain', 400, 'invalid-request', ['logistics', 'GET', '/fridges?size=51']],
   ];
-  for (const [service, status, code, request] of refusals) {
+  for (const [service, status, code, request] of refusals.filter(([service]) => COLD_CHAIN || service !== 'ms-cold-chain')) {
     await test.step(`${service} ${status} ${code}`, async () => {
       const answer = await ask(...request);
       expect.soft(answer.status(), `${request[1]} ${request[2]}`).toBe(status);
@@ -50,9 +50,11 @@ test('the services answer the errors of contracts/problem-texts.json', async ({ 
     });
   }
 
-  // Without the role, or without a token, the body is empty.
+  // Without the role, or without a token, the edge proxy answers with no body; the Spring gateway, with a problem of no type.
+  const refusal = async (answer: APIResponse) => [answer.status(), SPRING_GATEWAY ? (await answer.json()).type : await answer.text()];
+  const nothing = SPRING_GATEWAY ? 'about:blank' : '';
   const forbidden = await ask('hospital', 'PUT', '/thresholds', { data: { defaultMinimum: 5, rules: [] }, headers: { 'if-match': '"1"' } });
-  expect([forbidden.status(), await forbidden.text()]).toEqual([403, '']);
+  expect(await refusal(forbidden)).toEqual([403, nothing]);
   const anonymous = await page.request.get(`${API}/api/v1/units`);
-  expect([anonymous.status(), await anonymous.text()]).toEqual([401, '']);
+  expect(await refusal(anonymous)).toEqual([401, nothing]);
 });

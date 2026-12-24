@@ -12,6 +12,10 @@ export const WEB = process.env.E2E_REAL_WEB_URL ?? 'http://localhost:5173';
 export const API = process.env.E2E_REAL_API_URL ?? 'http://localhost:8000';
 export const KEYCLOAK = process.env.E2E_KEYCLOAK_URL ?? 'http://localhost:8080';
 export const MAILPIT = process.env.E2E_MAILPIT_URL ?? 'http://localhost:8025';
+/** `E2E_REAL_COLD_CHAIN=off`: the stack runs without ms-cold-chain (profile `coldchain`), and what needs it is left out. */
+export const COLD_CHAIN = process.env.E2E_REAL_COLD_CHAIN !== 'off';
+/** `E2E_REAL_FRONT_DOOR=gateway`: the Spring gateway answers on the port of the API, not the edge proxy that stands for Amazon API Gateway. */
+export const SPRING_GATEWAY = process.env.E2E_REAL_FRONT_DOOR === 'gateway';
 
 const SECRETS = process.env.E2E_REAL_STAFF_PASSWORDS ?? resolve(import.meta.dirname, '../../../Yawar-Backend/deploy/ad/.secrets/passwords.env');
 
