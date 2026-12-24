@@ -102,3 +102,55 @@ test('fits a 360 px phone, with cards in place of the table', async ({ page }) =
   await expect(steps(page)).toHaveCount(3);
   expect(await noHorizontalScroll(page)).toBe(true);
 });
+
+test('auditor: reads the ledger, checks it, filters it and downloads the CSV', async ({ page }) => {
+  const api = await setup(page, ['auditor']);
+  await page.goto('/staff');
+  await page.getByRole('link', { name: 'Registro de eventos' }).click();
+  await expect(h1(page, 'Registro de eventos')).toBeFocused();
+  const events = page.getByRole('list', { name: 'Eventos' }).getByRole('listitem');
+  await expect(events).toHaveCount(4);
+  await events.first().getByText('Ver contenido y huella').click();
+  await expect(events.first()).toContainText('"reason": "DAMAGED"');
+  await expectNoSeriousA11yViolations(page);
+
+  await page.getByRole('button', { name: 'Verificar integridad' }).click();
+  await expect(page.getByText('El registro está íntegro')).toBeVisible();
+  await expect(page.getByText(/Se revisaron 141 eventos/)).toBeVisible();
+
+  await page.getByLabel('Tipo de evento').selectOption({ label: 'Unidad descartada' });
+  await page.getByLabel('Desde').fill('2026-12-01');
+  await page.getByLabel('Hasta').fill('2026-12-14');
+  await page.getByRole('button', { name: 'Filtrar' }).click();
+  await expect(events).toHaveCount(1);
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Exportar CSV' }).click();
+  expect((await download).suggestedFilename()).toBe('yawar-events-2026-12-01-2026-12-14.csv');
+  await expect(page.getByText('Archivo descargado.')).toBeVisible();
+  expect(api.calls.at(-1)).toBe('/events/export?eventType=inventory.unit.discarded&from=2026-12-01&to=2026-12-14');
+  await expectNoSeriousA11yViolations(page);
+});
+
+test('administrator: an altered ledger names the first altered position, also on a 360 px phone', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.clock.setFixedTime(TRACE_NOW);
+  await mockBackend(page, ['administrator']);
+  await traceabilityBackend(page, { broken: true });
+  await page.goto('/staff/traceability/events');
+  await page.getByRole('button', { name: 'Verificar integridad' }).click();
+
+  await expect(page.getByRole('alert')).toContainText('Primera posición alterada: 132.');
+  await page.getByText('Ver contenido y huella').first().click();
+  expect(await noHorizontalScroll(page)).toBe(true);
+  await expectNoSeriousA11yViolations(page);
+});
+
+test('logistics: has no way into the ledger', async ({ page }) => {
+  const api = await setup(page, ['logistics']);
+  await page.goto('/staff/traceability');
+  await expect(page.getByText('Mostrando 1–3 de 3 unidades')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Ver el registro de eventos' })).toHaveCount(0);
+  await page.goto('/staff/traceability/events');
+  await expect(h1(page, 'Acceso no autorizado')).toBeVisible();
+  expect(api.calls.filter((call) => call.startsWith('/events'))).toEqual([]);
+});
