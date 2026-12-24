@@ -62,6 +62,7 @@ const DonorInbox = lazyRoute(() => import('./pages/Inbox'), 'DonorInbox');
 const StaffInbox = lazyRoute(() => import('./pages/Inbox'), 'StaffInbox');
 const StaffDeliveries = lazyRoute(() => import('./pages/StaffDeliveries'), 'StaffDeliveries');
 const DonorChannels = lazyRoute(() => import('./pages/DonorChannels'), 'DonorChannels');
+const Unsubscribe = lazyRoute(() => import('./pages/Unsubscribe'), 'Unsubscribe');
 const DonorProfile = lazyRoute(() => import('./pages/DonorProfile'), 'DonorProfile');
 const DonorProfileEdit = lazyRoute(() => import('./pages/DonorProfileEdit'), 'DonorProfileEdit');
 const DonorConsents = lazyRoute(() => import('./pages/DonorConsents'), 'DonorConsents');
@@ -132,6 +133,8 @@ export function App() {
           <Route path={CALLBACK_PATH} element={<CallbackReturn />} />
           <Route path="/design-system" element={<DesignSystem />} />
           <Route path="/signup" element={<SignUpEntry />} />
+          {/* The link of a campaign invitation: public, outside RequireRole, so it neither waits for the session nor starts a sign-in. */}
+          <Route path="/unsubscribe" element={<Unsubscribe />} />
           <Route
             path="/donor"
             element={
