@@ -1,8 +1,15 @@
 {
   "ms-analytics": {
     "analytics-unavailable": [{"status": 503, "title": "Indicadores no disponibles", "detail": "No pudimos consultar los indicadores. Intenta de nuevo en unos segundos."}],
-    "invalid-request": [{"status": 400, "title": "Datos no válidos", "detail": "El período no puede pasar de 366 días."}],
-    "training-run-not-found": [{"status": 404, "title": "Entrenamiento no encontrado", "detail": "No encontramos ese entrenamiento."}]
+    "idempotency-key-invalid": [{"status": 400, "title": "Idempotency-Key no válida", "detail": "La clave debe tener de 8 a 64 letras, dígitos o los signos . _ : -"}],
+    "idempotency-key-required": [{"status": 400, "title": "Falta Idempotency-Key", "detail": "Envía en Idempotency-Key una clave única para esta solicitud."}],
+    "idempotency-key-reused": [{"status": 422, "title": "Clave de idempotencia ya usada", "detail": "Esa clave ya se usó para una solicitud con otros datos."}],
+    "internal-error": [{"status": 500, "title": "Error interno", "detail": "Ocurrió un error inesperado. Inténtalo de nuevo más tarde."}],
+    "invalid-request": [{"status": 400, "title": "Datos no válidos", "detail": "Revisa los datos enviados."}, {"status": 400, "title": "Datos no válidos", "detail": "La fecha final no puede ser anterior a la inicial."}, {"status": 400, "title": "Datos no válidos", "detail": "El período no puede pasar de 366 días."}],
+    "method-not-allowed": [{"status": 405, "title": "Método no permitido", "detail": "Esa operación no existe para esta dirección."}],
+    "not-found": [{"status": 404, "title": "No encontrado", "detail": "La dirección solicitada no existe."}],
+    "training-run-not-found": [{"status": 404, "title": "Entrenamiento no encontrado", "detail": "No encontramos ese entrenamiento."}],
+    "unsupported-media-type": [{"status": 415, "title": "Formato no admitido", "detail": "Envía el cuerpo de la solicitud como application/json."}]
   },
   "ms-appointments": {
     "already-booked": [{"status": 409, "title": "Ya tienes una cita", "detail": "Ya tienes una cita activa o una cita ese día."}],

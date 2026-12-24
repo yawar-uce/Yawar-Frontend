@@ -1,4 +1,4 @@
-import type { Dashboard, ExpiryRisk, Forecast, ForecastList, ForecastWeek, ModelPage, ModelSeries, ModelVersion, TrainingRun } from '../analytics';
+import type { Dashboard, ExpiryRisk, Forecast, ForecastList, ForecastWeek, ModelPage, ModelSeries, ModelVersion, TrainingRun, WeekUnits } from '../analytics';
 import type { ProblemDetail } from '../api';
 
 /**
@@ -85,9 +85,14 @@ export const EXPIRY_RISK_NONE: ExpiryRisk = { ...REAL, period: { from: '2027-01-
 
 const NEXT_WEEKS = ['2027-01-18', '2027-01-25', '2027-02-01', '2027-02-08'] as const;
 const weeksOf = (rows: ReadonlyArray<readonly [demand: number, low: number, high: number]>): ForecastWeek[] => rows.map(([demand, low, high], index) => ({ weekStart: NEXT_WEEKS[index], demand, low, high }));
-const NO_FORECAST: Omit<Forecast, 'bloodType' | 'component' | 'weeksUsed'> = {
-  status: 'INSUFFICIENT_DATA', method: null, shortHistory: true, weeks: [], mape: null, mapeSkippedWeeks: 0, wape: null, intervalCoverage: null,
+const NO_FORECAST: Omit<Forecast, 'bloodType' | 'component' | 'weeksUsed' | 'history'> = {
+  status: 'INSUFFICIENT_DATA', method: null, shortHistory: true, weeks: [], mape: null, mapeSkippedWeeks: 0, wape: null, intervalCoverage: null, baseline: null,
 };
+/** What really happened in the weeks that end with the one of `ANALYTICS_NOW`, the oldest first. */
+const historyOf = (units: readonly number[]): WeekUnits[] =>
+  units.map((value, index) => ({ weekStart: new Date(Date.parse('2027-01-11T00:00:00Z') - (units.length - 1 - index) * 7 * 86_400_000).toISOString().slice(0, 10), units: value }));
+/** 26 weeks with the shape of a season, a slow trend and nothing random. */
+const longHistory = (base: number, swing: number) => historyOf(Array.from({ length: 26 }, (_, week) => base + Math.round(swing * Math.sin(week / 4)) + (week % 5) + Math.floor(week / 9)));
 const FORECAST_PERIOD = { from: '2027-01-18', to: '2027-02-14' } as const;
 
 /**
@@ -102,15 +107,17 @@ export const FORECASTS_REAL: ForecastList = {
   items: [
     {
       bloodType: 'O_NEG', component: 'RBC', status: 'OK', method: 'MOVING_AVERAGE', shortHistory: true, weeksUsed: 6,
-      weeks: weeksOf([[0.5, 0, 2], [0.5, 0, 2], [0.5, 0, 2.1], [0.5, 0, 2.2]]),
-      mape: null, mapeSkippedWeeks: 4, wape: 1, intervalCoverage: 1,
+      weeks: weeksOf([[0, 0, 1.5], [0, 0, 1.5], [0, 0, 1.6], [0, 0, 1.7]]),
+      mape: null, mapeSkippedWeeks: 4, wape: null, intervalCoverage: 1,
+      history: historyOf([2, 1, 0, 0, 0, 0]), baseline: null,
     },
     {
       bloodType: 'O_POS', component: 'RBC', status: 'OK', method: 'MOVING_AVERAGE', shortHistory: true, weeksUsed: 6,
       weeks: weeksOf([[9.5, 5, 14], [9.5, 4.8, 14.2], [9.5, 4.6, 14.4], [9.5, 4.4, 14.6]]),
       mape: 0.21, mapeSkippedWeeks: 1, wape: 0.19, intervalCoverage: 0.75,
+      history: historyOf([8, 11, 0, 10, 9, 10]), baseline: null,
     },
-    { bloodType: 'A_POS', component: 'PLATELETS', ...NO_FORECAST, weeksUsed: 2 },
+    { bloodType: 'A_POS', component: 'PLATELETS', ...NO_FORECAST, weeksUsed: 2, history: historyOf([0, 1]) },
   ],
 };
 
@@ -125,13 +132,15 @@ export const FORECASTS_DEMO: ForecastList = {
       bloodType: 'O_POS', component: 'RBC', status: 'OK', method: 'HOLT_WINTERS', shortHistory: false, weeksUsed: 148,
       weeks: weeksOf([[41.2, 33, 49.5], [43, 34.1, 52], [39.8, 30.2, 49.4], [44.5, 34, 55.1]]),
       mape: 0.14, mapeSkippedWeeks: 0, wape: 0.13, intervalCoverage: 0.75,
+      history: longHistory(36, 6), baseline: { wape: 0.21, mape: 0.23, mapeSkippedWeeks: 0 },
     },
     {
       bloodType: 'A_POS', component: 'RBC', status: 'OK', method: 'HOLT', shortHistory: false, weeksUsed: 60,
       weeks: weeksOf([[22, 16.5, 27.5], [22.6, 16.6, 28.6], [23.2, 16.7, 29.7], [23.8, 16.8, 30.8]]),
       mape: 0.18, mapeSkippedWeeks: 0, wape: 0.17, intervalCoverage: 0.875,
+      history: longHistory(17, 2), baseline: { wape: 0.2, mape: 0.22, mapeSkippedWeeks: 0 },
     },
-    { bloodType: 'AB_NEG', component: 'PLATELETS', ...NO_FORECAST, weeksUsed: 2 },
+    { bloodType: 'AB_NEG', component: 'PLATELETS', ...NO_FORECAST, weeksUsed: 2, history: historyOf([0, 1]) },
   ],
 };
 
@@ -143,7 +152,7 @@ export const FORECASTS_UNTRAINED: ForecastList = {
   dataSince: null,
   modelVersion: null,
   trainedAt: null,
-  items: [{ bloodType: 'O_POS', component: 'RBC', ...NO_FORECAST, weeksUsed: 0 }],
+  items: [{ bloodType: 'O_POS', component: 'RBC', ...NO_FORECAST, weeksUsed: 0, history: [] }],
 };
 
 export const RUN_ID = '4c5d6e7f-8a9b-4c0d-9e1f-2a3b4c5d6e7f';
@@ -206,24 +215,26 @@ export const MODELS_NONE: ModelPage = { dataset: 'REAL', period: null, updatedAt
 export const REPORT_CSV = ['section,indicator,bloodType,component,weekStart,value', 'donations,total,,,,37', 'donations,byWeek,,,2027-01-04,9', 'stock,available,O_NEG,RBC,,4', ''].join('\n');
 
 const TYPE = 'https://yawar.ec/problems';
-/** The errors whose words the contract gives. The other codes it names have no words there yet: none is invented here. */
+/** The errors of the service, in the words the table of the contract gives to each code. */
 export const ANALYTICS_PROBLEMS: Record<
   'invalidRequest' | 'rangeInverted' | 'tooLong' | 'keyRequired' | 'keyInvalid' | 'runNotFound' | 'keyReused' | 'unavailable',
   ProblemDetail & { code?: string }
 > = {
-  // Placeholders of the red commit: the next one writes them as the contract of 292a485 says.
-  invalidRequest: { type: `${TYPE}/invalid-request`, title: '', status: 400, detail: '' },
-  rangeInverted: { type: `${TYPE}/invalid-request`, title: '', status: 400, detail: '' },
-  keyRequired: { type: `${TYPE}/idempotency-key-required`, title: '', status: 400, detail: '' },
-  keyInvalid: { type: `${TYPE}/idempotency-key-invalid`, title: '', status: 400, detail: '' },
-  keyReused: { type: `${TYPE}/idempotency-key-reused`, title: '', status: 422, detail: '' },
+  invalidRequest: { type: `${TYPE}/invalid-request`, title: 'Datos no válidos', status: 400, detail: 'Revisa los datos enviados.', instance: '/api/v1/analytics/forecasts', fields: ['bloodType'] },
+  rangeInverted: {
+    type: `${TYPE}/invalid-request`, title: 'Datos no válidos', status: 400, detail: 'La fecha final no puede ser anterior a la inicial.', instance: '/api/v1/analytics/dashboard',
+    fields: ['from', 'to'], code: 'date-range-inverted',
+  },
   tooLong: {
     type: `${TYPE}/invalid-request`, title: 'Datos no válidos', status: 400, detail: 'El período no puede pasar de 366 días.', instance: '/api/v1/analytics/dashboard',
     fields: ['from', 'to'], code: 'date-range-too-long',
   },
+  keyRequired: { type: `${TYPE}/idempotency-key-required`, title: 'Falta Idempotency-Key', status: 400, detail: 'Envía en Idempotency-Key una clave única para esta solicitud.' },
+  keyInvalid: { type: `${TYPE}/idempotency-key-invalid`, title: 'Idempotency-Key no válida', status: 400, detail: 'La clave debe tener de 8 a 64 letras, dígitos o los signos . _ : -' },
   runNotFound: {
     type: `${TYPE}/training-run-not-found`, title: 'Entrenamiento no encontrado', status: 404, detail: 'No encontramos ese entrenamiento.', instance: `/api/v1/analytics/models/runs/${RUN_ID}`,
   },
+  keyReused: { type: `${TYPE}/idempotency-key-reused`, title: 'Clave de idempotencia ya usada', status: 422, detail: 'Esa clave ya se usó para una solicitud con otros datos.' },
   unavailable: {
     type: `${TYPE}/analytics-unavailable`, title: 'Indicadores no disponibles', status: 503, detail: 'No pudimos consultar los indicadores. Intenta de nuevo en unos segundos.',
     instance: '/api/v1/analytics/dashboard',

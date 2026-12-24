@@ -55,12 +55,14 @@ const FIXED: Partial<Record<InventoryFailureKind, FailureText>> = {
 };
 
 /** The Spanish text of a failure: a fixed one, the one of the service for a code the contract names, or the generic one. */
-export function analyticsFailureText({ kind, code, title, detail, retryAfterSeconds }: AnalyticsFailure): FailureText {
+export function analyticsFailureText({ kind, code, title, detail, retryAfterSeconds, range }: AnalyticsFailure): FailureText {
   if (kind === 'rate-limited') {
     const wait = retryAfterSeconds !== undefined && retryAfterSeconds > 0 ? `${retryAfterSeconds} s` : 'un minuto';
     return { title: 'Demasiadas solicitudes en poco tiempo.', detail: `Espera ${wait} y vuelve a intentarlo.` };
   }
   if (FIXED[kind]) return FIXED[kind];
+  // The screens refuse a reversed period before asking, in these words: the answer of the service says it the same way.
+  if (title && range === 'date-range-inverted') return { title, detail: 'La fecha inicial no puede ser posterior a la final.' };
   if (kind !== 'unknown' && code !== undefined && title) return { title, detail };
   return GENERIC;
 }

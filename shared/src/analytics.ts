@@ -47,7 +47,7 @@ export const MODEL_PAGE_SIZE = 20;
 export const MODEL_PAGE_SIZE_MAX = 50;
 export const MODEL_PAGE_MAX = 10_000;
 /** The most weeks of history a forecast brings. */
-export const HISTORY_WEEKS_MAX = 0;
+export const HISTORY_WEEKS_MAX = 26;
 
 /** Local dates (America/Guayaquil), both included. */
 export interface Period {
