@@ -99,7 +99,10 @@ describe('StaffCampaignDetail: what a campaign is', () => {
     await heading('O+ · Todos los puntos');
     await screen.findByRole('table', { name: 'Resultados de la campaña' });
 
-    expect(document.body.textContent).not.toMatch(UUID);
+    // The harness prints the address under the screen; the screen itself must not show the id.
+    const address = screen.getByText(/^Dirección: /).textContent;
+    expect(address).toMatch(UUID);
+    expect(document.body.textContent.replace(address, '')).not.toMatch(UUID);
   });
 });
 
