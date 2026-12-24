@@ -6,9 +6,12 @@ import { quietLazy } from './quietLazy';
 afterEach(cleanup);
 const show = (Part: ReturnType<typeof quietLazy<{ name: string }>>) =>
   render(
-    <Suspense fallback="…">
-      <Part name="Ana" />
-    </Suspense>,
+    <>
+      <p>Página</p>
+      <Suspense fallback="…">
+        <Part name="Ana" />
+      </Suspense>
+    </>,
   );
 
 describe('quietLazy', () => {
@@ -21,6 +24,7 @@ describe('quietLazy', () => {
   it('shows nothing, and breaks nothing, when the chunk cannot be downloaded', async () => {
     const { container } = show(quietLazy(async () => Promise.reject(new Error('offline'))));
 
-    await waitFor(() => expect(container.textContent).toBe(''));
+    // The rest of the page stays: an error nobody caught would take it away too.
+    await waitFor(() => expect(container.textContent).toBe('Página'));
   });
 });
