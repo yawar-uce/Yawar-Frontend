@@ -47,5 +47,6 @@ const ERROR_TEXT: Readonly<Record<string, string>> = {
   BLOCKED: 'La persona bloqueó el bot',
   REJECTED: 'El canal rechazó el mensaje',
   NO_ADDRESS: 'No hay una dirección verificada',
+  EXPIRED: 'La cita empezó antes de poder enviarlo',
 };
 export const deliveryErrorText = (code: string): string => lookup(ERROR_TEXT, code);
