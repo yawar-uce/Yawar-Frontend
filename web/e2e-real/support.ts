@@ -99,7 +99,7 @@ export function todayInEcuador(): string {
 }
 
 /** Recruitment creates a point that is open today, so a donation can be booked and recorded on the same day. */
-export async function createPointOpenToday(page: Page, name: string) {
+export async function createPointOpenToday(page: Page, name: string, slotMinutes = 30) {
   await page.goto('/staff/points/new');
   await page.getByLabel(/Nombre del punto/).fill(name);
   await page.getByLabel(/Dirección/).fill('Av. Amazonas y Naciones Unidas, Quito');
@@ -108,7 +108,7 @@ export async function createPointOpenToday(page: Page, name: string) {
   await page.getByLabel(/^Día/).selectOption({ label: todayInEcuador() });
   await page.getByLabel(/^Abre/).fill('00:00');
   await page.getByLabel(/^Cierra/).fill('23:30');
-  await page.getByLabel(/Minutos por cupo/).fill('30');
+  await page.getByLabel(/Minutos por cupo/).fill(`${slotMinutes}`);
   await page.getByLabel(/Personas por cupo/).fill('4');
   await page.getByRole('button', { name: 'Crear punto' }).click();
   await expect(page.getByRole('status').first()).toContainText('Punto creado');

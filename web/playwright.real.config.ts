@@ -34,8 +34,10 @@ export default defineConfig({
     launchOptions: { slowMo: Number(process.env.E2E_REAL_SLOWMO ?? 0) },
   },
   projects: [
-    { name: 'flows', testIgnore: '**/errors.real.spec.ts' },
+    { name: 'flows', testIgnore: ['**/errors.real.spec.ts', '**/veinToVein.real.spec.ts'] },
     { name: 'errors', testMatch: '**/errors.real.spec.ts', dependencies: ['flows'] },
+    // It stops services and alters a row of the ledger of the test database: alone, and only when it is asked for.
+    ...(process.env.E2E_REAL_VEIN_TO_VEIN === '1' ? [{ name: 'veinToVein', testMatch: '**/veinToVein.real.spec.ts' }] : []),
   ],
   webServer: { command: 'npm run dev', url: WEB, reuseExistingServer: true },
 });
