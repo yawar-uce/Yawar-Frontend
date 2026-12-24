@@ -48,12 +48,12 @@ describe('Bell', () => {
   it('announces a count that changed, not the first one', async () => {
     const { push, client } = open();
     await bell();
-    expect(screen.getByRole('status').textContent).toBe('');
+    expect(document.querySelector('[aria-live="polite"]')?.textContent).toBe('');
 
     push({ ...DONOR_MESSAGES[0], id: 'e1000099-0000-4000-8000-000000000099' });
     await act(() => client.invalidateQueries({ queryKey: NOTIFICATIONS_QUERY_KEY }));
 
-    await waitFor(() => expect(screen.getByRole('status').textContent).toBe('4 mensajes sin leer'));
+    await waitFor(() => expect(document.querySelector('[aria-live="polite"]')?.textContent).toBe('4 mensajes sin leer'));
     expect((await bell()).textContent).toBe('4');
   });
 

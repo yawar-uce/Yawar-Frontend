@@ -203,7 +203,7 @@ for (const theme of ['Claro', 'Oscuro']) {
 
     await expect(brand).toBeVisible();
     await expect(brand.locator('.ui-logo')).toHaveCount(3);
-    await expect(brand.locator('.ds-icon svg')).toHaveCount(30);
+    await expect(brand.locator('.ds-icon svg')).toHaveCount(31);
     await expectNoSeriousA11yViolations(page, { include: ['#ds-brand'] });
   });
 }

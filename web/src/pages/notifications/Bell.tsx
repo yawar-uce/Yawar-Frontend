@@ -46,7 +46,8 @@ export default function Bell({ staff }: { staff: boolean }) {
           </span>
         )}
       </Link>
-      <span role="status" className="visually-hidden">
+      {/* Not role="status": the status of a page is the one of its screen, and there is one per page. */}
+      <span aria-live="polite" className="visually-hidden">
         {changed ? unreadText(unread) : ''}
       </span>
     </>
