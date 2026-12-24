@@ -4,8 +4,11 @@ import {
   type Audience, type Campaign, type CampaignDraft, type CampaignResults, type Template, type Total,
 } from './campaigns';
 import { CAMPAIGN_READ_ROLES, CAMPAIGN_WRITE_ROLES } from './campaignsAccess';
+import { CAMPAIGN_PROBLEMS, CAMPAIGN_RESULTS, CAMPAIGN_RESULTS_MASKED, CAMPAIGNS, CAMPAIGNS_NOW, TEMPLATES } from './testing/campaignsFixtures';
 import { readContract } from './testing/contractDocument';
-import { assertSupportedDocument, type OpenApiParameter } from './testing/openapiSchema';
+import { assertSupportedDocument, validateAgainstSchema, type OpenApiParameter } from './testing/openapiSchema';
+import { problemTextErrors } from './testing/problemTexts';
+import { tracePageOf } from './testing/traceabilityFixtures';
 import type { Page } from './traceability';
 
 // Contract test of the campaigns against contracts/ms-campaigns.openapi.yaml, a byte-equal copy of the backend's
@@ -110,5 +113,85 @@ describe('the ms-campaigns snapshot', () => {
   it('bounds the pages as the client does', () => {
     expect(components.parameters.page.schema).toMatchObject({ minimum: 0, maximum: CAMPAIGN_PAGE_MAX, default: 0 });
     expect(components.parameters.size.schema).toMatchObject({ minimum: 1, maximum: CAMPAIGN_PAGE_SIZE_MAX, default: CAMPAIGN_PAGE_SIZE });
+  });
+});
+
+describe('the fixtures of the campaigns', () => {
+  const DAY = 86_400_000;
+  const open = CAMPAIGNS.filter(({ status }) => ['DRAFT', 'READY', 'ACTIVE'].includes(status));
+
+  it('are answers of the contract', () => {
+    expect(CAMPAIGNS).toHaveLength(9);
+    expect(TEMPLATES.map(({ id }) => id)).toEqual(['URGENT_NEED']);
+    expect([
+      ...validateAgainstSchema(spec, 'CampaignPage', tracePageOf(CAMPAIGNS)),
+      ...validateAgainstSchema(spec, 'TemplateList', { items: TEMPLATES }),
+      ...[CAMPAIGN_RESULTS, CAMPAIGN_RESULTS_MASKED].flatMap((results) => validateAgainstSchema(spec, 'CampaignResults', results)),
+    ]).toEqual([]);
+  });
+
+  it('have every status, origin and close reason, the newest first', () => {
+    expect(new Set(CAMPAIGNS.map(({ status }) => status))).toEqual(new Set(CAMPAIGN_STATUSES));
+    expect(new Set(CAMPAIGNS.map(({ origin }) => origin))).toEqual(new Set(CAMPAIGN_ORIGINS));
+    expect(new Set(CAMPAIGNS.flatMap(({ closeReason }) => closeReason ?? []))).toEqual(new Set(CLOSE_REASONS));
+    expect(CAMPAIGNS.map(({ createdAt }) => createdAt)).toEqual(CAMPAIGNS.map(({ createdAt }) => createdAt).sort().reverse());
+    expect(CAMPAIGNS.every(({ createdAt }) => createdAt < CAMPAIGNS_NOW)).toBe(true);
+  });
+
+  it('live as the contract says a campaign lives', () => {
+    expect(open).toHaveLength(5);
+    // One open campaign per blood type and point; «every point» is one more value.
+    expect(new Set(open.map(({ bloodType, pointId }) => `${bloodType} ${pointId}`)).size).toBe(open.length);
+    for (const { id, status, audience, launchedAt, closesAt, closedAt, closeReason, cancelledAt, durationDays, origin, forecastWeek, templateId, templateVersion } of CAMPAIGNS) {
+      // DRAFT while the number is pending, READY once it arrived.
+      expect(audience.status === 'PENDING', id).toBe(status === 'DRAFT');
+      expect(audience.total === null, id).toBe(audience.status === 'PENDING');
+      expect(closeReason !== null, id).toBe(status === 'CLOSED');
+      expect(closedAt !== null, id).toBe(status === 'CLOSED');
+      expect(cancelledAt !== null, id).toBe(status === 'CANCELLED');
+      expect(launchedAt !== null, id).toBe(status === 'ACTIVE' || status === 'CLOSED');
+      expect(closesAt ?? null, id).toBe(launchedAt ? new Date(Date.parse(launchedAt) + durationDays * DAY).toISOString().replace('.000', '') : null);
+      // The week of a forecast is a Monday, and only a forecast has one.
+      expect(forecastWeek !== null, id).toBe(origin === 'SHORTAGE_FORECAST');
+      if (forecastWeek) expect(new Date(`${forecastWeek}T00:00:00Z`).getUTCDay(), id).toBe(1);
+      expect(TEMPLATES.find((template) => template.id === templateId)?.version, id).toBe(templateVersion);
+    }
+  });
+
+  it('have a campaign of fictitious data, one for every point, one nobody can be invited to and one whose point is gone', () => {
+    expect(CAMPAIGNS.filter(({ demo }) => demo).map(({ status, origin }) => `${status} ${origin}`)).toEqual(['READY SHORTAGE_FORECAST']);
+    expect(open.filter(({ pointId }) => pointId === null)).toHaveLength(2);
+    expect(CAMPAIGNS.filter(({ status, audience }) => status === 'READY' && audience.total === 0)).toHaveLength(1);
+    expect(CAMPAIGNS.filter(({ pointId }) => pointId?.endsWith('ff'))).toHaveLength(1);
+  });
+
+  it('count the results as the contract says', () => {
+    const { campaignId, status, recipients, pending, invited, notSent, appointments, donations } = CAMPAIGN_RESULTS;
+    expect(CAMPAIGNS.find(({ id }) => id === campaignId)?.status).toBe('ACTIVE');
+    expect(status).toBe('ACTIVE');
+    expect([recipients, pending, invited, notSent, appointments, donations].every(({ masked, value }) => !masked && value !== null)).toBe(true);
+    expect(recipients.value).toBe(pending.value! + invited.value! + notSent.value!);
+    expect(appointments.value!).toBeLessThanOrEqual(invited.value!);
+    expect(donations.value!).toBeLessThanOrEqual(appointments.value!);
+  });
+
+  it('mask for the auditor the totals that could point at one person, and only those', () => {
+    const { campaignId: _id, status: _status, updatedAt: _at, ...totals } = CAMPAIGN_RESULTS_MASKED;
+    expect(Object.values(totals).filter(({ masked }) => masked)).toEqual([{ value: null, masked: true }, { value: null, masked: true }]);
+    expect(Object.values(totals).filter(({ masked }) => !masked).every(({ value }) => value === 0 || value! >= 5)).toBe(true);
+  });
+
+  it('are problems of the contract, with the words the service answers', () => {
+    expect(Object.keys(CAMPAIGN_PROBLEMS)).toEqual([
+      'invalidRequest', 'keyRequired', 'keyInvalid', 'notFound', 'alreadyOpen', 'transition', 'withoutRecipients', 'concurrent', 'stale', 'keyReused', 'ifMatch', 'unavailable',
+    ]);
+    for (const problem of Object.values(CAMPAIGN_PROBLEMS)) {
+      expect(validateAgainstSchema(spec, 'Problem', problem), problem.type).toEqual([]);
+      expect(problemTextErrors('ms-campaigns', problem), problem.type).toEqual([]);
+      expect(info.description).toContain(`\`${problem.type.split('/').pop()}\``);
+    }
+    expect(CAMPAIGN_PROBLEMS.alreadyOpen?.campaignId).toBe(open.find(({ bloodType }) => bloodType === 'O_NEG')?.id);
+    expect(CAMPAIGN_PROBLEMS.transition).toMatchObject({ from: 'CLOSED', to: 'CANCELLED' });
+    expect(CAMPAIGN_PROBLEMS.invalidRequest?.fields).toEqual(['durationDays']);
   });
 });
