@@ -149,6 +149,10 @@ header nav a:not(.brand, .ui-button) {
   width: 9.6rem;
 }
 
+.header-placeholder--icon {
+  width: 2.75rem;
+}
+
 /* ---------- Layout ---------- */
 
 main {
@@ -308,9 +312,9 @@ button.secondary:hover {
     font-size: var(--step--1);
   }
 
-  /* 360 px wide: 16 px of padding and 12 px between items leave 6 rem for the name beside the logo and the button. */
+  /* 360 px wide: the logo, the bell, the button and the theme leave no room for the name; the panels greet by it. */
   header nav .who {
-    max-inline-size: 6rem;
+    max-inline-size: 0;
   }
 
   .header-placeholder--link {

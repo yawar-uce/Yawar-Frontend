@@ -117,7 +117,9 @@ describe('App', () => {
     renderApp('/', () => new Promise(() => {}), { snapshot: () => ({ session: { name: 'Ana Torres', roles: ['donor'] } }) });
 
     expect(screen.getByRole('link', { name: 'Ir a mi portal de donante' })).toBeDefined();
-    expect(document.querySelectorAll('.header-placeholder, .home-actions__ghost[aria-hidden]').length).toBe(1);
+    expect(document.querySelectorAll('.header-placeholder:not(.header-placeholder--icon), .home-actions__ghost[aria-hidden]').length).toBe(1);
+    // The bell is a lazy part of a signed-in header: its room is there from the first frame, so nothing moves when it arrives.
+    expect(document.querySelectorAll('.header-placeholder--icon')).toHaveLength(1);
     expect(within(screen.getByRole('banner')).getByRole('button', { name: 'Cerrar sesión' })).toBeDefined();
   });
 
