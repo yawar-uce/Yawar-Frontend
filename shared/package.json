@@ -42,6 +42,7 @@
     "./testing/inventoryBackend": "./src/testing/inventoryBackend.ts",
     "./testing/contractDocument": "./src/testing/contractDocument.ts",
     "./testing/traceability": "./src/testing/traceabilityFixtures.ts",
+    "./testing/traceabilityBackend": "./src/testing/traceabilityBackend.ts",
     "./testing/problemTexts": "./src/testing/problemTexts.ts"
   },
   "scripts": {
