@@ -73,7 +73,7 @@ describe('StaffTraceUnit', () => {
     expect(reservations.getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual([`/staff/requests/${RELEASED_REQUEST_ID}`, `/staff/requests/${TRACE_REQUEST_ID}`]);
     expect(reservations.getByText('Liberada')).toBeDefined();
     expect(reservations.getByText('Venció el plazo de la reserva.')).toBeDefined();
-    expect(reservations.getByText(/^Destino: /).textContent).toContain('Eugenio Espejo');
+    expect(reservations.getByText(/^Destino: /).textContent).toContain('Hospital Carlos Andrade Marín');
   });
 
   it('never shows logistics anything about the donor, nor asks for it', async () => {
