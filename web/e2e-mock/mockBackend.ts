@@ -399,6 +399,8 @@ export async function mockBackend(
       ...new Set([...fieldsOf(validateAgainstSchema(CONTRACT, schema, body)), ...missingFields((body ?? {}) as { schedules?: PointResponse['schedules'] })]),
     ].sort();
 
+  // The WebSocket of the messages accepts and says nothing; notificationsBackend.ts plays the service.
+  await page.routeWebSocket(/^wss?:\/\/[^/]+\/ws$/, () => {});
   await page.route(API_CALLS, async (route) => {
     const request = route.request();
     if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS });

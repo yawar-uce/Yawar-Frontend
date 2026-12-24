@@ -1,4 +1,5 @@
-import type { BrowserContext, Page, Route } from '@playwright/test';
+import type { BrowserContext, Page, Route, WebSocketRoute } from '@playwright/test';
+import type { Notification } from '@yawar/shared/notifications';
 import { createNotificationsService, type NotificationData } from '@yawar/shared/testing/notificationsBackend';
 import { readContract } from '../../shared/src/testing/contractDocument';
 import { validateAgainstSchema } from '../../shared/src/testing/openapiSchema';
@@ -18,7 +19,9 @@ function rolesOf(authorization: string): string[] {
 /**
  * The simulated ms-notifications (@yawar/shared/testing/notificationsBackend, the same the unit tests use) behind the gateway of a
  * test. Every body it serves is checked against the contract (contractGuard.ts). Add it AFTER `mockBackend`. `calls` holds the
- * calls, in order, as «METHOD /path?query» under /api/v1/notifications; `down(true)` makes the gateway answer 503.
+ * calls, in order, as «METHOD /path?query» under /api/v1/notifications; `down(true)` makes the gateway answer 503. The WebSocket `/ws`
+ * follows docs/asyncapi/ms-notifications.yaml of the backend: `sockets` holds what each connection sent, `push` delivers a message
+ * through it and `disconnect` closes it with a code.
  */
 export async function notificationsBackend(page: Page | BrowserContext, { origin = 'http://localhost:5173', ...data }: NotificationData & { origin?: string } = {}) {
   const CORS = {
@@ -52,9 +55,42 @@ export async function notificationsBackend(page: Page | BrowserContext, { origin
     });
   });
 
+  const sockets: Array<{ url: string; frames: string[] }> = [];
+  const open = new Set<WebSocketRoute>();
+  const send = (socket: WebSocketRoute, frame: object) => socket.send(JSON.stringify(frame));
+  await page.routeWebSocket(/^wss?:\/\/[^/]+\/ws$/, (socket) => {
+    const connection = { url: socket.url(), frames: [] as string[] };
+    sockets.push(connection);
+    socket.onMessage((text) => {
+      connection.frames.push(String(text));
+      const frame = JSON.parse(String(text)) as { type?: string; token?: string };
+      // The first frame is the token and there is no other.
+      if (connection.frames.length > 1 || frame.type !== 'auth' || !frame.token) return void socket.close({ code: 4400, reason: 'invalid-message' });
+      open.add(socket);
+      send(socket, { type: 'ready', expiresAt: '2026-12-23T15:20:00Z' });
+      send(socket, { type: 'unread-count', unread: service.unread() });
+    });
+    socket.onClose(() => void open.delete(socket));
+  });
+
   return {
     ...service,
     calls,
+    sockets,
+    connected: () => open.size,
+    push: (message: Notification) => {
+      for (const problem of validateAgainstSchema(CONTRACT, 'Notification', message)) reportViolation('ms-notifications', '/ws notification', problem);
+      service.push(message);
+      for (const socket of open) {
+        send(socket, { type: 'notification', notification: message });
+        send(socket, { type: 'unread-count', unread: service.unread() });
+      }
+    },
+    disconnect: async (code: number) => {
+      const closing = [...open];
+      open.clear();
+      await Promise.all(closing.map((socket) => socket.close({ code })));
+    },
     down: (value: boolean) => {
       unavailable = value;
     },

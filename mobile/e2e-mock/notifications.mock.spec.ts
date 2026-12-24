@@ -21,8 +21,10 @@ const fits = (page: Page) => page.evaluate(() => document.documentElement.scroll
 const bell = (page: Page) => page.getByRole('banner').getByRole('link', { name: /^Notificaciones/ });
 
 test('a donor reads the messages on the phone', async ({ page }) => {
-  await signIn(page, '/donor', ['donor']);
+  const api = await signIn(page, '/donor', ['donor']);
   await expect(bell(page)).toHaveText('3');
+  // In real time, through the policy of the build: the WebSocket goes to the host of the API.
+  await expect.poll(() => api.connected()).toBe(1);
   await bell(page).tap();
   await page.getByRole('button', { name: `Marcar como leído: ${DONOR_MESSAGES[0].title}` }).tap();
 

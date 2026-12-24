@@ -85,6 +85,49 @@ test('a hospital cannot open the log of deliveries', async ({ page }) => {
   await expect(h1(page, 'Acceso no autorizado')).toBeVisible();
 });
 
+test('the bell and the inbox update by themselves, and the token never travels in an address', async ({ page }) => {
+  const said: string[] = [];
+  page.on('console', (message) => said.push(message.text()));
+  const api = await setup(page, ['donor']);
+  await page.goto('/donor/notifications');
+  await expect.poll(() => api.connected()).toBe(1);
+  const { url, frames } = api.sockets[0];
+  expect(url).toBe('ws://localhost:8000/ws');
+  const { type, token } = JSON.parse(frames[0]) as { type: string; token: string };
+  expect(type).toBe('auth');
+  expect(said.join()).not.toContain(token);
+
+  api.push({ ...DONOR_MESSAGES[0], id: 'e1000099-0000-4000-8000-000000000099', title: 'Acaba de llegar' });
+  await expect(bell(page)).toHaveAccessibleName('Notificaciones: 4 mensajes sin leer');
+  await expect(page.getByRole('heading', { name: 'Acaba de llegar' })).toBeVisible();
+});
+
+test('it connects again when the token expires, and closes when the person signs out', async ({ page }) => {
+  const api = await setup(page, ['donor']);
+  await page.goto('/donor');
+  await expect.poll(() => api.connected()).toBe(1);
+  await api.disconnect(4401);
+  await expect.poll(() => api.connected()).toBe(1);
+  expect(api.sockets).toHaveLength(2);
+
+  await page.getByRole('button', { name: 'Cerrar sesión' }).click();
+  await expect(bell(page)).toHaveCount(0);
+  await expect.poll(() => api.connected()).toBe(0);
+});
+
+test('without the connection the count is read when the page comes back to the front', async ({ page }) => {
+  const api = await setup(page, ['donor']);
+  await page.goto('/donor');
+  await expect.poll(() => api.connected()).toBe(1);
+  await api.disconnect(4403);
+  api.push({ ...DONOR_MESSAGES[0], id: 'e1000098-0000-4000-8000-000000000098' });
+  await page.clock.setFixedTime(Date.parse(NOTIFICATIONS_NOW) + 60_000);
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange', { bubbles: true })));
+
+  await expect(bell(page)).toHaveText('4');
+  expect(api.sockets).toHaveLength(1);
+});
+
 test('the page works without the bell when the service is down, and the inbox offers to retry', async ({ page }) => {
   const api = await setup(page, ['donor']);
   api.down(true);

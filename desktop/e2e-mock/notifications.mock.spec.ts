@@ -41,8 +41,10 @@ async function open(to: string, roles: string[]) {
 const bell = () => page.getByRole('banner').getByRole('link', { name: /^Notificaciones/ });
 
 test('a donor reads the messages in the window', async () => {
-  await open('/donor', ['donor']);
+  const api = await open('/donor', ['donor']);
   await expect(bell()).toHaveText('3');
+  // In real time, through the policy of the build: the WebSocket goes to the host of the API.
+  await expect.poll(() => api.connected()).toBe(1);
   await bell().click();
   await page.getByRole('button', { name: `Marcar como leído: ${DONOR_MESSAGES[0].title}` }).click();
 
