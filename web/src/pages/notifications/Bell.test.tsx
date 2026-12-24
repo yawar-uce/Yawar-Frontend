@@ -140,6 +140,20 @@ describe('Bell in real time', () => {
     await waitFor(() => expect(log()).toHaveLength(2));
   });
 
+  it('keeps the count that arrived when a read that started before answers later', async () => {
+    let answer: () => void = () => {};
+    let slow = false;
+    const { log } = open({ intercept: () => (slow ? new Promise<Response>((resolve) => (answer = () => resolve(Response.json({ unread: 3 })))) : undefined) });
+    await bell();
+    slow = true;
+    act(() => socket().onReady());
+    await waitFor(() => expect(log()).toHaveLength(2));
+    act(() => socket().onUnread(4));
+    await act(async () => answer());
+
+    expect((await bell()).textContent).toBe('4');
+  });
+
   it('marks the inbox as old when a message arrives or is read in another tab', async () => {
     const { client } = open();
     await bell();
