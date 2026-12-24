@@ -1,4 +1,9 @@
 {
+  "ms-analytics": {
+    "analytics-unavailable": [{"status": 503, "title": "Indicadores no disponibles", "detail": "No pudimos consultar los indicadores. Intenta de nuevo en unos segundos."}],
+    "invalid-request": [{"status": 400, "title": "Datos no válidos", "detail": "El período no puede pasar de 366 días."}],
+    "training-run-not-found": [{"status": 404, "title": "Entrenamiento no encontrado", "detail": "No encontramos ese entrenamiento."}]
+  },
   "ms-appointments": {
     "already-booked": [{"status": 409, "title": "Ya tienes una cita", "detail": "Ya tienes una cita activa o una cita ese día."}],
     "appointment-not-bookable-state": [{"status": 409, "title": "La cita ya no se puede cambiar", "detail": "Solo una cita reservada se puede cancelar, mover o completar con una donación."}],
