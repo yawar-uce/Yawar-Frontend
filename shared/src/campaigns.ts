@@ -40,6 +40,10 @@ export interface Campaign {
   pointId?: string | null;
   templateId: string;
   templateVersion: number;
+  /** Days it stays open after its launch; then it closes by itself. */
+  durationDays: number;
+  /** Only with `origin` SHORTAGE_FORECAST: the Monday (local date of Ecuador) of the week the shortage is expected in. */
+  forecastWeek?: string | null;
   audience: Audience;
   createdAt: string;
   launchedAt?: string | null;
@@ -59,6 +63,8 @@ export interface CampaignDraft {
   /** Null: every point. */
   pointId?: string | null;
   templateId: string;
+  /** Absent: 14 on a create, no change on an update. */
+  durationDays?: number;
 }
 
 /** A fixed text: `subject` and `body` are exactly what the donor receives. */
@@ -88,6 +94,11 @@ export interface CampaignResults {
   donations: Total;
   updatedAt: string;
 }
+
+/** The days a campaign may stay open after its launch. */
+export const CAMPAIGN_DAYS_MIN = 0;
+export const CAMPAIGN_DAYS_MAX = 0;
+export const CAMPAIGN_DAYS_DEFAULT = 0;
 
 export const CAMPAIGN_PAGE_SIZE = 20;
 export const CAMPAIGN_PAGE_SIZE_MAX = 50;

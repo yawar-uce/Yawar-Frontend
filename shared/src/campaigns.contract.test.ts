@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  AUDIENCE_STATUSES, CAMPAIGN_BLOOD_TYPES, CAMPAIGN_ORIGINS, CAMPAIGN_PAGE_MAX, CAMPAIGN_PAGE_SIZE, CAMPAIGN_PAGE_SIZE_MAX, CAMPAIGN_STATUSES, CLOSE_REASONS,
+  AUDIENCE_STATUSES, CAMPAIGN_BLOOD_TYPES, CAMPAIGN_DAYS_DEFAULT, CAMPAIGN_DAYS_MAX, CAMPAIGN_DAYS_MIN, CAMPAIGN_ORIGINS, CAMPAIGN_PAGE_MAX, CAMPAIGN_PAGE_SIZE, CAMPAIGN_PAGE_SIZE_MAX, CAMPAIGN_STATUSES, CLOSE_REASONS,
   type Audience, type Campaign, type CampaignDraft, type CampaignResults, type Template, type Total,
 } from './campaigns';
 import { CAMPAIGN_READ_ROLES, CAMPAIGN_WRITE_ROLES } from './campaignsAccess';
@@ -25,13 +25,13 @@ const rolesOf = (operation: string) =>
 /** Every member of the types of the client, as the compiler sees them. */
 const MODELED = {
   Campaign: {
-    id: true, status: true, origin: true, demo: true, bloodType: true, pointId: true, templateId: true, templateVersion: true, audience: true, createdAt: true, launchedAt: true,
-    closesAt: true, closedAt: true, closeReason: true, cancelledAt: true, version: true,
+    id: true, status: true, origin: true, demo: true, bloodType: true, pointId: true, templateId: true, templateVersion: true, durationDays: true, forecastWeek: true, audience: true, createdAt: true,
+    launchedAt: true, closesAt: true, closedAt: true, closeReason: true, cancelledAt: true, version: true,
   } satisfies Record<keyof Campaign, true>,
   Audience: { status: true, total: true, countedAt: true } satisfies Record<keyof Audience, true>,
   CampaignPage: { items: true, page: true, size: true, totalItems: true, totalPages: true } satisfies Record<keyof Page<Campaign>, true>,
-  CreateCampaign: { bloodType: true, pointId: true, templateId: true } satisfies Record<keyof CampaignDraft, true>,
-  UpdateCampaign: { bloodType: true, pointId: true, templateId: true } satisfies Record<keyof CampaignDraft, true>,
+  CreateCampaign: { bloodType: true, pointId: true, templateId: true, durationDays: true } satisfies Record<keyof CampaignDraft, true>,
+  UpdateCampaign: { bloodType: true, pointId: true, templateId: true, durationDays: true } satisfies Record<keyof CampaignDraft, true>,
   Template: { id: true, version: true, name: true, subject: true, body: true } satisfies Record<keyof Template, true>,
   Total: { value: true, masked: true } satisfies Record<keyof Total, true>,
   CampaignResults: {
@@ -63,7 +63,7 @@ describe('the ms-campaigns snapshot', () => {
   });
 
   it('has no member for a free text nor for a person in what staff sends', () => {
-    for (const body of ['CreateCampaign', 'UpdateCampaign']) expect(Object.keys(schemas[body].properties!), body).toEqual(['bloodType', 'pointId', 'templateId']);
+    for (const body of ['CreateCampaign', 'UpdateCampaign']) expect(Object.keys(schemas[body].properties!), body).toEqual(['bloodType', 'pointId', 'templateId', 'durationDays']);
     for (const write of ['countAudience', 'launchCampaign', 'cancelCampaign', 'closeCampaign']) expect(named(write).requestBody, write).toBeUndefined();
   });
 
@@ -91,6 +91,20 @@ describe('the ms-campaigns snapshot', () => {
     expect(schemas.AudienceStatus.enum).toEqual([...AUDIENCE_STATUSES]);
     expect(schemas.BloodType.enum).toEqual([...CAMPAIGN_BLOOD_TYPES]);
     expect(schemas.Campaign.properties!.closeReason.enum).toEqual([...CLOSE_REASONS, null]);
+  });
+
+  it('bounds the days a campaign stays open as the client does', () => {
+    const bounds = { minimum: CAMPAIGN_DAYS_MIN, maximum: CAMPAIGN_DAYS_MAX };
+    expect(schemas.Campaign.properties!.durationDays).toMatchObject(bounds);
+    expect(schemas.Campaign.required).toContain('durationDays');
+    expect(schemas.CreateCampaign.properties!.durationDays).toMatchObject({ ...bounds, default: CAMPAIGN_DAYS_DEFAULT });
+    expect(schemas.UpdateCampaign.properties!.durationDays).toMatchObject(bounds);
+    // Optional in both bodies: absent, 14 on a create and no change on an update.
+    for (const body of ['CreateCampaign', 'UpdateCampaign']) expect(schemas[body].required, body).toEqual(['bloodType', 'templateId']);
+  });
+
+  it('says the week of a forecast as a local date, or null', () => {
+    expect(schemas.Campaign.properties!.forecastWeek).toMatchObject({ type: ['string', 'null'], format: 'date' });
   });
 
   it('bounds the pages as the client does', () => {
