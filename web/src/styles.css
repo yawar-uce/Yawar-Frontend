@@ -312,9 +312,17 @@ button.secondary:hover {
     font-size: var(--step--1);
   }
 
-  /* 360 px wide: the logo, the bell, the button and the theme leave no room for the name; the panels greet by it. */
+  /* 360 px wide: with the bell, a signed-in header needs tighter gaps to keep a short name whole in the one row. */
+  header nav:has(.who) {
+    column-gap: 0.25rem;
+  }
+
+  header nav .who ~ .secondary {
+    padding-inline: 0.5rem;
+  }
+
   header nav .who {
-    max-inline-size: 0;
+    max-inline-size: 4.75rem;
   }
 
   .header-placeholder--link {
