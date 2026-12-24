@@ -7,43 +7,43 @@ import type { Page } from './traceability';
  */
 
 /** REAL: what happened. DEMO: fictitious demand, to show the forecast. They never mix. */
-export type Dataset = 'REAL' | 'DEMO';
-export const DATASETS: readonly Dataset[] = [];
+export const DATASETS = ['REAL', 'DEMO'] as const;
+export type Dataset = (typeof DATASETS)[number];
 
 /** The blood type of units and requests. Never the blood type of a person. */
-export type AnalyticsBloodType = 'O_NEG' | 'O_POS' | 'A_NEG' | 'A_POS' | 'B_NEG' | 'B_POS' | 'AB_NEG' | 'AB_POS';
-export const ANALYTICS_BLOOD_TYPES: readonly AnalyticsBloodType[] = [];
+export const ANALYTICS_BLOOD_TYPES = ['O_NEG', 'O_POS', 'A_NEG', 'A_POS', 'B_NEG', 'B_POS', 'AB_NEG', 'AB_POS'] as const;
+export type AnalyticsBloodType = (typeof ANALYTICS_BLOOD_TYPES)[number];
 
-export type AnalyticsComponent = 'WHOLE_BLOOD' | 'RBC' | 'PLASMA' | 'PLATELETS';
-export const ANALYTICS_COMPONENTS: readonly AnalyticsComponent[] = [];
+export const ANALYTICS_COMPONENTS = ['WHOLE_BLOOD', 'RBC', 'PLASMA', 'PLATELETS'] as const;
+export type AnalyticsComponent = (typeof ANALYTICS_COMPONENTS)[number];
 
 /** INSUFFICIENT_DATA: fewer than 4 weeks of history, so there is no number. */
-export type ForecastStatus = 'OK' | 'INSUFFICIENT_DATA';
-export const FORECAST_STATUSES: readonly ForecastStatus[] = [];
+export const FORECAST_STATUSES = ['OK', 'INSUFFICIENT_DATA'] as const;
+export type ForecastStatus = (typeof FORECAST_STATUSES)[number];
 
-export type ForecastMethod = 'MOVING_AVERAGE' | 'HOLT' | 'HOLT_WINTERS';
-export const FORECAST_METHODS: readonly ForecastMethod[] = [];
+export const FORECAST_METHODS = ['MOVING_AVERAGE', 'HOLT', 'HOLT_WINTERS'] as const;
+export type ForecastMethod = (typeof FORECAST_METHODS)[number];
 
-export type ModelStatus = 'CURRENT' | 'REPLACED' | 'REJECTED';
-export const MODEL_STATUSES: readonly ModelStatus[] = [];
+export const MODEL_STATUSES = ['CURRENT', 'REPLACED', 'REJECTED'] as const;
+export type ModelStatus = (typeof MODEL_STATUSES)[number];
 
-export type RunStatus = 'QUEUED' | 'RUNNING' | 'SUCCEEDED' | 'FAILED';
-export const RUN_STATUSES: readonly RunStatus[] = [];
+export const RUN_STATUSES = ['QUEUED', 'RUNNING', 'SUCCEEDED', 'FAILED'] as const;
+export type RunStatus = (typeof RUN_STATUSES)[number];
 
-export type RunTrigger = 'MANUAL' | 'SCHEDULED';
-export const RUN_TRIGGERS: readonly RunTrigger[] = [];
+export const RUN_TRIGGERS = ['MANUAL', 'SCHEDULED'] as const;
+export type RunTrigger = (typeof RUN_TRIGGERS)[number];
 
-export type RunOutcome = 'PROMOTED' | 'KEPT_CURRENT' | 'NO_DATA';
-export const RUN_OUTCOMES: readonly RunOutcome[] = [];
+export const RUN_OUTCOMES = ['PROMOTED', 'KEPT_CURRENT', 'NO_DATA'] as const;
+export type RunOutcome = (typeof RUN_OUTCOMES)[number];
 
-export type ReportFormat = 'csv' | 'pdf';
-export const REPORT_FORMATS: readonly ReportFormat[] = [];
+export const REPORT_FORMATS = ['csv', 'pdf'] as const;
+export type ReportFormat = (typeof REPORT_FORMATS)[number];
 
 /** The most days a period may cover, both ends included. */
-export const ANALYTICS_DAYS_MAX = 0;
-export const MODEL_PAGE_SIZE = 0;
-export const MODEL_PAGE_SIZE_MAX = 0;
-export const MODEL_PAGE_MAX = 0;
+export const ANALYTICS_DAYS_MAX = 366;
+export const MODEL_PAGE_SIZE = 20;
+export const MODEL_PAGE_SIZE_MAX = 50;
+export const MODEL_PAGE_MAX = 10_000;
 
 /** Local dates (America/Guayaquil), both included. */
 export interface Period {

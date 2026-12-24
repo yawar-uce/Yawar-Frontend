@@ -6,13 +6,13 @@ import type { Role } from './roles';
  */
 
 /** The dashboard, the forecast, the model versions and the reports. */
-export const ANALYTICS_READ_ROLES: readonly Role[] = [];
+export const ANALYTICS_READ_ROLES: readonly Role[] = ['recruitment', 'logistics', 'administrator', 'auditor'];
 
 /** The units at risk of expiring: recruitment does not see them. */
-export const EXPIRY_RISK_ROLES: readonly Role[] = [];
+export const EXPIRY_RISK_ROLES: readonly Role[] = ['logistics', 'administrator', 'auditor'];
 
 /** Train the forecast again and follow the run. */
-export const TRAIN_ROLES: readonly Role[] = [];
+export const TRAIN_ROLES: readonly Role[] = ['administrator'];
 
 const has = (allowed: readonly Role[], roles: readonly string[]) => roles.some((role) => (allowed as readonly string[]).includes(role));
 
