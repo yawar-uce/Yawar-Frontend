@@ -188,8 +188,9 @@ export function createCampaignsService({ campaigns = CAMPAIGNS, templates = TEMP
     }
   };
 
-  const results = ({ id, status }: Campaign, exact: boolean): CampaignAnswer => {
-    const { updatedAt, ...numbers } = achieved.get(id) ?? totals(0, 0, 0, 0, 0, 0, CAMPAIGNS_NOW);
+  const results = ({ id, status, createdAt }: Campaign, exact: boolean): CampaignAnswer => {
+    // Nothing went out yet: zeros, as of the day the campaign was created.
+    const { updatedAt, ...numbers } = achieved.get(id) ?? totals(0, 0, 0, 0, 0, 0, createdAt);
     // A total between 1 and 4 could point at one person: only who manages the campaigns gets it.
     const total = (value: number): Total => (!exact && value >= 1 && value <= 4 ? { value: null, masked: true } : { value, masked: false });
     const body = { campaignId: id, status, ...Object.fromEntries(Object.entries(numbers).map(([name, value]) => [name, total(value)])), updatedAt };
