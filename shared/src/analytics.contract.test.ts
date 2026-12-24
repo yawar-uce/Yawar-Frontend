@@ -1,14 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import {
   ANALYTICS_BLOOD_TYPES, ANALYTICS_COMPONENTS, ANALYTICS_DAYS_MAX, DATASETS, FORECAST_METHODS, FORECAST_STATUSES, MODEL_PAGE_MAX, MODEL_PAGE_SIZE, MODEL_PAGE_SIZE_MAX, MODEL_STATUSES,
-  REPORT_FORMATS, RUN_OUTCOMES, RUN_STATUSES, RUN_TRIGGERS,
+  periodDays, REPORT_FORMATS, RUN_OUTCOMES, RUN_STATUSES, RUN_TRIGGERS,
   type AlertsIndicator, type CampaignsIndicator, type Dashboard, type DemandIndicator, type DonationsIndicator, type ExpiryIndicator, type ExpiryRisk, type ExpiryRiskItem, type Forecast,
   type ForecastList, type ForecastWeek, type ModelPage, type ModelSeries, type ModelVersion, type Period, type StockIndicator, type StockLevel, type TrainingRun, type WeekCount, type WeekUnits,
 } from './analytics';
 import { ANALYTICS_READ_ROLES, canSeeExpiryRisk, canTrainModels, EXPIRY_RISK_ROLES, TRAIN_ROLES } from './analyticsAccess';
 import { ROLES } from './roles';
+import {
+  ANALYTICS_NOW, ANALYTICS_PROBLEMS, DASHBOARD, DASHBOARD_DEMO, DASHBOARD_EMPTY, EXPIRY_RISK, EXPIRY_RISK_NONE, FORECASTS_DEMO, FORECASTS_REAL, FORECASTS_UNTRAINED, MODELS_DEMO, MODELS_NONE,
+  MODELS_REAL, REPORT_CSV, RUN_ID, RUNS,
+} from './testing/analyticsFixtures';
 import { readContract } from './testing/contractDocument';
-import { assertSupportedDocument, type OpenApiParameter } from './testing/openapiSchema';
+import { assertSupportedDocument, validateAgainstSchema, type OpenApiParameter } from './testing/openapiSchema';
+import { problemTextErrors } from './testing/problemTexts';
 
 // Contract test of the analytics client against contracts/ms-analytics.openapi.yaml, a byte-equal copy of the backend's
 // docs/openapi/ms-analytics.yaml: the lists, the roles and the types of the client must say what it says.
@@ -156,5 +161,134 @@ describe('the ms-analytics snapshot', () => {
     expect(nullable('DemandIndicator', 'medianHoursToDelivery')).toBe(true);
     expect(nullable('DemandIndicator', 'p90HoursToDelivery')).toBe(true);
     for (const member of ['mape', 'wape', 'intervalCoverage']) expect(nullable('Forecast', member), member).toBe(true);
+  });
+});
+
+describe('the fixtures of analytics', () => {
+  const dashboards = { DASHBOARD, DASHBOARD_EMPTY, DASHBOARD_DEMO };
+  const forecasts = { FORECASTS_REAL, FORECASTS_DEMO, FORECASTS_UNTRAINED };
+  const isMonday = (date: string) => new Date(`${date}T00:00:00Z`).getUTCDay() === 1;
+  const order = (bloodType: string, component: string) => ANALYTICS_BLOOD_TYPES.indexOf(bloodType as never) * 10 + ANALYTICS_COMPONENTS.indexOf(component as never);
+  const sorted = (items: ReadonlyArray<{ bloodType: string; component: string }>) => items.map(({ bloodType, component }) => order(bloodType, component));
+
+  it('are answers of the contract', () => {
+    expect([
+      ...Object.values(dashboards).flatMap((body) => validateAgainstSchema(spec, 'Dashboard', body)),
+      ...[EXPIRY_RISK, EXPIRY_RISK_NONE].flatMap((body) => validateAgainstSchema(spec, 'ExpiryRisk', body)),
+      ...Object.values(forecasts).flatMap((body) => validateAgainstSchema(spec, 'ForecastList', body)),
+      ...[MODELS_REAL, MODELS_DEMO, MODELS_NONE].flatMap((body) => validateAgainstSchema(spec, 'ModelPage', body)),
+      ...Object.values(RUNS).flatMap((body) => validateAgainstSchema(spec, 'TrainingRun', body)),
+    ]).toEqual([]);
+  });
+
+  it.each(Object.entries(dashboards))('%s counts its weeks as the contract says: every week that touches the period, Mondays, the oldest first', (_, { period, donations, demand, expiry }) => {
+    const first = new Date(`${period.from}T00:00:00Z`);
+    first.setUTCDate(first.getUTCDate() - ((first.getUTCDay() + 6) % 7));
+    const weeks: string[] = [];
+    for (const day = first; day.toISOString().slice(0, 10) <= period.to; day.setUTCDate(day.getUTCDate() + 7)) weeks.push(day.toISOString().slice(0, 10));
+
+    expect(donations.byWeek.map(({ weekStart }) => weekStart)).toEqual(weeks);
+    expect(demand.byWeek.map(({ weekStart }) => weekStart)).toEqual(weeks);
+    expect(weeks.every(isMonday)).toBe(true);
+    expect(donations.byWeek.reduce((sum, { count }) => sum + count, 0)).toBe(donations.total);
+    expect(demand.byWeek.reduce((sum, { units }) => sum + units, 0)).toBe(demand.units);
+    expect(expiry.rate).toBe(expiry.ended === 0 ? null : expiry.expired / expiry.ended);
+    expect(demand.medianHoursToDelivery === null).toBe(demand.delivered === 0);
+    expect(demand.p90HoursToDelivery === null).toBe(demand.delivered === 0);
+  });
+
+  it('have a dashboard without data, one with a week of zero and units nobody could type', () => {
+    expect(DASHBOARD_EMPTY).toMatchObject({ updatedAt: null, dataSince: null, stock: { items: [] } });
+    expect(DASHBOARD.donations.byWeek.filter(({ count }) => count === 0)).toHaveLength(1);
+    expect(DASHBOARD.stock.unknownUnits).toBeGreaterThan(0);
+    expect(DASHBOARD.campaigns.masked).toBe(true);
+    expect(sorted(DASHBOARD.stock.items)).toEqual([...sorted(DASHBOARD.stock.items)].sort((a, b) => a - b));
+    expect(DASHBOARD_DEMO.dataset).toBe('DEMO');
+    expect(Date.parse(DASHBOARD.updatedAt!)).toBeLessThan(Date.parse(ANALYTICS_NOW));
+  });
+
+  it('sort the expiry risk by the units at risk and add them up', () => {
+    const risks = EXPIRY_RISK.items.map(({ unitsAtRisk }) => unitsAtRisk);
+
+    expect(risks).toEqual([...risks].sort((a, b) => b - a));
+    expect(risks.reduce((sum, units) => sum + units, 0)).toBe(EXPIRY_RISK.totalAtRisk);
+    for (const { unitsAtRisk, available, weeklyDemand, forecastStatus } of EXPIRY_RISK.items) {
+      expect(unitsAtRisk).toBeLessThanOrEqual(available);
+      expect(weeklyDemand === null).toBe(forecastStatus === 'INSUFFICIENT_DATA');
+    }
+    // Only what the stock of the dashboard has available.
+    for (const { bloodType, component, available } of EXPIRY_RISK.items) expect(DASHBOARD.stock.items).toContainEqual(expect.objectContaining({ bloodType, component, available }));
+    expect(EXPIRY_RISK_NONE).toMatchObject({ totalAtRisk: 0, items: [] });
+  });
+
+  it.each(Object.entries(forecasts))('%s forecasts as the contract says a forecast is', (_, { period, modelVersion, trainedAt, items }) => {
+    expect(sorted(items)).toEqual([...sorted(items)].sort((a, b) => a - b));
+    expect(trainedAt === null).toBe(modelVersion === null);
+    for (const { status, method, shortHistory, weeksUsed, weeks, mape, wape, bloodType } of items) {
+      const insufficient = status === 'INSUFFICIENT_DATA';
+      expect(insufficient, bloodType).toBe(weeksUsed < 4);
+      expect(method === null, bloodType).toBe(insufficient);
+      expect(weeks.length, bloodType).toBe(insufficient ? 0 : 4);
+      expect(shortHistory, bloodType).toBe(weeksUsed < 12);
+      if (shortHistory && !insufficient) expect(method, bloodType).toBe('MOVING_AVERAGE');
+      if (method === 'HOLT_WINTERS') expect(weeksUsed).toBeGreaterThanOrEqual(104);
+      if (insufficient) expect([mape, wape], bloodType).toEqual([null, null]);
+      expect(weeks.every(({ weekStart, demand, low, high }) => isMonday(weekStart) && low >= 0 && low <= demand && demand <= high), bloodType).toBe(true);
+      if (weeks.length > 0) expect([weeks[0].weekStart, weeks.length * 7], bloodType).toEqual([period.from, periodDays(period.from, period.to)]);
+    }
+    if (modelVersion === null) expect(items.every(({ status }) => status === 'INSUFFICIENT_DATA')).toBe(true);
+  });
+
+  it('have every method, a short history and a MAPE that could not be computed', () => {
+    const all = [...FORECASTS_REAL.items, ...FORECASTS_DEMO.items];
+
+    expect(new Set(all.flatMap(({ method }) => method ?? []))).toEqual(new Set(FORECAST_METHODS));
+    expect(new Set(all.map(({ status }) => status))).toEqual(new Set(FORECAST_STATUSES));
+    expect(FORECASTS_REAL.items.every(({ shortHistory }) => shortHistory)).toBe(true);
+    expect(FORECASTS_REAL.items.filter(({ status, mape, mapeSkippedWeeks }) => status === 'OK' && mape === null && mapeSkippedWeeks > 0)).toHaveLength(1);
+    expect(FORECASTS_DEMO.modelVersion).toBe(MODELS_DEMO.items.find(({ status }) => status === 'CURRENT')?.version);
+    expect(FORECASTS_REAL.modelVersion).toBe(MODELS_REAL.items.find(({ status }) => status === 'CURRENT')?.version);
+  });
+
+  it('keep one current version per dataset, the newest first, and reject the one that was not better', () => {
+    for (const { items, totalItems } of [MODELS_REAL, MODELS_DEMO]) {
+      expect(items.map(({ version }) => version)).toEqual(items.map(({ version }) => version).sort((a, b) => b - a));
+      expect(items.filter(({ status }) => status === 'CURRENT')).toHaveLength(1);
+      expect(totalItems).toBe(items.length);
+    }
+    const current = MODELS_DEMO.items.find(({ status }) => status === 'CURRENT')!;
+    const rejected = MODELS_DEMO.items.find(({ status }) => status === 'REJECTED')!;
+    expect(new Set(MODELS_DEMO.items.map(({ status }) => status))).toEqual(new Set(MODEL_STATUSES));
+    expect(rejected.wape!).toBeGreaterThanOrEqual(current.wape!);
+    expect(rejected.version).toBeGreaterThan(current.version);
+    expect(rejected.runId).toBe(RUN_ID);
+    expect(MODELS_NONE).toMatchObject({ period: null, items: [], totalItems: 0 });
+  });
+
+  it('have a run in every state, with an outcome only when it succeeded and an error only when it failed', () => {
+    expect(new Set(Object.values(RUNS).map(({ status }) => status))).toEqual(new Set(RUN_STATUSES));
+    expect(new Set(Object.values(RUNS).flatMap(({ outcome }) => outcome ?? []))).toEqual(new Set(RUN_OUTCOMES));
+    for (const { status, outcome, errorCode, finishedAt, modelVersion, id } of Object.values(RUNS)) {
+      expect(id).toBe(RUN_ID);
+      expect(outcome !== null, status).toBe(status === 'SUCCEEDED');
+      expect(errorCode !== null, status).toBe(status === 'FAILED');
+      expect(finishedAt !== null, status).toBe(status === 'SUCCEEDED' || status === 'FAILED');
+      expect(modelVersion !== null, `${status} ${outcome}`).toBe(outcome === 'PROMOTED' || outcome === 'KEPT_CURRENT');
+    }
+  });
+
+  it('start a report with the header row of the contract', () => {
+    expect(REPORT_CSV.split('\n')[0]).toBe('section,indicator,bloodType,component,weekStart,value');
+    expect((named('downloadReport') as { description?: string }).description).toContain('(`section`, `indicator`, `bloodType`, `component`, `weekStart`, `value`)');
+  });
+
+  it('are problems of the contract, with the words the service answers', () => {
+    expect(Object.keys(ANALYTICS_PROBLEMS)).toEqual(['tooLong', 'runNotFound', 'unavailable']);
+    for (const problem of Object.values(ANALYTICS_PROBLEMS)) {
+      expect(validateAgainstSchema(spec, 'Problem', problem), problem.type).toEqual([]);
+      expect(problemTextErrors('ms-analytics', problem), problem.type).toEqual([]);
+      expect(info.description).toContain(`\`${String(problem.type).split('/').pop()}\``);
+    }
+    expect(ANALYTICS_PROBLEMS.tooLong).toMatchObject({ fields: ['from', 'to'], code: 'date-range-too-long' });
   });
 });
