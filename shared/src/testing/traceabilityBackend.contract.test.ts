@@ -80,6 +80,7 @@ describe('the simulated ms-traceability', () => {
     expect((await backend.fetch(`http://gateway/api/v1/donation-points`)).status).toBe(200);
     const csv = await backend.fetch(`http://gateway${BASE}/events/export?from=2026-12-01&to=2026-12-14`);
     expect(csv.headers.get('Content-Disposition')).toBe('attachment; filename="yawar-events-2026-12-01-2026-12-14.csv"');
+    expect(csv.headers.get('Content-Type')).toBe('text/csv; charset=utf-8');
     expect((await csv.text()).split('\n')[0]).toContain('"position","eventId"');
     expect(backend.log()).toEqual(['/units?page=0', '/events', '/events/export?from=2026-12-01&to=2026-12-14']);
   });

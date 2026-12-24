@@ -24,6 +24,7 @@ const bell = () => screen.findByRole('link', { name: /^Notificaciones/ });
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   live.stop.mockReset();
   focusManager.setFocused(undefined);
 });
@@ -85,6 +86,32 @@ describe('Bell', () => {
     await act(() => client.invalidateQueries({ queryKey: NOTIFICATIONS_QUERY_KEY }));
 
     expect((await bell()).textContent).toBe('3');
+  });
+
+  it('asks once more when nobody answered', async () => {
+    let lost = true;
+    const { log } = open({ intercept: () => (lost ? ((lost = false), Promise.reject(new TypeError('Failed to fetch'))) : undefined) });
+
+    expect((await bell()).textContent).toBe('3');
+    expect(log()).toHaveLength(2);
+  });
+
+  it('reads again when the window gets the focus only if the count is older than half a minute', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const { log } = open();
+    await bell();
+    const comeBack = () =>
+      act(async () => {
+        focusManager.setFocused(false);
+        focusManager.setFocused(true);
+      });
+
+    vi.setSystemTime(Date.now() + 29_000);
+    await comeBack();
+    expect(log()).toHaveLength(1);
+    vi.setSystemTime(Date.now() + 2_000);
+    await comeBack();
+    await waitFor(() => expect(log()).toHaveLength(2));
   });
 
   it('comes back when the service answers again and the window gets the focus, without polling', async () => {

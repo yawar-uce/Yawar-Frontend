@@ -4,6 +4,7 @@ import { NOTIFICATION_PROBLEMS, NOTIFICATIONS_NOW, SETTINGS_EMAIL, SETTINGS_TELE
 import { createNotificationsBackend, type ServeNotifications } from '@yawar/shared/testing/notificationsBackend';
 import { focusManager } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { encode } from 'uqr';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DonorChannels } from './DonorChannels';
 import { renderScreens } from './inventory/inventoryHarness';
@@ -79,13 +80,28 @@ describe('the channel of the donor', () => {
   });
 
   it('asks to connect Telegram before choosing it, without calling the service', async () => {
-    const { log } = open();
+    const { calls } = open();
     await ready();
     fireEvent.click(option('Telegram'));
     save();
 
     expect(screen.getByRole('alert').textContent).toContain('Vincula primero tu cuenta de Telegram.');
-    expect(log().some((call) => call.startsWith('PUT'))).toBe(false);
+    // The next save is the only one: a wrong one of Telegram would be before it.
+    fireEvent.click(option('Correo electrónico'));
+    save();
+    await screen.findByText(/^Guardado/);
+    expect(calls.filter(({ method }) => method === 'PUT').map(({ body }) => body)).toEqual([{ channel: 'EMAIL' }]);
+  });
+
+  it('chooses Telegram once it is connected', async () => {
+    const { calls } = open({ settings: { ...SETTINGS_TELEGRAM, channel: 'EMAIL', effectiveChannel: 'EMAIL' } });
+    await ready();
+    fireEvent.click(option('Telegram'));
+    save();
+
+    expect(await screen.findByText('Guardado. Ahora te escribimos por Telegram.')).toBeDefined();
+    expect(calls.find(({ method }) => method === 'PUT')!.body).toEqual({ channel: 'TELEGRAM' });
+    expect(option('Telegram').checked).toBe(true);
   });
 
   it('starts with the channel the donor chose in the profile while Telegram is not connected', async () => {
@@ -153,6 +169,23 @@ describe('Telegram', () => {
     await ready();
     connect();
     expect(await screen.findByRole('img', { name: 'Código QR para abrir Telegram en tu celular' })).toBeDefined();
+  });
+
+  it('does not draw the QR on a phone, which opens the link by itself', async () => {
+    // Drawn once first: from then on its chunk is there and its absence means something.
+    pointer(true);
+    open();
+    await ready();
+    connect();
+    await screen.findByRole('img', { name: /^Código QR/ });
+    cleanup();
+
+    pointer(false);
+    open();
+    await ready();
+    connect();
+    expect(await screen.findByRole('link', { name: 'Abrir Telegram' })).toBeDefined();
+    expect(screen.queryByRole('img', { name: /^Código QR/ })).toBeNull();
   });
 
   it('never follows a link that is not of Telegram', async () => {
@@ -271,7 +304,10 @@ describe('Qr', () => {
     const size = Number(svg.getAttribute('viewBox')!.split(' ')[2]);
     // Version 1 to 40: 17 + 4 n modules, and 4 of quiet zone on each side.
     expect((size - 8 - 17) % 4).toBe(0);
-    expect(container.querySelector('path')!.getAttribute('d')!.length).toBeGreaterThan(200);
+    // Each module drawn is one the encoder made dark for this very text.
+    const drawn = [...container.querySelector('path')!.getAttribute('d')!.matchAll(/M(\d+) (\d+)h1v1h-1z/g)].map(([, x, y]) => `${x},${y}`);
+    const { data } = encode('https://t.me/yawar_bot?start=ONE', { ecc: 'M', border: 4 });
+    expect(drawn).toEqual(data.flatMap((row, y) => row.flatMap((dark, x) => (dark ? [`${x},${y}`] : []))));
     expect(container.querySelector('rect')!.getAttribute('fill')).toBe('#fff');
     // The code is in the drawing only, not in the text of the page.
     expect(container.textContent).toBe('');

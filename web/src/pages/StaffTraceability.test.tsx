@@ -3,13 +3,22 @@ import { CHAIN_DELIVERED, CHAIN_DISCARDED, CHAIN_INCOMPLETE, DONATION_ID, DONOR_
 import { createTraceabilityBackend, type ServeTraceability } from '@yawar/shared/testing/traceabilityBackend';
 import { gateway } from '@yawar/shared/testing/inventoryBackend';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { Link } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderScreens } from './inventory/inventoryHarness';
 import { StaffTraceability } from './StaffTraceability';
 
+/** The link stands for whatever changes the address from outside the form, such as the back button. */
+const screenWithLink = (
+  <>
+    <Link to={`/staff/traceability?donacion=${DONATION_ID}`}>Otra búsqueda</Link>
+    <StaffTraceability />
+  </>
+);
+
 function open(entry = '/staff/traceability', { roles = ['logistics'], ...serve }: Partial<ServeTraceability> & { roles?: readonly Role[] } = {}) {
   const backend = createTraceabilityBackend({ roles, ...serve });
-  return { ...backend, ...renderScreens([{ path: '/staff/traceability', element: <StaffTraceability /> }], entry, backend.fetch, roles as readonly Role[]) };
+  return { ...backend, ...renderScreens([{ path: '/staff/traceability', element: screenWithLink }], entry, backend.fetch, roles as readonly Role[]) };
 }
 
 const address = () => screen.getByText(/^Dirección: /).textContent;
@@ -92,6 +101,24 @@ describe('StaffTraceability', () => {
     expect(log()).toHaveLength(2);
     expect(address()).toBe('Dirección: /staff/traceability');
     expect((screen.getByLabelText('Identificador') as HTMLInputElement).value).toBe('');
+  });
+
+  it('follows an address that changes by itself: the form says what is on screen', async () => {
+    open(`/staff/traceability?solicitud=${TRACE_REQUEST_ID}`);
+    await screen.findByText('Mostrando 1–1 de 1 unidad');
+
+    fireEvent.click(screen.getByRole('link', { name: 'Otra búsqueda' }));
+
+    await screen.findByText('Mostrando 1–2 de 2 unidades');
+    expect((screen.getByLabelText('Buscar por') as HTMLSelectElement).value).toBe('donacion');
+    expect((screen.getByLabelText('Identificador') as HTMLInputElement).value).toBe(DONATION_ID);
+  });
+
+  it('says «Sin datos» for a unit whose state no event tells', async () => {
+    open(undefined, { chains: [{ ...CHAIN_INCOMPLETE, state: 'UNKNOWN' }] });
+    await screen.findByText('Mostrando 1–1 de 1 unidad');
+
+    expect(within(screen.getByRole('table')).getByText('Sin datos')).toBeDefined();
   });
 
   it('asks for a whole id before calling the service', async () => {

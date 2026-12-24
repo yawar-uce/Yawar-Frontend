@@ -194,7 +194,9 @@ describe('connectNotifications', () => {
   it('opens nothing when it is stopped while waiting, or while the token is on its way', async () => {
     await connect();
     last().onclose!({ code: 1006 });
+    expect(vi.getTimerCount()).toBe(1);
     stop();
+    expect(vi.getTimerCount()).toBe(0);
     await vi.advanceTimersByTimeAsync(120_000);
     expect(sockets()).toHaveLength(1);
 

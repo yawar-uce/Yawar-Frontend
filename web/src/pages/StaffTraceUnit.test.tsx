@@ -73,7 +73,17 @@ describe('StaffTraceUnit', () => {
     expect(reservations.getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual([`/staff/requests/${RELEASED_REQUEST_ID}`, `/staff/requests/${TRACE_REQUEST_ID}`]);
     expect(reservations.getByText('Liberada')).toBeDefined();
     expect(reservations.getByText('Venció el plazo de la reserva.')).toBeDefined();
+    // Only the dates it has: a released reservation was never dispatched.
+    const dates = reservations.getAllByText(/^Reservada: /).map((element) => element.textContent!.split(' · ').map((date) => date.split(': ')[0]));
+    expect(dates).toEqual([['Reservada', 'Liberada'], ['Reservada', 'Despachada', 'Entregada']]);
     expect(reservations.getByText(/^Destino: /).textContent).toContain('Hospital Carlos Andrade Marín');
+  });
+
+  it('says why a unit was discarded', async () => {
+    open(CHAIN_DISCARDED.unitId);
+    await loaded();
+
+    expect(screen.getByText('Bolsa dañada')).toBeDefined();
   });
 
   it('never shows logistics anything about the donor, nor asks for it', async () => {

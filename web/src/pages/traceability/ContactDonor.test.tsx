@@ -4,7 +4,7 @@ import { NOTIFICATION_PROBLEMS, NOTIFICATIONS_NOW } from '@yawar/shared/testing/
 import { createNotificationsBackend, type ServeNotifications } from '@yawar/shared/testing/notificationsBackend';
 import { CHAIN_DELIVERED, CHAIN_INCOMPLETE, DONOR_ID } from '@yawar/shared/testing/traceability';
 import { createTraceabilityBackend } from '@yawar/shared/testing/traceabilityBackend';
-import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderScreens } from '../inventory/inventoryHarness';
 import { StaffTraceUnit } from '../StaffTraceUnit';
@@ -23,10 +23,14 @@ const dialog = () => within(screen.getByRole('dialog'));
 const send = () => fireEvent.click(dialog().getByRole('button', { name: 'Enviar mensaje' }));
 const posts = (calls: ReturnType<typeof open>['calls']) => calls.filter(({ method }) => method === 'POST');
 
-/** Long enough for the lazy section to be there if it was going to be: without this, its absence proves nothing. */
-async function chunkLoaded() {
-  await import('./ContactDonor');
-  await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+/**
+ * Draws the section once for who may see it. From then on its chunk is there and it is drawn at once, so its absence means
+ * something: React holds a part that has just arrived back for up to 300 ms, and a short wait would prove nothing.
+ */
+async function sectionIsReady() {
+  open();
+  await section();
+  cleanup();
 }
 
 beforeEach(() => {
@@ -40,18 +44,18 @@ afterEach(() => {
 
 describe('who can ask', () => {
   it.each(['logistics', 'auditor'] as const)('the %s role sees nothing of it, and nothing is asked for', async (role) => {
+    await sectionIsReady();
     const { log } = open({}, role);
     await screen.findByRole('region', { name: 'Línea de tiempo' });
-    await chunkLoaded();
 
     expect(screen.queryByText('Contactar al donante')).toBeNull();
     expect(log()).toEqual([]);
   });
 
   it('the administrator sees nothing either when the donation is not known', async () => {
+    await sectionIsReady();
     const { log } = open({}, 'administrator', CHAIN_INCOMPLETE.unitId);
     await screen.findByRole('region', { name: 'Línea de tiempo' });
-    await chunkLoaded();
 
     expect(screen.queryByText('Contactar al donante')).toBeNull();
     expect(log()).toEqual([]);
