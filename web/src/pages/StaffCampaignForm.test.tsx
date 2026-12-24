@@ -68,7 +68,7 @@ describe('StaffCampaignForm', () => {
     open();
 
     const message = await screen.findByRole('group', { name: 'Mensaje que recibirán' });
-    expect(((await field('Mensaje')) as HTMLSelectElement).value).toBe(TEMPLATE.id);
+    expect(((await field('Plantilla del mensaje')) as HTMLSelectElement).value).toBe(TEMPLATE.id);
     expect(within(message).getByText(TEMPLATE.subject)).toBeDefined();
     expect(within(message).getByText(TEMPLATE.body)).toBeDefined();
     expect(screen.getByText('El texto es fijo: no se puede escribir otro.')).toBeDefined();
@@ -77,15 +77,15 @@ describe('StaffCampaignForm', () => {
   it('makes the person choose when there are several messages, and shows the one chosen', async () => {
     const { calls } = open('recruitment', { templates: [...TEMPLATES, SECOND] });
     await choose('Tipo de sangre', 'O_NEG');
-    await within(await field('Mensaje')).findByRole('option', { name: 'Recordatorio' });
-    expect(((await field('Mensaje')) as HTMLSelectElement).value).toBe('');
+    await within(await field('Plantilla del mensaje')).findByRole('option', { name: 'Recordatorio' });
+    expect(((await field('Plantilla del mensaje')) as HTMLSelectElement).value).toBe('');
     expect(screen.queryByRole('group', { name: 'Mensaje que recibirán' })).toBeNull();
 
     send();
     expect(await screen.findByText('Elige el mensaje.')).toBeDefined();
     expect(posts(calls)).toHaveLength(0);
 
-    await choose('Mensaje', SECOND.id);
+    await choose('Plantilla del mensaje', SECOND.id);
     const message = await screen.findByRole('group', { name: 'Mensaje que recibirán' });
     expect(within(message).getByText(SECOND.subject)).toBeDefined();
     expect(within(message).getByText(SECOND.body)).toBeDefined();

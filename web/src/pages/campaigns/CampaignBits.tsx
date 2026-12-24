@@ -35,6 +35,8 @@ export function useCampaignPoints() {
   return {
     pointText: (pointId: string | null | undefined) => (pointId && catalog.isPending ? 'Cargando el punto…' : campaignPointText(pointId, nameOf)),
     options: points.map(({ id, name }) => ({ value: id, label: name })),
+    /** The catalog did not answer: no point can be chosen by its name. */
+    unavailable: catalog.isError,
   };
 }
 
