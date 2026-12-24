@@ -28,7 +28,7 @@ const type = (label: string, value: string) => fireEvent.change(screen.getByLabe
 const press = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
 const ready = () => screen.findByText('Mostrando 1–4 de 4 eventos');
 /** An export that wrongly started would be over by the time a check of the whole ledger is, so its absence means something. */
-async function nothingExported(log: () => string[]) {
+async function nothingExported(log: () => readonly string[]) {
   await import('./saveFile');
   press('Verificar integridad');
   await screen.findByText('El registro está íntegro');
