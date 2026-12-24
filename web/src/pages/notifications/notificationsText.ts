@@ -2,12 +2,14 @@
 export const DONOR_INBOX_PATH = '/donor/notifications';
 export const CHANNELS_PATH = '/donor/notifications/settings';
 export const STAFF_INBOX_PATH = '/staff/notifications';
+export const DELIVERIES_PATH = '/staff/notifications/deliveries';
 
 /** Every query of the messages starts with this key, so one invalidation refreshes the bell and the inbox. */
 export const NOTIFICATIONS_QUERY_KEY = ['notifications'] as const;
 
 export const TITLE_INBOX = 'Notificaciones';
 export const TITLE_CHANNELS = 'Canal de los avisos';
+export const TITLE_DELIVERIES = 'Envíos de mensajes';
 
 /** What the link of a message opens, in words. */
 export function linkText(link: string): string {

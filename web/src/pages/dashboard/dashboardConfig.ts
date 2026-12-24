@@ -1,5 +1,6 @@
 import type { Role } from '@yawar/shared';
 import {
+  Bell,
   Boxes,
   Building2,
   CalendarCheck,
@@ -249,6 +250,14 @@ export const DASHBOARD_CARDS: Readonly<Record<Role, readonly DashboardCard[]>> =
       icon: MapPin,
       to: '/staff/points',
     },
+    // ms-notifications: the log of what was sent, never an address.
+    {
+      id: 'deliveries',
+      title: 'Envíos de mensajes',
+      description: 'Revisa qué mensajes salieron, por qué canal y cuáles fallaron.',
+      icon: Bell,
+      to: '/staff/notifications/deliveries',
+    },
   ],
   auditor: [
     // HU-34
@@ -296,6 +305,14 @@ export const DASHBOARD_CARDS: Readonly<Record<Role, readonly DashboardCard[]>> =
       description: 'Consulta las solicitudes de los hospitales y su estado.',
       icon: ClipboardList,
       to: '/staff/requests',
+    },
+    // ms-notifications: the log of what was sent, never an address.
+    {
+      id: 'deliveries',
+      title: 'Envíos de mensajes',
+      description: 'Revisa qué mensajes salieron, por qué canal y cuáles fallaron.',
+      icon: Bell,
+      to: '/staff/notifications/deliveries',
     },
   ],
 };

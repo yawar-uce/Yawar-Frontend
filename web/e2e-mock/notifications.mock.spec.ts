@@ -61,6 +61,30 @@ for (const role of ['recruitment', 'logistics', 'hospital', 'administrator', 'au
   });
 }
 
+for (const role of ['administrator', 'auditor']) {
+  test(`${role}: looks for the deliveries that failed, without an address`, async ({ page }) => {
+    await setup(page, [role]);
+    await page.goto('/staff');
+    await page.getByRole('link', { name: 'Envíos de mensajes' }).click();
+    await expect(h1(page, 'Envíos de mensajes')).toBeFocused();
+    await expect(page.getByText('Mostrando 1–4 de 4 envíos')).toBeVisible();
+    await expectNoSeriousA11yViolations(page);
+    await page.setViewportSize({ width: 360, height: 800 });
+    expect(await noHorizontalScroll(page)).toBe(true);
+
+    await page.getByLabel('Estado').selectOption({ label: 'Fallido' });
+    await page.getByRole('button', { name: 'Filtrar' }).click();
+    await expect(page.getByText('Mostrando 1–1 de 1 envío')).toBeVisible();
+    await expect(page.getByRole('main')).not.toContainText(/@|\d{9}/);
+  });
+}
+
+test('a hospital cannot open the log of deliveries', async ({ page }) => {
+  await setup(page, ['hospital']);
+  await page.goto('/staff/notifications/deliveries');
+  await expect(h1(page, 'Acceso no autorizado')).toBeVisible();
+});
+
 test('the page works without the bell when the service is down, and the inbox offers to retry', async ({ page }) => {
   const api = await setup(page, ['donor']);
   api.down(true);

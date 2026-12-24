@@ -461,7 +461,7 @@ describe('App', () => {
   it.each(ROLES)('opens every link of the %s dashboard on a registered route', async (role) => {
     const linked = DASHBOARD_CARDS[role].filter((card) => card.to);
     // Pin the count: when a staff card gains a link this fails until its route is registered and listed here.
-    expect(linked).toHaveLength({ donor: 6, recruitment: 2, logistics: 4, hospital: 2, administrator: 6, auditor: 4 }[role]);
+    expect(linked).toHaveLength({ donor: 6, recruitment: 2, logistics: 4, hospital: 2, administrator: 7, auditor: 5 }[role]);
     for (const card of linked) {
       renderApp(card.to!, signedIn(role));
 
@@ -641,6 +641,14 @@ describe('App', () => {
     for (const role of ROLES) {
       renderApp('/donor/notifications/settings', signedIn(role));
       expect(await heading(role === 'donor' ? 'Canal de los avisos' : 'Acceso no autorizado'), role).toBeDefined();
+      cleanup();
+    }
+  });
+
+  it('opens the log of deliveries to audit and administration only', async () => {
+    for (const role of ROLES) {
+      renderApp('/staff/notifications/deliveries', signedIn(role));
+      expect(await heading(['administrator', 'auditor'].includes(role) ? 'Envíos de mensajes' : 'Acceso no autorizado'), role).toBeDefined();
       cleanup();
     }
   });
