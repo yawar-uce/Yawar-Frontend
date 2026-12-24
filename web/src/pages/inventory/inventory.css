@@ -218,6 +218,20 @@
   color: var(--danger-fg);
 }
 
+/* The content of an event of the ledger: long hashes and values wrap instead of widening the page. */
+.inv-history summary {
+  min-height: 44px;
+  align-content: center;
+  cursor: pointer;
+}
+
+.inv-history pre {
+  margin: 0;
+  font-size: var(--step--1);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 /* The history of a unit: one entry per change of state, oldest first. */
 .inv-history {
   display: grid;

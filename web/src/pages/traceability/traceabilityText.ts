@@ -4,12 +4,14 @@ import { missingLinkText } from '@yawar/shared/traceabilityView';
 /** The traceability screens (ms-traceability): routes, query key and the small decisions of the views. */
 export const TRACE_PATH = '/staff/traceability';
 export const tracePath = (unitId: string) => `${TRACE_PATH}/units/${encodeURIComponent(unitId)}`;
+export const LEDGER_PATH = '/staff/traceability/events';
 
 /** Every query of the traceability starts with this key, so one invalidation refreshes them all. */
 export const TRACE_QUERY_KEY = ['traceability'] as const;
 
 export const TITLE_SEARCH = 'Trazabilidad de unidades';
 export const TITLE_CHAIN = 'Trazabilidad de la unidad';
+export const TITLE_LEDGER = 'Registro de eventos';
 
 /** What a unit is searched by: the name in the address, the parameter of the API and the label. Never the donor: an address is kept in the history. */
 export const SEARCH_BY = [

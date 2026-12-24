@@ -179,7 +179,7 @@ describe('StaffLedger', () => {
   });
 
   it('exports once however many times the button is pressed', async () => {
-    let answer = (_: Response) => {};
+    let answer: (response: Response) => void = () => {};
     const { log } = open({ intercept: (path) => (path.endsWith('/export') ? new Promise<Response>((resolve) => (answer = resolve)) : undefined) }, '/staff/traceability/events?desde=2026-12-01&hasta=2026-12-14');
     await ready();
 

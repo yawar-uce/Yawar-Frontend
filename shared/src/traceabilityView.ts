@@ -5,6 +5,13 @@ import type { MissingLink, UnitChain } from './traceability';
  * What the chain is, and what is missing, the service says. Staff code: import it from `@yawar/shared/traceabilityView`.
  */
 const EVENT_TEXT: Readonly<Record<string, string>> = {
+  'donors.donor.registered': 'Donante registrado',
+  'donors.profile.completed': 'Perfil completado',
+  'donors.consent.granted': 'Consentimiento otorgado',
+  'donors.consent.revoked': 'Consentimiento retirado',
+  'donors.eligibility.changed': 'Elegibilidad actualizada',
+  'appointments.appointment.booked': 'Cita reservada',
+  'appointments.appointment.cancelled': 'Cita cancelada',
   'appointments.donation.recorded': 'Donación registrada',
   'inventory.unit.registered': 'Unidad ingresada al inventario',
   'inventory.unit.available': 'Unidad liberada y disponible',
@@ -15,6 +22,9 @@ const EVENT_TEXT: Readonly<Record<string, string>> = {
   'inventory.reservation.released': 'Reserva liberada',
   'inventory.dispatch.confirmed': 'Unidad despachada',
   'inventory.units.delivered': 'Unidad entregada al hospital',
+  'inventory.reservation.rejected': 'Reserva rechazada',
+  'inventory.command.rejected': 'Orden de inventario rechazada',
+  'inventory.stock.critical': 'Existencias bajo el mínimo',
   'coldchain.excursion.started': 'Empezó una excursión de temperatura',
   'coldchain.excursion.detected': 'Excursión de temperatura detectada',
   'coldchain.excursion.closed': 'Terminó la excursión de temperatura',
@@ -22,6 +32,11 @@ const EVENT_TEXT: Readonly<Record<string, string>> = {
   'distribution.request.reserved': 'Solicitud con unidades reservadas',
   'distribution.request.dispatched': 'Solicitud despachada',
   'distribution.request.delivered': 'Solicitud entregada',
+  'distribution.request.rejected': 'Solicitud rechazada',
+  'distribution.request.cancelled': 'Solicitud cancelada',
+  'distribution.request.failed': 'Solicitud fallida',
+  'notifications.notification.sent': 'Notificación enviada',
+  'notifications.notification.failed': 'Notificación fallida',
 };
 
 const LINK_TEXT: Readonly<Record<MissingLink, string>> = {
@@ -41,11 +56,12 @@ const RESERVATION_TEXT: Readonly<Record<string, string>> = {
   UNKNOWN: 'Sin datos',
 };
 
+/** The types of event the services publish today, by service: the options of the filter of the ledger. */
+export const EVENT_TYPES: readonly string[] = Object.keys(EVENT_TEXT);
+
 const lookup = (table: Readonly<Record<string, string>>, key: string): string | undefined => (Object.hasOwn(table, key) ? table[key] : undefined);
 
 /** What happened, in words; a type this client does not know (a newer service) is shown as it came. */
-export const EVENT_TYPES: readonly string[] = [];
-
 export const eventTypeText = (type: string): string => lookup(EVENT_TEXT, type) ?? type;
 
 export const missingLinkText = (link: MissingLink): string => lookup(LINK_TEXT, link) ?? `Falta un dato (${link})`;
