@@ -46,6 +46,19 @@ export async function start(service: string): Promise<void> {
   await expect.poll(state, { message: `${service} is healthy again`, timeout: 240_000, intervals: [2_000] }).toMatch(/^(healthy|running)$/);
 }
 
+/**
+ * Runs a one-shot service of the compose file of the backend until it ends (the simulated sensors of the cold chain), with the
+ * environment given here, and returns what it wrote.
+ */
+export function runOnce(service: string, profiles: readonly string[], environment: Record<string, string>): string {
+  const compose = resolve(dirname(BACKEND_ENV), 'compose.yaml');
+  const settings = Object.entries(environment).flatMap(([name, value]) => ['-e', `${name}=${value}`]);
+  const args = ['compose', ...(PROJECT ? ['-p', PROJECT] : []), '--env-file', BACKEND_ENV, '-f', compose, ...profiles.flatMap((profile) => ['--profile', profile]), 'run', '--rm', '--no-deps', ...settings, service];
+  const { stdout, stderr, status } = spawnSync('docker', args, { encoding: 'utf8', maxBuffer: BIG, timeout: 10 * 60_000 });
+  if (status !== 0) throw new Error(`${service} ended with ${status}`);
+  return `${stdout}\n${stderr}`;
+}
+
 /** One statement, or several in one transaction, as the superuser of the test database. Rows come one per line, columns by `|`. */
 export function sql(database: string, statement: string): string {
   return docker('exec', containerOf('postgres'), 'sh', '-c', 'psql -U "$POSTGRES_USER" -d "$1" -At -v ON_ERROR_STOP=1 -c "$2"', 'sh', database, statement).trim();

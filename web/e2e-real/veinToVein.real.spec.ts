@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
-import { GRAFANA, linesWith, logsSince, publish, queues, runningServices, sql, start, stop, waitingIn, type DomainEvent } from './stack';
-import { API, MAILPIT, createPointOpenToday, dialog, h1, refreshUntil, shot, signIn, signOut, signUpDonor, staff, tokenOf, value, type Account } from './support';
+import { GRAFANA, linesWith, logsSince, publish, queues, runOnce, runningServices, sql, start, stop, waitingIn, type DomainEvent } from './stack';
+import { API, COLD_CHAIN, MAILPIT, createPointOpenToday, dialog, h1, refreshUntil, shot, signIn, signOut, signUpDonor, staff, tokenOf, value, type Account } from './support';
 
 // From vein to vein with the messages and the ledger (ms-notifications, ms-traceability): a donor books, is told, donates; the
 // unit goes to a hospital; the ledger tells the whole story to who may read it, and the account is deleted at the end. Then the
@@ -19,6 +19,12 @@ const LEAD_MS = Number(process.env.E2E_REAL_REMINDER_LEAD_MINUTES ?? 2) * 60_000
 const SLOT_MS = 5 * 60_000;
 const ECUADOR = 'America/Guayaquil';
 const began = new Date();
+// A stand-in of Telegram in the stack (E2E_REAL_TELEGRAM_STAND_IN, its address): with it a donor links a chat, and the phone, the
+// Telegram user and the chat of that donor are looked for too in what the services leave behind. All three are made up.
+const TELEGRAM = process.env.E2E_REAL_TELEGRAM_STAND_IN;
+const PHONE = `+5939${run}77`;
+const HANDLE = `yawar_e2e_${run}`;
+const CHAT = `770${run}0${run}`;
 
 const hour = (at: Date) => new Intl.DateTimeFormat('es-EC', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: ECUADOR }).format(at);
 const day = (at: Date) => new Intl.DateTimeFormat('es-EC', { day: 'numeric', month: 'long', timeZone: ECUADOR }).format(at);
@@ -76,6 +82,8 @@ async function knownToNotifications(page: Page): Promise<string> {
 /** Books the slot of the point that begins at `at`, and returns the code reception asks for. */
 async function book(page: Page, at: Date): Promise<string> {
   const article = page.getByRole('article', { name: POINT });
+  // The list has arrived before «Cargar más» is looked for: the point of this run may be pages below.
+  await expect(page.getByRole('article').first()).toBeVisible();
   for (const more = page.getByRole('button', { name: 'Cargar más' }); !(await article.isVisible()) && (await more.isVisible().catch(() => false)); ) await more.click();
   await article.getByRole('button', { name: new RegExp(`^Reservar el .* a las ${hour(at)}`) }).click();
   await dialog(page, 'Confirma tu reserva').getByRole('button', { name: 'Confirmar reserva' }).click();
@@ -146,6 +154,8 @@ async function expectWholeChain(page: Page, unit: string) {
 
 let donor: Account;
 let second: Account;
+let third: Account;
+let thirdCode = '';
 let donorId = '';
 let secondId = '';
 let unit = '';
@@ -157,10 +167,16 @@ test.use({ actionTimeout: 30_000 });
 
 test('before: two donors who verified their email, and a point open today with slots of five minutes', async ({ browser }) => {
   test.setTimeout(180_000);
-  const [visitor, other, recruiter] = await Promise.all([browser.newPage(), (await browser.newContext()).newPage(), (await browser.newContext()).newPage()]);
+  const [visitor, other, another, recruiter] = await Promise.all([
+    browser.newPage(),
+    (await browser.newContext()).newPage(),
+    (await browser.newContext()).newPage(),
+    (await browser.newContext()).newPage(),
+  ]);
   await Promise.all([
     signUpDonor(visitor, run).then((account) => (donor = account)),
     signUpDonor(other, `${run}b`).then((account) => (second = account)),
+    signUpDonor(another, `${run}c`).then((account) => (third = account)),
     signIn(recruiter, staff('yw.recruit01'), '/staff/points').then(() => createPointOpenToday(recruiter, POINT, 5)),
   ]);
   await expect(h1(visitor, 'Mi perfil')).toBeVisible();
@@ -521,6 +537,133 @@ test('with something broken: a service that was down catches up once, nothing is
   });
 });
 
+test('with a phone, a Telegram user and a linked chat: the confirmation of the appointment goes to that chat', async ({ page }) => {
+  test.skip(!TELEGRAM, 'the stack has no stand-in of Telegram (E2E_REAL_TELEGRAM_STAND_IN)');
+  test.setTimeout(10 * 60_000);
+  const sent = async () => ((await (await page.request.get(`${TELEGRAM}/control/sent`)).json()) as { sent: Array<{ chat_id: string; text: string }> }).sent;
+
+  await test.step('the donor writes a phone and a Telegram user in the profile', async () => {
+    await signIn(page, third, '/donor/profile/edit');
+    await page.getByLabel('Teléfono (opcional)').fill(PHONE);
+    await page.getByLabel('Usuario de Telegram (opcional)').fill(HANDLE);
+    await page.getByRole('button', { name: 'Guardar cambios' }).click();
+    await expect(page.getByText('Cambios guardados.')).toBeVisible();
+  });
+
+  await test.step('links the chat with the one-time link, as writing /start to the bot does', async () => {
+    await knownToNotifications(page);
+    const authorization = await tokenOf(page, () => page.goto('/donor/notifications/settings'));
+    const link = await page.request.post(`${API}/api/v1/notifications/telegram-links`, { headers: { authorization } });
+    expect(link.status()).toBe(201);
+    const code = new URL(((await link.json()) as { url: string }).url).searchParams.get('start');
+    const written = await page.request.post(`${TELEGRAM}/control/start`, { data: { code, chatId: Number(CHAT), username: HANDLE } });
+    expect(written.status()).toBe(200);
+    const settings = () => page.request.get(`${API}/api/v1/notifications/settings`, { headers: { authorization } });
+    await expect.poll(async () => ((await (await settings()).json()) as { telegram: { linked: boolean } }).telegram.linked, { timeout: 60_000 }).toBe(true);
+    const read = await settings();
+    const chosen = await page.request.put(`${API}/api/v1/notifications/settings`, { headers: { authorization, 'if-match': read.headers().etag }, data: { channel: 'TELEGRAM' } });
+    expect(chosen.status()).toBe(200);
+    await page.reload();
+    await expect(page.getByText('Ahora te escribimos por Telegram.')).toBeVisible();
+    await shot(page, 't1-telegram-vinculado');
+  });
+
+  await test.step('books, and the confirmation arrives in that chat', async () => {
+    await page.goto('/donor/points');
+    thirdCode = await book(page, slotAfter(10 * 60_000));
+    await expect.poll(async () => (await sent()).filter(({ chat_id, text }) => chat_id === CHAT && text.includes(POINT)).length, { timeout: 60_000 }).toBe(1);
+    // The dialog of the booking covers the header: the next page has none.
+    await page.goto('/donor');
+    await signOut(page);
+  });
+});
+
+test('with the cold chain: the sensors of a fridge report an excursion beyond the allowed time, its unit is quarantined, the chain shows it and nobody is messaged', async ({ page }) => {
+  test.skip(!COLD_CHAIN, 'the stack runs without ms-cold-chain');
+  test.setTimeout(20 * 60_000);
+  const LABEL = `Refrigerador con sensor ${run}`;
+  const told = () => `${count('notifications_db', 'select count(*) from notification')} messages, ${count('notifications_db', 'select count(*) from delivery')} deliveries`;
+  let fridge = { id: '', tempMin: 0, tempMax: 0 };
+  let traced = '';
+
+  await test.step('a donation becomes a unit, which logistics releases into a fridge that ms-cold-chain knows', async () => {
+    if (!thirdCode) {
+      await signIn(page, third, '/donor/points');
+      thirdCode = await book(page, slotAfter(10 * 60_000));
+      await page.goto('/donor');
+      await signOut(page);
+    }
+    await recordDonation(page, thirdCode);
+    await signOut(page);
+    const authorization = await tokenOf(page, () => signIn(page, staff('yw.logistics01'), '/staff/inventory/units'));
+    const created = await page.request.post(`${API}/api/v1/fridges`, {
+      headers: { authorization, 'Idempotency-Key': randomUUID() },
+      data: { label: LABEL, locationId: randomUUID(), component: 'WHOLE_BLOOD', demo: false },
+    });
+    expect(created.status()).toBe(201);
+    fridge = (await created.json()) as typeof fridge;
+    traced = await openQuarantinedUnit(page);
+    const read = await page.request.get(`${API}/api/v1/units/${traced}`, { headers: { authorization } });
+    const released = await page.request.post(`${API}/api/v1/units/${traced}/release`, { headers: { authorization, 'if-match': read.headers().etag }, data: { bloodType: 'B_NEG', fridgeId: fridge.id } });
+    expect(released.status()).toBe(200);
+    await page.reload();
+    await expect(value(page, 'Estado')).toHaveText('Disponible');
+  });
+
+  // The thanks for the donation and the like have been sent by now: what is counted from here on is what the excursion causes.
+  await page.waitForTimeout(15_000);
+  const before = told();
+
+  await test.step('the simulated sensor of that fridge reports above its range for a minute, by MQTT', async () => {
+    const log = runOnce('coldchain-simulator', ['coldchain', 'coldchain-simulator'], {
+      SIMULATOR_FRIDGE_IDS: fridge.id,
+      SIMULATOR_SCENARIO: 'EXCURSION',
+      SIMULATOR_SCENARIO_START_S: '5',
+      SIMULATOR_SCENARIO_DURATION_S: '60',
+      SIMULATOR_RATE: '1',
+      SIMULATOR_RUN_SECONDS: '80',
+      SIMULATOR_TEMP_MIN: String(fridge.tempMin),
+      SIMULATOR_TEMP_MAX: String(fridge.tempMax),
+    });
+    expect(log.length).toBeGreaterThan(0);
+  });
+
+  await test.step('the unit is back in quarantine', async () => {
+    await expect(async () => {
+      await page.reload();
+      await expect(value(page, 'Estado')).toHaveText('En cuarentena', { timeout: 3_000 });
+    }).toPass({ timeout: 120_000 });
+    await shot(page, 'c1-unidad-en-cuarentena');
+  });
+
+  await test.step('the chain of the unit shows the excursion, and that it blocked the unit', async () => {
+    await page.goto(`/staff/traceability/units/${traced}`);
+    const excursions = page.getByRole('region', { name: 'Excursiones de temperatura' });
+    await expect(async () => {
+      await page.getByRole('button', { name: 'Actualizar' }).click();
+      await expect(excursions).toContainText(LABEL, { timeout: 2_000 });
+      await expect(excursions).toContainText('Bloqueó o descartó la unidad.', { timeout: 2_000 });
+    }).toPass({ timeout: 90_000, intervals: [2_000, 3_000] });
+    await expect(page.getByRole('region', { name: 'Línea de tiempo' })).toContainText('excursión de temperatura');
+    await shot(page, 'c2-excursion-en-la-cadena');
+  });
+
+  await test.step('ms-notifications tells nobody', async () => {
+    await page.waitForTimeout(15_000);
+    const after = told();
+    const events = sql('traceability_db', `select event_type from event_ledger where event_type like 'coldchain.%' and payload::text like '%${fridge.id}%' order by position`).split('\n').filter(Boolean);
+    note('cadena-de-frio', [
+      `fridge ${fridge.id} «${LABEL}», range ${fridge.tempMin} to ${fridge.tempMax} °C; unit ${traced}`,
+      `events of the cold chain in the ledger for that fridge: ${events.join(', ')}`,
+      `ms-notifications before the excursion: ${before}`,
+      `ms-notifications after the excursion: ${after}`,
+    ]);
+    expect(events).toContain('coldchain.excursion.detected');
+    expect(after).toBe(before);
+    await signOut(page);
+  });
+});
+
 test('after it all: no address of a donor in logs, queues or the ledger, nothing in a dead-letter queue, and a booking can be followed', async ({ page }) => {
   test.setTimeout(180_000);
   const addresses = `e2e.real.${run}`;
@@ -534,6 +677,16 @@ test('after it all: no address of a donor in logs, queues or the ledger, nothing
       if ((messages ?? 0) > 0 && (await waitingIn(page.request, name)).some((body) => body.toLowerCase().includes(addresses))) inQueues.push(name);
     }
     const inLedger = linesWith('traceability_db', addresses);
+    // The phone, the Telegram user and the chat of the third donor, when a chat was linked.
+    const more = TELEGRAM ? { phone: PHONE.slice(1), 'Telegram user': HANDLE, chat: CHAT } : {};
+    const found: string[] = [];
+    for (const [what, needle] of Object.entries(more)) {
+      for (const service of services) if (logsSince(service, began).includes(needle)) found.push(`${what} in the logs of ${service}`);
+      for (const { name, messages } of all) {
+        if ((messages ?? 0) > 0 && (await waitingIn(page.request, name)).some((body) => body.includes(needle))) found.push(`${what} in the queue ${name}`);
+      }
+      if (linesWith('traceability_db', needle) > 0) found.push(`${what} in traceability_db`);
+    }
     const dead = all.filter(({ name, messages }) => name.endsWith('.dlq') && (messages ?? 0) > 0).map(({ name, messages }) => `${name}: ${messages}`);
     note('privacidad', [
       `needle: the addresses of the two donors of the run (${addresses}…); they have no name in the app`,
@@ -541,12 +694,16 @@ test('after it all: no address of a donor in logs, queues or the ledger, nothing
       `services whose logs hold it: ${inLogs.join(', ') || 'none'}`,
       `queues with a message that holds it: ${inQueues.join(', ') || 'none'}`,
       `lines of traceability_db that hold it: ${inLedger}`,
+      `also looked for: ${Object.entries(more).map(([what, needle]) => `${what} ${needle}`).join(', ') || 'nothing more (no chat was linked)'}`,
+      `where they were found: ${found.join('; ') || 'nowhere'}`,
       `dead-letter queues with messages: ${dead.join(', ') || 'none'}`,
     ]);
     // Mailpit is the mail server of the test and Keycloak the directory of the accounts: both work with the address itself.
     expect(inLogs.filter((service) => !['mailpit', 'keycloak'].includes(service)), 'no service writes the address of a donor').toEqual([]);
     expect(inQueues).toEqual([]);
     expect(inLedger).toBe(0);
+    // The stand-in of Telegram is the recipient of the chat, as Telegram is.
+    expect(found.filter((place) => !/ of (keycloak|fake-telegram)$/.test(place)), 'no phone, Telegram user or chat of a donor is left behind').toEqual([]);
     expect(dead).toEqual([]);
   });
 
