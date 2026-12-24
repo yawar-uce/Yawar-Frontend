@@ -459,7 +459,7 @@ describe('App', () => {
   it.each(ROLES)('opens every link of the %s dashboard on a registered route', async (role) => {
     const linked = DASHBOARD_CARDS[role].filter((card) => card.to);
     // Pin the count: when a staff card gains a link this fails until its route is registered and listed here.
-    expect(linked).toHaveLength({ donor: 6, recruitment: 2, logistics: 3, hospital: 2, administrator: 4, auditor: 2 }[role]);
+    expect(linked).toHaveLength({ donor: 6, recruitment: 2, logistics: 4, hospital: 2, administrator: 5, auditor: 3 }[role]);
     for (const card of linked) {
       renderApp(card.to!, signedIn(role));
 
@@ -547,6 +547,34 @@ describe('App', () => {
     });
 
     // The hospital sees the aggregated stock only: never a unit, the summary or the thresholds.
+    it.each(['donor', 'recruitment', 'hospital'] as const)('is denied to the %s role', async (role) => {
+      renderApp(path, signedIn(role));
+
+      expect(await heading('Acceso no autorizado')).toBeDefined();
+      expect(screen.queryByRole('heading', { name: title })).toBeNull();
+    });
+
+    it('asks a visitor to sign in first, and keeps the page they asked for', async () => {
+      const { client } = renderApp(path, anonymous);
+      await heading('Inicia sesión para continuar');
+
+      fireEvent.click(screen.getAllByRole('button', { name: 'Iniciar sesión' })[1]);
+
+      expect(client.login).toHaveBeenCalledWith(path);
+    });
+  });
+
+  // ms-traceability (contracts/ms-traceability.openapi.yaml): the units for logistics, administrator and auditor (HU-38).
+  describe.each([
+    ['/staff/traceability', 'Trazabilidad de unidades'],
+    ['/staff/traceability/units/d1000001-0000-4000-8000-000000000001', 'Trazabilidad de la unidad'],
+  ] as const)('%s', (path, title) => {
+    it.each(['logistics', 'administrator', 'auditor'] as const)('opens to the %s role', async (role) => {
+      renderApp(path, signedIn(role));
+
+      expect(await heading(title)).toBeDefined();
+    });
+
     it.each(['donor', 'recruitment', 'hospital'] as const)('is denied to the %s role', async (role) => {
       renderApp(path, signedIn(role));
 

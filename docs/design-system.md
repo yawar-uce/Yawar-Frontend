@@ -1040,6 +1040,25 @@ yet**). The logic is in `shared` (`distribution`, `distributionAccess`, `distrib
 - **Tests.** `shared/src/distribution*.test.ts`, the three `StaffRequest*.test.tsx`, and `distribution.mock.spec.ts` in web, desktop
   and mobile. All use one simulated service, `shared/src/testing/distributionBackend.ts`, whose answers are checked against the contract.
 
+### Traceability (`/staff/traceability`, HU-38, ms-traceability, YAW-385)
+
+Screens over the five reads of `contracts/ms-traceability.openapi.yaml` (the service is **not on the backend's `dev` yet**). The logic
+is in `shared` (`traceability`, `traceabilityAccess`, `traceabilityView`, `traceabilityFailure`); the web only draws. They reuse the
+frame, the table, the cards and the badges of the inventory.
+
+| Screen | Route | Reads | Roles |
+|---|---|---|---|
+| «Trazabilidad de unidades» | `/staff/traceability` | `GET /traceability/units` (page from 0, size 20) | logistics, administrator, auditor |
+| «Trazabilidad de la unidad» | `/staff/traceability/units/:id` | `GET /traceability/units/{id}`; administrator and auditor also `GET /traceability/units?donorId=` | logistics, administrator, auditor |
+
+- **The donor.** Logistics never sees `donorId` nor anything about a donor: the service leaves it out and the screen does not draw it
+  even if it came. Administrator and auditor see the id and «Otras unidades del donante» (the 50 with the latest events). There is no
+  search by donor and the id is never in an address: the browser keeps addresses.
+- **An incomplete chain is an answer, not an error**: a warning that is there from the start (no live region) says what is missing,
+  and each missing link is in the timeline where it belongs (`timelineOf`), with words and a badge.
+- **The timeline** keeps the order of the service. A type of event, a reason or a status this version does not know is shown as it came.
+- **Search.** By unit, donation or request, with the whole id; the search and the page live in the address.
+
 #### Tests of the inventory
 
 Written test-first, one red run before each piece of production code. **Shared:** `inventory.test.ts` (the client, `If-Match` and

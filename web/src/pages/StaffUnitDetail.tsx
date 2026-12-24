@@ -2,11 +2,12 @@ import { canReadInventory, canWriteUnits } from '@yawar/shared/inventoryAccess';
 import { inventoryFailureText, type InventoryFailure } from '@yawar/shared/inventoryFailure';
 import { bankText, bloodTypeText, discardReasonText, expiryLevel, formatUnitDateTime, shortId, unitActionsOf, unitComponentText } from '@yawar/shared/inventoryView';
 import { lazy, Suspense, useState } from 'react';
-import { useParams } from 'react-router';
+import { Link, useParams } from 'react-router';
 import { Alert, Button } from '../ui';
 import { InventoryFrame, ReadError } from './inventory/InventoryFrame';
 import { ACTION_GONE, ACTION_LABEL, coldChainUnitPath, DONE_TEXT, EXPIRED_NOT_RELEASABLE, NO_ACTIONS, NOTE_READ_ONLY, NOTE_TIME, TITLE_UNIT, UNIT_ACTIONS, unitPath, UNITS_PATH, type UnitAction } from './inventory/inventoryText';
 import { Expiry, StatusBadge } from './inventory/UnitBits';
+import { tracePath } from './traceability/traceabilityText';
 import { asOfOf, useBankNames, useInventoryCache, useReadFailure, useRoles, useUnit } from './inventory/useInventory';
 
 // The dialogs of the writes are a chunk of their own: only logistics staff who press an action download them.
@@ -145,6 +146,10 @@ export function StaffUnitDetail() {
               </div>
             )}
           </dl>
+
+          <p>
+            <Link to={tracePath(unit.id)}>Ver la trazabilidad de la unidad</Link>
+          </p>
 
           {canWrite ? (
             <section className="inv-section" aria-labelledby="inv-actions">

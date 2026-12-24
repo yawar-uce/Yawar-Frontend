@@ -43,3 +43,12 @@ export function withPage(params: URLSearchParams, page: number): URLSearchParams
 
 /** «Falta el registro de la donación. Falta el despacho.» */
 export const missingText = ({ missingLinks }: Pick<UnitSummary, 'missingLinks'>): string => missingLinks.map((link) => `${missingLinkText(link)}.`).join(' ');
+
+export const NO_DATA = 'Sin datos';
+
+/** Why a reservation was released; a reason this version does not know is shown as it came. */
+export const RELEASE_REASON_TEXT: Readonly<Record<string, string>> = {
+  REQUESTED: 'La liberó la solicitud.',
+  EXPIRED: 'Venció el plazo de la reserva.',
+  UNIT_BLOCKED: 'La unidad se bloqueó.',
+};

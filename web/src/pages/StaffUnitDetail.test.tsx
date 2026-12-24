@@ -51,6 +51,8 @@ describe('StaffUnitDetail: reading a unit', () => {
     expect(screen.getByRole('link', { name: 'Volver a las unidades' }).getAttribute('href')).toBe('/staff/inventory/units');
     expect(screen.getByText('Cargando la unidad…')).toBeDefined();
     await ready(UNIT_AVAILABLE);
+    // The chain of the unit in the traceability is for the same three roles (HU-38).
+    expect(screen.getByRole('link', { name: 'Ver la trazabilidad de la unidad' }).getAttribute('href')).toBe(`/staff/traceability/units/${UNIT_AVAILABLE.id}`);
   });
 
   it('reads the unit by its id and shows its data, with the status as words', async () => {

@@ -1,6 +1,7 @@
 import { STAFF_ROLES, type Role } from '@yawar/shared';
 import { REQUEST_READ_ROLES, REQUEST_WRITE_ROLES } from '@yawar/shared/distributionAccess';
 import { INVENTORY_READ_ROLES, STOCK_ROLES } from '@yawar/shared/inventoryAccess';
+import { TRACE_ROLES } from '@yawar/shared/traceabilityAccess';
 import { lazy, Suspense, type ComponentType } from 'react';
 import { Link, Navigate, Route, Routes } from 'react-router';
 import { Logo } from './brand/Logo';
@@ -48,6 +49,8 @@ const StaffThresholds = lazyRoute(() => import('./pages/StaffThresholds'), 'Staf
 const StaffRequests = lazyRoute(() => import('./pages/StaffRequests'), 'StaffRequests');
 const StaffRequestForm = lazyRoute(() => import('./pages/StaffRequestForm'), 'StaffRequestForm');
 const StaffRequestDetail = lazyRoute(() => import('./pages/StaffRequestDetail'), 'StaffRequestDetail');
+const StaffTraceability = lazyRoute(() => import('./pages/StaffTraceability'), 'StaffTraceability');
+const StaffTraceUnit = lazyRoute(() => import('./pages/StaffTraceUnit'), 'StaffTraceUnit');
 const DonorProfile = lazyRoute(() => import('./pages/DonorProfile'), 'DonorProfile');
 const DonorProfileEdit = lazyRoute(() => import('./pages/DonorProfileEdit'), 'DonorProfileEdit');
 const DonorConsents = lazyRoute(() => import('./pages/DonorConsents'), 'DonorConsents');
@@ -292,6 +295,23 @@ export function App() {
             element={
               <RequireRole allowed={REQUEST_READ_ROLES}>
                 <StaffRequestDetail />
+              </RequireRole>
+            }
+          />
+          {/* HU-38: the chain of a unit, from the donation to the hospital. */}
+          <Route
+            path="/staff/traceability"
+            element={
+              <RequireRole allowed={TRACE_ROLES}>
+                <StaffTraceability />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/staff/traceability/units/:id"
+            element={
+              <RequireRole allowed={TRACE_ROLES}>
+                <StaffTraceUnit />
               </RequireRole>
             }
           />
