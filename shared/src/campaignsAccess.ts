@@ -1,0 +1,12 @@
+import type { Role } from './roles';
+
+/**
+ * Who may do what in the campaigns, as the role table of contracts/ms-campaigns.openapi.yaml says. UI guard only: the API
+ * Gateway and the service enforce the roles again. Staff code: import it from `@yawar/shared/campaignsAccess`.
+ */
+
+/** The list, one campaign, the templates and the results. */
+export const CAMPAIGN_READ_ROLES: readonly Role[] = [];
+
+/** Create, change, count again, launch, cancel and close. */
+export const CAMPAIGN_WRITE_ROLES: readonly Role[] = [];
