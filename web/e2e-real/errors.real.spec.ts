@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { problemTextErrors } from '@yawar/shared/testing/problemTexts';
 import { failedOpen } from './localStack';
-import { API, bookFirstSlot, createPointOpenToday, dialog, logOf, shot, signIn, signUpDonor, staff, tokenOf } from './support';
+import { API, bookFirstSlot, createPointOpenToday, dialog, logOf, shot, signIn, signUpDonor, SPRING_GATEWAY, staff, tokenOf } from './support';
 
 // The errors as the real services answer them (status, code and text), each provoked the way it happens to people: two tabs that
 // edit at once (412), a second booking (409), a token without the role (403) and too many requests in a minute (429).
@@ -106,6 +106,9 @@ test('403 of the service for a token without the role', async ({ page, browser }
 });
 
 test('429 over the limit of the user', async ({ page }) => {
+  // The limit of the Spring gateway gives a request back every second, so the read that follows the burst may pass: this walk is
+  // of the limit of the services behind the edge proxy. The gateway has its own tests of the limit (RateLimitIT of the backend).
+  test.skip(SPRING_GATEWAY, 'the Spring gateway refills its limit every second');
   const start = Date.now();
   /** Without a 429 where one is due: skipped if Redis was late and the service let the requests pass, else a failure. */
   const expect429 = (limited: boolean, where: string) => {
