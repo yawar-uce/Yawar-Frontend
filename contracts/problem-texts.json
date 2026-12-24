@@ -29,6 +29,25 @@
     "stale-point": [{"status": 412, "title": "El punto cambió", "detail": "El punto cambió mientras lo editabas. Vuelve a cargarlo y repite el cambio."}],
     "unsupported-media-type": [{"status": 415, "title": "Formato no admitido", "detail": "Envía el cuerpo de la solicitud como application/json."}]
   },
+  "ms-campaigns": {
+    "campaign-already-open": [{"status": 409, "title": "Ya hay una campaña abierta", "detail": "Ya existe una campaña abierta para ese tipo de sangre y ese punto."}],
+    "campaign-not-found": [{"status": 404, "title": "Campaña no encontrada", "detail": "No encontramos esa campaña."}],
+    "campaign-without-recipients": [{"status": 409, "title": "Campaña sin destinatarios", "detail": "Por ahora no hay donantes a quienes invitar con esta campaña."}],
+    "campaigns-unavailable": [{"status": 503, "title": "Servicio no disponible", "detail": "No pudimos consultar las campañas. Intenta de nuevo en unos segundos."}],
+    "concurrent-change": [{"status": 409, "title": "Cambio simultáneo", "detail": "Los datos cambiaban al mismo tiempo y no se guardó nada. Repite la operación."}],
+    "idempotency-key-invalid": [{"status": 400, "title": "Idempotency-Key no válida", "detail": "La clave debe tener de 8 a 64 letras, dígitos o los signos . _ : -"}],
+    "idempotency-key-required": [{"status": 400, "title": "Falta Idempotency-Key", "detail": "Envía en Idempotency-Key una clave única para esta solicitud."}],
+    "idempotency-key-reused": [{"status": 422, "title": "Clave de idempotencia ya usada", "detail": "Esa clave ya se usó para una solicitud con otros datos."}],
+    "if-match-required": [{"status": 428, "title": "Falta If-Match", "detail": "Envía en If-Match la versión que estás editando."}],
+    "internal-error": [{"status": 500, "title": "Error interno", "detail": "Ocurrió un error inesperado. Inténtalo de nuevo más tarde."}],
+    "invalid-campaign-transition": [{"status": 409, "title": "Cambio de estado no permitido", "detail": "La campaña no puede pasar de CLOSED a CANCELLED."}],
+    "invalid-request": [{"status": 400, "title": "Datos no válidos", "detail": "Revisa los datos enviados."}],
+    "method-not-allowed": [{"status": 405, "title": "Método no permitido", "detail": "Esa operación no existe para esta dirección."}],
+    "not-found": [{"status": 404, "title": "No encontrado", "detail": "La dirección solicitada no existe."}],
+    "rate-limit-exceeded": [{"status": 429, "title": "Demasiadas solicitudes", "detail": "Superaste el límite de solicitudes. Vuelve a intentarlo en unos segundos."}],
+    "stale-campaign": [{"status": 412, "title": "La campaña cambió", "detail": "La campaña cambió mientras la veías. Vuelve a cargarla e intenta de nuevo."}],
+    "unsupported-media-type": [{"status": 415, "title": "Formato no admitido", "detail": "Envía el cuerpo de la solicitud como application/json."}]
+  },
   "ms-cold-chain": {
     "duplicate-fridge": [{"status": 409, "title": "Refrigerador repetido", "detail": "Ya hay un refrigerador con esa etiqueta en esa ubicación."}],
     "fridge-not-found": [{"status": 404, "title": "Refrigerador no encontrado", "detail": "No existe un refrigerador con ese id."}],
