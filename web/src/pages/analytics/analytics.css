@@ -1,0 +1,43 @@
+/* The analytics screens (YAW-426): what they add to the styles the staff screens share. Tokens only. */
+
+/* «Datos ficticios»: the notice stays in view however far the screen is scrolled. */
+.an-demo {
+  position: sticky;
+  top: var(--space-2);
+  z-index: 2;
+}
+
+.an-dataset {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-5);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.an-dataset legend {
+  padding: 0;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.an-dataset label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 2.75rem;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.an-dataset input {
+  width: 1.25rem;
+  height: 1.25rem;
+  accent-color: var(--accent-text);
+}
+
+.an-dataset input:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
