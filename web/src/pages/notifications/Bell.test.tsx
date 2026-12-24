@@ -13,6 +13,13 @@ import { NOTIFICATIONS_QUERY_KEY } from './notificationsText';
 /** The connection has its own tests (notificationsSocket.test.ts): here the test plays it. */
 const live = vi.hoisted(() => ({ connect: vi.fn(), stop: vi.fn() }));
 vi.mock('@yawar/shared/notificationsSocket', () => ({ connectNotifications: live.connect }));
+const address = vi.hoisted(() => ({ wsUrl: undefined as string | undefined }));
+vi.mock('../../config', async (original) => ({
+  ...(await original<typeof import('../../config')>()),
+  get wsUrl() {
+    return address.wsUrl;
+  },
+}));
 const socket = () => live.connect.mock.calls.at(-1)![0] as NotificationsSocketOptions;
 beforeEach(() => void live.connect.mockReset().mockReturnValue(live.stop));
 
@@ -25,6 +32,7 @@ const bell = () => screen.findByRole('link', { name: /^Notificaciones/ });
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
+  address.wsUrl = undefined;
   live.stop.mockReset();
   focusManager.setFocused(undefined);
 });
@@ -139,6 +147,15 @@ describe('Bell in real time', () => {
 
     expect(live.connect).toHaveBeenCalledTimes(1);
     expect(socket().apiUrl).toBe('http://localhost:8000');
+    expect(socket().wsUrl).toBeUndefined();
+  });
+
+  it('connects to the host of the environment for the WebSocket when it has one', async () => {
+    address.wsUrl = 'wss://yawar.example.test';
+    open();
+    await bell();
+
+    expect(socket().wsUrl).toBe('wss://yawar.example.test');
   });
 
   it('does not connect when the service does not answer', async () => {

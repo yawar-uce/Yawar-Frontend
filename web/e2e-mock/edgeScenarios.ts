@@ -1,7 +1,7 @@
 import type { BrowserContext, Page } from '@playwright/test';
 import { COLD_FRIDGES, COLD_NOW, FRIDGE_DEMO, FRIDGE_RED } from '@yawar/shared/testing/coldChain';
 import { coldChainBackend } from './coldChainBackend';
-import { edge, EDGE_URL } from './edge';
+import { BALANCER_WS_URL, edge, EDGE_URL } from './edge';
 import { expect, test } from './fixtures';
 import { mockBackend } from './mockBackend';
 
@@ -25,13 +25,13 @@ const INSIDE_THE_MARGIN_MS = 250_000;
 
 export function edgeScenarios(client: Client) {
   /** The staff portal of a logistics user, with the API at `apiUrl` and tokens of five minutes. */
-  async function start(fixture: Page, apiUrl: string = EDGE_URL) {
+  async function start(fixture: Page, apiUrl: string = EDGE_URL, wsUrl?: string) {
     const { page, target } = client.open(fixture);
     await page.clock.install({ time: COLD_NOW });
     const backend = await mockBackend(target, ['logistics'], client.origin, { scriptRedirect: true });
     backend.tokens.lifetime(TOKEN_SECONDS);
     const cold = await coldChainBackend(target, { origin: client.origin });
-    const api = await edge(target, backend, { origin: client.origin, apiUrl });
+    const api = await edge(target, backend, { origin: client.origin, apiUrl, wsUrl });
     await page.goto(`${client.origin}/staff`);
     await client.signIn?.(page);
     await expect(page.getByRole('link', { name: 'Cadena de frío' })).toBeVisible();
@@ -53,6 +53,18 @@ export function edgeScenarios(client: Client) {
     expect(other).toBe('blocked');
     await expect.poll(() => api.blocked).toEqual(['https://other.example.test/']);
   });
+
+  for (const [where, wsUrl, address] of [
+    ['on the balancer when the environment says so', BALANCER_WS_URL, `${BALANCER_WS_URL}/ws`],
+    ['on the host of the API without its own address', undefined, `${EDGE_URL.replace('https', 'wss')}/ws`],
+  ] as const) {
+    test(`edge on: the messages in real time are ${where}`, async ({ page: fixture }) => {
+      const { api } = await start(fixture, EDGE_URL, wsUrl);
+      await expect.poll(() => [...new Set(api.sockets)]).toEqual([address]);
+      expect([...new Set(api.calls.map((call) => call.origin))]).toEqual([EDGE_URL]);
+      expect(api.blocked).toEqual([]);
+    });
+  }
 
   test('edge on: the token is renewed before it expires, so the edge never sees an old one', async ({ page: fixture }) => {
     const { page, backend, api } = await start(fixture);

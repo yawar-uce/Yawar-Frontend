@@ -191,6 +191,18 @@ describe('connectNotifications', () => {
     expect(sockets()).toHaveLength(1);
   });
 
+  it.each([
+    ['wss://site.example.test', 'wss://site.example.test/ws'],
+    ['ws://localhost:8086', 'ws://localhost:8086/ws'],
+    [undefined, 'wss://api.example.test/ws'],
+    ['', 'wss://api.example.test/ws'],
+  ])('connects to its own host when there is one (%j)', async (wsUrl, address) => {
+    stop = connectNotifications({ apiUrl: 'https://api.example.test', wsUrl, getToken: async () => token, ...heard });
+    await flush();
+
+    expect(last().args).toEqual([address]);
+  });
+
   it('opens nothing when it is stopped while waiting, or while the token is on its way', async () => {
     await connect();
     last().onclose!({ code: 1006 });

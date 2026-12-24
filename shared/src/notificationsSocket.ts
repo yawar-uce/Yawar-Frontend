@@ -8,6 +8,8 @@ import type { Notification } from './notifications';
 export interface NotificationsSocketOptions {
   /** The address of the API; the channel is `/ws` of the same host. */
   apiUrl: string;
+  /** Another host for the channel, `ws(s)://<host>[:port]`; without it, the host of the API. */
+  wsUrl?: string;
   /** A valid access token, renewed when it is about to expire; undefined without a session. */
   getToken: () => Promise<string | undefined>;
   /** Connected: what arrived meanwhile is not repeated, so the inbox has to be read again. */

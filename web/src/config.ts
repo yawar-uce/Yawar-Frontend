@@ -3,6 +3,8 @@ const env = import.meta.env;
 /** Values of /config.js, written by the web container at start (web/docker/40-yawar-config.sh). Empty otherwise. */
 export interface RuntimeConfig {
   apiUrl?: string;
+  /** The host of the WebSocket when it is not the one of the API. */
+  wsUrl?: string;
   keycloakUrl?: string;
   realm?: string;
   clientId?: string;
@@ -23,6 +25,9 @@ const runtime: RuntimeConfig = window.__YAWAR_CONFIG__ ?? {};
 /** Each value: /config.js (web container), else the VITE_* variable of the build (.env.example), else local. */
 /** API Gateway origin: the only backend address the app calls. */
 export const apiUrl = runtime.apiUrl || env.VITE_API_URL || 'http://localhost:8000';
+
+/** Stub. */
+export const wsUrl: string | undefined = undefined;
 
 /** False only when the environment says `off`: a realm without the Google identity provider would show the plain form. */
 export const googleSignIn = (runtime.googleSignIn || env.VITE_GOOGLE_SIGN_IN) !== 'off';
