@@ -7,10 +7,9 @@ import {
   campaignSumText, countText, dataSinceText, hoursText, NO_DATA, percentText, periodError, periodErrorText, periodText, seriesName, seriesSummaryText, unitsNumberText, updatedAtText,
 } from '@yawar/shared/analyticsView';
 import { canReadInventory } from '@yawar/shared/inventoryAccess';
-import { useState, type FormEvent } from 'react';
+import { lazy, Suspense, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { Alert, Button, Card, ErrorState, Table, TextInput, type TableColumn } from '../ui';
-import { WeekChart } from '../ui/chart/WeekChart';
 import { ReadError } from './analytics/AnalyticsBits';
 import { ANALYTICS_PATH, ANALYTICS_QUERY_KEY, dateOf, TITLE_DASHBOARD } from './analytics/analyticsText';
 import { InventoryFrame } from './inventory/InventoryFrame';
@@ -19,6 +18,10 @@ import { OptionSelect } from './inventory/UnitBits';
 import { useRoles } from './inventory/useInventory';
 import { usePointCatalog } from './usePointCatalog';
 import { useRead } from './useRead';
+
+/** The chart is a chunk of its own, shared by the analytics screens: the figures do not wait for it. */
+const WeekChart = lazy(() => import('../ui/chart/WeekChart').then((module) => ({ default: module.WeekChart })));
+const CHART_LOADING = <p className="donor-note">Cargando el gráfico…</p>;
 
 const UUID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const DONATION = { one: 'donación', many: 'donaciones' };
@@ -102,7 +105,11 @@ function Figures({ data, roles }: { data: Dashboard; roles: readonly string[] })
 
       <Card as="section" heading="Donaciones" headingLevel={2}>
         <Tiles items={[['Donaciones registradas', count(donations.total)]]} />
-        {known && <WeekChart title="Donaciones por semana" summary={seriesSummaryText(donated, DONATION)} points={donated} noun={DONATION} />}
+        {known && (
+          <Suspense fallback={CHART_LOADING}>
+            <WeekChart title="Donaciones por semana" summary={seriesSummaryText(donated, DONATION)} points={donated} noun={DONATION} />
+          </Suspense>
+        )}
       </Card>
 
       <Card as="section" heading="Demanda de los hospitales" headingLevel={2}>
@@ -115,7 +122,11 @@ function Figures({ data, roles }: { data: Dashboard; roles: readonly string[] })
             ['Tiempo hasta la entrega (9 de cada 10)', hoursText(demand.p90HoursToDelivery)],
           ]}
         />
-        {known && <WeekChart title="Unidades solicitadas por semana" summary={seriesSummaryText(asked, UNIT)} points={asked} noun={UNIT} />}
+        {known && (
+          <Suspense fallback={CHART_LOADING}>
+            <WeekChart title="Unidades solicitadas por semana" summary={seriesSummaryText(asked, UNIT)} points={asked} noun={UNIT} />
+          </Suspense>
+        )}
       </Card>
 
       <Card as="section" heading="Caducidad y alertas" headingLevel={2}>

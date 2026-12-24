@@ -92,8 +92,9 @@ describe('StaffAnalytics', () => {
     open();
     await ready();
 
-    const donations = screen.getByRole('figure', { name: 'Donaciones por semana' });
-    const demand = screen.getByRole('figure', { name: 'Unidades solicitadas por semana' });
+    // The chart is a chunk of its own: it arrives after the figures.
+    const donations = await screen.findByRole('figure', { name: 'Donaciones por semana' });
+    const demand = await screen.findByRole('figure', { name: 'Unidades solicitadas por semana' });
     expect(within(donations).getByText(/^6 semanas, 37 donaciones en total\./)).toBeDefined();
     expect(within(demand).getByText(/^6 semanas, 48 unidades en total\./)).toBeDefined();
     expect(rowsOf('Donaciones por semana').map(([, value]) => value)).toEqual(['4', '8', '0', '7', '9', '9']);
@@ -127,7 +128,9 @@ describe('StaffAnalytics', () => {
     expect(screen.getByText('Sin actualizaciones todavía')).toBeDefined();
     expect(figures()).toHaveLength(14);
     expect(new Set(figures())).toEqual(new Set(['Sin datos']));
+    // No chart, and none on its way.
     expect(screen.queryByRole('figure')).toBeNull();
+    expect(screen.queryByText('Cargando el gráfico…')).toBeNull();
     expect(screen.queryByRole('table', { name: 'Existencias por tipo y componente' })).toBeNull();
     expect(await screen.findByText('No hay unidades disponibles, así que ninguna está en riesgo.')).toBeDefined();
   });
@@ -174,6 +177,7 @@ describe('StaffAnalytics', () => {
       expect((screen.getByLabelText('Punto') as HTMLSelectElement).value).toBe(ANALYTICS_POINT);
       // With a point, some figures are still the network's: the screen says which.
       expect(screen.getByText(/La demanda, las excursiones y las campañas son de toda la red\./)).toBeDefined();
+      await screen.findByRole('figure', { name: 'Donaciones por semana' });
       expect(rowsOf('Donaciones por semana').map(([, value]) => value)).toEqual(['2', '4']);
     });
 
@@ -268,6 +272,7 @@ describe('StaffAnalytics', () => {
       expect(await screen.findByText('No pudimos actualizar los indicadores. No mostramos las cifras anteriores porque pueden haber cambiado.', undefined, AFTER_THE_REPEAT)).toBeDefined();
       expect(figures()).toEqual([]);
       expect(screen.queryByRole('figure')).toBeNull();
+      expect(screen.queryByText('Cargando el gráfico…')).toBeNull();
       expect(screen.queryByText(/Lo que ves es la última lectura/)).toBeNull();
 
       down = false;

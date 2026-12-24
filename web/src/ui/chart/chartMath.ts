@@ -1,6 +1,7 @@
 import { formatEcuadorHour, POINT_TIME_ZONE } from '@yawar/shared';
 import type { SeriesPoint } from '@yawar/shared/coldChain';
 import { formatDegrees, formatTemperature, isOutOfRange } from '@yawar/shared/coldChainView';
+import { linearScale, type LinearScale } from './scale';
 
 /**
  * The geometry of the temperature chart, as pure functions: the series cleaned up, scales, ticks, the line split at silences, the
@@ -20,20 +21,7 @@ export interface TemperatureRange {
   tempMax: number;
 }
 
-export interface LinearScale {
-  (value: number): number;
-  invert(position: number): number;
-}
-
-/** A linear scale from `domain` to `range`; a flat domain maps everything to the middle of the range. */
-export function linearScale(domain: readonly [number, number], range: readonly [number, number]): LinearScale {
-  const [d0, d1] = domain;
-  const [r0, r1] = range;
-  const span = d1 - d0;
-  const scale = ((value: number) => (span === 0 ? (r0 + r1) / 2 : r0 + ((value - d0) / span) * (r1 - r0))) as LinearScale;
-  scale.invert = (position: number) => (r1 === r0 ? d0 : d0 + ((position - r0) / (r1 - r0)) * span);
-  return scale;
-}
+export { linearScale, type LinearScale } from './scale';
 
 /** Rounds away the binary noise of a multiple of a step (0.1 * 3 is 0.30000000000000004). */
 const clean = (value: number) => Math.round(value * 1e6) / 1e6;
