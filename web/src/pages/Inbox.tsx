@@ -7,7 +7,7 @@ import { Link, useSearchParams } from 'react-router';
 import { Button, EmptyState } from '../ui';
 import { Pager } from './inventory/Pager';
 import { ReadError, WriteError } from './notifications/Failures';
-import { DONOR_INBOX_PATH, linkText, NOTIFICATIONS_QUERY_KEY, shownText, STAFF_INBOX_PATH, TITLE_INBOX } from './notifications/notificationsText';
+import { CHANNELS_PATH, DONOR_INBOX_PATH, linkText, NOTIFICATIONS_QUERY_KEY, shownText, STAFF_INBOX_PATH, TITLE_INBOX } from './notifications/notificationsText';
 import { PageFrame } from './PageFrame';
 import { pageOf, withPage } from './pageParam';
 import { useAction } from './useAction';
@@ -90,6 +90,11 @@ function Inbox({ path, back }: { path: string; back?: { to: string; label: strin
       status={frame.loading ? 'Cargando los mensajes…' : done || (data ? shownText(data, 'mensaje', 'mensajes') : '')}
       {...frame}
     >
+      {path === DONOR_INBOX_PATH && (
+        <p>
+          <Link to={CHANNELS_PATH}>Elegir por dónde te escribimos</Link>
+        </p>
+      )}
       {failure && <ReadError failure={failure} title="No pudimos cargar los mensajes" path={path} onRetry={retry} />}
       {mark.failure && <WriteError failure={mark.failure} path={path} />}
       {data?.items.length === 0 && <EmptyState title="No tienes mensajes" description="Aquí verás lo que pase con tus citas, tus solicitudes y las existencias." />}

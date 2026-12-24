@@ -55,6 +55,7 @@ const StaffTraceUnit = lazyRoute(() => import('./pages/StaffTraceUnit'), 'StaffT
 const StaffLedger = lazyRoute(() => import('./pages/StaffLedger'), 'StaffLedger');
 const DonorInbox = lazyRoute(() => import('./pages/Inbox'), 'DonorInbox');
 const StaffInbox = lazyRoute(() => import('./pages/Inbox'), 'StaffInbox');
+const DonorChannels = lazyRoute(() => import('./pages/DonorChannels'), 'DonorChannels');
 const DonorProfile = lazyRoute(() => import('./pages/DonorProfile'), 'DonorProfile');
 const DonorProfileEdit = lazyRoute(() => import('./pages/DonorProfileEdit'), 'DonorProfileEdit');
 const DonorConsents = lazyRoute(() => import('./pages/DonorConsents'), 'DonorConsents');
@@ -157,6 +158,14 @@ export function App() {
             element={
               <RequireRole allowed={['donor']}>
                 <DonorInbox />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/donor/notifications/settings"
+            element={
+              <RequireRole allowed={['donor']}>
+                <DonorChannels />
               </RequireRole>
             }
           />

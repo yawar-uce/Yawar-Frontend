@@ -141,7 +141,7 @@ describe('Telegram', () => {
     expect(link.getAttribute('target')).toBe('_blank');
     expect(link.getAttribute('rel')).toBe('noopener noreferrer');
     expect(screen.getByText(/Presiona Iniciar en Telegram/)).toBeDefined();
-    expect(screen.getByText('El enlace vence a las 10:15.')).toBeDefined();
+    expect(screen.getByText('10:15').parentElement!.textContent).toBe('El enlace vence a las 10:15.');
     expect(log().filter((call) => call.startsWith('POST'))).toEqual(['POST /telegram-links']);
     // A phone opens the link itself.
     expect(screen.queryByRole('img', { name: /Código QR/ })).toBeNull();
@@ -224,7 +224,7 @@ describe('Telegram', () => {
     [() => problem(NOTIFICATION_PROBLEMS.linkLimit, { 'Retry-After': '1200' }), 'Demasiados enlaces'],
     [() => problem(NOTIFICATION_PROBLEMS.noBot), 'Telegram no disponible'],
     [() => gateway(503), 'El servicio no está disponible.'],
-    [() => gateway(403), 'No tienes permiso'],
+    [() => gateway(403), 'Sin permiso'],
   ])('explains a link that was refused (%#)', async (answer, title) => {
     open({ intercept: ({ method }) => (method === 'POST' ? answer() : undefined) });
     await ready();
