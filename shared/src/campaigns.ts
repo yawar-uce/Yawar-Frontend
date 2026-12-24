@@ -96,9 +96,9 @@ export interface CampaignResults {
 }
 
 /** The days a campaign may stay open after its launch. */
-export const CAMPAIGN_DAYS_MIN = 0;
-export const CAMPAIGN_DAYS_MAX = 0;
-export const CAMPAIGN_DAYS_DEFAULT = 0;
+export const CAMPAIGN_DAYS_MIN = 1;
+export const CAMPAIGN_DAYS_MAX = 60;
+export const CAMPAIGN_DAYS_DEFAULT = 14;
 
 export const CAMPAIGN_PAGE_SIZE = 20;
 export const CAMPAIGN_PAGE_SIZE_MAX = 50;
