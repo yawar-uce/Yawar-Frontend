@@ -1,0 +1,39 @@
+import { DONOR_MESSAGES, NOTIFICATIONS_NOW } from '@yawar/shared/testing/notifications';
+import { expect, type Page } from '@playwright/test';
+import { test } from '../../web/e2e-mock/fixtures';
+import { mockBackend } from '../../web/e2e-mock/mockBackend';
+import { notificationsBackend } from '../../web/e2e-mock/notificationsBackend';
+
+// The messages (ms-notifications) in the phone profile of the Android bundle, against the simulated service written from the
+// contract. The same flows run in the browser (web/e2e-mock) and in the desktop window (desktop/e2e-mock).
+const ORIGIN = 'http://localhost:4174';
+
+/** Signs in (this build has no silent check) with the roles and lands on the page. */
+async function signIn(page: Page, to: string, roles: string[]) {
+  await page.clock.setFixedTime(NOTIFICATIONS_NOW);
+  await mockBackend(page, roles, ORIGIN);
+  const api = await notificationsBackend(page, { origin: ORIGIN });
+  await page.goto(to);
+  await page.getByRole('main').getByRole('button', { name: 'Iniciar sesión' }).tap();
+  return api;
+}
+const fits = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
+const bell = (page: Page) => page.getByRole('banner').getByRole('link', { name: /^Notificaciones/ });
+
+test('a donor reads the messages on the phone', async ({ page }) => {
+  await signIn(page, '/donor', ['donor']);
+  await expect(bell(page)).toHaveText('3');
+  await bell(page).tap();
+  await page.getByRole('button', { name: `Marcar como leído: ${DONOR_MESSAGES[0].title}` }).tap();
+
+  await expect(bell(page)).toHaveText('2');
+  expect(await fits(page)).toBe(true);
+});
+
+test('a hospital opens its inbox on the phone', async ({ page }) => {
+  await signIn(page, '/staff', ['hospital']);
+  await bell(page).tap();
+
+  await expect(page.getByRole('list', { name: 'Mensajes' }).getByRole('listitem')).toHaveCount(2);
+  expect(await fits(page)).toBe(true);
+});

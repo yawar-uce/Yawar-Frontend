@@ -1,0 +1,94 @@
+import { DONOR_MESSAGES, HOSPITAL_MESSAGES, NOTIFICATIONS_NOW } from '@yawar/shared/testing/notifications';
+import type { NotificationData } from '@yawar/shared/testing/notificationsBackend';
+import { expect, type Page } from '@playwright/test';
+import { expectNoSeriousA11yViolations } from './a11y';
+import { test } from './fixtures';
+import { mockBackend } from './mockBackend';
+import { notificationsBackend } from './notificationsBackend';
+
+// The messages (ms-notifications): the bell of the header and the inbox of every role. The simulated service
+// (notificationsBackend.ts) follows contracts/ms-notifications.openapi.yaml and every body it serves is checked against it
+// (fixtures.ts).
+
+async function setup(page: Page, roles: string[], data?: NotificationData) {
+  await page.clock.setFixedTime(NOTIFICATIONS_NOW);
+  await mockBackend(page, roles);
+  return notificationsBackend(page, data);
+}
+
+const h1 = (page: Page, name: string) => page.getByRole('heading', { level: 1, name });
+const bell = (page: Page) => page.getByRole('banner').getByRole('link', { name: /^Notificaciones/ });
+const noHorizontalScroll = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
+
+test('donor: sees the count on the bell, reads one message and then every one', async ({ page }) => {
+  await setup(page, ['donor']);
+  await page.goto('/donor');
+  await expect(bell(page)).toHaveAccessibleName('Notificaciones: 3 mensajes sin leer');
+  await bell(page).click();
+
+  await expect(h1(page, 'Notificaciones')).toBeFocused();
+  await expect(page.getByText('Mostrando 1–4 de 4 mensajes')).toBeVisible();
+  await expectNoSeriousA11yViolations(page);
+
+  await page.getByRole('button', { name: `Marcar como leído: ${DONOR_MESSAGES[0].title}` }).click();
+  await expect(bell(page)).toHaveAccessibleName('Notificaciones: 2 mensajes sin leer');
+  await expect(page.getByRole('heading', { name: DONOR_MESSAGES[0].title })).toBeFocused();
+
+  await page.getByRole('button', { name: 'Marcar todos como leídos' }).click();
+  await expect(bell(page)).toHaveAccessibleName('Notificaciones: Sin mensajes nuevos');
+  await expect(page.getByText('Sin leer', { exact: true })).toHaveCount(0);
+});
+
+test('donor: a message leads to the appointments and is read by following it', async ({ page }) => {
+  const api = await setup(page, ['donor']);
+  await page.goto('/donor/notifications');
+  await page.getByRole('link', { name: `Ver mis citas: ${DONOR_MESSAGES[0].title}` }).click();
+
+  await expect(h1(page, 'Mis citas')).toBeVisible();
+  await expect(bell(page)).toHaveAccessibleName('Notificaciones: 2 mensajes sin leer');
+  expect(api.calls).toContain(`POST /${DONOR_MESSAGES[0].id}/read`);
+});
+
+for (const role of ['recruitment', 'logistics', 'hospital', 'administrator', 'auditor']) {
+  test(`${role}: the bell leads to the inbox of the staff`, async ({ page }) => {
+    await setup(page, ['donor', role]);
+    await page.goto('/staff');
+    await bell(page).click();
+
+    await expect(page).toHaveURL(/\/staff\/notifications$/);
+    await expect(page.getByRole('list', { name: 'Mensajes' }).getByRole('listitem')).toHaveCount(2);
+    if (role === 'hospital') await expect(page.getByRole('link', { name: /^Ver la solicitud/ })).toHaveAttribute('href', HOSPITAL_MESSAGES[0].link!);
+  });
+}
+
+test('the page works without the bell when the service is down, and the inbox offers to retry', async ({ page }) => {
+  const api = await setup(page, ['donor']);
+  api.down(true);
+  await page.goto('/donor');
+  await expect(h1(page, 'Portal del donante')).toBeVisible();
+  await expect.poll(() => api.calls.length).toBeGreaterThan(0);
+  await expect(page.locator('.header-placeholder')).toHaveCount(0);
+  await expect(bell(page)).toHaveCount(0);
+
+  await page.goto('/donor/notifications');
+  await expect(page.getByText('No pudimos cargar los mensajes')).toBeVisible();
+  api.down(false);
+  await page.getByRole('button', { name: 'Reintentar' }).click();
+  await expect(page.getByText('Mostrando 1–4 de 4 mensajes')).toBeVisible();
+});
+
+for (const width of [360, 768]) {
+  test(`at ${width} px the header keeps one row and the inbox does not scroll sideways`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await setup(page, ['donor'], { messages: Array.from({ length: 120 }, (_, index) => ({ ...DONOR_MESSAGES[0], id: `e2${String(index).padStart(6, '0')}-0000-4000-8000-000000000000` })) });
+    await page.goto('/donor/notifications');
+    await expect(bell(page)).toHaveText('99+');
+    await expect(page.getByText('Mostrando 1–20 de 120 mensajes')).toBeVisible();
+
+    expect(await noHorizontalScroll(page)).toBe(true);
+    // One row: 2.75 rem of controls and the padding of the bar.
+    expect((await page.getByRole('banner').boundingBox())!.height).toBeLessThan(80);
+    const box = (await bell(page).boundingBox())!;
+    expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+  });
+}
