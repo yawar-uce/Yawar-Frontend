@@ -156,6 +156,32 @@ describe('the results', () => {
   });
 });
 
+describe('the sentence of the results with nothing to count', () => {
+  const zero = { value: 0, masked: false };
+  const unknown = { value: null, masked: false };
+
+  it('says «ninguna» instead of a zero', () => {
+    expect(resultsView({ ...CAMPAIGN_RESULTS, appointments: zero, donations: zero }).summary).toBe('De 64 personas invitadas, ninguna reservó una cita y ninguna donó.');
+    expect(resultsView({ ...CAMPAIGN_RESULTS, donations: zero }).summary).toBe('De 64 personas invitadas, 12 reservaron una cita y ninguna donó.');
+  });
+
+  it('says that a total is not known yet, never «null»', () => {
+    expect(resultsView({ ...CAMPAIGN_RESULTS, appointments: unknown, donations: unknown }).summary).toBe('Se enviaron 64 invitaciones. Todavía no hay datos de citas ni de donaciones.');
+    expect(resultsView({ ...CAMPAIGN_RESULTS, donations: unknown }).summary).toBe('De 64 personas invitadas, 12 reservaron una cita. Todavía no hay datos de donaciones.');
+    expect(resultsView({ ...CAMPAIGN_RESULTS, appointments: unknown }).summary).toBe('De 64 personas invitadas, 3 donaron. Todavía no hay datos de citas.');
+    expect(resultsView({ ...CAMPAIGN_RESULTS, invited: { value: 1, masked: false }, appointments: unknown, donations: unknown }).summary).toBe(
+      'Se envió 1 invitación. Todavía no hay datos de citas ni de donaciones.',
+    );
+    expect(resultsView({ ...CAMPAIGN_RESULTS, invited: { value: null, masked: true }, appointments: unknown, donations: unknown }).summary).toBe(
+      'Se enviaron menos de 5 invitaciones. Todavía no hay datos de citas ni de donaciones.',
+    );
+  });
+
+  it('writes a row without data in words too', () => {
+    expect(resultsView({ ...CAMPAIGN_RESULTS, donations: unknown }).rows.at(-1)).toEqual({ key: 'donations', label: 'Donaciones', figure: 'Sin datos', text: 'Sin datos de donaciones' });
+  });
+});
+
 describe('campaignsFailure', () => {
   it.each([
     [PROBLEMS.notFound, 'not-found'],
