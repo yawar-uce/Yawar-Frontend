@@ -10,7 +10,6 @@ import { Alert, Button, EmptyState, TextInput } from '../ui';
 import { InventoryFrame, ReadError } from './inventory/InventoryFrame';
 import { Pager } from './inventory/Pager';
 import { OptionSelect } from './inventory/UnitBits';
-import { saveFile } from './saveFile';
 import { LEDGER_PATH, pageOf, TITLE_LEDGER, TRACE_PATH, withPage } from './traceability/traceabilityText';
 import { useTraceRead } from './traceability/useTraceability';
 
@@ -113,7 +112,9 @@ export function StaffLedger() {
   const { data, failure, busy, retry, frame } = useTraceRead(['events', key, page], (api, signal) => listEvents(api, { ...filters, page }, signal), { paged: true });
   const check = useAction((api) => verifyLedger(api));
   const download = useAction(async (api) => {
-    await saveFile(await exportEvents(api, applied));
+    // Loaded with the first export: it brings the native share sheet, which reading the ledger does not need.
+    const [{ saveFile }, file] = await Promise.all([import('./saveFile'), exportEvents(api, applied)]);
+    await saveFile(file);
     return true;
   });
 
