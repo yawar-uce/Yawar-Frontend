@@ -18,7 +18,7 @@ export function useRead<Data>(
   key: readonly unknown[],
   read: (api: ApiClient, signal: AbortSignal) => Promise<ApiResponse<Data>>,
   toFailure: (error: unknown) => InventoryFailure,
-  { paged = false }: { paged?: boolean } = {},
+  { paged = false, staleTime = STALE_TIME_MS }: { paged?: boolean; staleTime?: number } = {},
 ) {
   const api = useApi();
   const client = useQueryClient();
@@ -27,7 +27,7 @@ export function useRead<Data>(
     queryFn: ({ signal }) => read(api, signal),
     // A new page or search keeps the old answer on screen while it is read.
     placeholderData: paged ? keepPreviousData : undefined,
-    staleTime: STALE_TIME_MS,
+    staleTime,
     ...READ_RETRY,
   });
   const error = query.data ? null : query.error;

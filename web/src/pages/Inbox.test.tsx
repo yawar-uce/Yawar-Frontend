@@ -45,6 +45,14 @@ describe('the inbox of the donor', () => {
     expect(screen.getByRole('link', { name: 'Volver al portal del donante' }).getAttribute('href')).toBe('/donor');
   });
 
+  it('leads the donor, and only the donor, to the channel of the messages', async () => {
+    open();
+    expect(screen.getByRole('link', { name: 'Elegir por dónde te escribimos' }).getAttribute('href')).toBe('/donor/notifications/settings');
+    cleanup();
+    open({}, 'hospital');
+    expect(screen.queryByRole('link', { name: 'Elegir por dónde te escribimos' })).toBeNull();
+  });
+
   it('links a message to the appointments, and only to a path of the app', async () => {
     open({ messages: [booked, { ...thanks, link: 'https://evil.example/donor/x' }] });
     await ready();

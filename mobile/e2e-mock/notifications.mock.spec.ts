@@ -30,6 +30,15 @@ test('a donor reads the messages on the phone', async ({ page }) => {
   expect(await fits(page)).toBe(true);
 });
 
+test('a donor connects Telegram from the link on the phone, without a QR', async ({ page }) => {
+  await signIn(page, '/donor/notifications/settings', ['donor']);
+  await page.getByRole('button', { name: 'Vincular Telegram' }).tap();
+
+  await expect(page.getByRole('link', { name: 'Abrir Telegram' })).toBeVisible();
+  await expect(page.getByRole('img', { name: /^Código QR/ })).toHaveCount(0);
+  expect(await fits(page)).toBe(true);
+});
+
 test('a hospital opens its inbox on the phone', async ({ page }) => {
   await signIn(page, '/staff', ['hospital']);
   await bell(page).tap();

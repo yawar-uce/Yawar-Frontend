@@ -1,4 +1,4 @@
-import { DONOR_MESSAGES, HOSPITAL_MESSAGES, NOTIFICATIONS_NOW } from '@yawar/shared/testing/notifications';
+import { DONOR_MESSAGES, HOSPITAL_MESSAGES, NOTIFICATIONS_NOW, TELEGRAM_LINK } from '@yawar/shared/testing/notifications';
 import type { NotificationData } from '@yawar/shared/testing/notificationsBackend';
 import { expect, type Page } from '@playwright/test';
 import { expectNoSeriousA11yViolations } from './a11y';
@@ -75,6 +75,53 @@ test('the page works without the bell when the service is down, and the inbox of
   api.down(false);
   await page.getByRole('button', { name: 'Reintentar' }).click();
   await expect(page.getByText('Mostrando 1–4 de 4 mensajes')).toBeVisible();
+});
+
+test('donor: connects Telegram with the QR of the computer, chooses email again and disconnects it', async ({ page }) => {
+  const api = await setup(page, ['donor']);
+  await page.goto('/donor/notifications');
+  await page.getByRole('link', { name: 'Elegir por dónde te escribimos' }).click();
+  await expect(h1(page, 'Canal de los avisos')).toBeFocused();
+  await expect(page.getByText('Ahora te escribimos por correo electrónico (persona@example.com).')).toBeVisible();
+  await expectNoSeriousA11yViolations(page);
+
+  await page.getByRole('button', { name: 'Vincular Telegram' }).click();
+  await expect(page.getByRole('link', { name: 'Abrir Telegram' })).toHaveAttribute('href', TELEGRAM_LINK.url);
+  await expect(page.getByRole('img', { name: 'Código QR para abrir Telegram en tu celular' })).toBeVisible();
+  await expectNoSeriousA11yViolations(page);
+  // The code of the link stays out of the address and of the storage of the browser.
+  expect(await page.evaluate(() => location.href + JSON.stringify(localStorage) + JSON.stringify(sessionStorage))).not.toContain('ONE-TIME-CODE');
+
+  // The donor pressed Start in Telegram and comes back to the page.
+  api.linkTelegram();
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange', { bubbles: true })));
+  await expect(page.getByText('Ahora te escribimos por Telegram.')).toBeVisible();
+
+  await page.getByLabel('Correo electrónico').check();
+  await page.getByRole('button', { name: 'Guardar canal' }).click();
+  await expect(page.getByText('Guardado. Ahora te escribimos por correo electrónico (persona@example.com).')).toBeVisible();
+  await page.getByRole('button', { name: 'Desvincular Telegram' }).click();
+  await expect(page.getByText('Telegram quedó desvinculado.')).toBeVisible();
+});
+
+test('donor: a change over older settings reloads them and says so', async ({ page }) => {
+  const api = await setup(page, ['donor']);
+  await page.goto('/donor/notifications/settings');
+  await expect(page.getByRole('group', { name: 'Canal' })).toBeVisible();
+  api.touchSettings();
+  await page.getByRole('button', { name: 'Guardar canal' }).click();
+  await expect(page.getByRole('alert')).toContainText('Tus preferencias cambiaron, se recargaron.');
+  await page.getByRole('button', { name: 'Guardar canal' }).click();
+  await expect(page.getByText(/^Guardado/)).toBeVisible();
+});
+
+test('donor: the channel at 360 px does not scroll sideways, with the QR included', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await setup(page, ['donor']);
+  await page.goto('/donor/notifications/settings');
+  await page.getByRole('button', { name: 'Vincular Telegram' }).click();
+  await expect(page.getByRole('img', { name: /^Código QR/ })).toBeVisible();
+  expect(await noHorizontalScroll(page)).toBe(true);
 });
 
 for (const width of [360, 768]) {

@@ -1,11 +1,13 @@
 /** The screens of the messages (ms-notifications): routes and query keys. */
 export const DONOR_INBOX_PATH = '/donor/notifications';
+export const CHANNELS_PATH = '/donor/notifications/settings';
 export const STAFF_INBOX_PATH = '/staff/notifications';
 
 /** Every query of the messages starts with this key, so one invalidation refreshes the bell and the inbox. */
 export const NOTIFICATIONS_QUERY_KEY = ['notifications'] as const;
 
 export const TITLE_INBOX = 'Notificaciones';
+export const TITLE_CHANNELS = 'Canal de los avisos';
 
 /** What the link of a message opens, in words. */
 export function linkText(link: string): string {

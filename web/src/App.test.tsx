@@ -637,6 +637,14 @@ describe('App', () => {
     });
   });
 
+  it('opens the channel of the messages to donors only', async () => {
+    for (const role of ROLES) {
+      renderApp('/donor/notifications/settings', signedIn(role));
+      expect(await heading(role === 'donor' ? 'Canal de los avisos' : 'Acceso no autorizado'), role).toBeDefined();
+      cleanup();
+    }
+  });
+
   // ms-distribution (contracts/ms-distribution.openapi.yaml): reads for four roles; only the hospital and logistics create.
   const REQUEST_SCREENS = [
     ['/staff/requests', { hospital: 'Mis solicitudes', logistics: 'Bandeja de solicitudes', administrator: 'Bandeja de solicitudes', auditor: 'Bandeja de solicitudes' }],
