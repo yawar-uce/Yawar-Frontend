@@ -45,6 +45,7 @@ export const SETTINGS_EMAIL: NotificationSettings = {
   telegram: { available: true, linked: false, chatId: null, linkedAt: null },
   consents: { dataProcessing: true, communications: false },
   eligible: true,
+  campaignInvitations: true,
   appointments: [
     {
       appointmentId: '1c9d3a77-0b0e-4a0b-9f59-7f0e8f6a5d01',
@@ -64,6 +65,24 @@ export const SETTINGS_TELEGRAM: NotificationSettings = {
   telegram: { available: true, linked: true, chatId: '123456789', linkedAt: '2026-12-23T15:04:00Z' },
   version: 5,
 };
+/**
+ * Agreed with the backend for its YAW-410 and not in docs/openapi/ms-notifications.yaml yet (that file is compared with what the
+ * service serves, so it changes together with the implementation): `Settings.campaignInvitations` (boolean, always present, true
+ * by default), `UpdateSettings.campaignInvitations` (optional: absent, no change) and the public
+ * `POST /notifications/campaigns/unsubscribe` with `{ code }` (1 to 200 characters): 204 always, 400 `invalid-request`, 429.
+ * notifications.contract.test.ts fails on purpose the day the snapshot brings them: then this list is emptied.
+ */
+export const AGREED_NOT_IN_SNAPSHOT: Readonly<Record<string, readonly string[]>> = { Settings: ['campaignInvitations'] };
+
+/** A body as the snapshot knows it, without the members agreed after it: only to validate it against the snapshot. */
+export function asInSnapshot(schema: string, body: unknown): unknown {
+  const agreed = AGREED_NOT_IN_SNAPSHOT[schema];
+  if (!agreed || typeof body !== 'object' || body === null) return body;
+  return Object.fromEntries(Object.entries(body).filter(([name]) => !agreed.includes(name)));
+}
+
+/** The code of the unsubscribe link the donor of the settings received; any other code belongs to nobody. */
+export const UNSUBSCRIBE_CODE = 'b3B0LW91dC1kZS1wcnVlYmEtMDAx';
 export const TELEGRAM_LINK: TelegramLink = { url: 'https://t.me/yawar_bot?start=ONE-TIME-CODE', expiresAt: '2026-12-23T15:15:00Z' };
 
 const delivery = (n: number, fields: Partial<Delivery>): Delivery => ({

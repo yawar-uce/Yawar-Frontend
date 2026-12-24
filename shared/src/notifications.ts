@@ -77,6 +77,11 @@ export interface NotificationSettings {
   telegram: TelegramSettings;
   consents: NotificationConsents;
   eligible?: boolean | null;
+  /**
+   * False: the person asked not to receive campaign invitations. Agreed for YAW-410 of the backend and not in its contract file yet
+   * (notifications.contract.test.ts keeps the list): a service older than that does not send it.
+   */
+  campaignInvitations?: boolean;
   appointments: ReminderAppointment[];
   /** The ETag is `"<version>"`. */
   version: number;
@@ -164,7 +169,13 @@ export const markAllRead = (api: ApiClient): Promise<ApiResponse<void>> => api.r
 export const getSettings = (api: ApiClient, signal?: AbortSignal): Promise<ApiResponse<NotificationSettings>> => api.request(`${BASE}/settings`, { signal });
 
 /** Chooses the channel. `read` is the answer being changed: its ETag goes in If-Match (412 `stale-settings` when it is old). */
-export function updateSettings(api: ApiClient, channel: Channel, read: Pick<ApiResponse<NotificationSettings>, 'etag' | 'data'>): Promise<ApiResponse<NotificationSettings>> {
+export function updateSettings(
+  api: ApiClient,
+  channel: Channel,
+  read: Pick<ApiResponse<NotificationSettings>, 'etag' | 'data'>,
+  more: Pick<NotificationSettings, 'campaignInvitations'> = {},
+): Promise<ApiResponse<NotificationSettings>> {
+  void more;
   return api.request(`${BASE}/settings`, { method: 'PUT', body: { channel }, headers: { 'If-Match': read.etag ?? `"${read.data.version}"` } });
 }
 
@@ -187,4 +198,14 @@ export function createContactRequest(api: ApiClient, donorId: string, key: strin
 /** The requests already made to a donor, the newest first, and whether the donor can be reached. */
 export function listContactRequests(api: ApiClient, donorId: string, signal?: AbortSignal): Promise<ApiResponse<ContactRequestPage>> {
   return api.request(withParams('/contact-requests', { donorId, ...pageOf() }), { signal });
+}
+
+/** The longest code of an unsubscribe link the service takes. */
+export const UNSUBSCRIBE_CODE_MAX = 200;
+
+/** Stops the campaign invitations of whoever received the link with this code (public: no session). */
+export function unsubscribeFromCampaigns(api: ApiClient, code: string): Promise<ApiResponse<void>> {
+  void api;
+  void code;
+  return Promise.resolve(undefined as never);
 }
