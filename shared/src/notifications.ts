@@ -1,4 +1,5 @@
 import type { ApiClient, ApiResponse } from './api';
+import { isIdempotencyKey } from './idempotencyKey';
 import type { Page } from './traceability';
 
 /**
@@ -129,17 +130,61 @@ export interface DeliveryFilters {
   to?: string;
 }
 
-const todo = (...used: unknown[]): never => {
-  throw new Error(`not implemented (${used.length})`);
-};
-export const listNotifications = (api: ApiClient, page: { unread?: boolean; page?: number; size?: number } = {}, signal?: AbortSignal): Promise<ApiResponse<Page<Notification>>> => todo(api, page, signal);
-export const getUnreadCount = (api: ApiClient, signal?: AbortSignal): Promise<ApiResponse<UnreadCount>> => todo(api, signal);
-export const markRead = (api: ApiClient, id: string): Promise<ApiResponse<void>> => todo(api, id);
-export const markAllRead = (api: ApiClient): Promise<ApiResponse<void>> => todo(api);
-export const getSettings = (api: ApiClient, signal?: AbortSignal): Promise<ApiResponse<NotificationSettings>> => todo(api, signal);
-export const updateSettings = (api: ApiClient, channel: Channel, read: Pick<ApiResponse<NotificationSettings>, 'etag' | 'data'>): Promise<ApiResponse<NotificationSettings>> => todo(api, channel, read);
-export const createTelegramLink = (api: ApiClient): Promise<ApiResponse<TelegramLink>> => todo(api);
-export const deleteTelegramLink = (api: ApiClient): Promise<ApiResponse<void>> => todo(api);
-export const listDeliveries = (api: ApiClient, filters: DeliveryFilters & { page?: number; size?: number } = {}, signal?: AbortSignal): Promise<ApiResponse<Page<Delivery>>> => todo(api, filters, signal);
-export const createContactRequest = (api: ApiClient, donorId: string, key: string): Promise<ApiResponse<ContactRequest>> => todo(api, donorId, key);
-export const listContactRequests = (api: ApiClient, donorId: string, signal?: AbortSignal): Promise<ApiResponse<ContactRequestPage>> => todo(api, donorId, signal);
+const BASE = '/api/v1/notifications';
+
+/** The path with the parameters that are set. */
+function withParams(path: string, params: object): `/${string}` {
+  const query = new URLSearchParams();
+  for (const [name, value] of Object.entries(params)) if (value !== undefined && value !== '') query.set(name, String(value));
+  return `${BASE}${path}?${query.toString()}`;
+}
+
+function pageOf(page = 0, size = NOTIFICATION_PAGE_SIZE) {
+  if (!Number.isInteger(page) || page < 0 || page > NOTIFICATION_PAGE_MAX) throw new RangeError(`The page must be an integer from 0 to ${NOTIFICATION_PAGE_MAX}`);
+  if (!Number.isInteger(size) || size < 1 || size > NOTIFICATION_PAGE_SIZE_MAX) throw new RangeError(`The size must be an integer from 1 to ${NOTIFICATION_PAGE_SIZE_MAX}`);
+  return { page, size };
+}
+
+/** The inbox of the caller, the newest message first. */
+export function listNotifications(api: ApiClient, { unread, page, size }: { unread?: boolean; page?: number; size?: number } = {}, signal?: AbortSignal): Promise<ApiResponse<Page<Notification>>> {
+  return api.request(withParams('', { unread: unread || undefined, ...pageOf(page, size) }), { signal });
+}
+
+/** The number for the bell. */
+export const getUnreadCount = (api: ApiClient, signal?: AbortSignal): Promise<ApiResponse<UnreadCount>> => api.request(`${BASE}/unread-count`, { signal });
+
+/** Marks a message as read by the caller; repeating it changes nothing. */
+export function markRead(api: ApiClient, id: string): Promise<ApiResponse<void>> {
+  if (id === '') throw new RangeError('A message is required');
+  return api.request(`${BASE}/${encodeURIComponent(id)}/read`, { method: 'POST' });
+}
+
+export const markAllRead = (api: ApiClient): Promise<ApiResponse<void>> => api.request(`${BASE}/read-all`, { method: 'POST' });
+
+export const getSettings = (api: ApiClient, signal?: AbortSignal): Promise<ApiResponse<NotificationSettings>> => api.request(`${BASE}/settings`, { signal });
+
+/** Chooses the channel. `read` is the answer being changed: its ETag goes in If-Match (412 `stale-settings` when it is old). */
+export function updateSettings(api: ApiClient, channel: Channel, read: Pick<ApiResponse<NotificationSettings>, 'etag' | 'data'>): Promise<ApiResponse<NotificationSettings>> {
+  return api.request(`${BASE}/settings`, { method: 'PUT', body: { channel }, headers: { 'If-Match': read.etag ?? `"${read.data.version}"` } });
+}
+
+/** A one-time link to connect Telegram; a new one cancels the one before. The settings say when it was used. */
+export const createTelegramLink = (api: ApiClient): Promise<ApiResponse<TelegramLink>> => api.request(`${BASE}/telegram-links`, { method: 'POST' });
+
+export const deleteTelegramLink = (api: ApiClient): Promise<ApiResponse<void>> => api.request(`${BASE}/telegram-link`, { method: 'DELETE' });
+
+/** The delivery log, the newest first. */
+export function listDeliveries(api: ApiClient, { page, size, ...filters }: DeliveryFilters & { page?: number; size?: number } = {}, signal?: AbortSignal): Promise<ApiResponse<Page<Delivery>>> {
+  return api.request(withParams('/deliveries', { ...filters, ...pageOf(page, size) }), { signal });
+}
+
+/** Asks a donor to contact the blood bank. `key`: one per intent, the same on every retry of it. No reason nor text exists. */
+export function createContactRequest(api: ApiClient, donorId: string, key: string): Promise<ApiResponse<ContactRequest>> {
+  if (!isIdempotencyKey(key)) throw new RangeError('The Idempotency-Key is not valid');
+  return api.request(`${BASE}/contact-requests`, { method: 'POST', body: { donorId }, headers: { 'Idempotency-Key': key } });
+}
+
+/** The requests already made to a donor, the newest first, and whether the donor can be reached. */
+export function listContactRequests(api: ApiClient, donorId: string, signal?: AbortSignal): Promise<ApiResponse<ContactRequestPage>> {
+  return api.request(withParams('/contact-requests', { donorId, ...pageOf() }), { signal });
+}

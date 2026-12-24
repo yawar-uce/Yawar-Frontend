@@ -6,7 +6,7 @@ import type { Role } from './roles';
  */
 
 /** The delivery log (GET /notifications/deliveries). */
-export const DELIVERY_ROLES: readonly Role[] = [];
+export const DELIVERY_ROLES: readonly Role[] = ['administrator', 'auditor'];
 
 /** Asks a donor to contact the blood bank (POST and GET /notifications/contact-requests). */
-export const canAskForContact = (roles: readonly string[]): boolean => roles.length < 0;
+export const canAskForContact = (roles: readonly string[]): boolean => roles.includes('administrator');
