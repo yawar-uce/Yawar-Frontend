@@ -2,11 +2,12 @@ import { formatTemperature } from '@yawar/shared/coldChainView';
 import { hospitalText } from '@yawar/shared/hospitals';
 import { bankText, bloodTypeText, formatUnitDateTime, shortId, statusChangeReasonText, unitComponentText } from '@yawar/shared/inventoryView';
 import { getUnitChain, searchUnits, TRACE_PAGE_SIZE_MAX, type Excursion, type UnitReservation } from '@yawar/shared/traceability';
+import { canAskForContact } from '@yawar/shared/notificationsAccess';
 import { canSeeDonor } from '@yawar/shared/traceabilityAccess';
 import { reservationStatusText, timelineOf } from '@yawar/shared/traceabilityView';
-import type { ReactNode } from 'react';
+import { lazy, Suspense, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router';
-import { Alert } from '../ui';
+import { Alert, RouteErrorBoundary } from '../ui';
 import { InventoryFrame, ReadError } from './inventory/InventoryFrame';
 import { unitPath } from './inventory/inventoryText';
 import { useBankNames, useRoles } from './inventory/useInventory';
@@ -14,6 +15,9 @@ import { requestPath } from './requests/requestsText';
 import { TraceState } from './traceability/TraceBits';
 import { missingText, NO_DATA, RELEASE_REASON_TEXT, TITLE_CHAIN, TRACE_PATH, tracePath } from './traceability/traceabilityText';
 import { useTraceRead } from './traceability/useTraceability';
+
+/** Only for the administrator, who is the only one who downloads it. */
+const ContactDonor = lazy(() => import('./traceability/ContactDonor'));
 
 const when = (instant: string | null | undefined) => (instant ? formatUnitDateTime(instant) : NO_DATA);
 
@@ -120,7 +124,8 @@ function DonorUnits({ donorId, unitId }: { donorId: string; unitId: string }) {
 export function StaffTraceUnit() {
   const { id = '' } = useParams();
   const banks = useBankNames();
-  const seesDonor = canSeeDonor(useRoles());
+  const roles = useRoles();
+  const seesDonor = canSeeDonor(roles);
   const { data: chain, failure, retry, frame } = useTraceRead(['unit', id], (api, signal) => getUnitChain(api, id, signal));
   const donorId = seesDonor ? chain?.donation?.donorId : undefined;
 
@@ -218,6 +223,14 @@ export function StaffTraceUnit() {
             )}
             {chain.destination && <p>Destino: {chain.destination.hospitalCode ? hospitalText(chain.destination.hospitalCode) : NO_DATA}</p>}
           </Section>
+
+          {donorId && canAskForContact(roles) && (
+            <RouteErrorBoundary>
+              <Suspense fallback={null}>
+                <ContactDonor donorId={donorId} path={tracePath(chain.unitId)} />
+              </Suspense>
+            </RouteErrorBoundary>
+          )}
 
           {donorId && <DonorUnits donorId={donorId} unitId={chain.unitId} />}
         </>

@@ -1,4 +1,4 @@
-import type { Channel, DeliveryStatus, NotificationKind } from './notifications';
+import type { Channel, ContactStatus, DeliveryStatus, NotificationKind, Reachability } from './notifications';
 
 /** How the screens WRITE the messages. `title` and `body` come from the service. Import it from `@yawar/shared/notificationsView`. */
 
@@ -50,3 +50,17 @@ const ERROR_TEXT: Readonly<Record<string, string>> = {
   EXPIRED: 'La cita empezó antes de poder enviarlo',
 };
 export const deliveryErrorText = (code: string): string => lookup(ERROR_TEXT, code);
+
+/** The fixed message a donor receives when the administrator asks them to call. The service writes it; no text can be added. */
+export const CONTACT_MESSAGE = 'Comunícate con el banco de sangre';
+
+const CONTACT_STATUS_TEXT: Readonly<Record<ContactStatus, string>> = { PENDING: 'En camino', SENT: 'Entregado', FAILED: 'No se pudo entregar', IN_APP_ONLY: 'Solo en la aplicación' };
+export const contactStatusText = (status: string): string => lookup(CONTACT_STATUS_TEXT, status);
+
+const REACHABILITY_TEXT: Readonly<Record<Reachability, string>> = {
+  REACHABLE: 'Recibirá el mensaje por el canal que eligió y en sus notificaciones.',
+  IN_APP_ONLY: 'Solo lo verá en la aplicación: no tiene un correo verificado ni un Telegram vinculado.',
+  UNREACHABLE: 'Ya no es posible contactar a esta persona: eliminó su cuenta.',
+  UNKNOWN: 'No tenemos datos de contacto de esta persona.',
+};
+export const reachabilityText = (reachability: string): string => lookup(REACHABILITY_TEXT, reachability);
