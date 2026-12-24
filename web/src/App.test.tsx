@@ -461,7 +461,7 @@ describe('App', () => {
   it.each(ROLES)('opens every link of the %s dashboard on a registered route', async (role) => {
     const linked = DASHBOARD_CARDS[role].filter((card) => card.to);
     // Pin the count: when a staff card gains a link this fails until its route is registered and listed here.
-    expect(linked).toHaveLength({ donor: 6, recruitment: 3, logistics: 4, hospital: 2, administrator: 8, auditor: 6 }[role]);
+    expect(linked).toHaveLength({ donor: 6, recruitment: 4, logistics: 5, hospital: 2, administrator: 9, auditor: 7 }[role]);
     for (const card of linked) {
       renderApp(card.to!, signedIn(role));
 
@@ -632,6 +632,31 @@ describe('App', () => {
     });
 
     it.each(['donor', 'logistics', 'hospital'] as const)('is denied to the %s role', async (role) => {
+      renderApp(path, signedIn(role));
+
+      expect(await heading('Acceso no autorizado')).toBeDefined();
+      expect(screen.queryByRole('heading', { name: title })).toBeNull();
+    });
+
+    it('asks a visitor to sign in first, and keeps the page they asked for', async () => {
+      const { client } = renderApp(path, anonymous);
+      await heading('Inicia sesión para continuar');
+
+      fireEvent.click(screen.getAllByRole('button', { name: 'Iniciar sesión' })[1]);
+
+      expect(client.login).toHaveBeenCalledWith(path);
+    });
+  });
+
+  // ms-analytics (contracts/ms-analytics.openapi.yaml): recruitment, logistics, administration and audit read the indicators.
+  describe.each([['/staff/analytics', 'Tablero de indicadores']] as const)('%s', (path, title) => {
+    it.each(['recruitment', 'logistics', 'administrator', 'auditor'] as const)('opens to the %s role', async (role) => {
+      renderApp(path, signedIn(role));
+
+      expect(await heading(title)).toBeDefined();
+    });
+
+    it.each(['donor', 'hospital'] as const)('is denied to the %s role', async (role) => {
       renderApp(path, signedIn(role));
 
       expect(await heading('Acceso no autorizado')).toBeDefined();
