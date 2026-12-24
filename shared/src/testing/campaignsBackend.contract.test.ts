@@ -107,7 +107,7 @@ describe('the simulated ms-campaigns', () => {
       [6, { ...DRAFT, durationDays: 0 }, 'durationDays'],
       [7, { ...DRAFT, durationDays: 61 }, 'durationDays'],
       [8, { ...DRAFT, durationDays: 1.5 }, 'durationDays'],
-      [9, undefined, 'bloodType'],
+      [9, { pointId: null, templateId: 'URGENT_NEED' }, 'bloodType'],
     ] as const) {
       expect(create(body, `key-0000${n}`), field).toMatchObject({ status: 400, body: { type: 'https://yawar.ec/problems/invalid-request', fields: [field] } });
     }
