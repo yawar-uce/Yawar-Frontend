@@ -1,25 +1,64 @@
 import type { Audience, Campaign, CampaignResults, Total } from './campaigns';
+import { canManageCampaigns } from './campaignsAccess';
+import { formatLocalDate } from './guayaquilTime';
 
 /**
  * How the screens WRITE a campaign: its status, where it came from, why it closed, what can be done with it and what it
  * achieved, in Spanish. Presentation only: the service decides every status and every number. Never a person: only totals.
  * Staff code: import it from `@yawar/shared/campaignsView`.
  */
-export const campaignStatusText = (_status: string): string => '';
+const STATUS_TEXT: Readonly<Record<string, string>> = {
+  DRAFT: 'Borrador',
+  READY: 'Lista para lanzar',
+  ACTIVE: 'En curso',
+  CLOSED: 'Cerrada',
+  CANCELLED: 'Cancelada',
+};
+
+const CLOSE_TEXT: Readonly<Record<string, { title: string; detail: string }>> = {
+  MANUAL: { title: 'Cerrada por el personal', detail: 'Alguien del equipo la cerró antes de que se cumpliera su plazo.' },
+  EXPIRED: { title: 'Cerrada al cumplirse su plazo', detail: 'Pasaron los días que debía estar abierta.' },
+  NO_RECIPIENTS: {
+    title: 'Cerrada sin invitaciones',
+    detail: 'Al lanzarla ya no quedaba nadie a quien invitar: las personas que podían recibirla retiraron su permiso, dejaron de poder donar o ya habían recibido otra invitación. No es un error.',
+  },
+};
+
+const lookup = <Value>(table: Readonly<Record<string, Value>>, key: string): Value | undefined => (Object.hasOwn(table, key) ? table[key] : undefined);
+
+/** A status in words; one this client does not know (a newer service) is shown as it came. */
+export const campaignStatusText = (status: string): string => lookup(STATUS_TEXT, status) ?? status;
 
 /** «Stock crítico en …», «Escasez prevista para la semana del …». `pointName`: what `campaignPointText` gives. */
-export const originText = (_campaign: Pick<Campaign, 'origin' | 'pointId' | 'forecastWeek'>, _pointName: string): string => '';
+export function originText({ origin, pointId, forecastWeek }: Pick<Campaign, 'origin' | 'pointId' | 'forecastWeek'>, pointName: string): string {
+  switch (origin) {
+    case 'MANUAL':
+      return 'Creada por el personal';
+    case 'STOCK_ALERT':
+      return `Stock crítico en ${pointId ? pointName : 'todos los puntos'}`;
+    case 'SHORTAGE_FORECAST':
+      return forecastWeek ? `Escasez prevista para la semana del ${formatLocalDate(forecastWeek)}` : 'Escasez prevista por el pronóstico de demanda';
+    default:
+      return origin;
+  }
+}
 
 /** The name of the point of a campaign; `nameOf` is the catalog of ms-appointments. */
-export const campaignPointText = (_pointId: string | null | undefined, _nameOf: (id: string) => string | undefined): string => '';
+export const campaignPointText = (pointId: string | null | undefined, nameOf: (id: string) => string | undefined): string =>
+  pointId ? (nameOf(pointId) ?? 'Punto no disponible') : 'Todos los puntos';
 
 /** Why a campaign is CLOSED, with a line that explains it. */
-export const closeReasonText = (_reason: string): { title: string; detail: string } => ({ title: '', detail: '' });
+export const closeReasonText = (reason: string): { title: string; detail: string } => lookup(CLOSE_TEXT, reason) ?? { title: reason, detail: '' };
 
 /** «Contando donantes…», «Hasta 128 personas». */
-export const audienceText = (_audience: Audience): string => '';
+export function audienceText({ status, total }: Audience): string {
+  if (status === 'PENDING') return 'Contando donantes…';
+  if (typeof total !== 'number') return 'Sin datos';
+  if (total === 0) return 'Nadie a quien invitar por ahora';
+  return total === 1 ? 'Hasta 1 persona' : `Hasta ${total} personas`;
+}
 
-export const durationText = (_days: number): string => '';
+export const durationText = (days: number): string => (days === 1 ? '1 día' : `${days} días`);
 
 export interface CampaignActions {
   edit: boolean;
@@ -32,13 +71,23 @@ export interface CampaignActions {
   launchBlocked?: string;
 }
 
+const NO_ACTIONS: CampaignActions = { edit: false, count: false, launch: false, cancel: false, close: false };
+const COUNTING = 'Estamos contando a cuántas personas se puede invitar. Podrás lanzarla cuando termine el conteo.';
+const NOBODY =
+  'No se puede lanzar: por ahora no hay donantes de ese tipo de sangre y ese punto que puedan donar, hayan aceptado recibir comunicaciones y no hayan sido invitados en los últimos 30 días. Actualiza el conteo más tarde.';
+
 /** What `roles` may do with a campaign in its status. UI guard only: the service decides again. */
-export const campaignActions = (_campaign: Pick<Campaign, 'status' | 'audience'>, _roles: readonly string[]): CampaignActions => ({
-  edit: true, count: true, launch: true, cancel: true, close: true,
-});
+export function campaignActions({ status, audience }: Pick<Campaign, 'status' | 'audience'>, roles: readonly string[]): CampaignActions {
+  if (!canManageCampaigns(roles)) return NO_ACTIONS;
+  if (status === 'ACTIVE') return { ...NO_ACTIONS, cancel: true, close: true };
+  if (status !== 'DRAFT' && status !== 'READY') return NO_ACTIONS;
+  const total = audience.status === 'COUNTED' && typeof audience.total === 'number' ? audience.total : undefined;
+  const launch = status === 'READY' && total !== undefined && total > 0;
+  return { edit: true, count: true, launch, cancel: true, close: false, ...(!launch && { launchBlocked: total === 0 ? NOBODY : COUNTING }) };
+}
 
 /** A total as a figure: «Menos de 5» when the service masked it. */
-export const totalText = (_total: Total): string => '';
+export const totalText = ({ value, masked }: Total): string => (masked ? 'Menos de 5' : value === null ? 'Sin datos' : String(value));
 
 export interface ResultRow {
   key: 'recipients' | 'invited' | 'pending' | 'notSent' | 'appointments' | 'donations';
@@ -48,5 +97,30 @@ export interface ResultRow {
   text: string;
 }
 
+/** Each total: its label, and its words in singular and plural. */
+const ROWS: ReadonlyArray<[ResultRow['key'], string, string, string]> = [
+  ['recipients', 'Personas a invitar', 'persona a invitar', 'personas a invitar'],
+  ['invited', 'Invitaciones enviadas', 'invitación enviada', 'invitaciones enviadas'],
+  ['pending', 'Invitaciones por enviar', 'invitación por enviar', 'invitaciones por enviar'],
+  ['notSent', 'Invitaciones no enviadas', 'invitación no enviada', 'invitaciones no enviadas'],
+  ['appointments', 'Citas reservadas', 'cita reservada', 'citas reservadas'],
+  ['donations', 'Donaciones', 'donación', 'donaciones'],
+];
+
+/** «12 reservaron una cita», «1 donó», «menos de 5 donaron». */
+const said = ({ value, masked }: Total, one: string, many: string): string => (masked ? `menos de 5 ${many}` : value === 1 ? `1 ${one}` : `${value} ${many}`);
+
 /** The results of a campaign as rows and as one sentence. */
-export const resultsView = (_results: CampaignResults): { rows: ResultRow[]; summary: string } => ({ rows: [], summary: '' });
+export function resultsView(results: CampaignResults): { rows: ResultRow[]; summary: string } {
+  const rows = ROWS.map(([key, label, one, many]): ResultRow => {
+    const total = results[key];
+    return { key, label, figure: totalText(total), text: `${totalText(total)} ${total.value === 1 && !total.masked ? one : many}` };
+  });
+  const { invited, appointments, donations } = results;
+  if (!invited.masked && invited.value === null) return { rows, summary: 'Todavía no hay datos de esta campaña.' };
+  if (!invited.masked && invited.value === 0) return { rows, summary: 'Todavía no se envió ninguna invitación.' };
+  return {
+    rows,
+    summary: `De ${said(invited, 'persona invitada', 'personas invitadas')}, ${said(appointments, 'reservó una cita', 'reservaron una cita')} y ${said(donations, 'donó', 'donaron')}.`,
+  };
+}

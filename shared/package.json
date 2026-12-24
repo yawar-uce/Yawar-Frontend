@@ -8,6 +8,8 @@
     "./appointmentReference": "./src/appointmentReference.ts",
     "./campaigns": "./src/campaigns.ts",
     "./campaignsAccess": "./src/campaignsAccess.ts",
+    "./campaignsFailure": "./src/campaignsFailure.ts",
+    "./campaignsView": "./src/campaignsView.ts",
     "./coldChain": "./src/coldChain.ts",
     "./coldChainLive": "./src/coldChainLive.ts",
     "./coldChainReadings": "./src/coldChainReadings.ts",
