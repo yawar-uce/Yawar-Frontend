@@ -116,7 +116,7 @@ export function createNotificationsService({ messages, settings: initial = SETTI
     if (operation === '/deliveries') {
       if (!has(DELIVERY_ROLES)) return { status: 403 };
       const [from, to] = [query.get('from') ?? '', query.get('to') ?? '9999'];
-      if (from > to) return invalid('from', 'to');
+      if (from > to) return refused({ ...PROBLEMS.invalidRequest, fields: ['from', 'to'], code: 'date-range-inverted' } as { status: number });
       const found = DELIVERIES.filter(
         ({ status, channel, donorId, createdAt }) =>
           status === (query.get('status') ?? status) && channel === (query.get('channel') ?? channel) && donorId === (query.get('donorId') ?? donorId) && localDate(createdAt) >= from && localDate(createdAt) <= to,
