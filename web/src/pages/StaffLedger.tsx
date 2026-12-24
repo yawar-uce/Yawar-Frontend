@@ -2,16 +2,15 @@ import { formatUnitDateTime } from '@yawar/shared/inventoryView';
 import { exportEvents, listEvents, verifyLedger, type BrokenReason, type EventFilters, type IntegrityReport, type LedgerEvent } from '@yawar/shared/traceability';
 import { traceabilityFailure } from '@yawar/shared/traceabilityFailure';
 import { EVENT_TYPES, eventTypeText, exportRangeError } from '@yawar/shared/traceabilityView';
-import type { ApiClient } from '@yawar/shared';
-import { useRef, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { useSearchParams } from 'react-router';
-import { useApi } from '../api/context';
 import { Alert, Button, EmptyState, TextInput } from '../ui';
 import { InventoryFrame, ReadError } from './inventory/InventoryFrame';
 import { Pager } from './inventory/Pager';
 import { OptionSelect } from './inventory/UnitBits';
 import { LEDGER_PATH, pageOf, TITLE_LEDGER, TRACE_PATH, withPage } from './traceability/traceabilityText';
 import { useTraceRead } from './traceability/useTraceability';
+import { useAction } from './useAction';
 
 const BROKEN_TEXT: Readonly<Record<BrokenReason, string>> = {
   HASH_MISMATCH: 'El contenido del evento no coincide con su huella.',
@@ -71,26 +70,6 @@ function EventEntry({ event }: { event: LedgerEvent }) {
   );
 }
 
-/** One action of the person at a time: its result, its failure, and no second call while the first is out. */
-function useAction<Result>(run: (api: ApiClient) => Promise<Result>) {
-  const api = useApi();
-  const inFlight = useRef(false);
-  const [state, setState] = useState<{ busy: boolean; result?: Result; error?: unknown }>({ busy: false });
-  const start = async () => {
-    if (inFlight.current) return;
-    inFlight.current = true;
-    setState({ busy: true });
-    try {
-      setState({ busy: false, result: await run(api) });
-    } catch (error) {
-      setState({ busy: false, error });
-    } finally {
-      inFlight.current = false;
-    }
-  };
-  return { ...state, failure: state.error === undefined ? undefined : traceabilityFailure(state.error), start: () => void start(), reset: () => setState({ busy: false }) };
-}
-
 /**
  * «Registro de eventos» (GET /traceability/events, /integrity and /events/export) for audit and administration: the ledger, the
  * last event recorded first, the check of its hash chain and its export. The filters live in the address except the id of the
@@ -110,13 +89,16 @@ export function StaffLedger() {
   const filters: EventFilters = applied;
   const page = pageOf(params);
   const { data, failure, busy, retry, frame } = useTraceRead(['events', key, page], (api, signal) => listEvents(api, { ...filters, page }, signal), { paged: true });
-  const check = useAction((api) => verifyLedger(api));
-  const download = useAction(async (api) => {
-    // Loaded with the first export: it brings the native share sheet, which reading the ledger does not need.
-    const [{ saveFile }, file] = await Promise.all([import('./saveFile'), exportEvents(api, applied)]);
-    await saveFile(file);
-    return true;
-  });
+  const check = useAction<IntegrityReport>(traceabilityFailure);
+  const verify = () => void check.run((api) => verifyLedger(api));
+  const download = useAction<boolean>(traceabilityFailure);
+  const save = () =>
+    void download.run(async (api) => {
+      // Loaded with the first export: it brings the native share sheet, which reading the ledger does not need.
+      const [{ saveFile }, file] = await Promise.all([import('./saveFile'), exportEvents(api, applied)]);
+      await saveFile(file);
+      return true;
+    });
 
   const apply = (event: FormEvent) => {
     event.preventDefault();
@@ -137,7 +119,7 @@ export function StaffLedger() {
     const problem = same(values, applied) ? exportRangeError(applied.from, applied.to) : 'Pulsa Filtrar para aplicar los cambios antes de exportar.';
     setDateError(problem);
     download.reset();
-    if (!problem) download.start();
+    if (!problem) save();
   };
 
   const types = values.eventType === '' || EVENT_TYPES.includes(values.eventType) ? EVENT_TYPES : [values.eventType, ...EVENT_TYPES];
@@ -156,12 +138,12 @@ export function StaffLedger() {
         <h2 id="ledger-check">Integridad</h2>
         <p>Cada evento lleva la huella del anterior. La verificación recorre todo el registro y encuentra cualquier cambio.</p>
         <div className="donor-actions">
-          <Button variant="secondary" loading={check.busy} onClick={check.start}>
+          <Button variant="secondary" loading={check.busy} onClick={verify}>
             Verificar integridad
           </Button>
         </div>
         {check.result && <CheckResult report={check.result} />}
-        {check.failure && <ReadError failure={check.failure} title="No pudimos verificar el registro" path={LEDGER_PATH} onRetry={check.start} />}
+        {check.failure && <ReadError failure={check.failure} title="No pudimos verificar el registro" path={LEDGER_PATH} onRetry={verify} />}
       </section>
 
       <form className="inv-filters" aria-label="Filtros" noValidate onSubmit={apply}>

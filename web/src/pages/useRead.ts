@@ -43,7 +43,7 @@ export function useRead<Data>(
       dataAgeSeconds: query.data?.dataAgeSeconds,
       refreshing: query.isFetching,
       refreshFailed: Boolean(query.data && query.error),
-      onRefresh: () => void client.invalidateQueries({ queryKey: root }),
+      onRefresh: () => client.invalidateQueries({ queryKey: root }),
     },
   };
 }
