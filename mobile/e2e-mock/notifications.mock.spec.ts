@@ -1,18 +1,22 @@
 import { DONOR_MESSAGES, NOTIFICATIONS_NOW } from '@yawar/shared/testing/notifications';
+import { CHAIN_DELIVERED } from '@yawar/shared/testing/traceability';
 import { expect, type Page } from '@playwright/test';
 import { test } from '../../web/e2e-mock/fixtures';
+import { inventoryBackend } from '../../web/e2e-mock/inventoryBackend';
 import { mockBackend } from '../../web/e2e-mock/mockBackend';
 import { notificationsBackend } from '../../web/e2e-mock/notificationsBackend';
+import { traceabilityBackend } from '../../web/e2e-mock/traceabilityBackend';
 
 // The messages (ms-notifications) in the phone profile of the Android bundle, against the simulated service written from the
 // contract. The same flows run in the browser (web/e2e-mock) and in the desktop window (desktop/e2e-mock).
 const ORIGIN = 'http://localhost:4174';
 
 /** Signs in (this build has no silent check) with the roles and lands on the page. */
-async function signIn(page: Page, to: string, roles: string[]) {
+async function signIn(page: Page, to: string, roles: string[], others: () => Promise<void> = async () => {}) {
   await page.clock.setFixedTime(NOTIFICATIONS_NOW);
   await mockBackend(page, roles, ORIGIN);
   const api = await notificationsBackend(page, { origin: ORIGIN });
+  await others();
   await page.goto(to);
   await page.getByRole('main').getByRole('button', { name: 'Iniciar sesión' }).tap();
   return api;
@@ -38,6 +42,18 @@ test('a donor connects Telegram from the link on the phone, without a QR', async
 
   await expect(page.getByRole('link', { name: 'Abrir Telegram' })).toBeVisible();
   await expect(page.getByRole('img', { name: /^Código QR/ })).toHaveCount(0);
+  expect(await fits(page)).toBe(true);
+});
+
+test('the administrator asks a donor to call from the phone', async ({ page }) => {
+  await signIn(page, `/staff/traceability/units/${CHAIN_DELIVERED.unitId}`, ['administrator'], async () => {
+    await inventoryBackend(page, { origin: ORIGIN });
+    await traceabilityBackend(page, { origin: ORIGIN });
+  });
+  await page.getByRole('button', { name: 'Pedir al donante que nos contacte' }).tap();
+  await page.getByRole('dialog').getByRole('button', { name: 'Enviar mensaje' }).tap();
+
+  await expect(page.getByRole('list', { name: 'Mensajes enviados al donante' }).getByText('Entregado')).toBeVisible();
   expect(await fits(page)).toBe(true);
 });
 
