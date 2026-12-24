@@ -49,6 +49,13 @@ test('a donor reads the messages in the window', async () => {
   await expect(bell()).toHaveText('2');
 });
 
+test('a donor sees the QR of Telegram in the window', async () => {
+  await open('/donor/notifications/settings', ['donor']);
+  await page.getByRole('button', { name: 'Vincular Telegram' }).click();
+
+  await expect(page.getByRole('img', { name: 'Código QR para abrir Telegram en tu celular' })).toBeVisible();
+});
+
 test('the staff opens its inbox in the window', async () => {
   await open('/staff', ['logistics']);
   await bell().click();
