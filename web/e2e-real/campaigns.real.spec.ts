@@ -74,3 +74,25 @@ test('logistics has no campaigns', async ({ page }) => {
   await expect(h1(page, 'Acceso no autorizado')).toBeVisible();
   await signOut(page);
 });
+
+// The link of an invitation (YAW-415). With a made-up code the service must answer 204 like for a good one, so the page says the
+// same; it changes nobody's settings. NOT RUN YET either: the public unsubscribe arrives with YAW-410 of the backend.
+test('a visitor unsubscribes with a made-up code and is told the same as anybody, without signing in', async ({ page }) => {
+  const posts: Array<{ status: number; authorized: boolean }> = [];
+  page.on('response', (response) => {
+    if (response.url().endsWith('/api/v1/notifications/campaigns/unsubscribe') && response.request().method() === 'POST') {
+      posts.push({ status: response.status(), authorized: 'authorization' in response.request().headers() });
+    }
+  });
+  await page.goto('/unsubscribe#bm8tZXMtZGUtbmFkaWU');
+  await expect(h1(page, 'Invitaciones a donar')).toBeVisible();
+  await expect(page).toHaveURL(/\/unsubscribe$/);
+  expect(posts).toEqual([]);
+
+  await page.getByRole('button', { name: 'No recibir más invitaciones' }).click();
+
+  await expect(page.getByText('Listo. No te enviaremos más invitaciones a donar.')).toBeVisible();
+  expect(posts).toEqual([{ status: 204, authorized: false }]);
+  await expect(page.getByRole('navigation', { name: 'Principal' }).getByRole('button', { name: 'Iniciar sesión' })).toBeVisible();
+  await shot(page, 'baja-de-invitaciones');
+});
