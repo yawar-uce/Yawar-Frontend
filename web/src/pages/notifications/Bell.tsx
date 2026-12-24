@@ -37,7 +37,14 @@ export default function Bell({ staff }: { staff: boolean }) {
     retry: (failures, error) => failures < 1 && error instanceof ApiError && error.status === 0,
   });
 
-  const setCount = useCallback((unread: number) => void client.setQueryData(UNREAD_KEY, count(unread)), [client, count]);
+  const setCount = useCallback(
+    (unread: number) => {
+      // A read that started before this message would bring an older number.
+      void client.cancelQueries({ queryKey: UNREAD_KEY });
+      client.setQueryData(UNREAD_KEY, count(unread));
+    },
+    [client, count],
+  );
   // Without a count there is no service to listen to.
   useLiveMessages(data !== undefined, setCount);
 
