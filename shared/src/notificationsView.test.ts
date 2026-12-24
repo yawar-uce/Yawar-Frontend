@@ -37,13 +37,14 @@ describe('the words of the log', () => {
       expect(text('NEW_VALUE')).toBe('NEW_VALUE');
       expect(text('toString')).toBe('toString');
     }
-    expect(['TIMEOUT', 'UNAVAILABLE', 'RATE_LIMITED', 'BLOCKED', 'REJECTED', 'NO_ADDRESS'].map(deliveryErrorText)).toEqual([
+    expect(['TIMEOUT', 'UNAVAILABLE', 'RATE_LIMITED', 'BLOCKED', 'REJECTED', 'NO_ADDRESS', 'EXPIRED'].map(deliveryErrorText)).toEqual([
       'El canal tardó demasiado en responder',
       'El canal no estaba disponible',
       'El canal pidió esperar',
       'La persona bloqueó el bot',
       'El canal rechazó el mensaje',
       'No hay una dirección verificada',
+      'La cita empezó antes de poder enviarlo',
     ]);
     expect(deliveryErrorText('X')).toBe('X');
   });
