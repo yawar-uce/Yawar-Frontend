@@ -45,9 +45,11 @@ export default function ContactDonor({ donorId, path }: { donorId: string; path:
         <>
           <p>{reachabilityText(data.reachability)}</p>
           {canAsk && (
-            <Button variant="secondary" onClick={() => setKey(idempotencyKey())}>
-              Pedir al donante que nos contacte
-            </Button>
+            <div>
+              <Button variant="secondary" onClick={() => setKey(idempotencyKey())}>
+                Pedir al donante que nos contacte
+              </Button>
+            </div>
           )}
           <div role="status">
             {data.items.length > 0 && (
