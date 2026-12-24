@@ -564,6 +564,34 @@ describe('App', () => {
     });
   });
 
+  // ms-traceability (contracts/ms-traceability.openapi.yaml): the units for logistics, administrator and auditor (HU-38).
+  describe.each([
+    ['/staff/traceability', 'Trazabilidad de unidades'],
+    ['/staff/traceability/units/d1000001-0000-4000-8000-000000000001', 'Trazabilidad de la unidad'],
+  ] as const)('%s', (path, title) => {
+    it.each(['logistics', 'administrator', 'auditor'] as const)('opens to the %s role', async (role) => {
+      renderApp(path, signedIn(role));
+
+      expect(await heading(title)).toBeDefined();
+    });
+
+    it.each(['donor', 'recruitment', 'hospital'] as const)('is denied to the %s role', async (role) => {
+      renderApp(path, signedIn(role));
+
+      expect(await heading('Acceso no autorizado')).toBeDefined();
+      expect(screen.queryByRole('heading', { name: title })).toBeNull();
+    });
+
+    it('asks a visitor to sign in first, and keeps the page they asked for', async () => {
+      const { client } = renderApp(path, anonymous);
+      await heading('Inicia sesión para continuar');
+
+      fireEvent.click(screen.getAllByRole('button', { name: 'Iniciar sesión' })[1]);
+
+      expect(client.login).toHaveBeenCalledWith(path);
+    });
+  });
+
   // ms-distribution (contracts/ms-distribution.openapi.yaml): reads for four roles; only the hospital and logistics create.
   const REQUEST_SCREENS = [
     ['/staff/requests', { hospital: 'Mis solicitudes', logistics: 'Bandeja de solicitudes', administrator: 'Bandeja de solicitudes', auditor: 'Bandeja de solicitudes' }],

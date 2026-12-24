@@ -87,10 +87,11 @@ describe('dashboard config', () => {
       'Bancos de sangre y sedes',
       'Umbrales de existencias',
       'Inventario',
+      'Trazabilidad',
       'Solicitudes de sangre',
       'Puntos de donación',
     ]);
-    expect(titles('auditor')).toEqual(['Registro de auditoría', 'Accesos a datos personales', 'Inventario', 'Solicitudes de sangre']);
+    expect(titles('auditor')).toEqual(['Registro de auditoría', 'Accesos a datos personales', 'Inventario', 'Trazabilidad', 'Solicitudes de sangre']);
   });
 
   it('leaves the screens that do not exist yet without a link', () => {
@@ -117,6 +118,13 @@ describe('dashboard config', () => {
 
     expect(withInventory).toEqual(['logistics', 'administrator', 'auditor']);
     for (const role of withInventory) expect(DASHBOARD_CARDS[role].find((card) => card.id === 'inventory')).toMatchObject({ title: 'Inventario', to: '/staff/inventory' });
+  });
+
+  // ms-traceability: the role table of contracts/ms-traceability.openapi.yaml (HU-38).
+  it('links the traceability of the units for the three roles that read it', () => {
+    const linked = ROLES.flatMap((role) => DASHBOARD_CARDS[role].filter((card) => card.to === '/staff/traceability').map((card) => `${role}/${card.title}`));
+
+    expect(linked).toEqual(['logistics/Historial de una unidad', 'administrator/Trazabilidad', 'auditor/Trazabilidad']);
   });
 
   // ms-distribution: the role table of contracts/ms-distribution.openapi.yaml (HU-21, HU-40).
