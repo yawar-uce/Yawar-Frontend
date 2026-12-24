@@ -100,6 +100,13 @@ describe('StaffDeliveries', () => {
     expect(log()).toHaveLength(1);
   });
 
+  it('reads again on «Actualizar»', async () => {
+    const { log } = open();
+    await ready();
+    press('Actualizar');
+    await waitFor(() => expect(log()).toHaveLength(2));
+  });
+
   it('says so when nothing matches', async () => {
     open({}, `${PATH}?estado=SENT&canal=EMAIL`);
     expect(await screen.findByText('No hay envíos')).toBeDefined();

@@ -137,6 +137,21 @@ describe('the channel of the donor', () => {
     expect(option('Correo electrónico').checked).toBe(true);
   });
 
+  it('saves once however many times the button is pressed', async () => {
+    let answer: () => void = () => {};
+    const { calls } = open({ settings: SETTINGS_TELEGRAM, intercept: ({ method }) => (method === 'PUT' ? new Promise<undefined>((resolve) => (answer = () => resolve(undefined))) : undefined) });
+    await ready();
+    const puts = () => calls.filter(({ method }) => method === 'PUT');
+    fireEvent.click(option('Correo electrónico'));
+    save();
+    save();
+    await waitFor(() => expect(puts()).toHaveLength(1));
+    answer();
+
+    await screen.findByText(/^Guardado/);
+    expect(puts()).toHaveLength(1);
+  });
+
   it('says that only the inbox is left when there is no address', async () => {
     open({ settings: settings({ effectiveChannel: null, email: null }) });
     await ready();
