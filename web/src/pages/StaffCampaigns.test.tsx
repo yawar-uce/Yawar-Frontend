@@ -1,18 +1,29 @@
 import type { Role } from '@yawar/shared';
-import { POINT_SECOND_PAGE } from '@yawar/shared/testing';
+import { POINT_FIXED, POINT_SECOND_PAGE } from '@yawar/shared/testing';
 import {
   CAMPAIGN_ACTIVE, CAMPAIGN_CANCELLED, CAMPAIGN_DRAFT, CAMPAIGN_READY, CAMPAIGN_READY_DEMO, CAMPAIGN_READY_EMPTY, CAMPAIGNS,
 } from '@yawar/shared/testing/campaigns';
+import { createCampaignsBackend, type ServeCampaigns } from '@yawar/shared/testing/campaignsBackend';
 import { gateway } from '@yawar/shared/testing/inventoryBackend';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { openCampaigns, type ServeScreens } from './campaigns/campaignsHarness';
+import { pointCatalog } from './campaigns/campaignsHarness';
+import { renderScreens } from './inventory/inventoryHarness';
 import { StaffCampaigns } from './StaffCampaigns';
 
 const PATH = '/staff/campaigns';
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
 
-const open = (role: Role = 'recruitment', serve: ServeScreens = {}, entry = PATH) => openCampaigns([{ path: PATH, element: <StaffCampaigns /> }], entry, role, serve);
+/** `pointsDown`: the catalog of points does not answer. */
+type Serve = Partial<ServeCampaigns> & { pointsDown?: boolean };
+/** A read that fails without a Retry-After is repeated once, a second later: its error takes that long to show. */
+const AFTER_THE_REPEAT = { timeout: 4000 };
+
+function open(role: Role = 'recruitment', { pointsDown = false, ...serve }: Serve = {}, entry = PATH) {
+  const points = pointCatalog([POINT_FIXED, POINT_SECOND_PAGE], pointsDown);
+  const backend = createCampaignsBackend({ roles: [role], next: points.next, ...serve });
+  return { ...backend, pointReads: points.reads, ...renderScreens([{ path: PATH, element: <StaffCampaigns /> }], entry, backend.fetch, [role]) };
+}
 const ready = (text = 'Mostrando 1–9 de 9 campañas') => screen.findByText(text);
 const names = () => screen.getAllByRole('link', { name: / · / }).map((link) => link.textContent);
 const rowOf = (name: string) => screen.getByRole('link', { name }).closest('tr')!;
@@ -196,9 +207,9 @@ describe('StaffCampaigns', () => {
 
   it('says that the service is down with its own words, and reads again when it is back', async () => {
     const backend = open();
-    backend.down(0.001);
+    backend.down(1);
 
-    expect(await screen.findByText('El servicio no está disponible. No se hizo ningún cambio. Inténtalo de nuevo.')).toBeDefined();
+    expect(await screen.findByText('El servicio no está disponible. No se hizo ningún cambio. Inténtalo de nuevo.', {}, AFTER_THE_REPEAT)).toBeDefined();
     backend.down(0);
     fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
 
@@ -208,7 +219,7 @@ describe('StaffCampaigns', () => {
   it('explains a network failure', async () => {
     open('recruitment', { intercept: () => Promise.reject(new TypeError('Failed to fetch')) });
 
-    expect(await screen.findByText('No pudimos conectar con el servicio. Revisa tu conexión e inténtalo de nuevo.')).toBeDefined();
+    expect(await screen.findByText('No pudimos conectar con el servicio. Revisa tu conexión e inténtalo de nuevo.', {}, AFTER_THE_REPEAT)).toBeDefined();
     expect(screen.getByRole('button', { name: 'Reintentar' })).toBeDefined();
   });
 

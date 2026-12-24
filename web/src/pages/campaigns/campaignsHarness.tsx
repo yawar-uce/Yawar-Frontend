@@ -1,32 +1,17 @@
-import type { Role } from '@yawar/shared';
-import { POINT_FIXED, POINT_SECOND_PAGE } from '@yawar/shared/testing';
-import { createCampaignsBackend, type ServeCampaigns } from '@yawar/shared/testing/campaignsBackend';
-import { gateway } from '@yawar/shared/testing/inventoryBackend';
-import type { ReactNode } from 'react';
-import { renderScreens } from '../inventory/inventoryHarness';
-
 /**
- * Test harness of the campaign screens: the simulated ms-campaigns as the `fetch` of the real client, with the catalog of
- * donation points of ms-appointments behind it (two points; a third one of the fixtures is not listed any more). Imported by
- * *.test.tsx files only.
+ * Test harness of the campaign screens: the public catalog of donation points of ms-appointments, which stands behind the
+ * simulated ms-campaigns (its `next`) and gives the points their names. Imported by *.test.tsx files only, which bring the
+ * points of the fixtures: this file is not a test, so it imports none.
  */
-export interface ServeScreens extends Partial<ServeCampaigns> {
-  /** The catalog of points does not answer. */
-  pointsDown?: boolean;
-}
-
-export function openCampaigns(routes: ReadonlyArray<{ path: string; element: ReactNode }>, entry: string, role: Role, { pointsDown = false, ...serve }: ServeScreens = {}) {
-  /** The reads of the catalog of points, as «/path?query». */
-  const pointReads: string[] = [];
-  const backend = createCampaignsBackend({
-    roles: [role],
-    next: async (input) => {
-      const url = new URL(String(input));
-      if (url.pathname !== '/api/v1/donation-points') return new Response(null, { status: 404 });
-      pointReads.push(url.pathname + url.search);
-      return pointsDown ? gateway(503) : Response.json({ page: 0, size: 50, hasNext: false, items: [POINT_FIXED, POINT_SECOND_PAGE] });
-    },
-    ...serve,
-  });
-  return { ...backend, pointReads, ...renderScreens(routes, entry, backend.fetch, [role]) };
+export function pointCatalog(points: readonly unknown[], down = false) {
+  /** The reads of the catalog, as «/path?query». */
+  const reads: string[] = [];
+  const next = async (input: RequestInfo | URL): Promise<Response> => {
+    const url = new URL(String(input));
+    if (url.pathname !== '/api/v1/donation-points') return new Response(null, { status: 404 });
+    reads.push(url.pathname + url.search);
+    if (down) return new Response(JSON.stringify({ type: 'about:blank', status: 503 }), { status: 503, headers: { 'Content-Type': 'application/problem+json', 'Retry-After': '0' } });
+    return Response.json({ page: 0, size: 50, hasNext: false, items: points });
+  };
+  return { reads, next };
 }
