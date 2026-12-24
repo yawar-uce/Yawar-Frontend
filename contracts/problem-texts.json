@@ -100,5 +100,14 @@
     "unit-expired": [{"status": 422, "title": "Unidad caducada", "detail": "La unidad ya caducó y no se puede liberar ni entregar."}],
     "unit-not-found": [{"status": 404, "title": "Unidad no encontrada", "detail": "No existe una unidad de sangre con ese id."}],
     "unsupported-media-type": [{"status": 415, "title": "Formato no admitido", "detail": "Envía el cuerpo de la solicitud como application/json."}]
+  },
+  "ms-traceability": {
+    "donor-filter-not-allowed": [{"status": 403, "title": "Búsqueda no permitida", "detail": "Solo auditoría y administración pueden buscar por donante."}],
+    "internal-error": [{"status": 500, "title": "Error interno", "detail": "Ocurrió un error inesperado. Inténtalo de nuevo más tarde."}],
+    "invalid-request": [{"status": 400, "title": "Datos no válidos", "detail": "Revisa los datos enviados."}, {"status": 400, "title": "Datos no válidos", "detail": "El rango de fechas no puede superar 31 días."}],
+    "method-not-allowed": [{"status": 405, "title": "Método no permitido", "detail": "Esa operación no existe para esta dirección."}],
+    "not-found": [{"status": 404, "title": "No encontrado", "detail": "La dirección solicitada no existe."}],
+    "rate-limit-exceeded": [{"status": 429, "title": "Demasiadas solicitudes", "detail": "Superaste el límite de solicitudes. Vuelve a intentarlo en unos segundos."}],
+    "unit-not-found": [{"status": 404, "title": "Unidad no encontrada", "detail": "No hay ningún registro de esa unidad."}]
   }
 }

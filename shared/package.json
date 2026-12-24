@@ -27,6 +27,10 @@
     "./intakeFailure": "./src/intakeFailure.ts",
     "./pointDraft": "./src/pointDraft.ts",
     "./preferredPoint": "./src/preferredPoint.ts",
+    "./traceability": "./src/traceability.ts",
+    "./traceabilityAccess": "./src/traceabilityAccess.ts",
+    "./traceabilityFailure": "./src/traceabilityFailure.ts",
+    "./traceabilityView": "./src/traceabilityView.ts",
     "./testing": "./src/testing/appointmentsFixtures.ts",
     "./testing/booking": "./src/testing/bookingFixtures.ts",
     "./testing/coldChain": "./src/testing/coldChainFixtures.ts",
@@ -36,6 +40,8 @@
     "./testing/intake": "./src/testing/intakeFixtures.ts",
     "./testing/inventory": "./src/testing/inventoryFixtures.ts",
     "./testing/inventoryBackend": "./src/testing/inventoryBackend.ts",
+    "./testing/contractDocument": "./src/testing/contractDocument.ts",
+    "./testing/traceability": "./src/testing/traceabilityFixtures.ts",
     "./testing/problemTexts": "./src/testing/problemTexts.ts"
   },
   "scripts": {
