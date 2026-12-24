@@ -46,6 +46,8 @@ export const ANALYTICS_DAYS_MAX = 366;
 export const MODEL_PAGE_SIZE = 20;
 export const MODEL_PAGE_SIZE_MAX = 50;
 export const MODEL_PAGE_MAX = 10_000;
+/** The most weeks of history a forecast brings. */
+export const HISTORY_WEEKS_MAX = 0;
 
 /** Local dates (America/Guayaquil), both included. */
 export interface Period {
@@ -154,6 +156,14 @@ export interface ExpiryRisk extends Stamp {
   items: ExpiryRiskItem[];
 }
 
+/** Errors of the moving average (the baseline) over the backtest weeks of a series. */
+export interface BaselineErrors {
+  wape: number | null;
+  /** Null when every week was skipped. */
+  mape: number | null;
+  mapeSkippedWeeks: number;
+}
+
 export interface ForecastWeek {
   weekStart: string;
   demand: number;
@@ -179,6 +189,10 @@ export interface Forecast {
   mapeSkippedWeeks: number;
   wape: number | null;
   intervalCoverage: number | null;
+  /** What really happened in the last weeks the model was trained with, the oldest first. Absent in an older service: no history is drawn. */
+  history?: WeekUnits[];
+  /** To compare with `mape` and `wape`. Null when the method IS the moving average or there is no backtest; absent in an older service. */
+  baseline?: BaselineErrors | null;
 }
 
 export interface ForecastList extends Stamp {

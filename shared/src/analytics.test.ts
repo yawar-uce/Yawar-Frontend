@@ -267,6 +267,10 @@ describe('analyticsFailure', () => {
     it('shows the words of the service for the codes the contract names', async () => {
       expect(await text(problem(400, tooLong))).toEqual({ title: 'Datos no válidos', detail: 'El período no puede pasar de 366 días.' });
       expect(await text(problem(404, noRun))).toEqual({ title: 'Entrenamiento no encontrado', detail: 'No encontramos ese entrenamiento.' });
+      // The same refusals the screens explain before asking, in the words of this client: one voice for both.
+      expect(await text(problem(400, { ...tooLong, detail: 'La fecha final no puede ser anterior a la inicial.', code: 'date-range-inverted' }))).toEqual({
+        title: 'Datos no válidos', detail: 'La fecha inicial no puede ser posterior a la final.',
+      });
     });
 
     it.each([

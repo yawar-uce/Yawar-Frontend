@@ -207,7 +207,16 @@ export const REPORT_CSV = ['section,indicator,bloodType,component,weekStart,valu
 
 const TYPE = 'https://yawar.ec/problems';
 /** The errors whose words the contract gives. The other codes it names have no words there yet: none is invented here. */
-export const ANALYTICS_PROBLEMS: Record<'tooLong' | 'runNotFound' | 'unavailable', ProblemDetail & { code?: string }> = {
+export const ANALYTICS_PROBLEMS: Record<
+  'invalidRequest' | 'rangeInverted' | 'tooLong' | 'keyRequired' | 'keyInvalid' | 'runNotFound' | 'keyReused' | 'unavailable',
+  ProblemDetail & { code?: string }
+> = {
+  // Placeholders of the red commit: the next one writes them as the contract of 292a485 says.
+  invalidRequest: { type: `${TYPE}/invalid-request`, title: '', status: 400, detail: '' },
+  rangeInverted: { type: `${TYPE}/invalid-request`, title: '', status: 400, detail: '' },
+  keyRequired: { type: `${TYPE}/idempotency-key-required`, title: '', status: 400, detail: '' },
+  keyInvalid: { type: `${TYPE}/idempotency-key-invalid`, title: '', status: 400, detail: '' },
+  keyReused: { type: `${TYPE}/idempotency-key-reused`, title: '', status: 422, detail: '' },
   tooLong: {
     type: `${TYPE}/invalid-request`, title: 'Datos no válidos', status: 400, detail: 'El período no puede pasar de 366 días.', instance: '/api/v1/analytics/dashboard',
     fields: ['from', 'to'], code: 'date-range-too-long',

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
-  ANALYTICS_BLOOD_TYPES, ANALYTICS_COMPONENTS, ANALYTICS_DAYS_MAX, DATASETS, FORECAST_METHODS, FORECAST_STATUSES, MODEL_PAGE_MAX, MODEL_PAGE_SIZE, MODEL_PAGE_SIZE_MAX, MODEL_STATUSES,
+  ANALYTICS_BLOOD_TYPES, ANALYTICS_COMPONENTS, ANALYTICS_DAYS_MAX, DATASETS, FORECAST_METHODS, FORECAST_STATUSES, HISTORY_WEEKS_MAX, MODEL_PAGE_MAX, MODEL_PAGE_SIZE, MODEL_PAGE_SIZE_MAX, MODEL_STATUSES,
   periodDays, REPORT_FORMATS, RUN_OUTCOMES, RUN_STATUSES, RUN_TRIGGERS,
-  type AlertsIndicator, type CampaignsIndicator, type Dashboard, type DemandIndicator, type DonationsIndicator, type ExpiryIndicator, type ExpiryRisk, type ExpiryRiskItem, type Forecast,
+  type AlertsIndicator, type BaselineErrors, type CampaignsIndicator, type Dashboard, type DemandIndicator, type DonationsIndicator, type ExpiryIndicator, type ExpiryRisk, type ExpiryRiskItem, type Forecast,
   type ForecastList, type ForecastWeek, type ModelPage, type ModelSeries, type ModelVersion, type Period, type StockIndicator, type StockLevel, type TrainingRun, type WeekCount, type WeekUnits,
 } from './analytics';
 import { ANALYTICS_READ_ROLES, canSeeExpiryRisk, canTrainModels, EXPIRY_RISK_ROLES, TRAIN_ROLES } from './analyticsAccess';
@@ -51,7 +51,9 @@ const MODELED = {
   ForecastList: { ...STAMP, modelVersion: true, trainedAt: true, items: true } satisfies Record<keyof ForecastList, true>,
   Forecast: {
     bloodType: true, component: true, status: true, method: true, shortHistory: true, weeksUsed: true, weeks: true, mape: true, mapeSkippedWeeks: true, wape: true, intervalCoverage: true,
+    history: true, baseline: true,
   } satisfies Record<keyof Forecast, true>,
+  BaselineErrors: { wape: true, mape: true, mapeSkippedWeeks: true } satisfies Record<keyof BaselineErrors, true>,
   ForecastWeek: { weekStart: true, demand: true, low: true, high: true } satisfies Record<keyof ForecastWeek, true>,
   ModelVersion: {
     version: true, status: true, trainedAt: true, runId: true, weeksUsed: true, backtestWeeks: true, wape: true, mape: true, mapeSkippedWeeks: true, intervalCoverage: true, series: true,
@@ -149,6 +151,13 @@ describe('the ms-analytics snapshot', () => {
     expect(components.parameters.to.schema ? (components.parameters.to as unknown as { description: string }).description : '').toContain(`at most ${ANALYTICS_DAYS_MAX} days`);
     expect(components.parameters.page.schema).toMatchObject({ minimum: 0, maximum: MODEL_PAGE_MAX, default: 0 });
     expect(components.parameters.size.schema).toMatchObject({ minimum: 1, maximum: MODEL_PAGE_SIZE_MAX, default: MODEL_PAGE_SIZE });
+  });
+
+  it('brings the history and the baseline of a forecast as optional members, 26 weeks at most', () => {
+    expect(schemas.Forecast.properties!.history).toMatchObject({ type: 'array', maxItems: HISTORY_WEEKS_MAX, items: { $ref: '#/components/schemas/WeekUnits' } });
+    expect(schemas.Forecast.required).not.toContain('history');
+    expect(schemas.Forecast.required).not.toContain('baseline');
+    expect(schemas.BaselineErrors.required).toEqual(['wape', 'mape', 'mapeSkippedWeeks']);
   });
 
   it('says «unknown» apart from zero: the dates of the data and the figures that could not be computed may be null', () => {
@@ -250,6 +259,31 @@ describe('the fixtures of analytics', () => {
     expect(FORECASTS_REAL.modelVersion).toBe(MODELS_REAL.items.find(({ status }) => status === 'CURRENT')?.version);
   });
 
+  it.each(Object.entries(forecasts))('%s brings what really happened before each forecast, and the moving average to compare with', (_, { period, items }) => {
+    for (const { bloodType, method, weeksUsed, history, baseline, mapeSkippedWeeks } of items) {
+      expect(history, bloodType).toBeDefined();
+      expect(history!.length, bloodType).toBe(Math.min(weeksUsed, HISTORY_WEEKS_MAX));
+      // Mondays, one after another, the oldest first, and all of them before the first week of the forecast.
+      history!.forEach(({ weekStart, units }, index) => {
+        expect(isMonday(weekStart), bloodType).toBe(true);
+        expect(units, bloodType).toBeGreaterThanOrEqual(0);
+        if (index > 0) expect(periodDays(history![index - 1].weekStart, weekStart), bloodType).toBe(8);
+      });
+      if (history!.length > 0) expect(history![history!.length - 1].weekStart < period.from, bloodType).toBe(true);
+      // Nothing to compare with when the method IS the moving average, or when there is no number.
+      expect(baseline === null, bloodType).toBe(method === null || method === 'MOVING_AVERAGE');
+      if (history!.length > 0) expect(history!.slice(-8).filter(({ units }) => units === 0).length, bloodType).toBeGreaterThanOrEqual(Math.min(mapeSkippedWeeks, 1));
+    }
+  });
+
+  it('has a long history, cut at 26 weeks, and a forecast with errors of the moving average that are worse', () => {
+    const [seasonal] = FORECASTS_DEMO.items;
+
+    expect(seasonal.history).toHaveLength(26);
+    expect(seasonal.baseline!.wape!).toBeGreaterThan(seasonal.wape!);
+    expect(validateAgainstSchema(spec, 'Forecast', { ...seasonal, history: [...seasonal.history!, seasonal.history![0]] })).not.toEqual([]);
+  });
+
   it('keep one current version per dataset, the newest first, and reject the one that was not better', () => {
     for (const { items, totalItems } of [MODELS_REAL, MODELS_DEMO]) {
       expect(items.map(({ version }) => version)).toEqual(items.map(({ version }) => version).sort((a, b) => b - a));
@@ -283,12 +317,19 @@ describe('the fixtures of analytics', () => {
   });
 
   it('are problems of the contract, with the words the service answers', () => {
-    expect(Object.keys(ANALYTICS_PROBLEMS)).toEqual(['tooLong', 'runNotFound', 'unavailable']);
+    expect(Object.keys(ANALYTICS_PROBLEMS)).toEqual(['invalidRequest', 'rangeInverted', 'tooLong', 'keyRequired', 'keyInvalid', 'runNotFound', 'keyReused', 'unavailable']);
     for (const problem of Object.values(ANALYTICS_PROBLEMS)) {
       expect(validateAgainstSchema(spec, 'Problem', problem), problem.type).toEqual([]);
       expect(problemTextErrors('ms-analytics', problem), problem.type).toEqual([]);
       expect(info.description).toContain(`\`${String(problem.type).split('/').pop()}\``);
     }
     expect(ANALYTICS_PROBLEMS.tooLong).toMatchObject({ fields: ['from', 'to'], code: 'date-range-too-long' });
+    expect(ANALYTICS_PROBLEMS.rangeInverted).toMatchObject({ fields: ['from', 'to'], code: 'date-range-inverted', detail: 'La fecha final no puede ser anterior a la inicial.' });
+    expect(ANALYTICS_PROBLEMS.invalidRequest.code).toBeUndefined();
+    // The table of the contract has the words of every code: each one is there as the service says it.
+    for (const { type, title, detail, status, code } of Object.values(ANALYTICS_PROBLEMS)) {
+      const name = String(type).split('/').pop();
+      expect(info.description, name).toContain(`| \`${name}\`${code ? ` + \`${code}\`` : ''} | ${status} | ${title} | ${detail} |`);
+    }
   });
 });
