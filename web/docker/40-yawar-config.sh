@@ -31,7 +31,8 @@ origin() {
 }
 api_origin=$(origin API_URL "$API_URL")
 keycloak_origin=$(origin KEYCLOAK_URL "$KEYCLOAK_URL")
-connect="'self' $api_origin"
+# The API is also a WebSocket (/ws, the messages in real time): ws or wss of the same host, and of no other.
+connect="'self' $api_origin ws${api_origin#http}"
 [ "$keycloak_origin" = "$api_origin" ] || connect="$connect $keycloak_origin"
 
 # Optional: `off` hides the Google sign-in where the realm has no Google identity provider. On by default.

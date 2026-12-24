@@ -130,7 +130,7 @@ every new edge, and an app built for the old one cannot reach the API.
 gh variable set EDGE_API_URL --env qa --body "<edge_api_url>"   # edge on
 gh variable delete EDGE_API_URL --env qa                         # edge off
 ```
-- **Content-Security-Policy.** `connect-src` allows the app itself, the API and Keycloak of the environment. The web container
+- **Content-Security-Policy.** `connect-src` allows the app itself, the API (with `ws`/`wss` on the same host, for `/ws`) and Keycloak of the environment. The web container
   writes it from `API_URL` and `KEYCLOAK_URL`; the Windows and Android builds carry it in the page (`scripts/connectPolicy.mjs`).
 - **Origins the backend allows:** the site, `http://localhost:5180` (Windows), `http://localhost` (Android) and `https://localhost`.
 - **Errors.** The edge answers 401, 403 and 429 with `{"message"}`, the services with `application/problem+json`. The client

@@ -134,10 +134,10 @@ redirect=$(headers /assets)
 expect "/assets (no slash) redirects" "$(status "$redirect")" 301
 expect "/assets (no slash) Location is relative, without the container port" "$(header "$redirect" location)" /assets/
 
-# The page may call itself, the API and Keycloak of its environment (YAW-331): the addresses of /config.js, origins only.
+# The page may call itself, the API (also as a WebSocket, YAW-378) and Keycloak of its environment (YAW-331): the addresses of /config.js, origins only.
 config=$(curl_ -s "$base/config.js")
 address() { sed -nE "s#^ *\"$1\": \"(https?://[^/\"]+).*#\1#p" <<<"$config"; }
-policy="connect-src 'self' $(address apiUrl)"
+policy="connect-src 'self' $(address apiUrl) $(address apiUrl | sed 's/^http/ws/')"
 [ "$(address keycloakUrl)" = "$(address apiUrl)" ] || policy+=" $(address keycloakUrl)"
 
 # Security headers on html, assets, the runtime file and an error.
