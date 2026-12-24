@@ -140,6 +140,18 @@ describe('Bell in real time', () => {
     await waitFor(() => expect(log()).toHaveLength(2));
   });
 
+  it('leaves the settings on screen alone when it connects: their version is what tells of a change made elsewhere', async () => {
+    const { client } = open();
+    await bell();
+    const settings = [...NOTIFICATIONS_QUERY_KEY, 'settings'];
+    const inbox = [...NOTIFICATIONS_QUERY_KEY, 'inbox', 0];
+    for (const key of [settings, inbox]) client.setQueryData(key, {});
+    act(() => socket().onReady());
+
+    expect(client.getQueryState(settings)?.isInvalidated).toBe(false);
+    expect(client.getQueryState(inbox)?.isInvalidated).toBe(true);
+  });
+
   it('keeps the count that arrived when a read that started before answers later', async () => {
     let answer: () => void = () => {};
     let slow = false;
