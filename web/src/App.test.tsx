@@ -461,7 +461,7 @@ describe('App', () => {
   it.each(ROLES)('opens every link of the %s dashboard on a registered route', async (role) => {
     const linked = DASHBOARD_CARDS[role].filter((card) => card.to);
     // Pin the count: when a staff card gains a link this fails until its route is registered and listed here.
-    expect(linked).toHaveLength({ donor: 6, recruitment: 2, logistics: 4, hospital: 2, administrator: 7, auditor: 5 }[role]);
+    expect(linked).toHaveLength({ donor: 6, recruitment: 3, logistics: 4, hospital: 2, administrator: 8, auditor: 6 }[role]);
     for (const card of linked) {
       renderApp(card.to!, signedIn(role));
 
@@ -592,6 +592,40 @@ describe('App', () => {
 
       expect(client.login).toHaveBeenCalledWith(path);
     });
+  });
+
+  // ms-campaigns (contracts/ms-campaigns.openapi.yaml): recruitment and administration manage the campaigns, audit reads them.
+  describe.each([
+    ['/staff/campaigns', 'Campañas de donación'],
+    ['/staff/campaigns/c1000000-0000-4000-8000-000000000002', 'Detalle de la campaña'],
+  ] as const)('%s', (path, title) => {
+    it.each(['recruitment', 'administrator', 'auditor'] as const)('opens to the %s role', async (role) => {
+      renderApp(path, signedIn(role));
+
+      expect(await heading(title)).toBeDefined();
+    });
+
+    it.each(['donor', 'logistics', 'hospital'] as const)('is denied to the %s role', async (role) => {
+      renderApp(path, signedIn(role));
+
+      expect(await heading('Acceso no autorizado')).toBeDefined();
+      expect(screen.queryByRole('heading', { name: title })).toBeNull();
+    });
+
+    it('asks a visitor to sign in first, and keeps the page they asked for', async () => {
+      const { client } = renderApp(path, anonymous);
+      await heading('Inicia sesión para continuar');
+
+      fireEvent.click(screen.getAllByRole('button', { name: 'Iniciar sesión' })[1]);
+
+      expect(client.login).toHaveBeenCalledWith(path);
+    });
+  });
+
+  it.each(ROLES)('opens the form of a new campaign to recruitment and administration only: %s', async (role) => {
+    renderApp('/staff/campaigns/new', signedIn(role));
+
+    expect(await heading(['recruitment', 'administrator'].includes(role) ? 'Nueva campaña' : 'Acceso no autorizado')).toBeDefined();
   });
 
   it('opens the ledger of events to audit and administration only', async () => {

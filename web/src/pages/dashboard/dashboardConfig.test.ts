@@ -92,16 +92,18 @@ describe('dashboard config', () => {
       'Solicitudes de sangre',
       'Puntos de donación',
       'Envíos de mensajes',
+      'Campañas',
     ]);
-    expect(titles('auditor')).toEqual(['Registro de auditoría', 'Accesos a datos personales', 'Inventario', 'Trazabilidad', 'Registro de eventos', 'Solicitudes de sangre', 'Envíos de mensajes']);
+    expect(titles('auditor')).toEqual(['Registro de auditoría', 'Accesos a datos personales', 'Inventario', 'Trazabilidad', 'Registro de eventos', 'Solicitudes de sangre', 'Envíos de mensajes', 'Campañas']);
   });
 
   it('leaves the screens that do not exist yet without a link', () => {
     const soon = ROLES.flatMap((role) => DASHBOARD_CARDS[role].filter((card) => !card.to).map((card) => `${role}/${card.id}`));
 
     expect(soon).toEqual(
-      expect.arrayContaining(['recruitment/campaigns', 'logistics/record-units']),
+      expect.arrayContaining(['logistics/record-units']),
     );
+    expect(soon).not.toContain('recruitment/campaigns');
     expect(soon).not.toContain('recruitment/record-donation');
     expect(soon).not.toContain('logistics/cold-chain');
   });
@@ -120,6 +122,21 @@ describe('dashboard config', () => {
 
     expect(withInventory).toEqual(['logistics', 'administrator', 'auditor']);
     for (const role of withInventory) expect(DASHBOARD_CARDS[role].find((card) => card.id === 'inventory')).toMatchObject({ title: 'Inventario', to: '/staff/inventory' });
+  });
+
+  // ms-campaigns: the role table of contracts/ms-campaigns.openapi.yaml (HU-23).
+  it('links the campaigns for the three roles that read them', () => {
+    const linked = ROLES.flatMap((role) => DASHBOARD_CARDS[role].filter((card) => card.to === '/staff/campaigns').map((card) => `${role}/${card.title}`));
+
+    expect(linked.sort()).toEqual(['administrator/Campañas', 'auditor/Campañas', 'recruitment/Campañas']);
+  });
+
+  it('tells the auditor that the campaigns are only read', () => {
+    const said = (role: (typeof ROLES)[number]) => DASHBOARD_CARDS[role].find((card) => card.id === 'campaigns')?.description;
+
+    expect(said('auditor')).toBe('Consulta las campañas de donación y sus resultados.');
+    expect(said('recruitment')).toBe('Crea campañas y sigue las que nacen de una escasez real o prevista.');
+    expect(said('administrator')).toBe(said('recruitment'));
   });
 
   // ms-traceability: the role table of contracts/ms-traceability.openapi.yaml (HU-38).
