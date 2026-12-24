@@ -4,7 +4,7 @@ import { NOTIFICATION_PROBLEMS, NOTIFICATIONS_NOW } from '@yawar/shared/testing/
 import { createNotificationsBackend, type ServeNotifications } from '@yawar/shared/testing/notificationsBackend';
 import { CHAIN_DELIVERED, CHAIN_INCOMPLETE, DONOR_ID } from '@yawar/shared/testing/traceability';
 import { createTraceabilityBackend } from '@yawar/shared/testing/traceabilityBackend';
-import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderScreens } from '../inventory/inventoryHarness';
 import { StaffTraceUnit } from '../StaffTraceUnit';
@@ -23,6 +23,12 @@ const dialog = () => within(screen.getByRole('dialog'));
 const send = () => fireEvent.click(dialog().getByRole('button', { name: 'Enviar mensaje' }));
 const posts = (calls: ReturnType<typeof open>['calls']) => calls.filter(({ method }) => method === 'POST');
 
+/** Long enough for the lazy section to be there if it was going to be: without this, its absence proves nothing. */
+async function chunkLoaded() {
+  await import('./ContactDonor');
+  await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+}
+
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date(NOTIFICATIONS_NOW));
@@ -36,6 +42,7 @@ describe('who can ask', () => {
   it.each(['logistics', 'auditor'] as const)('the %s role sees nothing of it, and nothing is asked for', async (role) => {
     const { log } = open({}, role);
     await screen.findByRole('region', { name: 'Línea de tiempo' });
+    await chunkLoaded();
 
     expect(screen.queryByText('Contactar al donante')).toBeNull();
     expect(log()).toEqual([]);
@@ -44,6 +51,7 @@ describe('who can ask', () => {
   it('the administrator sees nothing either when the donation is not known', async () => {
     const { log } = open({}, 'administrator', CHAIN_INCOMPLETE.unitId);
     await screen.findByRole('region', { name: 'Línea de tiempo' });
+    await chunkLoaded();
 
     expect(screen.queryByText('Contactar al donante')).toBeNull();
     expect(log()).toEqual([]);
