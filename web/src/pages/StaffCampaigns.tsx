@@ -4,9 +4,9 @@ import { campaignsFailure } from '@yawar/shared/campaignsFailure';
 import { audienceText, campaignStatusText, originText } from '@yawar/shared/campaignsView';
 import { bloodTypeText, formatUnitDateTime } from '@yawar/shared/inventoryView';
 import { Link, useSearchParams } from 'react-router';
-import { Card, EmptyState, Table, type TableColumn } from '../ui';
+import { ButtonLink, Card, EmptyState, Table, type TableColumn } from '../ui';
 import { CampaignStatus, ReadError, useCampaignPoints } from './campaigns/CampaignBits';
-import { campaignPath, CAMPAIGNS_PATH, CAMPAIGNS_QUERY_KEY, READ_ONLY_NOTE, TITLE_CAMPAIGNS } from './campaigns/campaignsText';
+import { campaignPath, CAMPAIGNS_PATH, CAMPAIGNS_QUERY_KEY, NEW_CAMPAIGN_PATH, READ_ONLY_NOTE, TITLE_CAMPAIGNS } from './campaigns/campaignsText';
 import { InventoryFrame } from './inventory/InventoryFrame';
 import { Pager } from './inventory/Pager';
 import { OptionSelect } from './inventory/UnitBits';
@@ -69,7 +69,13 @@ export function StaffCampaigns() {
       status={frame.loading ? 'Cargando las campañas…' : data ? shownText(data, 'campaña', 'campañas') : ''}
       {...frame}
     >
-      {!canManageCampaigns(roles) && <p className="donor-note">{READ_ONLY_NOTE}</p>}
+      {canManageCampaigns(roles) ? (
+        <div className="donor-actions">
+          <ButtonLink to={NEW_CAMPAIGN_PATH}>Nueva campaña</ButtonLink>
+        </div>
+      ) : (
+        <p className="donor-note">{READ_ONLY_NOTE}</p>
+      )}
       <div className="inv-filters">
         <OptionSelect label="Estado" all="Todos" value={status ?? ''} options={STATUS_OPTIONS} onChange={(value) => filter('estado', value)} />
         <OptionSelect label="Tipo de sangre" all="Todos" value={bloodType ?? ''} options={BLOOD_OPTIONS} onChange={(value) => filter('tipo', value)} />
