@@ -10,7 +10,7 @@ const TEXTS = JSON.parse(readFileSync(new URL('../../../contracts/problem-texts.
   Record<string, ReadonlyArray<{ status: number; title: string; detail: string }>>
 >;
 
-export type ProblemService = 'ms-appointments' | 'ms-cold-chain' | 'ms-distribution' | 'ms-donors' | 'ms-inventory' | 'ms-traceability';
+export type ProblemService = 'ms-appointments' | 'ms-cold-chain' | 'ms-distribution' | 'ms-donors' | 'ms-inventory' | 'ms-notifications' | 'ms-traceability';
 
 /** Why `body` is not an error `service` answers; [] when it is one. */
 export function problemTextErrors(service: ProblemService, body: unknown): string[] {
