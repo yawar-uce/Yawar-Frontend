@@ -1,5 +1,6 @@
 import { STAFF_ROLES, type Role } from '@yawar/shared';
 import { REQUEST_READ_ROLES, REQUEST_WRITE_ROLES } from '@yawar/shared/distributionAccess';
+import { DELIVERY_ROLES } from '@yawar/shared/notificationsAccess';
 import { INVENTORY_READ_ROLES, STOCK_ROLES } from '@yawar/shared/inventoryAccess';
 import { LEDGER_ROLES, TRACE_ROLES } from '@yawar/shared/traceabilityAccess';
 import { lazy, Suspense, type ComponentType } from 'react';
@@ -55,6 +56,7 @@ const StaffTraceUnit = lazyRoute(() => import('./pages/StaffTraceUnit'), 'StaffT
 const StaffLedger = lazyRoute(() => import('./pages/StaffLedger'), 'StaffLedger');
 const DonorInbox = lazyRoute(() => import('./pages/Inbox'), 'DonorInbox');
 const StaffInbox = lazyRoute(() => import('./pages/Inbox'), 'StaffInbox');
+const StaffDeliveries = lazyRoute(() => import('./pages/StaffDeliveries'), 'StaffDeliveries');
 const DonorChannels = lazyRoute(() => import('./pages/DonorChannels'), 'DonorChannels');
 const DonorProfile = lazyRoute(() => import('./pages/DonorProfile'), 'DonorProfile');
 const DonorProfileEdit = lazyRoute(() => import('./pages/DonorProfileEdit'), 'DonorProfileEdit');
@@ -174,6 +176,14 @@ export function App() {
             element={
               <RequireRole allowed={STAFF_ROLES}>
                 <StaffInbox />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/staff/notifications/deliveries"
+            element={
+              <RequireRole allowed={DELIVERY_ROLES}>
+                <StaffDeliveries />
               </RequireRole>
             }
           />

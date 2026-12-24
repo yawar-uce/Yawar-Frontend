@@ -91,8 +91,9 @@ describe('dashboard config', () => {
       'Registro de eventos',
       'Solicitudes de sangre',
       'Puntos de donación',
+      'Envíos de mensajes',
     ]);
-    expect(titles('auditor')).toEqual(['Registro de auditoría', 'Accesos a datos personales', 'Inventario', 'Trazabilidad', 'Registro de eventos', 'Solicitudes de sangre']);
+    expect(titles('auditor')).toEqual(['Registro de auditoría', 'Accesos a datos personales', 'Inventario', 'Trazabilidad', 'Registro de eventos', 'Solicitudes de sangre', 'Envíos de mensajes']);
   });
 
   it('leaves the screens that do not exist yet without a link', () => {
