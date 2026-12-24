@@ -1,0 +1,235 @@
+import type { Page } from './traceability';
+
+/**
+ * The indicators, the forecast of the weekly demand and the reports (ms-analytics). Typed exactly as
+ * contracts/ms-analytics.openapi.yaml says (analytics.contract.test.ts keeps both equal). No answer holds a donor or a user.
+ * Staff code: import it from `@yawar/shared/analytics`.
+ */
+
+/** REAL: what happened. DEMO: fictitious demand, to show the forecast. They never mix. */
+export type Dataset = 'REAL' | 'DEMO';
+export const DATASETS: readonly Dataset[] = [];
+
+/** The blood type of units and requests. Never the blood type of a person. */
+export type AnalyticsBloodType = 'O_NEG' | 'O_POS' | 'A_NEG' | 'A_POS' | 'B_NEG' | 'B_POS' | 'AB_NEG' | 'AB_POS';
+export const ANALYTICS_BLOOD_TYPES: readonly AnalyticsBloodType[] = [];
+
+export type AnalyticsComponent = 'WHOLE_BLOOD' | 'RBC' | 'PLASMA' | 'PLATELETS';
+export const ANALYTICS_COMPONENTS: readonly AnalyticsComponent[] = [];
+
+/** INSUFFICIENT_DATA: fewer than 4 weeks of history, so there is no number. */
+export type ForecastStatus = 'OK' | 'INSUFFICIENT_DATA';
+export const FORECAST_STATUSES: readonly ForecastStatus[] = [];
+
+export type ForecastMethod = 'MOVING_AVERAGE' | 'HOLT' | 'HOLT_WINTERS';
+export const FORECAST_METHODS: readonly ForecastMethod[] = [];
+
+export type ModelStatus = 'CURRENT' | 'REPLACED' | 'REJECTED';
+export const MODEL_STATUSES: readonly ModelStatus[] = [];
+
+export type RunStatus = 'QUEUED' | 'RUNNING' | 'SUCCEEDED' | 'FAILED';
+export const RUN_STATUSES: readonly RunStatus[] = [];
+
+export type RunTrigger = 'MANUAL' | 'SCHEDULED';
+export const RUN_TRIGGERS: readonly RunTrigger[] = [];
+
+export type RunOutcome = 'PROMOTED' | 'KEPT_CURRENT' | 'NO_DATA';
+export const RUN_OUTCOMES: readonly RunOutcome[] = [];
+
+export type ReportFormat = 'csv' | 'pdf';
+export const REPORT_FORMATS: readonly ReportFormat[] = [];
+
+/** The most days a period may cover, both ends included. */
+export const ANALYTICS_DAYS_MAX = 0;
+export const MODEL_PAGE_SIZE = 0;
+export const MODEL_PAGE_SIZE_MAX = 0;
+export const MODEL_PAGE_MAX = 0;
+
+/** Local dates (America/Guayaquil), both included. */
+export interface Period {
+  from: string;
+  to: string;
+}
+
+/** What every read says about itself. */
+export interface Stamp {
+  dataset: Dataset;
+  period: Period;
+  /** When the newest event of the dataset was stored; null without data. */
+  updatedAt: string | null;
+  /** Since when there are data: before it nothing is known, which is not zero. Null without data. */
+  dataSince: string | null;
+}
+
+export interface StockLevel {
+  bloodType: AnalyticsBloodType;
+  component: AnalyticsComponent;
+  available: number;
+  reserved: number;
+}
+
+/** The stock as it is now (not of the period). */
+export interface StockIndicator {
+  items: StockLevel[];
+  /** Units known only in part: in no item. Unknown, not zero. */
+  unknownUnits: number;
+}
+
+export interface WeekCount {
+  /** Monday of the week. */
+  weekStart: string;
+  count: number;
+}
+
+export interface DonationsIndicator {
+  total: number;
+  byWeek: WeekCount[];
+}
+
+export interface ExpiryIndicator {
+  expired: number;
+  ended: number;
+  /** `expired` / `ended`; null when `ended` is 0. */
+  rate: number | null;
+}
+
+export interface WeekUnits {
+  weekStart: string;
+  units: number;
+}
+
+export interface DemandIndicator {
+  requests: number;
+  units: number;
+  byWeek: WeekUnits[];
+  delivered: number;
+  /** Null when `delivered` is 0. */
+  medianHoursToDelivery: number | null;
+  p90HoursToDelivery: number | null;
+}
+
+export interface AlertsIndicator {
+  stockCritical: number;
+  excursions: number;
+}
+
+export interface CampaignsIndicator {
+  launched: number;
+  closed: number;
+  invited: number;
+  appointments: number;
+  donations: number;
+  /** Some total was published as «fewer than 5» and added as 0: the sums are a lower bound. */
+  masked: boolean;
+}
+
+/** Indicators of one period (schema Dashboard). */
+export interface Dashboard extends Stamp {
+  /** The point that was asked for; null for the whole network. */
+  pointId?: string | null;
+  stock: StockIndicator;
+  donations: DonationsIndicator;
+  expiry: ExpiryIndicator;
+  demand: DemandIndicator;
+  alerts: AlertsIndicator;
+  campaigns: CampaignsIndicator;
+}
+
+export interface ExpiryRiskItem {
+  bloodType: AnalyticsBloodType;
+  component: AnalyticsComponent;
+  available: number;
+  /** Available units that expire before the forecast demand uses them. */
+  unitsAtRisk: number;
+  firstExpiry: string | null;
+  /** Null without a forecast. */
+  weeklyDemand: number | null;
+  forecastStatus: ForecastStatus;
+}
+
+export interface ExpiryRisk extends Stamp {
+  totalAtRisk: number;
+  items: ExpiryRiskItem[];
+}
+
+export interface ForecastWeek {
+  weekStart: string;
+  demand: number;
+  /** The 80 % interval, never negative. */
+  low: number;
+  high: number;
+}
+
+/** Forecast of one blood type and component. The errors are fractions (0.14 = 14 %). */
+export interface Forecast {
+  bloodType: AnalyticsBloodType;
+  component: AnalyticsComponent;
+  status: ForecastStatus;
+  /** Null when INSUFFICIENT_DATA. */
+  method: ForecastMethod | null;
+  /** Fewer than 12 weeks of history: only the moving average was possible. */
+  shortHistory: boolean;
+  weeksUsed: number;
+  /** The next weeks, the nearest first; empty when INSUFFICIENT_DATA. */
+  weeks: ForecastWeek[];
+  /** Without the weeks of zero demand; null when every week was skipped or there is no backtest. */
+  mape: number | null;
+  mapeSkippedWeeks: number;
+  wape: number | null;
+  intervalCoverage: number | null;
+}
+
+export interface ForecastList extends Stamp {
+  /** Null before the first training. */
+  modelVersion: number | null;
+  trainedAt: string | null;
+  items: Forecast[];
+}
+
+export interface ModelSeries {
+  bloodType: AnalyticsBloodType;
+  component: AnalyticsComponent;
+  method: ForecastMethod;
+  parameters: Record<string, number>;
+  weeksUsed: number;
+  wape: number | null;
+  mape: number | null;
+  mapeSkippedWeeks: number;
+  intervalCoverage: number | null;
+}
+
+/** The result of one training, for every blood type and component. */
+export interface ModelVersion {
+  version: number;
+  status: ModelStatus;
+  trainedAt: string;
+  runId: string;
+  weeksUsed: number;
+  backtestWeeks: number;
+  /** What decides whether a version replaces the current one. */
+  wape: number | null;
+  mape: number | null;
+  mapeSkippedWeeks: number;
+  intervalCoverage: number | null;
+  series: ModelSeries[];
+}
+
+/** One page of versions, the newest first. `period`: the weeks the current one was trained with; null before the first training. */
+export type ModelPage = Page<ModelVersion> & Omit<Stamp, 'period'> & { period: Period | null };
+
+/** One training, from the request to its end. */
+export interface TrainingRun {
+  id: string;
+  dataset: Dataset;
+  trigger: RunTrigger;
+  status: RunStatus;
+  requestedAt: string;
+  startedAt?: string | null;
+  finishedAt?: string | null;
+  /** Only when SUCCEEDED. */
+  outcome?: RunOutcome | null;
+  /** The version this run created, promoted or not. */
+  modelVersion?: number | null;
+  /** Only when FAILED: DATABASE_UNAVAILABLE or INTERNAL; new values may be added. */
+  errorCode?: string | null;
+}
