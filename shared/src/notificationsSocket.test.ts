@@ -37,6 +37,21 @@ async function connect() {
   stop = connectNotifications({ apiUrl: 'https://api.example.test', getToken: async () => token, ...heard });
   await flush();
 }
+/** The page of a browser, which the test hides and shows. Node has none: without it everything is on screen. */
+function fakePage() {
+  const listeners = new Set<() => void>();
+  const page = {
+    visibilityState: 'visible',
+    addEventListener: (_: string, listener: () => void) => listeners.add(listener),
+    removeEventListener: (_: string, listener: () => void) => listeners.delete(listener),
+  };
+  vi.stubGlobal('document', page);
+  const turn = (state: string) => {
+    page.visibilityState = state;
+    [...listeners].forEach((listener) => listener());
+  };
+  return { hide: () => turn('hidden'), show: () => turn('visible'), listeners };
+}
 async function ready() {
   await connect();
   last().onopen!();
@@ -168,6 +183,47 @@ describe('connectNotifications', () => {
     token = undefined;
     last().onclose!({ code: 4401 });
     await vi.advanceTimersByTimeAsync(120_000);
+    expect(sockets()).toHaveLength(1);
+  });
+
+  // The timer of the session does not renew the token of a page nobody looks at, and listening must not do it either.
+  it('does not ask for a new token while the page is hidden, and connects when somebody looks at it again', async () => {
+    const page = fakePage();
+    const getToken = vi.fn(async () => token);
+    stop = connectNotifications({ apiUrl: 'https://api.example.test', getToken, ...heard });
+    await flush();
+    last().onopen!();
+    last().receive(READY);
+
+    page.hide();
+    last().onclose!({ code: 4401 });
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(getToken).toHaveBeenCalledTimes(1);
+    expect(sockets()).toHaveLength(1);
+
+    page.show();
+    await flush();
+    expect(getToken).toHaveBeenCalledTimes(2);
+    expect(sockets()).toHaveLength(2);
+    last().onopen!();
+    last().receive(READY);
+    expect(heard.onReady).toHaveBeenCalledTimes(2);
+    expect(page.listeners.size).toBe(0);
+  });
+
+  it('does not connect again while hidden after the connection is lost, and forgets the page on stop', async () => {
+    const page = fakePage();
+    await ready();
+    page.hide();
+    last().onclose!({ code: 1006 });
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(sockets()).toHaveLength(1);
+    expect(page.listeners.size).toBe(1);
+
+    stop();
+    expect(page.listeners.size).toBe(0);
+    page.show();
+    await flush();
     expect(sockets()).toHaveLength(1);
   });
 
