@@ -22,6 +22,8 @@ function clientOf(...bodies: unknown[]) {
       body: typeof init?.body === 'string' ? JSON.parse(init.body) : undefined,
       key: new Headers(init?.headers).get('Idempotency-Key'),
     });
+    // As a real fetch: a cancelled signal ends the call.
+    if (init?.signal?.aborted) throw new DOMException('The operation was aborted.', 'AbortError');
     const body = bodies.length > 1 ? bodies.shift() : bodies[0];
     return body instanceof Response ? body : Response.json(body);
   });
@@ -138,6 +140,8 @@ describe('the other reads', () => {
     for (const read of [getDashboard(api, {}, gone), getExpiryRisk(api, undefined, gone), listForecasts(api, {}, gone), listModels(api, {}, gone), getTrainingRun(api, RUN, gone)]) {
       await expect(read).rejects.toBeDefined();
     }
+    // Without it the same reads answer.
+    await expect(getDashboard(api)).resolves.toBeDefined();
   });
 });
 

@@ -1,4 +1,5 @@
 import type { ApiClient, ApiFile, ApiResponse } from './api';
+import { isIdempotencyKey } from './idempotencyKey';
 import type { Page } from './traceability';
 
 /**
@@ -236,16 +237,30 @@ export interface TrainingRun {
 }
 
 // --- calls
-/* eslint-disable @typescript-eslint/no-unused-vars -- skeleton: the next commit fills it */
 
-/** Days a period covers, both ends included. */
-export function periodDays(_from: string, _to: string): number {
-  return -1;
+const LOCAL_DATE = /^\d{4}-\d{2}-\d{2}$/;
+const DAY_MS = 86_400_000;
+
+/** The instant of a local date at 00:00Z (only to count days); NaN when it is not a real yyyy-mm-dd date. */
+function dayOf(date: string): number {
+  if (!LOCAL_DATE.test(date)) return Number.NaN;
+  const time = Date.parse(`${date}T00:00:00Z`);
+  // 2026-02-30 parses as 2 March in some engines: a date that does not say itself back is not one.
+  return Number.isNaN(time) || new Date(time).toISOString().slice(0, 10) !== date ? Number.NaN : time;
+}
+
+/** Days a period covers, both ends included; 0 when `to` is before `from`, NaN when either is not a date. */
+export function periodDays(from: string, to: string): number {
+  const days = (dayOf(to) - dayOf(from)) / DAY_MS + 1;
+  return Number.isNaN(days) ? Number.NaN : Math.max(0, days);
 }
 
 export interface DashboardQuery {
+  /** First local date, included. Absent: 29 days before `to`. */
   from?: string;
+  /** Last local date, included. Absent: today. */
   to?: string;
+  /** Only this donation point. */
   pointId?: string;
   dataset?: Dataset;
 }
@@ -271,30 +286,61 @@ export interface ReportQuery {
 
 const BASE = '/api/v1/analytics';
 
-export function getDashboard(api: ApiClient, _query: DashboardQuery = {}, _signal?: AbortSignal): Promise<ApiResponse<Dashboard>> {
-  return api.request(BASE);
+/** `path` with the parameters that are set, in the order given; an empty one is not sent. */
+function withQuery(path: string, values: Record<string, string | number | undefined>): `/${string}` {
+  const query = new URLSearchParams();
+  for (const [name, value] of Object.entries(values)) if (value !== undefined && value !== '') query.set(name, String(value));
+  const text = query.toString();
+  return `${BASE}${path}${text && `?${text}`}`;
 }
 
-export function getExpiryRisk(api: ApiClient, _dataset?: Dataset, _signal?: AbortSignal): Promise<ApiResponse<ExpiryRisk>> {
-  return api.request(BASE);
+/** The dates the service would refuse are refused here: nothing leaves the device for them. */
+function checkPeriod(from: string | undefined, to: string | undefined): void {
+  for (const date of [from, to]) if (date !== undefined && Number.isNaN(dayOf(date))) throw new RangeError('A date must be yyyy-mm-dd');
+  if (from === undefined || to === undefined) return;
+  const days = periodDays(from, to);
+  if (days < 1 || days > ANALYTICS_DAYS_MAX) throw new RangeError(`A period covers 1 to ${ANALYTICS_DAYS_MAX} days`);
 }
 
-export function listForecasts(api: ApiClient, _query: ForecastQuery = {}, _signal?: AbortSignal): Promise<ApiResponse<ForecastList>> {
-  return api.request(BASE);
+/** The indicators of a period: without dates, the last 30 days; without a point, the whole network. */
+export function getDashboard(api: ApiClient, { from, to, pointId, dataset }: DashboardQuery = {}, signal?: AbortSignal): Promise<ApiResponse<Dashboard>> {
+  checkPeriod(from, to);
+  return api.request(withQuery('/dashboard', { from, to, pointId, dataset }), { signal });
 }
 
-export function listModels(api: ApiClient, _query: ModelQuery = {}, _signal?: AbortSignal): Promise<ApiResponse<ModelPage>> {
-  return api.request(BASE);
+/** The units that will probably expire before they are used. Not for recruitment (`EXPIRY_RISK_ROLES`). */
+export function getExpiryRisk(api: ApiClient, dataset?: Dataset, signal?: AbortSignal): Promise<ApiResponse<ExpiryRisk>> {
+  return api.request(withQuery('/expiry-risk', { dataset }), { signal });
 }
 
-export function getTrainingRun(api: ApiClient, _id: string, _signal?: AbortSignal): Promise<ApiResponse<TrainingRun>> {
-  return api.request(BASE);
+/** The forecast of the weekly demand: one item per blood type and component. */
+export function listForecasts(api: ApiClient, { bloodType, component, dataset }: ForecastQuery = {}, signal?: AbortSignal): Promise<ApiResponse<ForecastList>> {
+  return api.request(withQuery('/forecasts', { bloodType, component, dataset }), { signal });
 }
 
-export function trainModels(api: ApiClient, _dataset: Dataset, _key: string): Promise<ApiResponse<TrainingRun>> {
-  return api.request(BASE);
+/** The versions of the model, the newest first. */
+export function listModels(api: ApiClient, { dataset, page = 0, size = MODEL_PAGE_SIZE }: ModelQuery = {}, signal?: AbortSignal): Promise<ApiResponse<ModelPage>> {
+  if (!Number.isInteger(page) || page < 0 || page > MODEL_PAGE_MAX) throw new RangeError(`The page must be an integer from 0 to ${MODEL_PAGE_MAX}`);
+  if (!Number.isInteger(size) || size < 1 || size > MODEL_PAGE_SIZE_MAX) throw new RangeError(`The size must be an integer from 1 to ${MODEL_PAGE_SIZE_MAX}`);
+  return api.request(withQuery('/models', { dataset, page, size }), { signal });
 }
 
-export function downloadReport(api: ApiClient, _query: ReportQuery): Promise<ApiFile> {
-  return api.download(BASE, { fallbackFileName: 'x' });
+/** One training run: read it again until it is SUCCEEDED or FAILED. Administrator only. */
+export function getTrainingRun(api: ApiClient, id: string, signal?: AbortSignal): Promise<ApiResponse<TrainingRun>> {
+  if (id === '') throw new RangeError('A run is required');
+  return api.request(`${BASE}/models/runs/${encodeURIComponent(id)}`, { signal });
+}
+
+/** Asks to train the forecast again (202, QUEUED). `key`: one per intent, the same on every retry of it. Administrator only. */
+export function trainModels(api: ApiClient, dataset: Dataset, key: string): Promise<ApiResponse<TrainingRun>> {
+  if (!isIdempotencyKey(key)) throw new RangeError('The Idempotency-Key is not valid');
+  return api.request(`${BASE}/models/train`, { method: 'POST', body: { dataset }, headers: { 'Idempotency-Key': key } });
+}
+
+/** The figures of the dashboard of a period as a CSV or a PDF file. */
+export function downloadReport(api: ApiClient, { format, from, to, dataset }: ReportQuery): Promise<ApiFile> {
+  if (!(REPORT_FORMATS as readonly string[]).includes(format)) throw new RangeError('The format must be csv or pdf');
+  if (!from || !to) throw new RangeError('A report needs both dates');
+  checkPeriod(from, to);
+  return api.download(withQuery('/reports', { format, from, to, dataset }), { fallbackFileName: `yawar-indicadores-${from}-${to}.${format}` });
 }
