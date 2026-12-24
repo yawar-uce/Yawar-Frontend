@@ -149,6 +149,10 @@ header nav a:not(.brand, .ui-button) {
   width: 9.6rem;
 }
 
+.header-placeholder--icon {
+  width: 2.75rem;
+}
+
 /* ---------- Layout ---------- */
 
 main {
@@ -308,9 +312,17 @@ button.secondary:hover {
     font-size: var(--step--1);
   }
 
-  /* 360 px wide: 16 px of padding and 12 px between items leave 6 rem for the name beside the logo and the button. */
+  /* 360 px wide: with the bell, a signed-in header needs tighter gaps to keep a short name whole in the one row. */
+  header nav:has(.who) {
+    column-gap: 0.25rem;
+  }
+
+  header nav .who ~ .secondary {
+    padding-inline: 0.5rem;
+  }
+
   header nav .who {
-    max-inline-size: 6rem;
+    max-inline-size: 4.75rem;
   }
 
   .header-placeholder--link {

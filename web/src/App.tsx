@@ -13,6 +13,7 @@ import { RequireRole } from './auth/RequireRole';
 import { readReturnTo } from './auth/returnTo';
 import { Home } from './pages/Home';
 import { Alert, Button, LoadingState, RouteErrorBoundary, ThemeToggle } from './ui';
+import { quietLazy } from './ui/quietLazy';
 
 /**
  * A route page loaded on demand so it never weighs on the main bundle. Each wrapper carries its own error boundary (a
@@ -52,11 +53,16 @@ const StaffRequestDetail = lazyRoute(() => import('./pages/StaffRequestDetail'),
 const StaffTraceability = lazyRoute(() => import('./pages/StaffTraceability'), 'StaffTraceability');
 const StaffTraceUnit = lazyRoute(() => import('./pages/StaffTraceUnit'), 'StaffTraceUnit');
 const StaffLedger = lazyRoute(() => import('./pages/StaffLedger'), 'StaffLedger');
+const DonorInbox = lazyRoute(() => import('./pages/Inbox'), 'DonorInbox');
+const StaffInbox = lazyRoute(() => import('./pages/Inbox'), 'StaffInbox');
 const DonorProfile = lazyRoute(() => import('./pages/DonorProfile'), 'DonorProfile');
 const DonorProfileEdit = lazyRoute(() => import('./pages/DonorProfileEdit'), 'DonorProfileEdit');
 const DonorConsents = lazyRoute(() => import('./pages/DonorConsents'), 'DonorConsents');
 const DonorExport = lazyRoute(() => import('./pages/DonorExport'), 'DonorExport');
 const DonorDeleteAccount = lazyRoute(() => import('./pages/DonorDeleteAccount'), 'DonorDeleteAccount');
+
+/** The bell and its client are never part of the first load: they arrive once there is a session. */
+const Bell = quietLazy(() => import('./pages/notifications/Bell'));
 
 /** Who may create, edit and close donation points (POST and PUT /api/v1/donation-points). */
 const POINT_MANAGER_ROLES: readonly Role[] = ['recruitment', 'administrator'];
@@ -87,6 +93,9 @@ export function App() {
           {state.status === 'authenticated' && (
             <>
               <span className="who">{state.session.name}</span>
+              <Suspense fallback={<span className="header-placeholder header-placeholder--icon" aria-hidden="true" />}>
+                <Bell staff={STAFF_ROLES.some((role) => state.session.roles.includes(role))} />
+              </Suspense>
               <button type="button" className="secondary" onClick={() => void logout()}>
                 Cerrar sesión
               </button>
@@ -139,6 +148,23 @@ export function App() {
             element={
               <RequireRole allowed={['donor']}>
                 <DonorAppointments />
+              </RequireRole>
+            }
+          />
+          {/* ms-notifications: the messages of the caller; the service decides whose they are. */}
+          <Route
+            path="/donor/notifications"
+            element={
+              <RequireRole allowed={['donor']}>
+                <DonorInbox />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/staff/notifications"
+            element={
+              <RequireRole allowed={STAFF_ROLES}>
+                <StaffInbox />
               </RequireRole>
             }
           />
