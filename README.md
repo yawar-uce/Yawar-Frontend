@@ -73,6 +73,7 @@ one, and refuses to run in CI or against anything but `localhost`.
 | `E2E_REAL_SHOTS` | folder for the screenshots |
 | `E2E_REAL_COLD_CHAIN=off` | the stack runs without the profile `coldchain`: the panel of the refrigerators and the errors of ms-cold-chain are left out |
 | `E2E_REAL_VEIN_TO_VEIN=1` | adds the project `veinToVein` (`-- --project=veinToVein`): the walk from the booking to the ledger with the messages, then with a service stopped. It stops containers and alters and restores one row of the ledger of the local database, so it runs alone; the stack needs `NOTIFICATIONS_REMINDER_LEAD=2m` |
+| `E2E_REAL_TELEGRAM_STAND_IN` | the address of a stand-in of `api.telegram.org` that ms-notifications of the stack talks to; with it `veinToVein` links a chat and looks for the phone, the Telegram user and the chat of a donor in logs, queues and the ledger. Without it that test is skipped |
 | `E2E_REAL_COMPOSE_PROJECT` | the compose project of the stack, when the machine has containers of another one |
 | `E2E_REAL_FRONT_DOOR=gateway` | the Spring gateway answers on the port of the API, not the edge proxy: its 401 and 403 carry a problem document, and the walk of the 429 is left out (its limit refills every second) |
 | `E2E_REAL_RECORD=1` | video and trace of the chain; **a trace holds the typed passwords and the tokens**: redact it before sharing |
