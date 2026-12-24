@@ -5,6 +5,7 @@ import { expectNoSeriousA11yViolations } from './a11y';
 import { test } from './fixtures';
 import { inventoryBackend } from './inventoryBackend';
 import { mockBackend } from './mockBackend';
+import { notificationsBackend } from './notificationsBackend';
 import { traceabilityBackend } from './traceabilityBackend';
 
 // The traceability (ms-traceability, HU-38): logistics, audit and administration follow a unit from the donation to the hospital;
@@ -15,6 +16,8 @@ async function setup(page: Page, roles: string[]) {
   await page.clock.setFixedTime(TRACE_NOW);
   await mockBackend(page, roles);
   await inventoryBackend(page);
+  // The administrator also sees the messages sent to the donor.
+  await notificationsBackend(page);
   return traceabilityBackend(page);
 }
 

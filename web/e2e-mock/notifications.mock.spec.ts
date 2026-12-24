@@ -1,10 +1,13 @@
 import { DONOR_MESSAGES, HOSPITAL_MESSAGES, NOTIFICATIONS_NOW, TELEGRAM_LINK } from '@yawar/shared/testing/notifications';
 import type { NotificationData } from '@yawar/shared/testing/notificationsBackend';
+import { CHAIN_DELIVERED, DONOR_ID } from '@yawar/shared/testing/traceability';
 import { expect, type Page } from '@playwright/test';
 import { expectNoSeriousA11yViolations } from './a11y';
 import { test } from './fixtures';
+import { inventoryBackend } from './inventoryBackend';
 import { mockBackend } from './mockBackend';
 import { notificationsBackend } from './notificationsBackend';
+import { traceabilityBackend } from './traceabilityBackend';
 
 // The messages (ms-notifications): the bell of the header and the inbox of every role. The simulated service
 // (notificationsBackend.ts) follows contracts/ms-notifications.openapi.yaml and every body it serves is checked against it
@@ -126,6 +129,33 @@ test('without the connection the count is read when the page comes back to the f
 
   await expect(bell(page)).toHaveText('4');
   expect(api.sockets).toHaveLength(1);
+});
+
+test('administrator: asks the donor of a unit to contact the blood bank, once, without writing anything', async ({ page }) => {
+  const api = await setup(page, ['administrator']);
+  await inventoryBackend(page);
+  await traceabilityBackend(page);
+  await page.goto(`/staff/traceability/units/${CHAIN_DELIVERED.unitId}`);
+  await page.getByRole('button', { name: 'Pedir al donante que nos contacte' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText('«Comunícate con el banco de sangre»');
+  await expect(dialog.getByRole('textbox')).toHaveCount(0);
+  await expectNoSeriousA11yViolations(page);
+
+  await dialog.getByRole('button', { name: 'Enviar mensaje' }).dblclick();
+  await expect(page.getByRole('list', { name: 'Mensajes enviados al donante' }).getByText('Entregado')).toBeVisible();
+  expect(api.calls.filter((call) => call === 'POST /contact-requests')).toHaveLength(1);
+  expect(page.url()).not.toContain(DONOR_ID);
+  await expectNoSeriousA11yViolations(page);
+});
+
+test('administrator: a donor who deleted the account cannot be contacted any more', async ({ page }) => {
+  await setup(page, ['administrator'], { reachability: 'UNREACHABLE' });
+  await inventoryBackend(page);
+  await traceabilityBackend(page);
+  await page.goto(`/staff/traceability/units/${CHAIN_DELIVERED.unitId}`);
+  await expect(page.getByText('Ya no es posible contactar a esta persona: eliminó su cuenta.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Pedir al donante que nos contacte' })).toHaveCount(0);
 });
 
 test('the page works without the bell when the service is down, and the inbox offers to retry', async ({ page }) => {
