@@ -160,7 +160,8 @@ export function WeekChart({ title, summary, points, noun, height = 220 }: WeekCh
             height={plot.bottom - plot.top}
             onPointerMove={onPointer}
             onPointerDown={onPointer}
-            onPointerLeave={() => setSelected(null)}
+            // A finger leaves as soon as it is lifted: what it tapped stays until the focus goes.
+            onPointerLeave={(event) => event.pointerType !== 'touch' && setSelected(null)}
           />
         </svg>
       </div>
