@@ -108,6 +108,33 @@ describe('WeekChart', () => {
     expect(readout()).toBe('');
   });
 
+  it('keeps the week a finger tapped: lifting it leaves the chart, and the reading stays until the focus goes', () => {
+    show();
+    const hit = frame().querySelector('.chart__hit')!;
+
+    // A touch has no hover: the browser sends the leave as soon as the finger is up.
+    fireEvent.pointerDown(hit, { clientX: 300, pointerType: 'touch' });
+    fireEvent.pointerUp(hit, { clientX: 300, pointerType: 'touch' });
+    fireEvent.pointerLeave(hit, { clientX: 300, pointerType: 'touch' });
+    expect(readout()).toBe(weekPointText(REAL[3], NOUN));
+    expect(frame().querySelector('.chart__crosshair')).not.toBeNull();
+
+    fireEvent.blur(frame());
+    expect(readout()).toBe('');
+  });
+
+  it('forgets the week when a mouse or a pen leaves the chart', () => {
+    show();
+    const hit = frame().querySelector('.chart__hit')!;
+
+    for (const pointerType of ['mouse', 'pen']) {
+      fireEvent.pointerMove(hit, { clientX: 300, pointerType });
+      expect(readout()).toBe(weekPointText(REAL[3], NOUN));
+      fireEvent.pointerLeave(hit, { clientX: 300, pointerType });
+      expect(readout()).toBe('');
+    }
+  });
+
   it('has every value in a table: a week without data says so, never a zero', () => {
     show();
 
