@@ -3,9 +3,8 @@ import { getDashboard, getExpiryRisk, type Dashboard, type ExpiryRiskItem, type 
 import { canSeeExpiryRisk } from '@yawar/shared/analyticsAccess';
 import { analyticsFailure } from '@yawar/shared/analyticsFailure';
 import { weekSeries } from '@yawar/shared/analyticsSeries';
-import {
-  campaignSumText, countText, dataSinceText, hoursText, NO_DATA, percentText, periodError, periodErrorText, periodText, seriesName, seriesSummaryText, unitsNumberText, updatedAtText,
-} from '@yawar/shared/analyticsView';
+import { periodError, periodErrorText, periodText } from '@yawar/shared/analyticsPeriod';
+import { campaignSumText, countText, dataSinceText, hoursText, NO_DATA, percentText, seriesName, seriesSummaryText, unitsNumberText, updatedAtText } from '@yawar/shared/analyticsView';
 import { canReadInventory } from '@yawar/shared/inventoryAccess';
 import { lazy, Suspense, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router';
