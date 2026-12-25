@@ -34,6 +34,8 @@ interface Outcome {
   failure?: AnalyticsFailure;
   /** The name of the file that was handed over. */
   saved?: string;
+  /** The file arrived and the device could not save it. */
+  unsaved?: boolean;
 }
 
 /**
@@ -46,7 +48,7 @@ export function StaffReports() {
   const api = useApi();
   const heading = useRef<HTMLHeadingElement>(null);
   const [draft, setDraft] = useState<Draft>(() => ({ ...defaultPeriod(new Date()), dataset: 'REAL', format: 'csv' }));
-  const [{ invalid, failure, saved }, setOutcome] = useState<Outcome>({});
+  const [{ invalid, failure, saved, unsaved }, setOutcome] = useState<Outcome>({});
   const [busy, setBusy] = useState(false);
   const sending = useRef(false);
 
@@ -70,8 +72,11 @@ export function StaffReports() {
     try {
       const { format, from, to, dataset } = draft;
       const [{ saveFile }, file] = await Promise.all([import('./saveFile'), downloadReport(api, { format, from, to, dataset: dataset === 'DEMO' ? dataset : undefined })]);
-      await saveFile(file);
-      setOutcome({ saved: file.fileName });
+      // From here on the service did its part: what fails is this device.
+      await saveFile(file).then(
+        () => setOutcome({ saved: file.fileName }),
+        () => setOutcome({ unsaved: true }),
+      );
     } catch (caught) {
       setOutcome({ failure: analyticsFailure(caught) });
     } finally {
@@ -133,6 +138,11 @@ export function StaffReports() {
       </form>
 
       <div role="status">{saved && <p>Reporte descargado: {saved}</p>}</div>
+      {unsaved && (
+        <Alert tone="danger" title="No pudimos guardar el reporte">
+          <p>El archivo llegó, pero este dispositivo no lo pudo guardar. Inténtalo de nuevo.</p>
+        </Alert>
+      )}
       {failure && <ReadError failure={failure} title="No pudimos generar el reporte" path={REPORTS_PATH} onRetry={() => void send()} />}
     </div>
   );
