@@ -73,10 +73,12 @@ export function StaffReports() {
       const { format, from, to, dataset } = draft;
       const [{ saveFile }, file] = await Promise.all([import('./saveFile'), downloadReport(api, { format, from, to, dataset: dataset === 'DEMO' ? dataset : undefined })]);
       // From here on the service did its part: what fails is this device.
-      await saveFile(file).then(
-        () => setOutcome({ saved: file.fileName }),
-        () => setOutcome({ unsaved: true }),
-      );
+      try {
+        await saveFile(file);
+        setOutcome({ saved: file.fileName });
+      } catch {
+        setOutcome({ unsaved: true });
+      }
     } catch (caught) {
       setOutcome({ failure: analyticsFailure(caught) });
     } finally {
