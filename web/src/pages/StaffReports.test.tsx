@@ -187,7 +187,8 @@ describe('StaffReports', () => {
     });
 
     it.each([
-      ['rangeInverted', 'La fecha final no puede ser anterior a la inicial.'],
+      // The client says a reversed period in the words its own form uses.
+      ['rangeInverted', 'La fecha inicial no puede ser posterior a la final.'],
       ['tooLong', 'El período no puede pasar de 366 días.'],
     ] as const)('400 %s: says what the service says about the period', async (name, detail) => {
       open('logistics', { intercept: () => problem(ANALYTICS_PROBLEMS[name]) });
