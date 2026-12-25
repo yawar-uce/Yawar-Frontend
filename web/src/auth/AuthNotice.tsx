@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { useLocation } from 'react-router';
 import { Alert, Button } from '../ui';
 import { useAuth } from './context';
@@ -50,8 +50,9 @@ export function AuthNotice() {
   useReservedRoom(container, shown);
 
   // Escape is heard on the document while the notice is visible, so the container needs no key handler of its own. It
-  // still closes only while the focus is inside the notice.
-  useEffect(() => {
+  // still closes only while the focus is inside the notice. A layout effect: the document listens from the commit that
+  // shows the notice, not from a later task, so a key pressed as soon as it is on the page is heard.
+  useLayoutEffect(() => {
     if (!shown) return;
     const closeOnEscape = (event: KeyboardEvent) => {
       const inside = event.target instanceof Node && container.current?.contains(event.target);
