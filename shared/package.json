@@ -11,6 +11,7 @@
     "./analyticsForecastView": "./src/analyticsForecastView.ts",
     "./analyticsPeriod": "./src/analyticsPeriod.ts",
     "./analyticsSeries": "./src/analyticsSeries.ts",
+    "./analyticsTraining": "./src/analyticsTraining.ts",
     "./analyticsView": "./src/analyticsView.ts",
     "./appointmentReference": "./src/appointmentReference.ts",
     "./campaigns": "./src/campaigns.ts",

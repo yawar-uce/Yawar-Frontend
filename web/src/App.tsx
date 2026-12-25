@@ -71,6 +71,7 @@ const DonorExport = lazyRoute(() => import('./pages/DonorExport'), 'DonorExport'
 const DonorDeleteAccount = lazyRoute(() => import('./pages/DonorDeleteAccount'), 'DonorDeleteAccount');
 const StaffAnalytics = lazyRoute(() => import('./pages/StaffAnalytics'), 'StaffAnalytics');
 const StaffForecast = lazyRoute(() => import('./pages/StaffForecast'), 'StaffForecast');
+const StaffReports = lazyRoute(() => import('./pages/StaffReports'), 'StaffReports');
 
 /** The bell and its client are never part of the first load: they arrive once there is a session. */
 const Bell = quietLazy(() => import('./pages/notifications/Bell'));
@@ -418,6 +419,14 @@ export function App() {
             element={
               <RequireRole allowed={ANALYTICS_READ_ROLES}>
                 <StaffForecast />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/staff/analytics/reports"
+            element={
+              <RequireRole allowed={ANALYTICS_READ_ROLES}>
+                <StaffReports />
               </RequireRole>
             }
           />
