@@ -212,7 +212,10 @@ describe('StaffReports', () => {
       open();
       fireEvent.click(download());
 
-      expect(await screen.findByText('No pudimos generar el reporte')).toBeDefined();
+      // The request was fine: the words are about this device, not about the service or the application.
+      expect(await screen.findByText('No pudimos guardar el reporte')).toBeDefined();
+      expect(screen.getByText('El archivo llegó, pero este dispositivo no lo pudo guardar. Inténtalo de nuevo.')).toBeDefined();
+      expect(screen.queryByText('No pudimos generar el reporte')).toBeNull();
       expect(screen.queryByText(/disk full/)).toBeNull();
       expect(screen.queryByText(/^Reporte descargado: /)).toBeNull();
     });
