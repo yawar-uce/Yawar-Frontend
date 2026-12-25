@@ -9,7 +9,7 @@ import {
   type PointType,
 } from '@yawar/shared';
 import { draftToCreateRequest, draftToUpdateRequest, POINT_LIMITS } from '@yawar/shared/pointDraft';
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { useApi } from '../api/context';
 import { useAuth } from '../auth/context';
@@ -101,7 +101,9 @@ function PointEditor({ loaded, onReplace }: EditorProps) {
   });
 
   // The summary and the alerts take the focus when they appear: a screen reader reads them and the keyboard is there.
-  useEffect(() => {
+  // A layout effect: the focus moves in the commit that shows them, not in a later task, so they are never on the page
+  // with the focus still elsewhere.
+  useLayoutEffect(() => {
     if (summary || failure) notice.current?.focus();
   }, [summary, failure]);
 

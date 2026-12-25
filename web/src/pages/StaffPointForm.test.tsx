@@ -17,6 +17,7 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiContext } from '../api/context';
 import { AuthContext, type AuthContextValue } from '../auth/context';
+import { atFirstSight, onASlowMachine } from '../testing/slowMachine';
 import { StaffPointForm } from './StaffPointForm';
 
 interface Call {
@@ -680,6 +681,24 @@ describe('editing a point', () => {
       expect(screen.queryByRole('button', { name: /de todos modos/ })).toBeNull();
       expect(screen.queryByRole('button', { name: 'Cargar la versión actual' })).toBeNull();
       expect(alert.closest('[tabindex="-1"]')).toBe(document.activeElement);
+    });
+
+    it('has the focus on the notice from the moment it is on the page, also on a slow machine', async () => {
+      onASlowMachine();
+      const view = setup();
+      await screen.findByDisplayValue('Cruz Roja Quito');
+      type(/Nombre del punto/, 'Mi nombre');
+      view.editElsewhere();
+      const seen = atFirstSight(
+        () => screen.queryByRole('alert'),
+        (alert) => ({ notice: alert.closest('[tabindex="-1"]'), focused: document.activeElement }),
+      );
+
+      press('Guardar cambios');
+
+      const { notice, focused } = await seen;
+      expect(notice).not.toBeNull();
+      expect(focused).toBe(notice);
     });
 
     it('loads the current version on request, with a status message, and then saves with the new ETag', async () => {

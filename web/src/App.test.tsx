@@ -10,6 +10,7 @@ import { AuthProvider } from './auth/AuthProvider';
 import { AUTH_INIT_TIMEOUT_MS, CALLBACK_INIT_TIMEOUT_MS } from './auth/initTimeout';
 import { saveReturnTo } from './auth/returnTo';
 import { DASHBOARD_CARDS } from './pages/dashboard/dashboardConfig';
+import { atFirstSight, onASlowMachine } from './testing/slowMachine';
 
 /** The pages have their own tests; here the gateway never answers. */
 const pendingApi = createApiClient({
@@ -278,6 +279,19 @@ describe('App', () => {
 
       fireEvent.keyDown(within(notice).getByRole('button', { name: 'Reintentar' }), { key: 'Escape' });
       expect(document.querySelector('.auth-notice')).toBeNull();
+    });
+
+    it('hears Escape from the moment the notice is on the page, also on a slow machine', async () => {
+      onASlowMachine();
+      const pressed = atFirstSight(
+        () => document.querySelector<HTMLElement>('.auth-notice'),
+        (notice) => fireEvent.keyDown(within(notice).getByRole('button', { name: 'Reintentar' }), { key: 'Escape' }),
+      );
+
+      renderApp('/', () => Promise.reject(new Error('down')));
+      await pressed;
+
+      await waitFor(() => expect(document.querySelector('.auth-notice')).toBeNull());
     });
 
     it('reserves the room of the notice at the bottom of the page while it is shown, and gives it back', async () => {
