@@ -16,6 +16,7 @@ info:
     | `POST /api/v1/notifications/{id}/read`, `POST /api/v1/notifications/read-all` | the same |
     | `GET`, `PUT /api/v1/notifications/settings` | donor |
     | `POST /api/v1/notifications/telegram-links`, `DELETE /api/v1/notifications/telegram-link` | donor |
+    | `POST /api/v1/notifications/campaigns/unsubscribe` | none: public, limited by address |
     | `GET /api/v1/notifications/deliveries` | administrator, auditor |
     | `POST`, `GET /api/v1/notifications/contact-requests` | administrator |
 
@@ -32,14 +33,16 @@ info:
 
     **Optimistic concurrency.** `GET` and `PUT /settings` carry an `ETag` with the form `"<version>"`. `PUT` must send it
     back in `If-Match`: without the header 428 `if-match-required`; with another version, or a value that is not exactly
-    `"<digits>"`, 412 `stale-settings`. Linking or unlinking Telegram changes the version too: read again and repeat.
+    `"<digits>"`, 412 `stale-settings`. Linking or unlinking Telegram, and turning the invitations of campaigns off or
+    on, change the version too: read again and repeat.
 
     **Errors** are `application/problem+json` (RFC 7807). `type` is `https://yawar.ec/problems/<code>`: the last path
     segment is the stable code to switch on. `title` and `detail` are fixed user-facing Spanish texts that can be shown
     as they are. Codes of this service: `invalid-request`, `idempotency-key-required` and `idempotency-key-invalid` (400);
     `hospital-site-missing` and `hospital-site-invalid` (403); `notification-not-found` and `donor-not-found` (404);
     `donor-not-ready`, `telegram-not-linked`, `telegram-not-available` and `donor-not-reachable` (409); `stale-settings`
-    (412); `idempotency-key-reused` (422); `if-match-required` (428) and `telegram-link-limit` (429). Any operation can also
+    (412); `idempotency-key-reused` (422); `if-match-required` (428); `telegram-link-limit` and
+    `unsubscribe-limit` (429). Any operation can also
     answer 404 `not-found` (no such path), 405 `method-not-allowed`, 415 `unsupported-media-type` and 500
     `internal-error`.
 
@@ -218,6 +221,7 @@ paths:
                     pointName: Centro de Donación Norte
                     pointAddress: Av. de la Prensa N45-12, Quito
                     reminderAt: "2027-01-07T14:30:00Z"
+                campaignInvitations: true
                 version: 4
         "401":
           $ref: "#/components/responses/Unauthorized"
@@ -228,10 +232,12 @@ paths:
     put:
       tags: [Settings]
       operationId: updateSettings
-      summary: Choose the channel
+      summary: Choose the channel and the invitations of campaigns
       description: >-
         Role: donor. TELEGRAM needs a linked chat (409 `telegram-not-linked`). PUSH is accepted and, until it exists,
-        delivered by email: see `effectiveChannel`.
+        delivered by email: see `effectiveChannel`. `campaignInvitations` turns the invitations of campaigns off or on
+        again; without it they stay as they are. It is about them alone: neither the consent nor the messages of the
+        appointments change.
       parameters:
         - name: If-Match
           in: header
@@ -340,6 +346,51 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/Problem"
+  /api/v1/notifications/campaigns/unsubscribe:
+    post:
+      tags: [Settings]
+      operationId: unsubscribeFromCampaigns
+      summary: Stop the invitations of campaigns with the code of an email
+      description: >-
+        Public: no token, limited by address. The email of an invitation ends with a link `/unsubscribe#<code>` to the
+        web app. The page reads the code from the fragment (`location.hash`) and sends it here only when the person
+        confirms: opening the link never stops anything, because mail filters open the links they see. The answer is
+        the same for a code that is valid, used, expired (90 days) or made up. It turns `campaignInvitations` off in
+        the settings, where the donor can turn it on again; the consent and the messages of the appointments do not
+        change. Sent with `Cache-Control: no-store`.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Unsubscribe"
+            example:
+              code: ONE-TIME-CODE
+      responses:
+        "204":
+          description: Always, whether the code is valid, used, expired or made up. No body
+        "400":
+          $ref: "#/components/responses/InvalidRequest"
+        "429":
+          description: >-
+            `unsubscribe-limit`: too many requests from that address (10 a minute); wait for `Retry-After` seconds. A
+            429 of the API Gateway has no body of this service
+          headers:
+            Retry-After:
+              description: Seconds to wait
+              schema:
+                type: integer
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              example:
+                type: https://yawar.ec/problems/unsubscribe-limit
+                title: Demasiados intentos
+                status: 429
+                detail: Hubo demasiados intentos seguidos. Espera un momento e inténtalo de nuevo.
+                instance: /api/v1/notifications/campaigns/unsubscribe
   /api/v1/notifications/telegram-link:
     delete:
       tags: [Settings]
@@ -649,9 +700,10 @@ components:
       type: string
       description: >-
         What the message is about, to choose an icon. For donors: APPOINTMENT_BOOKED, APPOINTMENT_RESCHEDULED,
-        APPOINTMENT_REMINDER, APPOINTMENT_CANCELLED (the point closed), DONATION_THANKS, CAN_DONATE_AGAIN and
-        CONTACT_BLOOD_BANK. For staff: STOCK_CRITICAL and REQUEST_FAILED. For hospitals: the REQUEST_ ones. New values
-        may be added
+        APPOINTMENT_REMINDER, APPOINTMENT_CANCELLED (the point closed), DONATION_THANKS, CAN_DONATE_AGAIN,
+        CONTACT_BLOOD_BANK and CAMPAIGN_INVITATION (an invitation to donate; its link is where a donor books). For
+        staff: STOCK_CRITICAL and REQUEST_FAILED. For hospitals: the REQUEST_ ones. New values may be added. In the
+        delivery log a CAMPAIGN_INVITATION never has a `donorId` and is not found by donor
       enum:
         - APPOINTMENT_BOOKED
         - APPOINTMENT_RESCHEDULED
@@ -660,6 +712,7 @@ components:
         - DONATION_THANKS
         - CAN_DONATE_AGAIN
         - CONTACT_BLOOD_BANK
+        - CAMPAIGN_INVITATION
         - STOCK_CRITICAL
         - REQUEST_RESERVED
         - REQUEST_DISPATCHED
@@ -739,16 +792,28 @@ components:
           type: integer
           format: int64
           minimum: 0
+    Unsubscribe:
+      type: object
+      required: [code]
+      properties:
+        code:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: The code after the `#` of the link of the email, as it came
     UpdateSettings:
       type: object
       required: [channel]
       properties:
         channel:
           $ref: "#/components/schemas/Channel"
+        campaignInvitations:
+          type: boolean
+          description: Receive the invitations of campaigns. Left out, it does not change
     Settings:
       type: object
       description: Everything stored about the donor, except the messages
-      required: [donorId, channel, telegram, consents, appointments, version]
+      required: [donorId, channel, telegram, consents, appointments, campaignInvitations, version]
       properties:
         donorId:
           type: string
@@ -776,6 +841,11 @@ components:
           description: Appointments that are kept to send their reminder
           items:
             $ref: "#/components/schemas/ReminderAppointment"
+        campaignInvitations:
+          type: boolean
+          description: >-
+            false: the person asked for no more invitations of campaigns. It is turned on again here. True until they
+            turn it off
         version:
           type: integer
           format: int64
@@ -854,7 +924,9 @@ components:
         donorId:
           type: [string, "null"]
           format: uuid
-          description: Pseudonymous id of the donor; null after the account was deleted
+          description: >-
+            Pseudonymous id of the donor; null after the account was deleted, and always for an invitation of a
+            campaign
         kind:
           $ref: "#/components/schemas/NotificationKind"
         channel:

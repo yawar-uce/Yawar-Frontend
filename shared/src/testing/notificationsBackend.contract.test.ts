@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readContract } from './contractDocument';
 import { createNotificationsBackend, createNotificationsService, type NotificationCall, type NotificationData } from './notificationsBackend';
-import { asInSnapshot, DONOR_MESSAGES, HOSPITAL_MESSAGES, SETTINGS_EMAIL, SETTINGS_TELEGRAM, UNSUBSCRIBE_CODE } from './notificationsFixtures';
+import { DONOR_MESSAGES, HOSPITAL_MESSAGES, SETTINGS_EMAIL, SETTINGS_TELEGRAM, UNSUBSCRIBE_CODE } from './notificationsFixtures';
 import { validateAgainstSchema } from './openapiSchema';
 import { problemTextErrors } from './problemTexts';
 import { DONOR_ID, TRACE_REQUEST_ID } from './traceabilityFixtures';
@@ -17,7 +17,7 @@ function open(role: string, data?: NotificationData) {
     const answer = service.handle({ method, path: url.pathname, query: url.searchParams, ...more }, [as]);
     if (answer.body !== undefined) {
       expect(answer.schema, `${method} ${path}`).toBeDefined();
-      expect(validateAgainstSchema(spec, answer.schema!, asInSnapshot(answer.schema!, answer.body)), `${method} ${path}`).toEqual([]);
+      expect(validateAgainstSchema(spec, answer.schema!, answer.body), `${method} ${path}`).toEqual([]);
       if (answer.schema === 'Problem') expect(problemTextErrors('ms-notifications', answer.body)).toEqual([]);
     }
     return answer;
@@ -122,8 +122,6 @@ describe('the simulated ms-notifications', () => {
   });
 });
 
-// Agreed for YAW-410 of the backend and not in the snapshot yet (notifications.contract.test.ts): the bodies below are still
-// checked against the snapshot, which allows a member it does not name.
 describe('the simulated ms-notifications: the campaign invitations', () => {
   const fieldsOf = ({ body }: { body?: unknown }) => (body as { fields?: string[] }).fields;
 

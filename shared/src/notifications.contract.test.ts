@@ -2,12 +2,12 @@ import { describe, expect, it } from 'vitest';
 import {
   CHANNELS, CONTACT_STATUSES, DELIVERY_CHANNELS, DELIVERY_STATUSES, NOTIFICATION_KINDS, NOTIFICATION_PAGE_MAX, NOTIFICATION_PAGE_SIZE, NOTIFICATION_PAGE_SIZE_MAX, REACHABILITIES,
   type ContactRequest, type ContactRequestPage, type Delivery, type Notification, type NotificationConsents, type NotificationSettings, type ReminderAppointment, type TelegramLink,
-  type TelegramSettings, type UnreadCount,
+  type TelegramSettings, type UnreadCount, UNSUBSCRIBE_CODE_MAX,
 } from './notifications';
 import { canAskForContact, DELIVERY_ROLES } from './notificationsAccess';
 import { ROLES } from './roles';
 import { readContract } from './testing/contractDocument';
-import { AGREED_NOT_IN_SNAPSHOT, asInSnapshot, CONTACT_REQUEST, DELIVERIES, DONOR_MESSAGES, HOSPITAL_MESSAGES, NOTIFICATION_PROBLEMS, SETTINGS_EMAIL, SETTINGS_TELEGRAM, STAFF_MESSAGES, TELEGRAM_LINK } from './testing/notificationsFixtures';
+import { CONTACT_REQUEST, DELIVERIES, DONOR_MESSAGES, HOSPITAL_MESSAGES, NOTIFICATION_PROBLEMS, SETTINGS_EMAIL, SETTINGS_TELEGRAM, STAFF_MESSAGES, TELEGRAM_LINK, UNSUBSCRIBE_CODE } from './testing/notificationsFixtures';
 import { assertSupportedDocument, validateAgainstSchema, type OpenApiParameter } from './testing/openapiSchema';
 import { problemTextErrors } from './testing/problemTexts';
 import { tracePageOf } from './testing/traceabilityFixtures';
@@ -47,7 +47,7 @@ describe('the ms-notifications snapshot', () => {
     expect(operations.map(({ call }) => call).sort()).toEqual(
       [
         'get ', 'get /unread-count', 'post /{id}/read', 'post /read-all', 'get /settings', 'put /settings', 'post /telegram-links', 'delete /telegram-link', 'get /deliveries',
-        'post /contact-requests', 'get /contact-requests',
+        'post /contact-requests', 'get /contact-requests', 'post /campaigns/unsubscribe',
       ].sort(),
     );
   });
@@ -58,7 +58,7 @@ describe('the ms-notifications snapshot', () => {
     expect(parametersOf('listContactRequests')).toEqual(['donorId', 'page', 'size']);
     expect(parametersOf('updateSettings')).toEqual(['If-Match']);
     expect(parametersOf('createContactRequest')).toEqual(['Idempotency-Key']);
-    expect(Object.keys(schemas.UpdateSettings.properties!)).toEqual(['channel']);
+    expect(Object.keys(schemas.UpdateSettings.properties!)).toEqual(['channel', 'campaignInvitations']);
     // No reason and no free text can travel to a donor.
     expect(Object.keys(schemas.CreateContactRequest.properties!)).toEqual(['donorId']);
   });
@@ -72,7 +72,7 @@ describe('the ms-notifications snapshot', () => {
     expect(statuses).toEqual({
       listNotifications: '200,400,401,403', countUnread: '200,401,403', markRead: '204,400,401,403,404', markAllRead: '204,401,403', getSettings: '200,401,403,409',
       updateSettings: '200,400,401,403,409,412,428', createTelegramLink: '201,401,403,409,429', deleteTelegramLink: '204,401,403,409', listDeliveries: '200,400,401,403',
-      createContactRequest: '201,400,401,403,404,409,422', listContactRequests: '200,400,401,403',
+      createContactRequest: '201,400,401,403,404,409,422', listContactRequests: '200,400,401,403', unsubscribeFromCampaigns: '204,400,429',
     });
   });
 
@@ -82,19 +82,28 @@ describe('the ms-notifications snapshot', () => {
     expect(row('/settings')).toBe('donor');
     expect(row('/deliveries')).toBe([...DELIVERY_ROLES].join(', '));
     expect(row('/contact-requests')).toBe(ROLES.filter((role) => canAskForContact([role])).join(', '));
+    expect(row('/campaigns/unsubscribe')).toBe('none: public, limited by address');
   });
 
-  it('declares exactly the members the client models, plus the ones agreed that its file does not bring yet', () => {
+  it('declares exactly the members the client models', () => {
     for (const [name, members] of Object.entries(MODELED)) {
-      expect([...Object.keys(schemas[name].properties!), ...(AGREED_NOT_IN_SNAPSHOT[name] ?? [])].sort(), name).toEqual(Object.keys(members).sort());
+      expect(Object.keys(schemas[name].properties!).sort(), name).toEqual(Object.keys(members).sort());
     }
   });
 
-  // When the backend publishes YAW-410 and the snapshot is updated, this fails on purpose: empty the list and model the path.
-  it('does not bring yet what was agreed for the campaign invitations', () => {
-    for (const [name, members] of Object.entries(AGREED_NOT_IN_SNAPSHOT)) for (const member of members) expect(Object.keys(schemas[name].properties!), `${name}.${member}`).not.toContain(member);
-    expect(Object.keys(schemas.UpdateSettings.properties!)).not.toContain('campaignInvitations');
-    expect(Object.keys(spec.paths!)).not.toContain(`${BASE}/campaigns/unsubscribe`);
+  it('brings the campaign invitations as they were agreed: always in the settings, optional in their change, and a public unsubscribe', () => {
+    expect(schemas.Settings.required).toContain('campaignInvitations');
+    expect(schemas.UpdateSettings.required).toEqual(['channel']);
+    for (const body of [{ channel: 'EMAIL' }, { channel: 'EMAIL', campaignInvitations: false }]) expect(validateAgainstSchema(spec, 'UpdateSettings', body)).toEqual([]);
+
+    expect(named('unsubscribeFromCampaigns')).toMatchObject({ security: [] });
+    expect(schemas.Unsubscribe).toMatchObject({ required: ['code'], properties: { code: { minLength: 1, maxLength: UNSUBSCRIBE_CODE_MAX } } });
+    expect(validateAgainstSchema(spec, 'Unsubscribe', { code: UNSUBSCRIBE_CODE })).toEqual([]);
+  });
+
+  it('has the words of the limit of the unsubscribe among the ones the services answer', () => {
+    const { responses } = named('unsubscribeFromCampaigns') as unknown as { responses: Record<string, { content: Record<string, { example: unknown }> }> };
+    expect(problemTextErrors('ms-notifications', responses['429'].content['application/problem+json'].example)).toEqual([]);
   });
 
   it('lists the values the client exports', () => {
@@ -113,7 +122,7 @@ describe('the fixtures', () => {
   it('are bodies of the contract', () => {
     const errors = [
       ...[DONOR_MESSAGES, HOSPITAL_MESSAGES, STAFF_MESSAGES].flatMap((items) => validateAgainstSchema(spec, 'NotificationPage', tracePageOf(items))),
-      ...[SETTINGS_EMAIL, SETTINGS_TELEGRAM].flatMap((settings) => validateAgainstSchema(spec, 'Settings', asInSnapshot('Settings', settings))),
+      ...[SETTINGS_EMAIL, SETTINGS_TELEGRAM].flatMap((settings) => validateAgainstSchema(spec, 'Settings', settings)),
       ...validateAgainstSchema(spec, 'TelegramLink', TELEGRAM_LINK),
       ...validateAgainstSchema(spec, 'DeliveryPage', tracePageOf(DELIVERIES)),
       ...validateAgainstSchema(spec, 'ContactRequest', CONTACT_REQUEST),
