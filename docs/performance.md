@@ -87,6 +87,13 @@ downloads. The words of analytics are split by screen (`analyticsView`, `analyti
 each route carries its own: the dashboard is at 19.8 kB and the forecast at 19.9 kB of the 20 kB of a route. Neither has
 room left: what either gains next goes in a chunk of its own.
 
+The reports (YAW-427) bring the total from 185.4 kB in 106 chunks to **188.6 kB in 111 chunks**, under the same limit of
+190 kB; nothing else moved (initial load 121.0 kB). The route is 9.4 kB of 20 kB: the form (`StaffReports`, 1.5 kB) and the
+saving of a file that the ledger export already used (`saveFile`). To leave the two older routes room, the table of the units
+at risk (`ExpiryRisk`, 0.8 kB) and the list of the versions of the model (`ModelVersions`, 0.8 kB) are chunks of their own, and
+the two calls of the training live in `shared/src/analyticsTraining.ts`, which only `TrainPanel` (1.4 kB) imports: the
+dashboard is at 19.6 kB and the forecast at 19.5 kB.
+
 The inventory (ms-inventory, YAW-275) adds five routes that share one chunk (`InventoryFrame`, 6.7 kB: the frame, the hooks, the
 texts and the failure handling), so each route stays under 19 kB of the 20 kB limit. The dialogs of the unit writes and the form
 of the thresholds are chunks of their own that only logistics staff or an administrator download, when they start a write.
