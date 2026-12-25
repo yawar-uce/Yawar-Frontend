@@ -152,6 +152,7 @@
     "telegram-link-limit": [{"status": 429, "title": "Demasiados enlaces", "detail": "Pediste demasiados enlaces en la última hora. Espera un momento e inténtalo de nuevo."}],
     "telegram-not-available": [{"status": 409, "title": "Telegram no disponible", "detail": "Por ahora solo podemos escribirte por correo."}],
     "telegram-not-linked": [{"status": 409, "title": "Telegram sin vincular", "detail": "Vincula primero tu cuenta de Telegram."}],
+    "unsubscribe-limit": [{"status": 429, "title": "Demasiados intentos", "detail": "Hubo demasiados intentos seguidos. Espera un momento e inténtalo de nuevo."}],
     "unsupported-media-type": [{"status": 415, "title": "Formato no admitido", "detail": "Envía el cuerpo de la solicitud como application/json."}]
   },
   "ms-traceability": {

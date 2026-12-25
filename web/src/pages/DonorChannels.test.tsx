@@ -329,7 +329,7 @@ describe('Qr', () => {
   });
 });
 
-// Agreed for YAW-410 of the backend: `campaignInvitations` in the settings, apart from the consents and from the channel.
+// `campaignInvitations` in the settings, apart from the consents and from the channel.
 describe('the campaign invitations of the donor', () => {
   const invitations = () => screen.findByRole<HTMLInputElement>('switch', { name: 'Recibir invitaciones a donar' });
   const puts = (calls: ReadonlyArray<{ method: string }>) => calls.filter(({ method }) => method === 'PUT');
@@ -411,7 +411,7 @@ describe('the campaign invitations of the donor', () => {
     expect(within(screen.getByRole('region', { name: 'Por dónde te escribimos' })).queryByRole('alert')).toBeNull();
   });
 
-  it('shows no switch when the service does not send the value (a service older than the agreement)', async () => {
+  it('shows no switch when the service does not send the value (a service deployed before the invitations)', async () => {
     open({ settings: settings({ campaignInvitations: undefined }) });
     await ready();
 

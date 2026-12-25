@@ -8,7 +8,7 @@ import type { Page } from './traceability';
  * both equal). Import it from `@yawar/shared/notifications`, never from the barrel: the first load does not need it.
  */
 export const NOTIFICATION_KINDS = [
-  'APPOINTMENT_BOOKED', 'APPOINTMENT_RESCHEDULED', 'APPOINTMENT_REMINDER', 'APPOINTMENT_CANCELLED', 'DONATION_THANKS', 'CAN_DONATE_AGAIN', 'CONTACT_BLOOD_BANK',
+  'APPOINTMENT_BOOKED', 'APPOINTMENT_RESCHEDULED', 'APPOINTMENT_REMINDER', 'APPOINTMENT_CANCELLED', 'DONATION_THANKS', 'CAN_DONATE_AGAIN', 'CONTACT_BLOOD_BANK', 'CAMPAIGN_INVITATION',
   'STOCK_CRITICAL', 'REQUEST_RESERVED', 'REQUEST_DISPATCHED', 'REQUEST_DELIVERED', 'REQUEST_REJECTED', 'REQUEST_CANCELLED', 'REQUEST_FAILED',
 ] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
@@ -78,8 +78,8 @@ export interface NotificationSettings {
   consents: NotificationConsents;
   eligible?: boolean | null;
   /**
-   * False: the person asked not to receive campaign invitations. Agreed for YAW-410 of the backend and not in its contract file yet
-   * (notifications.contract.test.ts keeps the list): a service older than that does not send it.
+   * False: the person asked not to receive campaign invitations. The contract always sends it; it is optional here because a service
+   * deployed before the invitations (YAW-410 of the backend) does not, and then the screen offers no switch.
    */
   campaignInvitations?: boolean;
   appointments: ReminderAppointment[];

@@ -65,21 +65,6 @@ export const SETTINGS_TELEGRAM: NotificationSettings = {
   telegram: { available: true, linked: true, chatId: '123456789', linkedAt: '2026-12-23T15:04:00Z' },
   version: 5,
 };
-/**
- * Agreed with the backend for its YAW-410 and not in docs/openapi/ms-notifications.yaml yet (that file is compared with what the
- * service serves, so it changes together with the implementation): `Settings.campaignInvitations` (boolean, always present, true
- * by default), `UpdateSettings.campaignInvitations` (optional: absent, no change) and the public
- * `POST /notifications/campaigns/unsubscribe` with `{ code }` (1 to 200 characters): 204 always, 400 `invalid-request`, 429.
- * notifications.contract.test.ts fails on purpose the day the snapshot brings them: then this list is emptied.
- */
-export const AGREED_NOT_IN_SNAPSHOT: Readonly<Record<string, readonly string[]>> = { Settings: ['campaignInvitations'] };
-
-/** A body as the snapshot knows it, without the members agreed after it: only to validate it against the snapshot. */
-export function asInSnapshot(schema: string, body: unknown): unknown {
-  const agreed = AGREED_NOT_IN_SNAPSHOT[schema];
-  if (!agreed || typeof body !== 'object' || body === null) return body;
-  return Object.fromEntries(Object.entries(body).filter(([name]) => !agreed.includes(name)));
-}
 
 /** The code of the unsubscribe link the donor of the settings received; any other code belongs to nobody. */
 export const UNSUBSCRIBE_CODE = 'b3B0LW91dC1kZS1wcnVlYmEtMDAx';
@@ -140,4 +125,5 @@ export const NOTIFICATION_PROBLEMS = {
   keyReused: problem(422, 'idempotency-key-reused', 'Clave de idempotencia ya usada', 'Esa clave ya se usó para una solicitud con otros datos.', '/contact-requests'),
   ifMatch: problem(428, 'if-match-required', 'Falta If-Match', 'Envía en If-Match la versión que estás editando.', '/settings'),
   linkLimit: problem(429, 'telegram-link-limit', 'Demasiados enlaces', 'Pediste demasiados enlaces en la última hora. Espera un momento e inténtalo de nuevo.', '/telegram-links'),
+  unsubscribeLimit: problem(429, 'unsubscribe-limit', 'Demasiados intentos', 'Hubo demasiados intentos seguidos. Espera un momento e inténtalo de nuevo.', '/campaigns/unsubscribe'),
 } as const;
