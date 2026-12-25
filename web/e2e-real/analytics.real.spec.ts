@@ -1,11 +1,13 @@
 import { expect, test } from '@playwright/test';
-import { h1, shot, signIn, staff, todayInEcuador } from './support';
+import { h1, shot, signIn, staff } from './support';
 
 // The indicators (ms-analytics) against the real local stack. Read only: a run leaves nothing behind.
 // NOT RUN YET: ms-analytics was not in the local stack when this was written (December 2026). Run it with the first build of
 // the service and adjust what the real answers show.
 
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
+/** The local date of Ecuador (UTC-5, no summer time) that many days ago, as a date field takes it; a negative number is ahead. */
+const daysAgo = (days: number) => new Date(Date.now() - 5 * 3_600_000 - days * 86_400_000).toISOString().slice(0, 10);
 
 test('logistics reads the dashboard: every figure is a number or «Sin datos», and no answer carries a person', async ({ page }) => {
   const bodies: string[] = [];
@@ -35,7 +37,7 @@ test('recruitment reads the dashboard of one week, and the units at risk are nev
   await signIn(page, staff('yw.recruit01'), '/staff/analytics');
   await expect(h1(page, 'Tablero de indicadores')).toBeVisible();
 
-  const today = todayInEcuador();
+  const today = daysAgo(0);
   await page.getByLabel('Desde').fill(today);
   await page.getByLabel('Hasta').fill(today);
   await page.getByRole('button', { name: 'Aplicar' }).click();
@@ -80,4 +82,28 @@ test('the administrator trains the fictitious data and reads how the run ended',
 
   await expect(page.getByText(/reemplazó a la anterior\.$|no reemplazó a la vigente\.$|^No se creó ninguna versión\.$|^El entrenamiento falló\.$/)).toBeVisible({ timeout: 90_000 });
   await shot(page, 'analytics-training');
+});
+
+test('the auditor downloads the report of a week as CSV and as PDF', async ({ page }) => {
+  await signIn(page, staff('yw.auditor01'), '/staff/analytics/reports');
+  await expect(h1(page, 'Reportes de indicadores')).toBeVisible();
+  await page.getByLabel('Desde').fill(daysAgo(7));
+  await page.getByLabel('Hasta').fill(daysAgo(1));
+
+  for (const [format, name] of [['csv', 'CSV (hoja de cálculo)'], ['pdf', 'PDF (para imprimir)']] as const) {
+    await page.getByRole('radio', { name }).click();
+    const downloading = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Descargar el reporte' }).click();
+    expect((await downloading).suggestedFilename()).toMatch(new RegExp(`\\.${format}$`));
+    await expect(page.getByText(/^Reporte descargado: /)).toBeVisible();
+  }
+  await shot(page, 'analytics-reports');
+});
+
+test('a period of the future is refused on the screen, before the service is asked', async ({ page }) => {
+  await signIn(page, staff('yw.recruit01'), '/staff/analytics/reports');
+  await page.getByLabel('Hasta').fill(daysAgo(-3));
+  await page.getByRole('button', { name: 'Descargar el reporte' }).click();
+
+  await expect(page.getByText('El período no puede incluir días que todavía no llegan.')).toBeVisible();
 });
