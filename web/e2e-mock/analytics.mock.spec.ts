@@ -197,3 +197,147 @@ for (const role of ['donor', 'hospital']) {
     expect(api.calls).toEqual([]);
   });
 }
+
+// --- The forecast of the demand (YAW-426).
+
+const VERSION = (version: number) => new RegExp(`^Versión vigente: ${version}, entrenada el \\d`);
+const NOTICE = 'Estas cifras son de demostración: no describen la red real.';
+
+test('logistics: goes from the dashboard to the forecast and reads a series: history, forecast, interval and errors', async ({ page }) => {
+  const api = await setup(page, ['logistics']);
+  await page.goto('/staff/analytics');
+  await page.getByRole('link', { name: 'Ver el pronóstico de demanda' }).click();
+
+  await expect(h1(page, 'Pronóstico de demanda')).toBeFocused();
+  await expect(page.getByRole('status').getByText(VERSION(2))).toBeVisible();
+  await expect(page.getByRole('radio', { name: 'Datos reales' })).toBeChecked();
+  await expect(page.getByText(NOTICE)).toHaveCount(0);
+
+  await page.getByLabel('Tipo y componente').selectOption({ label: 'O+ · Glóbulos rojos' });
+  await expect(page).toHaveURL(/\?serie=O_POS\.RBC$/);
+  const figure = page.getByRole('figure', { name: 'Demanda semanal de O+ · Glóbulos rojos' });
+  await expect(figure.getByText(/^Historia de 6 semanas y pronóstico de 4\. La próxima, la del 18 de enero de 2027: 9,5 unidades, entre 5 y 14\.$/)).toBeVisible();
+  // The forecast is told apart by its stroke, and the key names each one.
+  await expect(figure.locator('.chart__line--forecast')).toHaveCount(1);
+  expect(await figure.locator('.chart__line--forecast').evaluate((path) => getComputedStyle(path).strokeDasharray)).not.toBe('none');
+  await expect(figure.locator('.chart__interval')).toHaveCount(1);
+  await expect(figure.getByText('Línea de trazos: pronóstico')).toBeVisible();
+  await page.getByRole('group', { name: /^Demanda semanal de O\+ · Glóbulos rojos\./ }).focus();
+  await page.keyboard.press('End');
+  await expect(figure.getByText('Semana del 8 de febrero de 2027: pronóstico de 9,5 unidades, entre 4,4 y 14,6')).toBeVisible();
+
+  await expect(page.getByText('Poca historia: 6 semanas. Con menos de 12 solo se puede usar el promedio móvil.')).toBeVisible();
+  const errors = page.getByRole('table', { name: 'Error del pronóstico' });
+  await expect(errors.getByRole('row').nth(1)).toHaveText(/MAPE\s*21 %/);
+  await expect(page.getByText(/^MAPE: error porcentual medio\./)).toBeVisible();
+  await expect(page.getByText(/^WAPE: error ponderado\./)).toBeVisible();
+  await expect(page.getByRole('table', { name: 'Versiones del modelo' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Entrenar el modelo' })).toHaveCount(0);
+  await expectNoSeriousA11yViolations(page);
+
+  // A series without enough weeks explains itself: no empty chart.
+  await page.getByLabel('Tipo y componente').selectOption({ label: 'A+ · Plaquetas' });
+  await expect(page.getByText('Datos insuficientes: hay 2 semanas de historia y se necesitan al menos 4 para pronosticar.')).toBeVisible();
+  await expect(page.getByRole('figure')).toHaveCount(0);
+  await expectNoSeriousA11yViolations(page);
+  expect(api.writes()).toEqual([]);
+});
+
+for (const theme of ['Claro', 'Oscuro']) {
+  test(`recruitment (${theme}): the fictitious data are asked for, and their notice stays in view down the whole screen`, async ({ page }) => {
+    const api = await setup(page, ['recruitment']);
+    await page.goto('/staff/analytics/forecast');
+    await chooseTheme(page, theme);
+    await expect(page.getByRole('status').getByText(VERSION(2))).toBeVisible();
+
+    await page.getByRole('radio', { name: 'Datos ficticios' }).click();
+    await expect(page.getByRole('radio', { name: 'Datos ficticios' })).toBeChecked();
+    await expect(page).toHaveURL(/\?datos=ficticios$/);
+    await expect(page.getByRole('status').getByText(VERSION(3))).toBeVisible();
+    await expect(page.getByText(NOTICE)).toBeVisible();
+    const errors = page.getByRole('table', { name: 'Error del pronóstico' });
+    await expect(errors.getByRole('columnheader')).toHaveText(['Medida', 'Holt-Winters (nivel, tendencia y época del año)', 'Promedio móvil']);
+    await expect(errors.getByRole('row').nth(2)).toHaveText(/WAPE\s*13 %\s*21 %/);
+    await expect(page.getByRole('figure', { name: 'Demanda semanal de O+ · Glóbulos rojos' }).locator('.chart__line')).toHaveCount(2);
+    await expectNoSeriousA11yViolations(page);
+
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await expect(page.getByRole('table', { name: 'Versiones del modelo' })).toBeInViewport();
+    await expect(page.getByText(NOTICE)).toBeInViewport();
+    // Nothing covers it: the point in its middle is the notice itself.
+    expect(await page.locator('.an-demo').evaluate((notice) => {
+      const box = notice.getBoundingClientRect();
+      return notice.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2));
+    })).toBe(true);
+    expect(asked(api, '/forecasts')).toEqual(['GET /forecasts', 'GET /forecasts?dataset=DEMO']);
+
+    await page.getByRole('radio', { name: 'Datos reales' }).click();
+    await expect(page.getByRole('radio', { name: 'Datos reales' })).toBeChecked();
+    await expect(page.getByText(NOTICE)).toHaveCount(0);
+    await expect(page).toHaveURL(/\/staff\/analytics\/forecast$/);
+  });
+}
+
+test('administrator: trains after confirming, once, and sees that the new version replaced the one before', async ({ page }) => {
+  const api = await setup(page, ['administrator'], { runReads: 0 });
+  await page.goto('/staff/analytics/forecast?datos=ficticios');
+  await expect(page.getByRole('status').getByText(VERSION(3))).toBeVisible();
+
+  await page.getByRole('button', { name: 'Entrenar el modelo' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Entrenar el modelo' });
+  await expect(dialog).toContainText('Se entrenará una versión nueva con los datos ficticios.');
+  await expectNoSeriousA11yViolations(page);
+  expect(api.writes()).toHaveLength(0);
+  await dialog.getByRole('button', { name: 'Entrenar', exact: true }).dblclick();
+
+  await expect(page.getByText('La versión 5 reemplazó a la anterior.')).toBeVisible();
+  await expect(page.getByText('Su error (WAPE) fue menor sobre las mismas semanas.')).toBeVisible();
+  // The forecast and the versions were read again.
+  await expect(page.getByRole('status').getByText(VERSION(5))).toBeVisible();
+  await expect(page.getByRole('table', { name: 'Versiones del modelo' }).getByRole('row').nth(1)).toHaveText(/^5\s*Vigente/);
+  await expectNoSeriousA11yViolations(page);
+
+  const writes = api.writes();
+  expect(writes.map(({ method, path, body }) => `${method} ${path} ${JSON.stringify(body)}`)).toEqual(['POST /api/v1/analytics/models/train {"dataset":"DEMO"}']);
+  expect(writes[0].idempotencyKey).toMatch(/^[A-Za-z0-9._:-]{8,64}$/);
+  // It ended: the run is not read again.
+  const reads = asked(api, '/models/runs/').length;
+  await page.waitForTimeout(2500);
+  expect(asked(api, '/models/runs/')).toHaveLength(reads);
+});
+
+test('administrator: a training that is not promoted says why, and leaving the screen stops following a run', async ({ page }) => {
+  const api = await setup(page, ['administrator'], { outcome: 'KEPT_CURRENT' });
+  await page.goto('/staff/analytics/forecast');
+  await page.getByRole('button', { name: 'Entrenar el modelo' }).click();
+  await expect(page.getByRole('dialog')).toContainText('con los datos reales');
+  await page.getByRole('dialog').getByRole('button', { name: 'Entrenar', exact: true }).click();
+  await expect(page.getByText('En cola')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Entrenar el modelo' })).toBeDisabled();
+
+  // Away before the first read (1 s): nothing reads the run any more.
+  await page.getByRole('link', { name: 'Volver al tablero' }).click();
+  await expect(h1(page, 'Tablero de indicadores')).toBeVisible();
+  await page.waitForTimeout(2500);
+  expect(asked(api, '/models/runs/')).toEqual([]);
+});
+
+test('the forecast fits a 360 px screen with the fictitious data, and 503 draws nothing', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  const api = await setup(page, ['auditor']);
+  await page.goto('/staff/analytics/forecast?datos=ficticios&serie=A_POS.RBC');
+
+  await expect(page.getByRole('heading', { level: 2, name: 'A+ · Glóbulos rojos' })).toBeVisible();
+  await expect(page.getByRole('figure', { name: 'Demanda semanal de A+ · Glóbulos rojos' })).toBeVisible();
+  await expect(page.getByRole('table', { name: 'Versiones del modelo' })).toBeVisible();
+  expect(await noHorizontalScroll(page)).toBe(true);
+
+  api.down(1);
+  await page.getByRole('button', { name: 'Actualizar', exact: true }).click();
+  await page.reload();
+  await expect(page.getByText('El pronóstico no está disponible')).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole('figure')).toHaveCount(0);
+  // The notice of the fictitious data does not depend on the answer.
+  await expect(page.getByText(NOTICE)).toBeVisible();
+  expect(await noHorizontalScroll(page)).toBe(true);
+});
