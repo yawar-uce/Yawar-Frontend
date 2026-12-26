@@ -35,7 +35,8 @@ test('the auditor reads the deliveries, which never carry an address', async ({ 
   });
   await signIn(page, staff('yw.auditor01'), '/staff/notifications/deliveries');
   await expect(page.getByText(/^Mostrando|^No hay envíos$/).first()).toBeVisible();
-  expect(bodies.length).toBeGreaterThan(0);
+  // The body of an answer is read after the screen has drawn it: wait for it.
+  await expect.poll(() => bodies.length).toBeGreaterThan(0);
   expect(bodies.join()).not.toMatch(/@|chatId/);
   await shot(page, 'envios-auditoria');
   await signOut(page);

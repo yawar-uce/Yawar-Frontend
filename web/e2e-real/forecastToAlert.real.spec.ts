@@ -245,8 +245,9 @@ test('Forecast: from the data to the alert', async ({ browser }) => {
 
     const recruit = await as(browser, 'yw.recruit01', '/staff/campaigns');
     const { page, get } = recruit;
-    const all = async () => (await get<{ items: Campaign[] }>('/api/v1/campaigns?size=50')).items;
-    const open = async () => (await all()).filter((each) => each.demo && each.origin === 'SHORTAGE_FORECAST' && (each.status === 'DRAFT' || each.status === 'READY'));
+    // By status: the stack holds more campaigns than one page, and the drafts of the forecast are not the newest.
+    const withStatus = async (status: string) => (await get<{ items: Campaign[] }>(`/api/v1/campaigns?status=${status}&size=50`)).items;
+    const open = async () => [...(await withStatus('DRAFT')), ...(await withStatus('READY'))].filter((each) => each.demo && each.origin === 'SHORTAGE_FORECAST');
     await expect
       .poll(async () => (await open()).filter((each) => each.audience.status === 'COUNTED').length, {
         message: 'a counted draft born from a fictitious shortage',
@@ -272,7 +273,7 @@ test('Forecast: from the data to the alert', async ({ browser }) => {
     const later = await get<Campaign>(`/api/v1/campaigns/${draft.id}`);
     expect(['DRAFT', 'READY']).toContain(later.status);
     expect(later.launchedAt ?? null).toBeNull();
-    expect((await all()).filter((each) => each.demo && each.status === 'ACTIVE')).toEqual([]);
+    expect((await withStatus('ACTIVE')).filter((each) => each.demo)).toEqual([]);
     expect(invitationsOf(draft.id), 'no invitation exists for this campaign').toBe(0);
     const subjects = new Set((await get<{ items: Array<{ subject: string }> }>('/api/v1/campaigns/templates')).items.map((each) => each.subject));
     expect(subjects.size).toBeGreaterThan(0);
