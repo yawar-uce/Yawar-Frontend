@@ -62,6 +62,8 @@ export function runText({ status, outcome, modelVersion, errorCode }: TrainingRu
     case 'FAILED':
       return { tone: 'danger', title: 'El entrenamiento falló.', detail: `${lookup(RUN_ERROR_TEXT, errorCode ?? '') ?? ''}${UNCHANGED}` };
     case 'SUCCEEDED':
+      // The versions of a dataset count from 1, and the first one is promoted with nothing to compare it with.
+      if (outcome === 'PROMOTED' && modelVersion === 1) return { tone: 'success', title: 'La versión 1 quedó como la vigente.', detail: 'Es la primera de estos datos: no había otra con la que compararla.' };
       if (outcome === 'PROMOTED') return { tone: 'success', title: `La versión ${modelVersion} reemplazó a la anterior.`, detail: 'Su error (WAPE) fue menor sobre las mismas semanas.' };
       if (outcome === 'KEPT_CURRENT') {
         return { tone: 'warning', title: `La versión ${modelVersion} no reemplazó a la vigente.`, detail: 'Su error (WAPE) no fue menor sobre las mismas semanas. Quedó guardada como rechazada.' };
