@@ -130,7 +130,8 @@ export async function bookFirstSlot(page: Page, point: string): Promise<string> 
 /** Repeats a read until what another service has to tell arrives (the services talk by events and nothing serves /ws yet). */
 export async function refreshUntil(page: Page, check: () => Promise<void>) {
   await expect(async () => {
-    await page.getByRole('button', { name: 'Actualizar' }).click();
+    // By its whole name: a counted campaign also offers «Actualizar el conteo».
+    await page.getByRole('button', { name: 'Actualizar', exact: true }).click();
     await check();
   }).toPass({ timeout: 45_000, intervals: [1_000, 2_000, 3_000] });
 }
