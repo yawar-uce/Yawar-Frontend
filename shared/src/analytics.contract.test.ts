@@ -240,7 +240,9 @@ describe('the fixtures of analytics', () => {
       expect(weeks.length, bloodType).toBe(insufficient ? 0 : 4);
       expect(shortHistory, bloodType).toBe(weeksUsed < 12);
       if (shortHistory && !insufficient) expect(method, bloodType).toBe('MOVING_AVERAGE');
-      if (method === 'HOLT_WINTERS') expect(weeksUsed).toBeGreaterThanOrEqual(104);
+      // The history each method asks for: the method is chosen over 8 weeks and measured over the 8 after them.
+      if (method === 'HOLT') expect(weeksUsed, bloodType).toBeGreaterThanOrEqual(20);
+      if (method === 'HOLT_WINTERS') expect(weeksUsed, bloodType).toBeGreaterThanOrEqual(120);
       if (insufficient) expect([mape, wape], bloodType).toEqual([null, null]);
       expect(weeks.every(({ weekStart, demand, low, high }) => isMonday(weekStart) && low >= 0 && low <= demand && demand <= high), bloodType).toBe(true);
       if (weeks.length > 0) expect([weeks[0].weekStart, weeks.length * 7], bloodType).toEqual([period.from, periodDays(period.from, period.to)]);

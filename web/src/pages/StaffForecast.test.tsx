@@ -149,6 +149,22 @@ describe('StaffForecast', () => {
       expect(screen.getByText('Las dos columnas se midieron sobre las mismas semanas de prueba.')).toBeDefined();
     });
 
+    it('claims nothing for the method in force when the moving average did better over the test weeks', async () => {
+      // The method is chosen over the 8 weeks before the 8 that measure it, so it may lose to the moving average.
+      const worse = { mape: 0.47, wape: 0.25, baseline: { wape: 0.2, mape: 0.44, mapeSkippedWeeks: 0 } };
+      const items = FORECASTS_DEMO.items.map((item) => (item.method === 'HOLT' ? { ...item, ...worse } : item));
+      open('logistics', { intercept: ({ path }) => (path.endsWith('/forecasts') ? Response.json({ ...FORECASTS_DEMO, items }) : undefined) }, `${DEMO}&serie=A_POS.RBC`);
+      await ready(3);
+
+      expect(rowsOf('Error del pronóstico')).toEqual([
+        ['Medida', 'Holt (nivel y tendencia)', 'Promedio móvil'],
+        ['MAPE', '47 %', '44 %'],
+        ['WAPE', '25 %', '20 %'],
+      ]);
+      const card = screen.getByRole('heading', { level: 2, name: seriesName('A_POS', 'RBC') }).closest('section')!;
+      expect(card.textContent).not.toMatch(/mejor|menor|más precis|supera|gana|acierta más/i);
+    });
+
     it('has one column when the method in force is the moving average itself', async () => {
       open('logistics', {}, `${PATH}?serie=O_POS.RBC`);
       await ready();
