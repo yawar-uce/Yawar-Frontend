@@ -179,6 +179,13 @@ describe('a training in words', () => {
     expect(runText(RUNS.failed)).toEqual({ tone: 'danger', title: 'El entrenamiento falló.', detail: 'La base de datos analítica no respondió. El pronóstico vigente no cambió.' });
   });
 
+  it('does not say that the first version replaced another one, nor that its error was lower', () => {
+    // The first version of a dataset is promoted with nothing to compare it with.
+    expect(runText({ ...RUNS.promoted, modelVersion: 1 })).toEqual({
+      tone: 'success', title: 'La versión 1 quedó como la vigente.', detail: 'Es la primera de estos datos: no había otra con la que compararla.',
+    });
+  });
+
   it('does not guess about what it does not know', () => {
     expect(runText({ ...RUNS.failed, errorCode: 'OUT_OF_MEMORY' }).detail).toBe('El pronóstico vigente no cambió.');
     expect(runText({ ...RUNS.failed, errorCode: 'INTERNAL' }).detail).toBe('Ocurrió un error interno. El pronóstico vigente no cambió.');
