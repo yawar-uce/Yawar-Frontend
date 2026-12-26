@@ -47,6 +47,23 @@ test('the panel with an open excursion: cards on the phone, the unit with its ch
   expect(api.violations()).toEqual([]);
 });
 
+test('a tapped reading stays on the chart after the finger is lifted, and goes with a tap elsewhere', async ({ page }) => {
+  await openColdChain(page);
+  await page.getByRole('link', { name: 'Cadena de frío' }).tap();
+  await page.getByRole('region', { name: 'Excursiones abiertas' }).getByRole('link', { name: `Ver detalle de ${RED}` }).tap();
+
+  const figure = page.getByRole('figure', { name: `Temperatura de ${RED}, las últimas 6 horas` });
+  const tip = figure.locator('.chart__tip');
+  await figure.locator('.chart__hit').tap();
+  await expect(tip).toContainText(/\d,\d\u00a0°C/);
+  // The browser sends the leave right after the tap: the tooltip must still be there once the page has settled.
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+  await expect(tip).toBeVisible();
+
+  await page.getByRole('heading', { level: 1 }).tap();
+  await expect(tip).toHaveCount(0);
+});
+
 test('the donor cannot open the cold chain: after signing in, the not-authorised page, and no request is sent', async ({ page }) => {
   await page.clock.setFixedTime(COLD_NOW);
   await mockBackend(page, ['donor'], ORIGIN);
