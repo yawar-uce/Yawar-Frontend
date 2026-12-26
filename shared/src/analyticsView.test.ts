@@ -171,7 +171,7 @@ describe('a training in words', () => {
   it('says where a run is, and whether the new version replaced the one before and why', () => {
     expect(runText(RUNS.queued)).toEqual({ tone: 'info', title: 'En cola', detail: 'El entrenamiento espera su turno: solo corre uno a la vez.' });
     expect(runText(RUNS.running)).toEqual({ tone: 'info', title: 'Entrenando…', detail: 'Puede tardar unos segundos.' });
-    expect(runText(RUNS.promoted)).toEqual({ tone: 'success', title: 'La versión 4 reemplazó a la anterior.', detail: 'Su error (WAPE) fue menor sobre las mismas semanas.' });
+    expect(runText(RUNS.promoted)).toEqual({ tone: 'success', title: 'La versión 4 reemplazó a la anterior.', detail: 'Su error (WAPE) fue menor sobre las mismas semanas, o pronostica una serie que la anterior no podía.' });
     expect(runText(RUNS.kept)).toEqual({
       tone: 'warning', title: 'La versión 4 no reemplazó a la vigente.', detail: 'Su error (WAPE) no fue menor sobre las mismas semanas. Quedó guardada como rechazada.',
     });

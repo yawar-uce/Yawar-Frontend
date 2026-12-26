@@ -240,6 +240,7 @@ describe('StaffForecast', () => {
       await screen.findByRole('table', { name: 'Versiones del modelo' });
 
       const rows = rowsOf('Versiones del modelo');
+      expect(screen.getByText('Una versión nueva solo reemplaza a la vigente si su error (WAPE) es menor sobre las mismas semanas o si pronostica una serie que la vigente no puede.')).toBeDefined();
       expect(rows[0]).toEqual(['Versión', 'Estado', 'Entrenada', 'WAPE', 'MAPE']);
       expect(rows.slice(1).map(([version, status]) => `${version} ${status}`)).toEqual(MODELS_DEMO.items.map(({ version, status }) => `${version} ${{ CURRENT: 'Vigente', REPLACED: 'Reemplazada', REJECTED: 'Rechazada' }[status]}`));
     });
@@ -318,7 +319,7 @@ describe('StaffForecast', () => {
       const { writes } = await ask();
       const dialog = screen.getByRole('dialog', { name: 'Entrenar el modelo' });
 
-      expect(within(dialog).getByText('Se entrenará una versión nueva con los datos ficticios. Solo reemplazará a la vigente si su error es menor.')).toBeDefined();
+      expect(within(dialog).getByText('Se entrenará una versión nueva con los datos ficticios. Solo reemplazará a la vigente si su error es menor o si pronostica una serie que la vigente no puede.')).toBeDefined();
       expect(writes()).toEqual([]);
       fireEvent.click(within(dialog).getByRole('button', { name: 'Cancelar' }));
 
@@ -332,7 +333,7 @@ describe('StaffForecast', () => {
       await ready();
       fireEvent.click(await train());
 
-      expect(screen.getByText('Se entrenará una versión nueva con los datos reales. Solo reemplazará a la vigente si su error es menor.')).toBeDefined();
+      expect(screen.getByText('Se entrenará una versión nueva con los datos reales. Solo reemplazará a la vigente si su error es menor o si pronostica una serie que la vigente no puede.')).toBeDefined();
     });
 
     it('sends one training with its Idempotency-Key, however many times the button is pressed', async () => {
@@ -371,7 +372,7 @@ describe('StaffForecast', () => {
       expect(runReads(calls)).toBe(3);
 
       expect(await screen.findByText('La versión 5 reemplazó a la anterior.')).toBeDefined();
-      expect(screen.getByText('Su error (WAPE) fue menor sobre las mismas semanas.')).toBeDefined();
+      expect(screen.getByText('Su error (WAPE) fue menor sobre las mismas semanas, o pronostica una serie que la anterior no podía.')).toBeDefined();
       await ready(5);
       // It ended: nothing reads it again.
       await wait(60_000);
