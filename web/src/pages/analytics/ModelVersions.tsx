@@ -22,7 +22,7 @@ export function ModelVersions({ dataset, path }: { dataset: Dataset; path: strin
   const { data, failure, retry } = useRead(ANALYTICS_QUERY_KEY, ['models', dataset], (api, signal) => listModels(api, { dataset: dataset === 'DEMO' ? dataset : undefined }, signal), analyticsFailure);
   return (
     <Card as="section" heading={TITLE_VERSIONS} headingLevel={2}>
-      <p className="donor-note">Una versión nueva solo reemplaza a la vigente si su error (WAPE) es menor sobre las mismas semanas.</p>
+      <p className="donor-note">Una versión nueva solo reemplaza a la vigente si su error (WAPE) es menor sobre las mismas semanas o si pronostica una serie que la vigente no puede.</p>
       {failure && <ReadError failure={failure} title="No pudimos cargar las versiones" path={path} onRetry={retry} />}
       {data?.items.length === 0 && <p>Todavía no hay versiones.</p>}
       {data && data.items.length > 0 && <Table caption={TITLE_VERSIONS} captionHidden columns={VERSION_COLUMNS} rows={data.items} getRowKey={({ version }) => String(version)} rowHeaderKey="version" />}

@@ -34,6 +34,10 @@ export const seriesName = (bloodType: string, component: string): string => `${b
 /** Since when the service knows anything: before it there is nothing, which is not zero. */
 export const dataSinceText = (dataSince: string | null): string => (dataSince ? `Datos desde el ${formatLocalDate(ecuadorDayKey(dataSince))}` : 'Todavía no hay datos');
 export const updatedAtText = (updatedAt: string | null): string => (updatedAt ? `Actualizado el ${formatEcuadorDateTime(updatedAt)}` : 'Sin actualizaciones todavía');
+/** The stock is built from what was heard: a unit that has not moved since then is in no row, which is not the same as none. */
+export const stockSinceText = (dataSince: string): string =>
+  `Solo se cuentan las unidades con movimientos desde el ${formatLocalDate(ecuadorDayKey(dataSince))}. De las anteriores no hay datos, lo que no quiere decir que no existan.`;
+
 export const weekText = (weekStart: string): string => `Semana del ${formatLocalDate(weekStart)}`;
 /** «4 ene»: the label of a week under an axis. */
 export function weekShortText(weekStart: string): string {

@@ -108,7 +108,7 @@ export function TrainPanel({ dataset, path, onDone }: TrainPanelProps) {
             </>
           }
         >
-          <p>Se entrenará una versión nueva con los datos {dataset === 'DEMO' ? 'ficticios' : 'reales'}. Solo reemplazará a la vigente si su error es menor.</p>
+          <p>Se entrenará una versión nueva con los datos {dataset === 'DEMO' ? 'ficticios' : 'reales'}. Solo reemplazará a la vigente si su error es menor o si pronostica una serie que la vigente no puede.</p>
         </Modal>
       )}
       {no && refused && (
