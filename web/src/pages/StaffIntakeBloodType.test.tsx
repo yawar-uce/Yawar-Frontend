@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createApiClient, type Role } from '@yawar/shared';
 import { POINT_FIXED, POINTS_PAGE_ONLY } from '@yawar/shared/testing';
 import { INTAKE_NOW, INTAKE_PAGE_ONLY } from '@yawar/shared/testing/intake';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiContext } from '../api/context';
@@ -83,6 +83,9 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
+  vi.restoreAllMocks();
+  sessionStorage.clear();
+  localStorage.clear();
 });
 
 describe('StaffIntake: the action to confirm a blood type', () => {
@@ -184,5 +187,88 @@ describe('StaffIntake: the choice and the confirmation of a blood type', () => {
     const again = await openDialog();
     expect((within(again).getAllByRole('radio') as HTMLInputElement[]).some((radio) => radio.checked)).toBe(false);
     expect(puts()).toHaveLength(0);
+  });
+});
+
+const DONOR = 'd1000000-0000-4000-8000-000000000001';
+const DONE = 'Tipo de sangre confirmado. Desde ahora el donante no puede cambiarlo.';
+const CONSOLE = ['log', 'info', 'warn', 'error', 'debug', 'trace'] as const;
+
+/** Silences and records every console method, so a test can say nothing was written at all. */
+const watchConsole = () => CONSOLE.map((method) => vi.spyOn(console, method).mockImplementation(() => {}));
+
+/** The type and the donor id must be nowhere the browser keeps: the URL, the history entry, web storage or the query cache. */
+function expectNothingKept(page: ReturnType<typeof renderIntake>, type: string) {
+  expect(page.seen.href).toBe('/staff/intake');
+  expect(page.seen.state).toBeNull();
+  expect(window.location.href).not.toContain(encodeURIComponent(type));
+  expect(window.location.href).not.toContain(DONOR);
+  expect(window.history.state).toBeNull();
+  expect(localStorage).toHaveLength(0);
+  expect(sessionStorage).toHaveLength(0);
+  const cached = JSON.stringify([
+    page.client.getQueryCache().getAll().map((query) => [query.queryKey, query.state.data]),
+    page.client.getMutationCache().getAll().map((mutation) => mutation.state),
+  ]);
+  expect(cached).not.toContain(type);
+}
+
+const gets = (page: ReturnType<typeof renderIntake>) =>
+  page.fetchMock.mock.calls.filter(([input, init]) => (init?.method ?? 'GET') === 'GET' && String(input).includes('/api/v1/appointments?'));
+
+describe('StaffIntake: a confirmed blood type', () => {
+  it('sends the type once, says it was saved, moves the focus to the message and reads the list again', async () => {
+    const written = watchConsole();
+    const page = renderIntake();
+    const dialog = await openDialog();
+    review(dialog, 'B+');
+    const listReads = gets(page).length;
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Sí, confirmar B+' }));
+
+    const done = await within(dialog).findByText(DONE);
+    expect(page.puts()).toHaveLength(1);
+    expect(String(page.puts()[0]?.[0])).toBe(`http://gateway/api/v1/donors/${DONOR}/blood-type`);
+    expect(page.puts()[0]?.[1]?.body).toBe('{"bloodType":"B+"}');
+    expect(done.closest('[role="status"]')).toBe(document.activeElement);
+    await waitFor(() => expect(gets(page).length).toBeGreaterThan(listReads));
+    // The type is not kept once it is saved, not even on the dialog.
+    expect(dialog.textContent).not.toContain('B+');
+    expectNothingKept(page, 'B+');
+    for (const method of written) expect(method).not.toHaveBeenCalled();
+  });
+
+  it('cannot be sent twice nor closed while the request is out', async () => {
+    let answer = (_response: Response) => {};
+    const page = renderIntake({ confirm: () => new Promise<Response>((resolve) => (answer = resolve)) });
+    const dialog = await openDialog();
+    review(dialog, 'O-');
+
+    const send = within(dialog).getByRole('button', { name: 'Sí, confirmar O-' });
+    fireEvent.click(send);
+    fireEvent.click(send);
+
+    await waitFor(() => expect(dialog.textContent).toContain('Guardando…'));
+    expect(page.puts()).toHaveLength(1);
+    expect((within(dialog).getByRole('button', { name: 'Cancelar' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((within(dialog).getByRole('button', { name: 'Volver' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((within(dialog).getByRole('button', { name: 'Cerrar diálogo' }) as HTMLButtonElement).disabled).toBe(true);
+    answer(new Response(null, { status: 204 }));
+    expect(await within(dialog).findByText(DONE)).toBeDefined();
+  });
+
+  it('closes with «Cerrar» and the reception says the type was confirmed, without saying which', async () => {
+    renderIntake();
+    const dialog = await openDialog();
+    review(dialog, 'AB-');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Sí, confirmar AB-' }));
+    await within(dialog).findByText(DONE);
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cerrar' }));
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+    const status = document.querySelector('.intake__status');
+    expect(status?.textContent).toContain(DONE);
+    expect(document.body.textContent).not.toContain('AB-');
   });
 });
