@@ -130,7 +130,7 @@ afterEach(() => {
 
 /** Every button of a line or card but «Confirmar tipo de sangre» (YAW-431), which every line offers. */
 const besidesBloodType = (scope: ReturnType<typeof within>) =>
-  scope.queryAllByRole('button').filter((button) => !button.textContent?.startsWith('Confirmar tipo de sangre'));
+  scope.queryAllByRole('button').filter((button: HTMLElement) => !button.textContent?.startsWith('Confirmar tipo de sangre'));
 
 describe('the action of each line', () => {
   it('offers «Registrar donación» only on the booked line of today that the service does not flag', async () => {

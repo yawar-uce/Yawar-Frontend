@@ -240,7 +240,7 @@ describe('StaffIntake: a confirmed blood type', () => {
   });
 
   it('cannot be sent twice nor closed while the request is out', async () => {
-    let answer = (_response: Response) => {};
+    let answer: (response: Response) => void = () => {};
     const page = renderIntake({ confirm: () => new Promise<Response>((resolve) => (answer = resolve)) });
     const dialog = await openDialog();
     review(dialog, 'O-');
