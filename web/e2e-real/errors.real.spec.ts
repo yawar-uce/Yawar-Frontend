@@ -72,7 +72,9 @@ test('412 of a donation point edited in two tabs, and 409 of a donor who already
     await signUpDonor(visitor, run);
     await bookFirstSlot(visitor, point);
     await visitor.goto('/donor/points');
-    await visitor.getByRole('article', { name: point }).getByRole('button', { name: /^Reservar el/ }).last().click();
+    const again = visitor.getByRole('article', { name: point });
+    await loadMoreUntil(visitor, again);
+    await again.getByRole('button', { name: /^Reservar el/ }).last().click();
     const answer = visitor.waitForResponse((response) => response.request().method() === 'POST' && response.url().endsWith('/appointments'));
     await dialog(visitor, 'Confirma tu reserva').getByRole('button', { name: 'Confirmar reserva' }).click();
     expect((await answer).status()).toBe(409);
