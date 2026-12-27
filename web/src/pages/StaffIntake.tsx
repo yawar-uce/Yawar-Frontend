@@ -565,6 +565,7 @@ export function StaffIntake() {
         <Suspense fallback={null}>
           <ConfirmBloodTypeDialog
             donorId={typing.donorId}
+            returnTo={STAFF_INTAKE_PATH}
             subject={
               <>
                 Cita de las {hourLabel(typing)} · <CodeValue code={codeOf(typing, codes)} />
