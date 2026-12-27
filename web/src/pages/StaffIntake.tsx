@@ -40,6 +40,7 @@ import {
   type IntakeFlag,
 } from './intakeView';
 import { CodeValue } from './appointments/AppointmentCode';
+import { CONFIRMED_TEXT } from './bloodType/bloodTypeText';
 import { codeName, COLLISION_NOTE, isExtended } from './appointments/codeDisplay';
 import { createRecordIntents } from './intake/recordFlow';
 import type { RecordOutcome } from './intake/RecordDonationDialog';
@@ -569,7 +570,10 @@ export function StaffIntake() {
                 Cita de las {hourLabel(typing)} · <CodeValue code={codeOf(typing, codes)} />
               </>
             }
-            onClose={() => setTyping(null)}
+            onClose={(confirmed) => {
+              setTyping(null);
+              if (confirmed) setNotice({ tone: 'success', text: CONFIRMED_TEXT });
+            }}
           />
         </Suspense>
       )}

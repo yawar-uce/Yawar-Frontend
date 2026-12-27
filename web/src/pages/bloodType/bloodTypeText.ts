@@ -6,4 +6,11 @@ export const signText = (type: BloodType) => (type.endsWith('+') ? 'positivo' : 
 /** «B positivo», what a screen reader says without swallowing the sign. */
 export const spokenType = (type: BloodType) => `${type.slice(0, -1)} ${signText(type)}`;
 
+/** Prefix of the query of the correction requests: a confirmation closes the donor's one. */
+export const CORRECTIONS_QUERY_KEY = ['blood-type-corrections'] as const;
+
+export const SENDING_TEXT = 'Guardando…';
+/** Says nothing about the type: once saved, the screen keeps it nowhere. */
+export const CONFIRMED_TEXT = 'Tipo de sangre confirmado. Desde ahora el donante no puede cambiarlo.';
+
 export const questionText = (type: BloodType) => `Vas a confirmar ${type}. Después el donante no podrá cambiarlo.`;
