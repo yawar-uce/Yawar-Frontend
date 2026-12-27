@@ -43,6 +43,17 @@ async function as(browser: Browser, username: string, path: string) {
   return { page, get };
 }
 
+/** Every item of a paged list: a stack that has run for long holds more than one page of anything. */
+async function everyPage<Item>(get: <Body>(url: string) => Promise<Body>, path: string): Promise<Item[]> {
+  const items: Item[] = [];
+  for (let index = 0, pages = 1; index < pages; index += 1) {
+    const answer = await get<{ items: Item[]; totalPages: number }>(`${path}&size=50&page=${index}`);
+    pages = answer.totalPages;
+    items.push(...answer.items);
+  }
+  return items;
+}
+
 /** A number as the screens write it (es-EC, one decimal at most), formatted by the same browser. */
 const written = (page: Page, numbers: number[]) =>
   page.evaluate((values) => {
@@ -109,7 +120,7 @@ test('Forecast: from the data to the alert', async ({ browser }) => {
 
   await test.step('1) the administrator trains the fictitious data from the screen, which follows the run to its end', async () => {
     const { page, get } = admin;
-    const versions = async () => (await get<{ items: Version[] }>('/api/v1/analytics/models?dataset=DEMO&size=50')).items;
+    const versions = () => everyPage<Version>(get, '/api/v1/analytics/models?dataset=DEMO');
     await expect(h1(page, 'Pronóstico de demanda')).toBeVisible();
     await expect(page.getByRole('radio', { name: 'Datos ficticios' })).toBeChecked();
     const panel = page.getByRole('region', { name: 'Entrenamiento' });
@@ -246,7 +257,7 @@ test('Forecast: from the data to the alert', async ({ browser }) => {
     const recruit = await as(browser, 'yw.recruit01', '/staff/campaigns');
     const { page, get } = recruit;
     // By status: the stack holds more campaigns than one page, and the drafts of the forecast are not the newest.
-    const withStatus = async (status: string) => (await get<{ items: Campaign[] }>(`/api/v1/campaigns?status=${status}&size=50`)).items;
+    const withStatus = (status: string) => everyPage<Campaign>(get, `/api/v1/campaigns?status=${status}`);
     const open = async () => [...(await withStatus('DRAFT')), ...(await withStatus('READY'))].filter((each) => each.demo && each.origin === 'SHORTAGE_FORECAST');
     await expect
       .poll(async () => (await open()).filter((each) => each.audience.status === 'COUNTED').length, {
