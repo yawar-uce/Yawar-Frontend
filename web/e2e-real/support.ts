@@ -28,7 +28,6 @@ export const staff = (username: string): Account => ({ username, password: passw
 
 export const h1 = (page: Page, name: string) => page.getByRole('heading', { level: 1, name });
 export const dialog = (page: Page, name?: string | RegExp) => page.getByRole('dialog', name === undefined ? {} : { name });
-/** The value next to a label of the data list of a detail. */
 /** The value of a row of a detail: its first `dd`. A second one, when there is one, is a note about the value. */
 export const value = (page: Page, label: string) =>
   page.locator('dl > div').filter({ has: page.locator('dt', { hasText: new RegExp(`^${label}$`) }) }).locator('dd').first();

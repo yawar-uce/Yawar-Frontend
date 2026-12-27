@@ -79,7 +79,10 @@ export async function prepareDonor(browser: Browser, run: string, point: string,
   return { donor: { ...account, page, ...known, id: ((await me.json()) as { id: string }).id }, pointId };
 }
 
-/** Staff confirm the blood type of a donor (PUT /donors/{id}/blood-type): no screen does it. */
+/**
+ * Staff confirm the blood type of a donor with PUT /donors/{id}/blood-type. The screen that does it (YAW-431) is used in
+ * shortageToDonation.real.spec.ts; here the request keeps the preparation of the run short.
+ */
 export async function confirmBloodType(recruiter: Page, donor: Donor, bloodType: string) {
   const authorization = await tokenOf(recruiter, () => recruiter.goto('/staff/campaigns'));
   const answer = await recruiter.request.put(`${API}/api/v1/donors/${donor.id}/blood-type`, { headers: { authorization }, data: { bloodType } });
