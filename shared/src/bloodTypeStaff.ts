@@ -1,4 +1,4 @@
-import type { ApiClient } from './api';
+import { ApiError, type ApiClient } from './api';
 import type { BloodType } from './donors';
 
 /**
@@ -49,8 +49,23 @@ export type BloodTypeFailureKind =
   | 'unanswered'
   | 'unknown';
 
+const lookup: Readonly<Record<number, BloodTypeFailureKind>> = {
+  400: 'invalid-request',
+  401: 'session-expired',
+  403: 'forbidden',
+  404: 'donor-not-found',
+  409: 'changed-meanwhile',
+  429: 'too-many-requests',
+};
+
 export function bloodTypeFailure(error: unknown): BloodTypeFailureKind {
-  return error === null ? 'unknown' : 'unknown';
+  // The API client turns every failure of the exchange into an ApiError: anything else is a programming error.
+  if (!(error instanceof ApiError)) return 'unknown';
+  const { status } = error;
+  if (status === 0 || status >= 500) return 'unanswered';
+  return lookup[status] ?? 'unknown';
 }
 
-export const isBloodTypeRetryable = (kind: BloodTypeFailureKind): boolean => kind === 'unknown';
+/** True when sending the SAME confirmation again is the right answer: nothing was saved, or repeating it changes nothing. */
+export const isBloodTypeRetryable = (kind: BloodTypeFailureKind): boolean =>
+  kind === 'changed-meanwhile' || kind === 'too-many-requests' || kind === 'unanswered';
