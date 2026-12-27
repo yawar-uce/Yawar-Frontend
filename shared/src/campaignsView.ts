@@ -47,6 +47,11 @@ export function originText({ origin, pointId, forecastWeek }: Pick<Campaign, 'or
 export const campaignPointText = (pointId: string | null | undefined, nameOf: (id: string) => string | undefined): string =>
   pointId ? (nameOf(pointId) ?? 'Punto no disponible') : 'Todos los puntos';
 
+/** What «Hasta N personas» leaves out; null when no number is shown. */
+export function audienceNote(_audience: Audience): string | null {
+  return null;
+}
+
 /** Why a campaign is CLOSED, with a line that explains it. */
 export const closeReasonText = (reason: string): { title: string; detail: string } => lookup(CLOSE_TEXT, reason) ?? { title: reason, detail: '' };
 

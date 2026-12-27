@@ -52,6 +52,11 @@ describe('StaffCampaignDetail: what a campaign is', () => {
     expect(term('Punto')).toBe('Cruz Roja Quito');
     expect(term('Origen')).toBe('Stock crítico en Cruz Roja Quito');
     expect(term('Personas a invitar')).toBe('Hasta 128 personas');
+    // Beside the number: it is a ceiling, and why.
+    expect([...screen.getByText('Personas a invitar', { selector: 'dt' }).parentElement!.querySelectorAll('dd')].map((dd) => dd.textContent)).toEqual([
+      'Hasta 128 personas',
+      'Es el máximo. No recibirán la invitación quienes se dieron de baja de las invitaciones ni quienes ya recibieron una hace poco.',
+    ]);
     expect(term('Días que estará abierta')).toBe('14 días');
     expect(term('Creada')).toContain('24 de diciembre de 2026');
     // Not launched: no results are asked for.
