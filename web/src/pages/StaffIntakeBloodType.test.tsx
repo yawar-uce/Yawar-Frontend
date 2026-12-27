@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createApiClient, type Role } from '@yawar/shared';
 import { POINT_FIXED, POINTS_PAGE_ONLY } from '@yawar/shared/testing';
+import { PROBLEM_BLOOD_TYPE_CONFLICT, PROBLEM_CONFIRM_DONOR_NOT_FOUND } from '@yawar/shared/testing/donors';
 import { INTAKE_NOW, INTAKE_PAGE_ONLY } from '@yawar/shared/testing/intake';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
@@ -270,5 +271,42 @@ describe('StaffIntake: a confirmed blood type', () => {
     const status = document.querySelector('.intake__status');
     expect(status?.textContent).toContain(DONE);
     expect(document.body.textContent).not.toContain('AB-');
+  });
+});
+
+const problem = (body: unknown, status: number) =>
+  new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/problem+json' } });
+
+/** Chooses `type` for the 08:00 line and confirms it. */
+async function send(type: string) {
+  const dialog = await openDialog();
+  review(dialog, type);
+  fireEvent.click(within(dialog).getByRole('button', { name: `Sí, confirmar ${type}` }));
+  return dialog;
+}
+
+const buttonNames = (dialog: HTMLElement) =>
+  within(dialog)
+    .getAllByRole('button')
+    .map((button) => button.getAttribute('aria-label') ?? button.textContent);
+
+describe('StaffIntake: a confirmation the service refuses', () => {
+  it('explains a 404 (no donor with that id), forgets the choice and offers only to close', async () => {
+    const written = watchConsole();
+    const page = renderIntake({ confirm: () => problem(PROBLEM_CONFIRM_DONOR_NOT_FOUND, 404) });
+
+    const dialog = await send('A+');
+
+    const text = await within(dialog).findByText(
+      'No existe un donante con ese identificador: la cita o la solicitud puede ser de una cuenta eliminada. No se guardó nada.',
+    );
+    expect(text.closest('[role="status"]')).toBe(document.activeElement);
+    expect(buttonNames(dialog)).toEqual(['Cerrar diálogo', 'Cerrar']);
+    expect(dialog.textContent).not.toContain('A+');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cerrar' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.querySelector('.intake__status')?.textContent).not.toContain('confirmado');
+    expectNothingKept(page, 'A+');
+    for (const method of written) expect(method).not.toHaveBeenCalled();
   });
 });
