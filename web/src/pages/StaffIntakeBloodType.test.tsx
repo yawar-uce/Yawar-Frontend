@@ -309,4 +309,20 @@ describe('StaffIntake: a confirmation the service refuses', () => {
     expectNothingKept(page, 'A+');
     for (const method of written) expect(method).not.toHaveBeenCalled();
   });
+
+  it('explains a 409 (the profile changed at the same time) and «Reintentar» sends the same choice again', async () => {
+    let attempts = 0;
+    const page = renderIntake({ confirm: () => (++attempts === 1 ? problem(PROBLEM_BLOOD_TYPE_CONFLICT, 409) : new Response(null, { status: 204 })) });
+
+    const dialog = await send('AB+');
+
+    const text = await within(dialog).findByText('El perfil del donante cambió al mismo tiempo y no se guardó nada. Vuelve a intentarlo.');
+    expect(text.closest('[role="status"]')).toBe(document.activeElement);
+    // The choice is kept and still on screen.
+    expect(dialog.querySelector('.blood-type__chosen')?.textContent).toBe('AB+');
+    expect(page.puts()).toHaveLength(1);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Reintentar' }));
+    expect(await within(dialog).findByText(DONE)).toBeDefined();
+    expect(page.puts().map(([, init]) => init?.body)).toEqual(['{"bloodType":"AB+"}', '{"bloodType":"AB+"}']);
+  });
 });
