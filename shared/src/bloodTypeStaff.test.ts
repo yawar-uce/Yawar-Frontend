@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createApiClient } from './api';
-import { CONFIRMABLE_BLOOD_TYPES, confirmDonorBloodType, listBloodTypeCorrections } from './bloodTypeStaff';
+import { ApiError, createApiClient } from './api';
+import { bloodTypeFailure, CONFIRMABLE_BLOOD_TYPES, confirmDonorBloodType, isBloodTypeRetryable, listBloodTypeCorrections } from './bloodTypeStaff';
 import { PENDING_CORRECTIONS } from './testing/donorsFixtures';
 
 const DONOR = 'd1000000-0000-4000-8000-000000000001';
@@ -47,5 +47,26 @@ describe('listBloodTypeCorrections', () => {
 
     expect(answer.data).toEqual(PENDING_CORRECTIONS);
     expect(fetchMock.mock.calls[0]?.[0]).toBe('http://gateway/api/v1/donors/blood-type-corrections');
+  });
+});
+
+describe('bloodTypeFailure', () => {
+  it.each([
+    [400, 'invalid-request', false],
+    [401, 'session-expired', false],
+    [403, 'forbidden', false],
+    [404, 'donor-not-found', false],
+    [409, 'changed-meanwhile', true],
+    [429, 'too-many-requests', true],
+    [0, 'unanswered', true],
+    [503, 'unanswered', true],
+    [418, 'unknown', false],
+  ] as const)('reads %i as %s (the same request may be repeated: %s)', (status, kind, retryable) => {
+    expect(bloodTypeFailure(new ApiError(status))).toBe(kind);
+    expect(isBloodTypeRetryable(kind)).toBe(retryable);
+  });
+
+  it('never calls a programming error an unanswered request', () => {
+    expect(bloodTypeFailure(new RangeError('x'))).toBe('unknown');
   });
 });

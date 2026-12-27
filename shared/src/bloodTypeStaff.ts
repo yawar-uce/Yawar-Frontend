@@ -36,3 +36,21 @@ export function confirmDonorBloodType(api: ApiClient, donorId: string, bloodType
 export function listBloodTypeCorrections(api: ApiClient, signal?: AbortSignal) {
   return api.request<PendingCorrection[]>('/api/v1/donors/blood-type-corrections', { signal });
 }
+
+/** What a failed confirmation or read of the requests means. From the status, never from the text of the service. */
+export type BloodTypeFailureKind =
+  | 'invalid-request'
+  | 'session-expired'
+  | 'forbidden'
+  | 'donor-not-found'
+  | 'changed-meanwhile'
+  | 'too-many-requests'
+  /** No answer or a server error: it may or may not have been applied. */
+  | 'unanswered'
+  | 'unknown';
+
+export function bloodTypeFailure(error: unknown): BloodTypeFailureKind {
+  return error === null ? 'unknown' : 'unknown';
+}
+
+export const isBloodTypeRetryable = (kind: BloodTypeFailureKind): boolean => kind === 'unknown';
