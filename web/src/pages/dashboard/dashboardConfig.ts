@@ -121,6 +121,14 @@ export const DASHBOARD_CARDS: Readonly<Record<Role, readonly DashboardCard[]>> =
       icon: ClipboardCheck,
       to: '/staff/intake',
     },
+    // YAW-431: a donor cannot change a confirmed blood type; recruitment reviews the requests to correct it.
+    {
+      id: 'blood-type-corrections',
+      title: 'Correcciones de tipo de sangre',
+      description: 'Revisa las solicitudes de quienes piden corregir su tipo de sangre confirmado.',
+      icon: UserSearch,
+      to: '/staff/blood-type-corrections',
+    },
     // HU-23, ms-campaigns: a draft is born from an actual or forecast shortage, or by hand; a person always launches it.
     {
       id: 'campaigns',
