@@ -13,4 +13,7 @@ export const SENDING_TEXT = 'Guardando…';
 /** Says nothing about the type: once saved, the screen keeps it nowhere. */
 export const CONFIRMED_TEXT = 'Tipo de sangre confirmado. Desde ahora el donante no puede cambiarlo.';
 
+export const NOT_FOUND_TEXT =
+  'No existe un donante con ese identificador: la cita o la solicitud puede ser de una cuenta eliminada. No se guardó nada.';
+
 export const questionText = (type: BloodType) => `Vas a confirmar ${type}. Después el donante no podrá cambiarlo.`;

@@ -1,11 +1,11 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { confirmDonorBloodType, CONFIRMABLE_BLOOD_TYPES } from '@yawar/shared/bloodTypeStaff';
+import { bloodTypeFailure, confirmDonorBloodType, CONFIRMABLE_BLOOD_TYPES } from '@yawar/shared/bloodTypeStaff';
 import type { BloodType } from '@yawar/shared';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useApi } from '../../api/context';
 import { Alert, Button, Modal } from '../../ui';
 import { INTAKE_QUERY_KEY } from '../intakeView';
-import { CONFIRMED_TEXT, CORRECTIONS_QUERY_KEY, questionText, SENDING_TEXT, signText, spokenType } from './bloodTypeText';
+import { CONFIRMED_TEXT, CORRECTIONS_QUERY_KEY, NOT_FOUND_TEXT, questionText, SENDING_TEXT, signText, spokenType } from './bloodTypeText';
 import '../donor.css';
 import './bloodType.css';
 
@@ -28,7 +28,7 @@ export function ConfirmBloodTypeDialog({ donorId, subject, onClose }: ConfirmBlo
   const api = useApi();
   const queryClient = useQueryClient();
   const [chosen, setChosen] = useState<BloodType | null>(null);
-  const [step, setStep] = useState<'choose' | 'review' | 'sending' | 'done'>('choose');
+  const [step, setStep] = useState<'choose' | 'review' | 'sending' | 'done' | 'gone'>('choose');
   // True while a request is out: a second press does not send another one.
   const running = useRef(false);
   const message = useRef<HTMLDivElement>(null);
@@ -40,7 +40,7 @@ export function ConfirmBloodTypeDialog({ donorId, subject, onClose }: ConfirmBlo
   // time it waits for the effect of Modal, which opens the dialog.
   const shown = useRef(false);
   const focusStep = () => {
-    if (step === 'done') message.current?.focus();
+    if (step === 'done' || step === 'gone') message.current?.focus();
     else if (step === 'review') question.current?.focus();
     else if (step === 'choose') (choices.current?.querySelector<HTMLInputElement>('input:checked') ?? choices.current?.querySelector('input'))?.focus();
   };
@@ -58,8 +58,11 @@ export function ConfirmBloodTypeDialog({ donorId, subject, onClose }: ConfirmBlo
     setStep('sending');
     try {
       await confirmDonorBloodType(api, donorId, chosen);
-    } catch {
-      setStep('review');
+    } catch (error) {
+      if (bloodTypeFailure(error) === 'donor-not-found') {
+        setChosen(null);
+        setStep('gone');
+      } else setStep('review');
       return;
     } finally {
       running.current = false;
@@ -84,7 +87,7 @@ export function ConfirmBloodTypeDialog({ donorId, subject, onClose }: ConfirmBlo
       closeLabel="Cerrar diálogo"
       closeDisabled={sending}
       footer={
-        step === 'done' ? (
+        step === 'done' || step === 'gone' ? (
           <Button onClick={close}>Cerrar</Button>
         ) : (
           <>
@@ -146,6 +149,11 @@ export function ConfirmBloodTypeDialog({ donorId, subject, onClose }: ConfirmBlo
         {sending && (
           <Alert tone="info" live={false}>
             <p>{SENDING_TEXT}</p>
+          </Alert>
+        )}
+        {step === 'gone' && (
+          <Alert tone="warning" live={false}>
+            <p>{NOT_FOUND_TEXT}</p>
           </Alert>
         )}
         {step === 'done' && (
