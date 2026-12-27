@@ -48,7 +48,11 @@ test('412 of a donation point edited in two tabs, and 409 of a donor who already
     const other = await context.newPage();
     for (const tab of [page, other]) {
       await tab.goto('/staff/points');
-      await tab.getByRole('link', { name: new RegExp(`Editar.*${point}`) }).click();
+      // The list shows a first page: in a stack with many points this one comes after «Cargar más».
+      const edit = tab.getByRole('link', { name: new RegExp(`Editar.*${point}`) });
+      await expect(tab.getByRole('link', { name: /^Editar/ }).first()).toBeVisible();
+      for (const more = tab.getByRole('button', { name: 'Cargar más' }); !(await edit.isVisible()) && (await more.isVisible().catch(() => false)); ) await more.click();
+      await edit.click();
       await expect(tab.getByLabel('Nombre del punto')).toHaveValue(point);
     }
     await page.getByLabel(/Dirección/).fill('Av. 10 de Agosto y Colón, Quito');
