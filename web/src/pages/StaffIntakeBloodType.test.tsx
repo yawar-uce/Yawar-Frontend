@@ -325,4 +325,45 @@ describe('StaffIntake: a confirmation the service refuses', () => {
     expect(await within(dialog).findByText(DONE)).toBeDefined();
     expect(page.puts().map(([, init]) => init?.body)).toEqual(['{"bloodType":"AB+"}', '{"bloodType":"AB+"}']);
   });
+
+  it.each([
+    ['400', 400, 'El servicio rechazó la confirmación y no se guardó nada. Cierra y vuelve a empezar; si se repite, avisa al equipo técnico.'],
+    ['403', 403, 'Tu cuenta no tiene permiso para confirmar el tipo de sangre: solo lo hace el personal de reclutamiento.'],
+  ])('explains a %s and offers only to close, dropping the choice', async (_name, status, words) => {
+    renderIntake({ confirm: () => new Response(null, { status }) });
+
+    const dialog = await send('O+');
+
+    const text = await within(dialog).findByText(words);
+    expect(text.closest('[role="status"]')).toBe(document.activeElement);
+    expect(buttonNames(dialog)).toEqual(['Cerrar diálogo', 'Cerrar']);
+    expect(dialog.textContent).not.toContain('O+');
+  });
+
+  it('asks to sign in again on a 401, coming back to the reception', async () => {
+    const page = renderIntake({ confirm: () => new Response(null, { status: 401 }) });
+
+    const dialog = await send('O+');
+
+    expect(await within(dialog).findByText('Tu sesión expiró y no se guardó nada. Vuelve a ingresar.')).toBeDefined();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Ingresar de nuevo' }));
+    expect(page.auth.login).toHaveBeenCalledWith('/staff/intake');
+  });
+
+  it.each([
+    ['no answer', () => Promise.reject(new TypeError('offline')), 'No tuvimos respuesta del servicio, así que no sabemos si se guardó. Repetir la misma confirmación es seguro.'],
+    ['a 503', () => new Response(null, { status: 503 }), 'No tuvimos respuesta del servicio, así que no sabemos si se guardó. Repetir la misma confirmación es seguro.'],
+    ['a 429', () => new Response(null, { status: 429 }), 'Hiciste demasiadas solicitudes y no se guardó nada. Espera un minuto e inténtalo de nuevo.'],
+  ])('keeps the choice and offers «Reintentar» after %s, without writing to the console', async (_name, confirm, words) => {
+    const written = watchConsole();
+    const page = renderIntake({ confirm });
+
+    const dialog = await send('B-');
+
+    expect(await within(dialog).findByText(words)).toBeDefined();
+    expect(within(dialog).queryByRole('button', { name: 'Reintentar' })).not.toBeNull();
+    expect(dialog.querySelector('.blood-type__chosen')?.textContent).toBe('B-');
+    expectNothingKept(page, 'B-');
+    for (const method of written) expect(method).not.toHaveBeenCalled();
+  });
 });
