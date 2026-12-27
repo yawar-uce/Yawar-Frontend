@@ -469,7 +469,7 @@ test('blood is short: from the alert to the donation', async ({ browser }) => {
     await book(b);
     await expect.poll(async () => (await mailsWith(recruiter, donors.b.username, CONFIRMED)).length, { message: 'the confirmation of the appointment does arrive', timeout: 60_000 }).toBe(before + 1);
     await b.goto('/donor/notifications');
-    await expect(b.getByRole('heading', { name: CONFIRMED, exact: true })).toBeVisible();
+    await expect(b.getByRole('heading', { name: CONFIRMED, exact: true }).first()).toBeVisible();
     await shot(b, 'a07-appointment-confirmation-still-arrives');
   });
 
