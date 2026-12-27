@@ -64,10 +64,10 @@ describe('StaffBloodTypeCorrections: the list', () => {
     const items = within(list).getAllByRole('listitem');
 
     expect(items).toHaveLength(2);
-    expect(items[0].textContent).toContain('Pedida el 13 dic 2026, 10:00');
+    expect(items[0].textContent).toContain('Pedida el 13 de diciembre de 2026, 10:00');
     expect(items[0].textContent).toContain(`Donante ${FIRST.donorId}`);
-    expect(items[1].textContent).toContain('Pedida el 14 dic 2026, 08:30');
-    expect(within(items[0]).getByRole('button', { name: 'Revisar el tipo de sangre de la solicitud del 13 dic 2026, 10:00' })).toBeDefined();
+    expect(items[1].textContent).toContain('Pedida el 14 de diciembre de 2026, 08:30');
+    expect(within(items[0]).getByRole('button', { name: 'Revisar el tipo de sangre de la solicitud del 13 de diciembre de 2026, 10:00' })).toBeDefined();
     expect(calls('GET')).toHaveLength(1);
     expect(String(calls('GET')[0][0])).toBe('http://gateway/api/v1/donors/blood-type-corrections');
     expect(screen.getByRole('status').textContent).toBe('2 solicitudes pendientes');
@@ -84,7 +84,8 @@ describe('StaffBloodTypeCorrections: the list', () => {
     let fail = true;
     const { calls } = renderList(() => (fail ? new Response(null, { status: 503 }) : Response.json(PENDING_CORRECTIONS)));
 
-    expect(await screen.findByText('No pudimos cargar las solicitudes')).toBeDefined();
+    // A 503 is read once more by itself, a second later, before the screen gives up.
+    expect(await screen.findByText('No pudimos cargar las solicitudes', undefined, { timeout: 5_000 })).toBeDefined();
     fail = false;
     fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
 
@@ -98,13 +99,13 @@ describe('StaffBloodTypeCorrections: the confirmation of a request', () => {
     const { calls, client, seen } = renderList();
     const log = [vi.spyOn(console, 'log'), vi.spyOn(console, 'info'), vi.spyOn(console, 'warn'), vi.spyOn(console, 'error'), vi.spyOn(console, 'debug')];
 
-    fireEvent.click(await screen.findByRole('button', { name: /^Revisar el tipo de sangre de la solicitud del 13 dic 2026/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Revisar el tipo de sangre de la solicitud del 13 de diciembre de 2026/ }));
     const dialog = await screen.findByRole('dialog', { name: 'Confirmar tipo de sangre' });
-    expect(dialog.textContent).toContain('Solicitud del 13 dic 2026, 10:00');
+    expect(dialog.textContent).toContain('Solicitud del 13 de diciembre de 2026, 10:00');
     expect(calls('PUT')).toHaveLength(0);
     fireEvent.click(within(dialog).getByRole('radio', { name: /^AB- / }));
     fireEvent.click(within(dialog).getByRole('button', { name: 'Continuar' }));
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Confirmar AB-' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Sí, confirmar AB-' }));
 
     await waitFor(() => expect(calls('PUT')).toHaveLength(1));
     const [url, init] = calls('PUT')[0];
@@ -128,7 +129,7 @@ describe('StaffBloodTypeCorrections: the confirmation of a request', () => {
   it('closes without a notice when nothing was confirmed', async () => {
     const { calls } = renderList();
 
-    fireEvent.click(await screen.findByRole('button', { name: /^Revisar el tipo de sangre de la solicitud del 14 dic 2026/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Revisar el tipo de sangre de la solicitud del 14 de diciembre de 2026/ }));
     const dialog = await screen.findByRole('dialog', { name: 'Confirmar tipo de sangre' });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancelar' }));
 
