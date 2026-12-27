@@ -52,7 +52,7 @@ export function StaffBloodTypeCorrections() {
                     setReviewing(correction);
                   }}
                 >
-                  Revisar tipo de sangre
+                  Revisar el tipo de sangre
                 </Button>
               </li>
             );
