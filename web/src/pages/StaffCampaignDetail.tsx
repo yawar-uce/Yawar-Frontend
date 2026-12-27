@@ -3,7 +3,7 @@ import type { ApiResponse } from '@yawar/shared';
 import { countAudience, getCampaign, getCampaignResults, listTemplates, type Campaign } from '@yawar/shared/campaigns';
 import { canManageCampaigns } from '@yawar/shared/campaignsAccess';
 import { campaignsFailure, needsReload, type CampaignsFailure } from '@yawar/shared/campaignsFailure';
-import { audienceText, campaignActions, closeReasonText, durationText, originText, resultsView } from '@yawar/shared/campaignsView';
+import { audienceNote, audienceText, campaignActions, closeReasonText, durationText, originText, resultsView } from '@yawar/shared/campaignsView';
 import { bloodTypeText, formatUnitDateTime } from '@yawar/shared/inventoryView';
 import { useId, useMemo, useRef, useState } from 'react';
 import { useParams } from 'react-router';
@@ -158,6 +158,7 @@ export function StaffCampaignDetail() {
             <div>
               <dt>Personas a invitar</dt>
               <dd>{audienceText(campaign.audience)}</dd>
+              {audienceNote(campaign.audience) && <dd className="donor-note">{audienceNote(campaign.audience)}</dd>}
             </div>
             <div>
               <dt>Días que estará abierta</dt>

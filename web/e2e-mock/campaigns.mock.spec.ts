@@ -24,7 +24,9 @@ async function setup(page: Page, roles: string[]) {
 const h1 = (page: Page, name: string) => page.getByRole('heading', { level: 1, name });
 const main = (page: Page) => page.getByRole('main');
 const noHorizontalScroll = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
-const people = (page: Page) => main(page).locator('dt', { hasText: 'Personas a invitar' }).locator('xpath=following-sibling::dd');
+/** The number of people; the `dd` after it is the note that says it is a ceiling. */
+const people = (page: Page) => main(page).locator('dt', { hasText: 'Personas a invitar' }).locator('xpath=following-sibling::dd[1]');
+const peopleNote = (page: Page) => main(page).locator('dt', { hasText: 'Personas a invitar' }).locator('xpath=following-sibling::dd[2]');
 
 test('recruitment: creates a campaign from the panel, waits for the count and launches it once', async ({ page }) => {
   const api = await setup(page, ['recruitment']);
@@ -53,6 +55,7 @@ test('recruitment: creates a campaign from the panel, waits for the count and la
   // Nothing polls: the number shows when the person asks.
   await page.getByRole('button', { name: 'Actualizar', exact: true }).click();
   await expect(people(page)).toHaveText('Hasta 42 personas');
+  await expect(peopleNote(page)).toHaveText('Es el máximo. No recibirán la invitación quienes se dieron de baja de las invitaciones ni quienes ya recibieron una hace poco.');
 
   await page.getByRole('button', { name: 'Lanzar campaña' }).click();
   const dialog = page.getByRole('dialog');

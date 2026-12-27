@@ -47,9 +47,14 @@ export function originText({ origin, pointId, forecastWeek }: Pick<Campaign, 'or
 export const campaignPointText = (pointId: string | null | undefined, nameOf: (id: string) => string | undefined): string =>
   pointId ? (nameOf(pointId) ?? 'Punto no disponible') : 'Todos los puntos';
 
-/** What «Hasta N personas» leaves out; null when no number is shown. */
-export function audienceNote(_audience: Audience): string | null {
-  return null;
+/**
+ * What «Hasta N personas» leaves out; null when no number is shown. The count is of the donors of the blood type who allow
+ * messages of campaigns; ms-notifications still skips who unsubscribed from the invitations, and ms-campaigns who was invited
+ * in the last weeks, so fewer invitations may go out.
+ */
+export function audienceNote({ status, total }: Audience): string | null {
+  if (status === 'PENDING' || typeof total !== 'number' || total === 0) return null;
+  return 'Es el máximo. No recibirán la invitación quienes se dieron de baja de las invitaciones ni quienes ya recibieron una hace poco.';
 }
 
 /** Why a campaign is CLOSED, with a line that explains it. */
