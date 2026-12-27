@@ -76,7 +76,7 @@ describe('StaffIntake: the action to confirm a blood type', () => {
     const actions = within(table).queryAllByRole('button', { name: ACTION });
 
     expect(actions).toHaveLength(INTAKE_PAGE_ONLY.items.length);
-    expect(within(table).queryByRole('button', { name: 'Confirmar tipo de sangre de la cita de las 08:00, código 0 0 0 0 0 1' })).not.toBeNull();
+    expect(within(table).queryByRole('button', { name: 'Confirmar tipo de sangre de la cita de las 08:00, Código de cita: 0 0 0 0 0 1' })).not.toBeNull();
   });
 
   it('offers it to no other role', async () => {
@@ -94,7 +94,8 @@ describe('StaffIntake: the action to confirm a blood type', () => {
     fireEvent.click(within(table).getByRole('button', { name: /^Confirmar tipo de sangre de la cita de las 08:00/ }));
 
     const dialog = await screen.findByRole('dialog', { name: 'Confirmar tipo de sangre' });
-    expect(dialog.textContent).toContain('Cita de las 08:00, código 0 0 0 0 0 1');
+    expect(dialog.textContent).toContain('Cita de las 08:00');
+    expect(dialog.textContent).toContain('000 001');
     expect(fetchMock.mock.calls.every(([, init]) => (init?.method ?? 'GET') === 'GET')).toBe(true);
     expect(seen.href).toBe('/staff/intake');
     expect(seen.state).toBeNull();

@@ -91,7 +91,7 @@ test.describe('record the donation', () => {
     await confirm.getByRole('button', { name: 'Cerrar', exact: true }).click();
     await expect(dialog(page, /Donación registrada/)).toHaveCount(0);
     await expect(row(page, LINE_1)).toContainText('Donación registrada');
-    await expect(row(page, LINE_1).getByRole('button')).toHaveCount(0);
+    await expect(row(page, LINE_1).getByRole('button')).toHaveAccessibleName(/^Confirmar tipo de sangre/);
     await expect(STATUS(page)).toContainText('La cita quedó completada.');
     await expect(page.locator(`#intake-line-${first.id}`)).toBeFocused();
 
@@ -209,7 +209,7 @@ test.describe('record the donation', () => {
     // Read again, the service flags it: no button, the reason in words, as text with an icon.
     await page.getByRole('button', { name: 'Actualizar' }).click();
     await expect(row(page, LINE_1)).toContainText('Perfil incompleto');
-    await expect(row(page, LINE_1).getByRole('button')).toHaveCount(0);
+    await expect(row(page, LINE_1).getByRole('button')).toHaveAccessibleName(/^Confirmar tipo de sangre/);
     await expect(row(page, LINE_1)).toContainText('El donante debe completar su perfil en Yawar');
   });
 
@@ -227,7 +227,7 @@ test.describe('record the donation', () => {
     await confirm.getByRole('button', { name: 'Cerrar', exact: true }).click();
     await page.getByRole('button', { name: 'Actualizar' }).click();
     await expect(row(page, LINE_1)).toContainText('No puede donar hoy');
-    await expect(row(page, LINE_1).getByRole('button')).toHaveCount(0);
+    await expect(row(page, LINE_1).getByRole('button')).toHaveAccessibleName(/^Confirmar tipo de sangre/);
   });
 
   test('a lost answer: the retry sends the same key and only one donation exists', async ({ page }) => {
