@@ -272,9 +272,17 @@ test('Forecast: from the data to the alert', async ({ browser }) => {
     note(`step 3: ${published().length} DEMO shortages published; ${drafts.length} open demo drafts; ${drafts.filter((each) => new Date(each.createdAt) >= began).length} born in this run`);
     note(`step 3: draft looked at: ${draft.bloodType}, status ${draft.status}, audience ${draft.audience.total}, forecast week ${draft.forecastWeek}, created ${draft.createdAt}`);
 
-    await page.goto(`/staff/campaigns?tipo=${draft.bloodType}`);
+    await page.goto(`/staff/campaigns?tipo=${draft.bloodType}&estado=${draft.status}`);
     // Stock alerts may have left campaigns of the same type: the draft of the forecast is the one that says where it came from.
     const row = page.getByRole('row').filter({ hasText: /Borrador|Lista para lanzar/ }).filter({ hasText: 'Escasez prevista para la semana del' });
+    // The list has pages, the newest first, and this draft is as old as the first shortage of its week.
+    const showing = page.getByText(/^Mostrando/).first();
+    await expect(showing).toBeVisible();
+    for (const next = page.getByRole('button', { name: 'Siguiente' }); (await row.count()) === 0 && (await next.isEnabled().catch(() => false)); ) {
+      const before = await showing.innerText();
+      await next.click();
+      await expect(showing).not.toHaveText(before);
+    }
     await expect(row).toHaveCount(1);
     await expect(row).toContainText('Datos ficticios');
     await shot(page, 'b03a-draft-in-list');
