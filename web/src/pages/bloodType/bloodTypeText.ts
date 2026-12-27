@@ -16,4 +16,6 @@ export const CONFIRMED_TEXT = 'Tipo de sangre confirmado. Desde ahora el donante
 export const NOT_FOUND_TEXT =
   'No existe un donante con ese identificador: la cita o la solicitud puede ser de una cuenta eliminada. No se guardó nada.';
 
+export const CONFLICT_TEXT = 'El perfil del donante cambió al mismo tiempo y no se guardó nada. Vuelve a intentarlo.';
+
 export const questionText = (type: BloodType) => `Vas a confirmar ${type}. Después el donante no podrá cambiarlo.`;

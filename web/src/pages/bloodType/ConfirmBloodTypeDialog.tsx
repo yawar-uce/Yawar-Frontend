@@ -5,7 +5,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import { useApi } from '../../api/context';
 import { Alert, Button, Modal } from '../../ui';
 import { INTAKE_QUERY_KEY } from '../intakeView';
-import { CONFIRMED_TEXT, CORRECTIONS_QUERY_KEY, NOT_FOUND_TEXT, questionText, SENDING_TEXT, signText, spokenType } from './bloodTypeText';
+import { CONFIRMED_TEXT, CONFLICT_TEXT, CORRECTIONS_QUERY_KEY, NOT_FOUND_TEXT, questionText, SENDING_TEXT, signText, spokenType } from './bloodTypeText';
 import '../donor.css';
 import './bloodType.css';
 
@@ -28,7 +28,7 @@ export function ConfirmBloodTypeDialog({ donorId, subject, onClose }: ConfirmBlo
   const api = useApi();
   const queryClient = useQueryClient();
   const [chosen, setChosen] = useState<BloodType | null>(null);
-  const [step, setStep] = useState<'choose' | 'review' | 'sending' | 'done' | 'gone'>('choose');
+  const [step, setStep] = useState<'choose' | 'review' | 'sending' | 'failed' | 'done' | 'gone'>('choose');
   // True while a request is out: a second press does not send another one.
   const running = useRef(false);
   const message = useRef<HTMLDivElement>(null);
@@ -40,7 +40,7 @@ export function ConfirmBloodTypeDialog({ donorId, subject, onClose }: ConfirmBlo
   // time it waits for the effect of Modal, which opens the dialog.
   const shown = useRef(false);
   const focusStep = () => {
-    if (step === 'done' || step === 'gone') message.current?.focus();
+    if (step === 'done' || step === 'gone' || step === 'failed') message.current?.focus();
     else if (step === 'review') question.current?.focus();
     else if (step === 'choose') (choices.current?.querySelector<HTMLInputElement>('input:checked') ?? choices.current?.querySelector('input'))?.focus();
   };
@@ -59,10 +59,11 @@ export function ConfirmBloodTypeDialog({ donorId, subject, onClose }: ConfirmBlo
     try {
       await confirmDonorBloodType(api, donorId, chosen);
     } catch (error) {
-      if (bloodTypeFailure(error) === 'donor-not-found') {
+      const kind = bloodTypeFailure(error);
+      if (kind === 'donor-not-found') {
         setChosen(null);
         setStep('gone');
-      } else setStep('review');
+      } else setStep(kind === 'changed-meanwhile' ? 'failed' : 'review');
       return;
     } finally {
       running.current = false;
@@ -77,7 +78,8 @@ export function ConfirmBloodTypeDialog({ donorId, subject, onClose }: ConfirmBlo
     if (!running.current) onClose(step === 'done');
   }
 
-  const reviewing = (step === 'review' || step === 'sending') && chosen !== null;
+  // The question and the choice stay on screen while it is being sent and after a failure that can be repeated.
+  const reviewing = (step === 'review' || step === 'sending' || step === 'failed') && chosen !== null;
 
   return (
     <Modal
@@ -101,7 +103,7 @@ export function ConfirmBloodTypeDialog({ donorId, subject, onClose }: ConfirmBlo
             )}
             {reviewing ? (
               <Button loading={sending} onClick={() => void confirm()}>
-                Sí, confirmar {chosen}
+                {step === 'failed' ? 'Reintentar' : `Sí, confirmar ${chosen}`}
               </Button>
             ) : (
               <Button disabled={chosen === null} onClick={() => setStep('review')}>
@@ -149,6 +151,11 @@ export function ConfirmBloodTypeDialog({ donorId, subject, onClose }: ConfirmBlo
         {sending && (
           <Alert tone="info" live={false}>
             <p>{SENDING_TEXT}</p>
+          </Alert>
+        )}
+        {step === 'failed' && (
+          <Alert tone="warning" live={false}>
+            <p>{CONFLICT_TEXT}</p>
           </Alert>
         )}
         {step === 'gone' && (
