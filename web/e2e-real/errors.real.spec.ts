@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { problemTextErrors } from '@yawar/shared/testing/problemTexts';
 import { failedOpen } from './localStack';
-import { API, bookFirstSlot, createPointOpenToday, dialog, logOf, shot, signIn, signUpDonor, SPRING_GATEWAY, staff, tokenOf } from './support';
+import { API, SPRING_GATEWAY, bookFirstSlot, createPointOpenToday, dialog, loadMoreUntil, logOf, shot, signIn, signUpDonor, staff, tokenOf } from './support';
 
 // The errors as the real services answer them (status, code and text), each provoked the way it happens to people: two tabs that
 // edit at once (412), a second booking (409), a token without the role (403) and too many requests in a minute (429).
@@ -50,8 +50,7 @@ test('412 of a donation point edited in two tabs, and 409 of a donor who already
       await tab.goto('/staff/points');
       // The list shows a first page: in a stack with many points this one comes after «Cargar más».
       const edit = tab.getByRole('link', { name: new RegExp(`Editar.*${point}`) });
-      await expect(tab.getByRole('link', { name: /^Editar/ }).first()).toBeVisible();
-      for (const more = tab.getByRole('button', { name: 'Cargar más' }); !(await edit.isVisible()) && (await more.isVisible().catch(() => false)); ) await more.click();
+      await loadMoreUntil(tab, edit);
       await edit.click();
       await expect(tab.getByLabel('Nombre del punto')).toHaveValue(point);
     }

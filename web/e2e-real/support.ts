@@ -114,11 +114,23 @@ export async function createPointOpenToday(page: Page, name: string, slotMinutes
   await expect(page.getByRole('status').first()).toContainText('Punto creado');
 }
 
+/**
+ * Presses «Cargar más» until the target shows. A list comes in pages, and in a stack that has run for long what a run
+ * has just created is pages below; the button is also away while a page is on its way, so each try starts again.
+ */
+export async function loadMoreUntil(page: Page, target: Locator) {
+  await expect(async () => {
+    if (await target.isVisible()) return;
+    await page.getByRole('button', { name: 'Cargar más' }).click({ timeout: 5_000 });
+    throw new Error('not in the pages loaded so far');
+  }).toPass({ timeout: 90_000, intervals: [500] });
+}
+
 /** Books the first free slot of a point and returns the code of the appointment, the one reception asks for. */
 export async function bookFirstSlot(page: Page, point: string): Promise<string> {
   await page.goto('/donor/points');
   const article = page.getByRole('article', { name: point });
-  for (const more = page.getByRole('button', { name: 'Cargar más' }); !(await article.isVisible()) && (await more.isVisible().catch(() => false)); ) await more.click();
+  await loadMoreUntil(page, article);
   await article.getByRole('button', { name: /^Reservar el/ }).first().click();
   await dialog(page, 'Confirma tu reserva').getByRole('button', { name: 'Confirmar reserva' }).click();
   const booked = dialog(page, 'Tu cita está reservada');
