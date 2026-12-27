@@ -114,12 +114,16 @@ async function confirmBloodType(recruiter: Page, donor: Donor, bloodType: string
   expect(answer.status(), 'recruitment confirms the blood type').toBe(204);
 }
 
-/** Books the first free slot of the point of the run on the screen that is open, and returns the code of the appointment. */
+/** Books a free slot of today in the point of the run on the screen that is open, and returns the code of the appointment. */
 async function book(page: Page): Promise<string> {
   const article = page.getByRole('article', { name: POINT });
   await expect(page.getByRole('article').first()).toBeVisible();
   for (const more = page.getByRole('button', { name: 'Cargar más' }); !(await article.isVisible()) && (await more.isVisible().catch(() => false)); ) await more.click();
-  await article.getByRole('button', { name: /^Reservar el/ }).first().click();
+  // Not the first slot: it can start while the screen is open, and a started slot is refused. The next one is half an
+  // hour later.
+  const slots = article.getByRole('button', { name: /^Reservar el/ });
+  await expect(slots.first()).toBeVisible();
+  await ((await slots.count()) > 1 ? slots.nth(1) : slots.first()).click();
   await dialog(page, 'Confirma tu reserva').getByRole('button', { name: 'Confirmar reserva' }).click();
   const booked = dialog(page, 'Tu cita está reservada');
   await expect(booked).toBeVisible({ timeout: 45_000 });
