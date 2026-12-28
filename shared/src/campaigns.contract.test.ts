@@ -31,7 +31,7 @@ const MODELED = {
     id: true, status: true, origin: true, demo: true, bloodType: true, pointId: true, templateId: true, templateVersion: true, durationDays: true, forecastWeek: true, audience: true, createdAt: true,
     launchedAt: true, closesAt: true, closedAt: true, closeReason: true, cancelledAt: true, version: true,
   } satisfies Record<keyof Campaign, true>,
-  Audience: { status: true, total: true, countedAt: true } satisfies Record<keyof Audience, true>,
+  Audience: { status: true, total: true, masked: true, countedAt: true } satisfies Record<keyof Audience, true>,
   CampaignPage: { items: true, page: true, size: true, totalItems: true, totalPages: true } satisfies Record<keyof Page<Campaign>, true>,
   CreateCampaign: { bloodType: true, pointId: true, templateId: true, durationDays: true } satisfies Record<keyof CampaignDraft, true>,
   UpdateCampaign: { bloodType: true, pointId: true, templateId: true, durationDays: true } satisfies Record<keyof CampaignDraft, true>,
