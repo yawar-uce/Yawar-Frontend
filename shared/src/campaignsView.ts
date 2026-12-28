@@ -47,25 +47,34 @@ export function originText({ origin, pointId, forecastWeek }: Pick<Campaign, 'or
 export const campaignPointText = (pointId: string | null | undefined, nameOf: (id: string) => string | undefined): string =>
   pointId ? (nameOf(pointId) ?? 'Punto no disponible') : 'Todos los puntos';
 
+const CEILING = 'Es el máximo. No recibirán la invitación quienes se dieron de baja de las invitaciones ni quienes ya recibieron una hace poco.';
+/** Why a number of people is not given: the service masks it for who also reads the donors in the traceability ledger. */
+const SMALL_NUMBER = 'Un total de 1 a 4 personas se muestra como «menos de 5» para no señalar a nadie.';
+
+/** «128 personas», «1 persona», «menos de 5 personas»: the people a campaign could invite, when there is somebody. */
+export const audiencePeople = ({ total, masked }: Audience): string => (masked ? 'menos de 5 personas' : total === 1 ? '1 persona' : `${total ?? 0} personas`);
+
 /**
  * What «Hasta N personas» leaves out; null when no number is shown. The count is of the donors of the blood type who allow
  * messages of campaigns; ms-notifications still skips who unsubscribed from the invitations, and ms-campaigns who was invited
  * in the last weeks, so fewer invitations may go out.
  */
-export function audienceNote({ status, total }: Audience): string | null {
-  if (status === 'PENDING' || typeof total !== 'number' || total === 0) return null;
-  return 'Es el máximo. No recibirán la invitación quienes se dieron de baja de las invitaciones ni quienes ya recibieron una hace poco.';
+export function audienceNote({ status, total, masked }: Audience): string | null {
+  if (status === 'PENDING') return null;
+  if (masked) return `${SMALL_NUMBER} ${CEILING}`;
+  return typeof total !== 'number' || total === 0 ? null : CEILING;
 }
 
 /** Why a campaign is CLOSED, with a line that explains it. */
 export const closeReasonText = (reason: string): { title: string; detail: string } => lookup(CLOSE_TEXT, reason) ?? { title: reason, detail: '' };
 
 /** «Contando donantes…», «Hasta 128 personas». */
-export function audienceText({ status, total }: Audience): string {
+export function audienceText(audience: Audience): string {
+  const { status, total, masked } = audience;
   if (status === 'PENDING') return 'Contando donantes…';
-  if (typeof total !== 'number') return 'Sin datos';
-  if (total === 0) return 'Nadie a quien invitar por ahora';
-  return total === 1 ? 'Hasta 1 persona' : `Hasta ${total} personas`;
+  if (!masked && typeof total !== 'number') return 'Sin datos';
+  if (!masked && total === 0) return 'Nadie a quien invitar por ahora';
+  return `Hasta ${audiencePeople(audience)}`;
 }
 
 export const durationText = (days: number): string => (days === 1 ? '1 día' : `${days} días`);
@@ -91,7 +100,8 @@ export function campaignActions({ status, audience }: Pick<Campaign, 'status' | 
   if (!canManageCampaigns(roles)) return NO_ACTIONS;
   if (status === 'ACTIVE') return { ...NO_ACTIONS, cancel: true, close: true };
   if (status !== 'DRAFT' && status !== 'READY') return NO_ACTIONS;
-  const total = audience.status === 'COUNTED' && typeof audience.total === 'number' ? audience.total : undefined;
+  // A masked number is between 1 and 4: somebody to invite.
+  const total = audience.status !== 'COUNTED' ? undefined : audience.masked ? 1 : typeof audience.total === 'number' ? audience.total : undefined;
   const launch = status === 'READY' && total !== undefined && total > 0;
   return { edit: true, count: true, launch, cancel: true, close: false, ...(!launch && { launchBlocked: total === 0 ? NOBODY : COUNTING }) };
 }

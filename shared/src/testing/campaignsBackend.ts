@@ -43,7 +43,13 @@ const BASE = '/api/v1/campaigns';
 const UUID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const DAY = 86_400_000;
 const OPEN: readonly CampaignStatus[] = ['DRAFT', 'READY', 'ACTIVE'];
-const PENDING: Campaign['audience'] = { status: 'PENDING', total: null, countedAt: null };
+const PENDING: Campaign['audience'] = { status: 'PENDING', total: null, masked: false, countedAt: null };
+/** Who reads the donors in the ledger of ms-traceability: the service gives them no number of people between 1 and 4. */
+const LEDGER_ROLES: readonly string[] = ['administrator', 'auditor'];
+const small = (people: unknown): boolean => typeof people === 'number' && people >= 1 && people <= 4;
+/** A campaign as that caller gets it: the stored one keeps its number. */
+const shownTo = (exact: boolean, campaign: Campaign): Campaign =>
+  !exact && small(campaign.audience.total) ? { ...campaign, audience: { ...campaign.audience, total: null, masked: true } } : campaign;
 
 type Totals = Record<'recipients' | 'pending' | 'invited' | 'notSent' | 'appointments' | 'donations', number> & { updatedAt: string };
 const totals = (recipients: number, pending: number, invited: number, notSent: number, appointments: number, donations: number, updatedAt: string): Totals => ({
@@ -84,7 +90,7 @@ export function createCampaignsService({ campaigns = CAMPAIGNS, templates = TEMP
   const counting = ({ status, audience: { status: count } }: Campaign) => status === 'DRAFT' && count === 'PENDING';
   const count = (campaign: Campaign) => {
     waited.delete(campaign.id);
-    return save(campaign, { status: 'READY', audience: { status: 'COUNTED', total: audience, countedAt: CAMPAIGNS_NOW } });
+    return save(campaign, { status: 'READY', audience: { status: 'COUNTED', total: audience, masked: false, countedAt: CAMPAIGNS_NOW } });
   };
   const ask = (campaign: Campaign, change: Partial<Campaign> = {}) => {
     waited.delete(campaign.id);
@@ -191,8 +197,8 @@ export function createCampaignsService({ campaigns = CAMPAIGNS, templates = TEMP
   const results = ({ id, status, createdAt }: Campaign, exact: boolean): CampaignAnswer => {
     // Nothing went out yet: zeros, as of the day the campaign was created.
     const { updatedAt, ...numbers } = achieved.get(id) ?? totals(0, 0, 0, 0, 0, 0, createdAt);
-    // A total between 1 and 4 could point at one person: only who manages the campaigns gets it.
-    const total = (value: number): Total => (!exact && value >= 1 && value <= 4 ? { value: null, masked: true } : { value, masked: false });
+    // A total between 1 and 4 could point at one person: who reads the ledger does not get it.
+    const total = (value: number): Total => (!exact && small(value) ? { value: null, masked: true } : { value, masked: false });
     const body = { campaignId: id, status, ...Object.fromEntries(Object.entries(numbers).map(([name, value]) => [name, total(value)])), updatedAt };
     return { status: 200, body, schema: 'CampaignResults' };
   };
@@ -214,7 +220,17 @@ export function createCampaignsService({ campaigns = CAMPAIGNS, templates = TEMP
     return { status: 200, body: tracePageOf(found, page, size), schema: 'CampaignPage' };
   };
 
+  /** What the service answers, as that caller gets it: the strictest of the roles decides what is masked. */
   const handle = (call: CampaignCall, roles: readonly string[]): CampaignAnswer => {
+    const exact = !roles.some((role) => LEDGER_ROLES.includes(role));
+    const answer = answerTo(call, roles, exact);
+    if (answer.schema === 'Campaign') return { ...answer, body: shownTo(exact, answer.body as Campaign) };
+    if (answer.schema !== 'CampaignPage') return answer;
+    const page = answer.body as { items: Campaign[] };
+    return { ...answer, body: { ...page, items: page.items.map((campaign) => shownTo(exact, campaign)) } };
+  };
+
+  const answerTo = (call: CampaignCall, roles: readonly string[], exact: boolean): CampaignAnswer => {
     const { method, path, query } = call;
     const has = (allowed: readonly string[]) => roles.some((role) => allowed.includes(role));
     const manages = has(CAMPAIGN_WRITE_ROLES);
@@ -230,7 +246,7 @@ export function createCampaignsService({ campaigns = CAMPAIGNS, templates = TEMP
     const campaign = find(id);
     if (!campaign) return refused({ ...PROBLEMS.notFound, instance: path });
 
-    if (method === 'GET') return action === undefined ? one(settled(campaign)) : action === 'results' ? results(campaign, manages) : { status: 403 };
+    if (method === 'GET') return action === undefined ? one(settled(campaign)) : action === 'results' ? results(campaign, exact) : { status: 403 };
     if (action === 'audience' && method === 'POST') return act(campaign, action, call);
     if (!(method === 'PUT' && action === undefined) && !(method === 'POST' && ['launch', 'cancel', 'close'].includes(action ?? ''))) return { status: 403 };
     return guarded(campaign, call) ?? (action === undefined ? change(campaign, call) : act(campaign, action, call));

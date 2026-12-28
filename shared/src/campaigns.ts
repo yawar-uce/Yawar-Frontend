@@ -26,8 +26,10 @@ export type CampaignBloodType = (typeof CAMPAIGN_BLOOD_TYPES)[number];
 /** How many donors could be invited, as of `countedAt`. Never who. */
 export interface Audience {
   status: AudienceStatus;
-  /** Null while PENDING and no number is known yet. */
+  /** Null while PENDING and no number is known yet, and null when `masked`. */
   total?: number | null;
+  /** The number is between 1 and 4 and the service does not give it to this caller: «menos de 5». */
+  masked?: boolean;
   countedAt?: string | null;
 }
 

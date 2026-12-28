@@ -41,7 +41,7 @@ const campaign = (n: number, createdAt: string, fields: Partial<Campaign>): Camp
     templateVersion: TEMPLATES[0].version,
     durationDays,
     forecastWeek: null,
-    audience: { status: 'PENDING', total: null, countedAt: null },
+    audience: { status: 'PENDING', total: null, masked: false, countedAt: null },
     createdAt,
     launchedAt,
     closesAt: launchedAt ? instant(Date.parse(launchedAt) + durationDays * DAY) : null,
@@ -53,7 +53,7 @@ const campaign = (n: number, createdAt: string, fields: Partial<Campaign>): Camp
   };
 };
 /** The number arrives seconds after the campaign is born. */
-const counted = (total: number, createdAt: string): Campaign['audience'] => ({ status: 'COUNTED', total, countedAt: instant(Date.parse(createdAt) + 4000) });
+const counted = (total: number, createdAt: string): Campaign['audience'] => ({ status: 'COUNTED', total, masked: false, countedAt: instant(Date.parse(createdAt) + 4000) });
 
 export const CAMPAIGN_DRAFT = campaign(1, '2026-12-24T14:59:40Z', {});
 export const CAMPAIGN_READY = campaign(2, '2026-12-24T13:00:00Z', { status: 'READY', origin: 'STOCK_ALERT', bloodType: 'O_NEG', audience: counted(128, '2026-12-24T13:00:00Z'), version: 2 });
