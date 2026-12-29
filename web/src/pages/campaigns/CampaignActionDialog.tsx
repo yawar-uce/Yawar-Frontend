@@ -15,7 +15,8 @@ const SEND = { launch: launchCampaign, cancel: cancelCampaign, close: closeCampa
 function descriptionOf(action: CampaignAction, { audience, durationDays }: Campaign): string {
   if (action === 'cancel') return 'Las invitaciones que aún no salieron se detienen; las que ya se enviaron quedan enviadas. No se puede deshacer.';
   if (action === 'close') return 'Las citas que se reserven desde ahora no se contarán en los resultados. No se puede deshacer.';
-  return `Se invitará hasta a ${audiencePeople(audience)}. El número se vuelve a contar al lanzar y puede ser menor. Estará abierta ${durationText(durationDays)}.`;
+  // «menos de 5» already is a limit: no «hasta» before it.
+  return `Se invitará ${audience.masked ? 'a' : 'hasta a'} ${audiencePeople(audience)}. El número se vuelve a contar al lanzar y puede ser menor. Estará abierta ${durationText(durationDays)}.`;
 }
 
 export interface CampaignActionDialogProps {
