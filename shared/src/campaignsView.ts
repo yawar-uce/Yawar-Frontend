@@ -68,12 +68,13 @@ export function audienceNote({ status, total, masked }: Audience): string | null
 /** Why a campaign is CLOSED, with a line that explains it. */
 export const closeReasonText = (reason: string): { title: string; detail: string } => lookup(CLOSE_TEXT, reason) ?? { title: reason, detail: '' };
 
-/** «Contando donantes…», «Hasta 128 personas». */
+/** «Contando donantes…», «Hasta 128 personas», «Menos de 5 personas» (no «Hasta»: it would say the limit twice). */
 export function audienceText(audience: Audience): string {
   const { status, total, masked } = audience;
   if (status === 'PENDING') return 'Contando donantes…';
-  if (!masked && typeof total !== 'number') return 'Sin datos';
-  if (!masked && total === 0) return 'Nadie a quien invitar por ahora';
+  if (masked) return 'Menos de 5 personas';
+  if (typeof total !== 'number') return 'Sin datos';
+  if (total === 0) return 'Nadie a quien invitar por ahora';
   return `Hasta ${audiencePeople(audience)}`;
 }
 
