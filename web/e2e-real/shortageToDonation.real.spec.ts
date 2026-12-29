@@ -495,7 +495,7 @@ test('blood is short: from the alert to the donation', async ({ browser }) => {
     const auditor = await newPage(browser);
     await signIn(auditor, staff('yw.auditor01'), path);
     // Who reads the ledger never gets a total of 1 to 4: the service hides it, not only the screen.
-    await expect(value(auditor, 'Personas a invitar')).toHaveText('Hasta menos de 5 personas');
+    await expect(value(auditor, 'Personas a invitar')).toHaveText('Menos de 5 personas');
     await expect(auditor.getByText('Tu rol solo permite consultar las campañas.')).toBeVisible();
     await expect(auditor.getByRole('button', { name: 'Lanzar campaña' })).toHaveCount(0);
     await shot(auditor, 'a09-auditor-reads-only');

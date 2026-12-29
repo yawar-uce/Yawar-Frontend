@@ -59,7 +59,7 @@ describe('the words of a campaign', () => {
 
   it('says «menos de 5» when the service did not give a number between 1 and 4, and never a number in its place', () => {
     const masked = { status: 'COUNTED', total: null, masked: true } as const;
-    expect(audienceText(masked)).toBe('Hasta menos de 5 personas');
+    expect(audienceText(masked)).toBe('Menos de 5 personas');
     expect(audienceNote(masked)).toBe(
       'Un total de 1 a 4 personas se muestra como «menos de 5» para no señalar a nadie. Es el máximo. No recibirán la invitación quienes se dieron de baja de las invitaciones ni quienes ya recibieron una hace poco.',
     );

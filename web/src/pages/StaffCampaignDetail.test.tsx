@@ -142,7 +142,7 @@ describe('StaffCampaignDetail: the count of donors', () => {
 
     press('Actualizar');
 
-    await waitFor(() => expect(term('Personas a invitar')).toBe('Hasta menos de 5 personas'));
+    await waitFor(() => expect(term('Personas a invitar')).toBe('Menos de 5 personas'));
     expect(screen.getByText(/^Un total de 1 a 4 personas se muestra como «menos de 5» para no señalar a nadie\. Es el máximo\./)).toBeDefined();
     expect(document.body.textContent).not.toMatch(/Hasta 3 personas|hasta a 3 personas/);
     await screen.findByRole('group', { name: 'Mensaje que recibirán' });
