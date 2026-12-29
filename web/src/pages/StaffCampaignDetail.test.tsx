@@ -147,7 +147,7 @@ describe('StaffCampaignDetail: the count of donors', () => {
     expect(document.body.textContent).not.toMatch(/Hasta 3 personas|hasta a 3 personas/);
     await screen.findByRole('group', { name: 'Mensaje que recibirán' });
     press('Lanzar campaña');
-    expect(within(await dialog()).getByText('Se invitará hasta a menos de 5 personas. El número se vuelve a contar al lanzar y puede ser menor. Estará abierta 14 días.')).toBeDefined();
+    expect(within(await dialog()).getByText('Se invitará a menos de 5 personas. El número se vuelve a contar al lanzar y puede ser menor. Estará abierta 14 días.')).toBeDefined();
   });
 
   it('reads the campaign again when the window comes back while the count is pending, and not otherwise', async () => {
