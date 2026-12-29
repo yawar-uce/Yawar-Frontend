@@ -8,3 +8,6 @@ fc299cc96d4630e80b4ea85f859ec734d59916c5:shared/src/intake.test.ts:generic-api-k
 1f45dad919013049317cbbee32de0b0a77bca6c8:shared/src/testing/bookingFixtures.ts:generic-api-key:139
 1f45dad919013049317cbbee32de0b0a77bca6c8:shared/src/intake.test.ts:generic-api-key:7
 ab04b17adfabfc16a1e287bc7b6b0d832a17e65d:shared/src/distribution.test.ts:generic-api-key:6
+# The same fixed Idempotency-Key in one test of the campaigns client and one of the analytics client.
+8ebcb9207c5f5f731676ecb2d08c62f57a3f81ab:shared/src/campaigns.test.ts:generic-api-key:11
+86267cb6e74f48f480b3e9630b14a06b1291febd:shared/src/analytics.test.ts:generic-api-key:8
