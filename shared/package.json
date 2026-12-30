@@ -47,6 +47,7 @@
     "./traceabilityView": "./src/traceabilityView.ts",
     "./testing": "./src/testing/appointmentsFixtures.ts",
     "./testing/analytics": "./src/testing/analyticsFixtures.ts",
+    "./testing/analyticsBackend": "./src/testing/analyticsBackend.ts",
     "./testing/booking": "./src/testing/bookingFixtures.ts",
     "./testing/campaigns": "./src/testing/campaignsFixtures.ts",
     "./testing/campaignsBackend": "./src/testing/campaignsBackend.ts",
