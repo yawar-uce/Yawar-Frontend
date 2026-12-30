@@ -43,6 +43,7 @@
     "./testing": "./src/testing/appointmentsFixtures.ts",
     "./testing/booking": "./src/testing/bookingFixtures.ts",
     "./testing/campaigns": "./src/testing/campaignsFixtures.ts",
+    "./testing/campaignsBackend": "./src/testing/campaignsBackend.ts",
     "./testing/coldChain": "./src/testing/coldChainFixtures.ts",
     "./testing/distribution": "./src/testing/distributionFixtures.ts",
     "./testing/distributionBackend": "./src/testing/distributionBackend.ts",
