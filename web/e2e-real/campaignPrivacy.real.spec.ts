@@ -55,6 +55,9 @@ const ADDRESSES = `e2e.real.${run}`;
 
 const donors: Record<string, Donor> = {};
 const report: string[] = [];
+/** When the donors of the run started and finished booking. */
+let bookingFrom = 0;
+let bookingUntil = 0;
 let pointId = '';
 
 test.use({ actionTimeout: 30_000 });
@@ -95,11 +98,12 @@ function dates(value: unknown, path = ''): Array<{ field: string; at: number }> 
 
 /**
  * Joins a donor with a campaign by the clock: an event of the donor in the ledger and a date of a document that names a
- * campaign, to the millisecond. Returns the donors joined, by letter, and the fields that gave them away.
+ * campaign, no further apart than `tolerance` milliseconds. Returns the donors joined, by letter, and the fields that gave
+ * them away. With a `control` (a donor who did the same and was never invited) a field that joins the control too is left
+ * out: it cannot tell who was invited.
  */
-function joinedByTime(rows: LedgerRow[], documents: Stored[], campaigns: ReadonlySet<string>) {
-  const joined = new Set<string>();
-  const fields = new Set<string>();
+function joinedByTime(rows: LedgerRow[], documents: Stored[], campaigns: ReadonlySet<string>, tolerance = 1, control?: string) {
+  const byField = new Map<string, Set<string>>();
   const dated = documents
     .filter((document) => campaigns.has(String(document.data.campaignId ?? '')))
     .flatMap((document) => dates(document.data).map((date) => ({ ...date, store: document.store })));
@@ -107,14 +111,18 @@ function joinedByTime(rows: LedgerRow[], documents: Stored[], campaigns: Readonl
     for (const row of rowsOf(rows, donor)) {
       const at = Date.parse(row.occurred_at);
       for (const date of dated) {
-        if (Math.abs(date.at - at) > 1) continue;
-        joined.add(letter);
-        fields.add(`${date.store}.${date.field} = ${row.event_type}`);
+        if (Math.abs(date.at - at) > tolerance) continue;
+        const field = `${date.store}.${date.field} = ${row.event_type}`;
+        byField.set(field, (byField.get(field) ?? new Set()).add(letter));
       }
     }
   }
-  return { joined: [...joined].sort(), fields: [...fields].sort() };
+  const telling = [...byField].filter(([, letters]) => !control || !letters.has(control));
+  return { joined: [...new Set(telling.flatMap(([, letters]) => [...letters]))].sort(), fields: telling.map(([field]) => field).sort() };
 }
+
+/** The version of the campaign of the run, as campaigns_db has it. */
+const versionOf = (documents: Stored[], id: string) => JSON.stringify(of(documents, 'campaigns').find((document) => document.data._id === id)?.data.version);
 
 /** What campaigns_db holds of the donors of the run. */
 function searchCampaigns(documents: Stored[], label: string) {
@@ -210,6 +218,8 @@ test('nobody can tell which donor received a campaign, nor their blood type', as
   });
 
   await test.step('3) a and c book from the invitation; silent, who was never invited, books too', async () => {
+    const versionBefore = versionOf(campaignsDb(), campaignIds[0]);
+    bookingFrom = Date.now();
     for (const letter of ['a', 'c']) {
       const [mail] = await mailsWith(recruiter, donors[letter].username, URGENT.subject);
       const link = new URL(/https?:\/\/[^\s"<>)]+\/donor\/points/.exec(mail.text)![0]);
@@ -221,6 +231,8 @@ test('nobody can tell which donor received a campaign, nor their blood type', as
     await donors.silent.page.goto('/donor/points');
     await bookOnScreen(donors.silent.page, POINT);
     await expectResults(recruiter, { 'Citas reservadas': 2 });
+    bookingUntil = Date.now();
+    holds('version: changes of the version of the campaign while its two invited donors booked', versionOf(campaignsDb(), campaignIds[0]) === versionBefore ? 0 : 1);
     await closeCampaign(recruiter);
     await expect
       .poll(() => ledger().filter((row) => row.event_type === 'appointments.appointment.booked' && mentions(row.payload, donorIds())).length, { message: 'the ledger has the three bookings', timeout: 60_000 })
@@ -257,6 +269,41 @@ test('nobody can tell which donor received a campaign, nor their blood type', as
     const { joined, fields } = joinedByTime(rows, documents, new Set(campaignIds));
     note(`time (to the millisecond, campaigns_db against the ledger): donors joined to the campaign [${joined.join(', ')}]; through ${fields.join(' ; ') || 'nothing'}`);
     holds('time: donors joined to a campaign, and so to its blood type, by a date of campaigns_db equal to an event of theirs', joined.length);
+
+    // Coarser clocks. `silent` booked in the same minutes and was never invited: a date that joins them too tells nothing.
+    for (const [clock, tolerance] of [['second', 1_000], ['minute', 60_000]] as const) {
+      const coarse = joinedByTime(rows, documents, new Set(campaignIds), tolerance, 'silent');
+      note(`time (to the ${clock}): donors joined to the campaign and not the one who was never invited [${coarse.joined.join(', ')}]; through ${coarse.fields.join(' ; ') || 'nothing'}`);
+      holds(`time: donors joined to a campaign by a date of campaigns_db within one ${clock} of an event of theirs, and not the donor who was never invited`, coarse.joined.length);
+    }
+
+    // No clock at all: while the donors booked, nothing of campaigns_db was dated but the inbox, which gets a row for
+    // every booking of the system, invited or not.
+    const written = documents
+      .filter((document) => document.store !== 'inbox')
+      .flatMap((document) => dates(document.data).map((date) => ({ ...date, store: document.store })))
+      .filter((date) => date.at >= bookingFrom && date.at <= bookingUntil);
+    note(`time: dates of campaigns_db between the first booking and the last one, outside the inbox: ${[...new Set(written.map((date) => `${date.store}.${date.field}`))].join(' ; ') || 'none'}`);
+    holds('time: dates written in campaigns_db, outside the inbox, while the donors of the run booked', written.length);
+    const bookings = rows.filter((row) => row.event_type === 'appointments.appointment.booked');
+    const inInbox = (letter: string) => rowsOf(bookings, donors[letter]).filter((row) => mentions(of(documents, 'inbox').map((document) => document.text).join('\n'), [row.event_id])).length;
+    note(`inbox: rows for the booking of a ${inInbox('a')}, of c ${inInbox('c')}, of silent (never invited) ${inInbox('silent')}`);
+    holds('inbox: difference between the inbox rows of the booking of an invited donor and of one who was never invited', Math.abs(inInbox('a') - inInbox('silent')) + Math.abs(inInbox('c') - inInbox('silent')));
+  });
+
+  await test.step('5b) by order of arrival: the appointments of the campaign are not kept in the order they came', async () => {
+    const documents = campaignsDb();
+    const kept = of(documents, 'appointments');
+    const mine = kept.filter((document) => campaignIds.includes(String(document.data.campaignId ?? '')));
+    expect(mine, 'the two appointments that count are followed').toHaveLength(2);
+    holds('order: dates in the documents of the appointments of the campaign', mine.flatMap((document) => dates(document.data)).length);
+    // An ObjectId starts with the second it was made in, and a counter gives the order.
+    holds('order: appointment documents with an _id made by MongoDB', kept.filter((document) => typeof document.data._id !== 'string').length);
+    const ids = kept.map((document) => String(document.data._id));
+    holds('order: appointment documents out of the order of their random _id when read as they are stored', ids.filter((id, index) => id !== [...ids].sort()[index]).length);
+    const members = [...new Set(mine.flatMap((document) => Object.keys(document.data)))].sort();
+    note(`order: members of an appointment that counts: ${members.join(', ')}`);
+    holds('order: members of an appointment document beyond the known ones', members.filter((member) => !['_id', 'bookedVersion', 'campaignId', 'donorKey', 'invitationId', 'state', 'version'].includes(member)).length);
   });
 
   await test.step('6) campaigns_db, analytics_db and the notifications, right after the campaign', async () => {
