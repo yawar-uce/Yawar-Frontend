@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { ApiError, createApiClient } from './api';
-import { downloadReport, getDashboard, getExpiryRisk, getTrainingRun, listForecasts, listModels, periodDays, trainModels } from './analytics';
+import { downloadReport, getDashboard, getExpiryRisk, listForecasts, listModels, periodDays } from './analytics';
 import { analyticsFailure, analyticsFailureText, canRepeat } from './analyticsFailure';
+import { getTrainingRun, trainModels } from './analyticsTraining';
 
 const POINT = '9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d';
 const RUN = '4c5d6e7f-8a9b-4c0d-9e1f-2a3b4c5d6e7f';

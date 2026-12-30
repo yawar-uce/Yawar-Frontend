@@ -1,16 +1,16 @@
-import { ecuadorDayKey, formatLocalDate } from '@yawar/shared';
-import { getDashboard, getExpiryRisk, type Dashboard, type ExpiryRiskItem, type StockLevel } from '@yawar/shared/analytics';
+import { ecuadorDayKey } from '@yawar/shared';
+import { getDashboard, type Dashboard, type StockLevel } from '@yawar/shared/analytics';
 import { canSeeExpiryRisk } from '@yawar/shared/analyticsAccess';
 import { analyticsFailure } from '@yawar/shared/analyticsFailure';
 import { weekSeries } from '@yawar/shared/analyticsSeries';
 import { periodError, periodErrorText, periodText } from '@yawar/shared/analyticsPeriod';
-import { campaignSumText, countText, dataSinceText, hoursText, NO_DATA, percentText, seriesName, seriesSummaryText, unitsNumberText, updatedAtText } from '@yawar/shared/analyticsView';
+import { campaignSumText, countText, dataSinceText, hoursText, NO_DATA, percentText, seriesName, seriesSummaryText, updatedAtText } from '@yawar/shared/analyticsView';
 import { canReadInventory } from '@yawar/shared/inventoryAccess';
 import { lazy, Suspense, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { Alert, Button, ButtonLink, Card, ErrorState, Table, TextInput, type TableColumn } from '../ui';
 import { ReadError } from './analytics/AnalyticsBits';
-import { ANALYTICS_PATH, ANALYTICS_QUERY_KEY, dateOf, FORECAST_PATH, TITLE_DASHBOARD } from './analytics/analyticsText';
+import { ANALYTICS_PATH, ANALYTICS_QUERY_KEY, dateOf, FORECAST_PATH, REPORTS_PATH, TITLE_DASHBOARD } from './analytics/analyticsText';
 import { InventoryFrame } from './inventory/InventoryFrame';
 import { INVENTORY_PATH } from './inventory/inventoryText';
 import { OptionSelect } from './inventory/UnitBits';
@@ -20,26 +20,20 @@ import { useRead } from './useRead';
 
 /** The chart is a chunk of its own, shared by the analytics screens: the figures do not wait for it. */
 const WeekChart = lazy(() => import('../ui/chart/WeekChart').then((module) => ({ default: module.WeekChart })));
+/** Recruitment may not see the units at risk: their table is a chunk the other roles download. */
+const ExpiryRisk = lazy(() => import('./analytics/ExpiryRisk').then((module) => ({ default: module.ExpiryRisk })));
 const CHART_LOADING = <p className="donor-note">Cargando el gráfico…</p>;
 
 const UUID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const DONATION = { one: 'donación', many: 'donaciones' };
 const UNIT = { one: 'unidad', many: 'unidades' };
 const TITLE_STOCK = 'Existencias por tipo y componente';
-const TITLE_RISK = 'Unidades en riesgo de caducar';
 const UNAVAILABLE = 'El tablero no está disponible';
 
 const STOCK_COLUMNS: ReadonlyArray<TableColumn<StockLevel>> = [
   { key: 'name', header: 'Tipo y componente', render: ({ bloodType, component }) => seriesName(bloodType, component) },
   { key: 'available', header: 'Disponibles', numeric: true, render: ({ available }) => countText(available) },
   { key: 'reserved', header: 'Reservadas', numeric: true, render: ({ reserved }) => countText(reserved) },
-];
-const RISK_COLUMNS: ReadonlyArray<TableColumn<ExpiryRiskItem>> = [
-  { key: 'name', header: 'Tipo y componente', render: ({ bloodType, component }) => seriesName(bloodType, component) },
-  { key: 'available', header: 'Disponibles', numeric: true, render: ({ available }) => countText(available) },
-  { key: 'unitsAtRisk', header: 'En riesgo', numeric: true, render: ({ unitsAtRisk }) => countText(unitsAtRisk) },
-  { key: 'firstExpiry', header: 'Primera caducidad', render: ({ firstExpiry }) => (firstExpiry ? formatLocalDate(firstExpiry) : NO_DATA) },
-  { key: 'weeklyDemand', header: 'Demanda semanal prevista', numeric: true, render: ({ weeklyDemand }) => (weeklyDemand === null ? 'Sin pronóstico' : unitsNumberText(weeklyDemand)) },
 ];
 const seriesKey = ({ bloodType, component }: { bloodType: string; component: string }) => `${bloodType} ${component}`;
 
@@ -53,33 +47,6 @@ function Tiles({ items }: { items: ReadonlyArray<readonly [name: string, value: 
         </div>
       ))}
     </dl>
-  );
-}
-
-/**
- * The units that would expire before the forecast demand uses them (GET /expiry-risk). Only mounted for the roles that may see
- * them, so recruitment never asks. It fails alone: the indicators stay.
- */
-function ExpiryRisk() {
-  const { data, failure, retry } = useRead(ANALYTICS_QUERY_KEY, ['expiry-risk'], (api, signal) => getExpiryRisk(api, undefined, signal), analyticsFailure);
-  const total = data?.totalAtRisk ?? 0;
-  return (
-    <Card as="section" heading={TITLE_RISK} headingLevel={2}>
-      {failure && <ReadError failure={failure} title="No pudimos cargar las unidades en riesgo" path={ANALYTICS_PATH} onRetry={retry} />}
-      {data?.items.length === 0 && <p>No hay unidades disponibles, así que ninguna está en riesgo.</p>}
-      {data && data.items.length > 0 && (
-        <>
-          <p>
-            {total === 0
-              ? 'Ninguna unidad disponible está en riesgo de caducar.'
-              : total === 1
-                ? '1 unidad disponible caducaría antes de usarse, según la demanda prevista.'
-                : `${countText(total)} unidades disponibles caducarían antes de usarse, según la demanda prevista.`}
-          </p>
-          <Table caption={TITLE_RISK} captionHidden columns={RISK_COLUMNS} rows={data.items} getRowKey={seriesKey} rowHeaderKey="name" />
-        </>
-      )}
-    </Card>
   );
 }
 
@@ -174,7 +141,11 @@ function Figures({ data, roles }: { data: Dashboard; roles: readonly string[] })
         )}
       </Card>
 
-      {canSeeExpiryRisk(roles) && <ExpiryRisk />}
+      {canSeeExpiryRisk(roles) && (
+        <Suspense fallback={null}>
+          <ExpiryRisk />
+        </Suspense>
+      )}
     </>
   );
 }
@@ -238,6 +209,9 @@ export function StaffAnalytics() {
       <div className="donor-actions">
         <ButtonLink variant="ghost" to={FORECAST_PATH}>
           Ver el pronóstico de demanda
+        </ButtonLink>
+        <ButtonLink variant="ghost" to={REPORTS_PATH}>
+          Descargar un reporte
         </ButtonLink>
       </div>
       <form className="inv-filters" aria-label="Filtros" noValidate onSubmit={apply}>

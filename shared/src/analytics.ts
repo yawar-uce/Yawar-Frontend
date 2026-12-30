@@ -1,5 +1,4 @@
 import type { ApiClient, ApiFile, ApiResponse } from './api';
-import { isIdempotencyKey } from './idempotencyKey';
 import type { Page } from './traceability';
 
 /**
@@ -337,18 +336,6 @@ export function listModels(api: ApiClient, { dataset, page = 0, size = MODEL_PAG
   if (!Number.isInteger(page) || page < 0 || page > MODEL_PAGE_MAX) throw new RangeError(`The page must be an integer from 0 to ${MODEL_PAGE_MAX}`);
   if (!Number.isInteger(size) || size < 1 || size > MODEL_PAGE_SIZE_MAX) throw new RangeError(`The size must be an integer from 1 to ${MODEL_PAGE_SIZE_MAX}`);
   return api.request(withQuery('/models', { dataset, page, size }), { signal });
-}
-
-/** One training run: read it again until it is SUCCEEDED or FAILED. Administrator only. */
-export function getTrainingRun(api: ApiClient, id: string, signal?: AbortSignal): Promise<ApiResponse<TrainingRun>> {
-  if (id === '') throw new RangeError('A run is required');
-  return api.request(`${BASE}/models/runs/${encodeURIComponent(id)}`, { signal });
-}
-
-/** Asks to train the forecast again (202, QUEUED). `key`: one per intent, the same on every retry of it. Administrator only. */
-export function trainModels(api: ApiClient, dataset: Dataset, key: string): Promise<ApiResponse<TrainingRun>> {
-  if (!isIdempotencyKey(key)) throw new RangeError('The Idempotency-Key is not valid');
-  return api.request(`${BASE}/models/train`, { method: 'POST', body: { dataset }, headers: { 'Idempotency-Key': key } });
 }
 
 /** The figures of the dashboard of a period as a CSV or a PDF file. */

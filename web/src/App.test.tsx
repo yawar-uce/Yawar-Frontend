@@ -666,6 +666,7 @@ describe('App', () => {
   describe.each([
     ['/staff/analytics', 'Tablero de indicadores'],
     ['/staff/analytics/forecast', 'Pronóstico de demanda'],
+    ['/staff/analytics/reports', 'Reportes de indicadores'],
   ] as const)('%s', (path, title) => {
     it.each(['recruitment', 'logistics', 'administrator', 'auditor'] as const)('opens to the %s role', async (role) => {
       renderApp(path, signedIn(role));

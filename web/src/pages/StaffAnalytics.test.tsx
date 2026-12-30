@@ -45,11 +45,12 @@ describe('StaffAnalytics', () => {
     expect(log().sort()).toEqual(['GET /dashboard', 'GET /expiry-risk']);
   });
 
-  it('links the forecast of the demand', async () => {
+  it('links the forecast of the demand and the reports', async () => {
     open('recruitment');
     await ready();
 
     expect(screen.getByRole('link', { name: 'Ver el pronóstico de demanda' }).getAttribute('href')).toBe('/staff/analytics/forecast');
+    expect(screen.getByRole('link', { name: 'Descargar un reporte' }).getAttribute('href')).toBe('/staff/analytics/reports');
   });
 
   it('shows the indicators to recruitment without the units at risk, which are not even asked for', async () => {

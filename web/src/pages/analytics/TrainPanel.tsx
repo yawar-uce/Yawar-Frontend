@@ -1,7 +1,8 @@
 import { idempotencyKey } from '@yawar/shared';
-import { getTrainingRun, trainModels, type Dataset, type TrainingRun } from '@yawar/shared/analytics';
+import type { Dataset, TrainingRun } from '@yawar/shared/analytics';
 import { analyticsFailure, analyticsFailureText, canRepeat, type AnalyticsFailure } from '@yawar/shared/analyticsFailure';
 import { isRunOver, runPollDelayMs, runText } from '@yawar/shared/analyticsForecastView';
+import { getTrainingRun, trainModels } from '@yawar/shared/analyticsTraining';
 import { useEffect, useRef, useState } from 'react';
 import { useApi } from '../../api/context';
 import { useAuth } from '../../auth/context';

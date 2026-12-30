@@ -1,9 +1,9 @@
 import { formatEcuadorDateTime, formatLocalDate } from '@yawar/shared';
-import { listForecasts, listModels, type Dataset, type Forecast, type ModelVersion } from '@yawar/shared/analytics';
+import { listForecasts, type Dataset, type Forecast } from '@yawar/shared/analytics';
 import { canTrainModels } from '@yawar/shared/analyticsAccess';
 import { analyticsFailure } from '@yawar/shared/analyticsFailure';
 import { addDays } from '@yawar/shared/analyticsSeries';
-import { forecastNote, mapeText, methodText, METRIC_HELP, modelStatusText } from '@yawar/shared/analyticsForecastView';
+import { forecastNote, mapeText, methodText, METRIC_HELP } from '@yawar/shared/analyticsForecastView';
 import { percentText, seriesName, unitsNumberText } from '@yawar/shared/analyticsView';
 import { useQueryClient } from '@tanstack/react-query';
 import { lazy, Suspense } from 'react';
@@ -17,13 +17,13 @@ import { InventoryFrame } from './inventory/InventoryFrame';
 import { useRoles } from './inventory/useInventory';
 import { useRead } from './useRead';
 
-/** The chart is the chunk the analytics screens share; the training is one only an administrator downloads. */
+/** The chart is the chunk the analytics screens share, the versions come after the forecast, and only an administrator downloads the training. */
 const WeekChart = lazy(() => import('../ui/chart/WeekChart').then((module) => ({ default: module.WeekChart })));
+const Versions = lazy(() => import('./analytics/ModelVersions').then((module) => ({ default: module.ModelVersions })));
 const TrainPanel = lazy(() => import('./analytics/TrainPanel').then((module) => ({ default: module.TrainPanel })));
 
 const UNIT = { one: 'unidad', many: 'unidades' };
 const TITLE_ERRORS = 'Error del pronóstico';
-const TITLE_VERSIONS = 'Versiones del modelo';
 const UNAVAILABLE = 'El pronóstico no está disponible';
 /** A history that ended long before the forecast is not padded week by week for ever. */
 const GAP_WEEKS_MAX = 26;
@@ -96,28 +96,6 @@ function Series({ forecast }: { forecast: Forecast }) {
           <Errors forecast={forecast} />
         </>
       )}
-    </Card>
-  );
-}
-
-const VERSION_COLUMNS: ReadonlyArray<TableColumn<ModelVersion>> = [
-  { key: 'version', header: 'Versión' },
-  { key: 'status', header: 'Estado', render: ({ status }) => modelStatusText(status) },
-  { key: 'trainedAt', header: 'Entrenada', render: ({ trainedAt }) => formatEcuadorDateTime(trainedAt) },
-  { key: 'wape', header: 'WAPE', numeric: true, render: ({ wape }) => percentText(wape) },
-  { key: 'mape', header: 'MAPE', numeric: true, render: ({ mape }) => percentText(mape) },
-];
-
-/** The versions of the model, the newest first (GET /models). They fail alone: the forecast stays. */
-function Versions({ dataset, path }: { dataset: Dataset; path: string }) {
-  const { data, failure, retry } = useRead(ANALYTICS_QUERY_KEY, ['models', dataset], (api, signal) => listModels(api, { dataset: dataset === 'DEMO' ? dataset : undefined }, signal), analyticsFailure);
-  return (
-    <Card as="section" heading={TITLE_VERSIONS} headingLevel={2}>
-      <p className="donor-note">Una versión nueva solo reemplaza a la vigente si su error (WAPE) es menor sobre las mismas semanas.</p>
-      {failure && <ReadError failure={failure} title="No pudimos cargar las versiones" path={path} onRetry={retry} />}
-      {data?.items.length === 0 && <p>Todavía no hay versiones.</p>}
-      {data && data.items.length > 0 && <Table caption={TITLE_VERSIONS} captionHidden columns={VERSION_COLUMNS} rows={data.items} getRowKey={({ version }) => String(version)} rowHeaderKey="version" />}
-      {data && data.totalPages > 1 && <p className="donor-note">Se muestran las {data.items.length} más recientes de {data.totalItems}.</p>}
     </Card>
   );
 }
@@ -196,7 +174,9 @@ export function StaffForecast() {
             </>
           )}
           {data.items.length === 0 && <p>No hay ninguna serie que pronosticar todavía.</p>}
-          <Versions dataset={dataset} path={path} />
+          <Suspense fallback={null}>
+            <Versions dataset={dataset} path={path} />
+          </Suspense>
           {canTrainModels(roles) && (
             <Suspense fallback={null}>
               <TrainPanel key={dataset} dataset={dataset} path={path} onDone={() => void client.invalidateQueries({ queryKey: ANALYTICS_QUERY_KEY })} />
