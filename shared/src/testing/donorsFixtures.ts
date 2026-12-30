@@ -100,3 +100,12 @@ export const PROBLEM_DONOR_NOT_FOUND = problem(404, 'profile-not-found', 'Perfil
 export const PROBLEM_DONOR_CONCURRENT = problem(409, 'concurrent-change', 'Cambio simultáneo', 'Los datos cambiaban al mismo tiempo y no se guardó nada. Repite la operación.');
 export const PROBLEM_DONOR_STALE = problem(412, 'stale-profile', 'El perfil cambió', 'Tu perfil cambió mientras lo editabas. Vuelve a cargarlo y repite el cambio.');
 export const PROBLEM_DONOR_IF_MATCH_REQUIRED = problem(428, 'if-match-required', 'Falta If-Match', 'Envía en If-Match la versión que estás editando.');
+
+/** The open correction requests of GET /donors/blood-type-corrections, oldest first (YAW-431). */
+export const PENDING_CORRECTIONS = [
+  { donorId: 'd1000000-0000-4000-8000-0000000000a1', requestedAt: '2026-12-13T15:00:00Z' },
+  { donorId: 'd1000000-0000-4000-8000-0000000000b2', requestedAt: '2026-12-14T13:30:00Z' },
+];
+/** The errors of PUT /donors/{donorId}/blood-type, in the words of ms-donors. */
+export const PROBLEM_CONFIRM_DONOR_NOT_FOUND = problem(404, 'profile-not-found', 'Perfil no encontrado', 'No existe un donante con ese id.');
+export const PROBLEM_BLOOD_TYPE_CONFLICT = problem(409, 'blood-type-conflict', 'Cambio simultáneo', 'El perfil del donante cambió al mismo tiempo. Repite la confirmación.');

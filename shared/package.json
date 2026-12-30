@@ -14,6 +14,7 @@
     "./analyticsTraining": "./src/analyticsTraining.ts",
     "./analyticsView": "./src/analyticsView.ts",
     "./appointmentReference": "./src/appointmentReference.ts",
+    "./bloodTypeStaff": "./src/bloodTypeStaff.ts",
     "./campaigns": "./src/campaigns.ts",
     "./campaignsAccess": "./src/campaignsAccess.ts",
     "./campaignsFailure": "./src/campaignsFailure.ts",

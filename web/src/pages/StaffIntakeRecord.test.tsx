@@ -128,6 +128,10 @@ afterEach(() => {
   localStorage.clear();
 });
 
+/** Every button of a line or card but «Confirmar tipo de sangre» (YAW-431), which every line offers. */
+const besidesBloodType = (scope: ReturnType<typeof within>) =>
+  scope.queryAllByRole('button').filter((button: HTMLElement) => !button.textContent?.startsWith('Confirmar tipo de sangre'));
+
 describe('the action of each line', () => {
   it('offers «Registrar donación» only on the booked line of today that the service does not flag', async () => {
     renderIntake();
@@ -143,17 +147,17 @@ describe('the action of each line', () => {
     const incomplete = within(await rowOf('000 002'));
     const ineligible = within(await rowOf('000 003'));
 
-    expect(incomplete.queryByRole('button')).toBeNull();
+    expect(besidesBloodType(incomplete)).toEqual([]);
     expect(incomplete.getByText('No se puede registrar la donación. El donante debe completar su perfil en Yawar («Mi perfil»).')).toBeDefined();
-    expect(ineligible.queryByRole('button')).toBeNull();
+    expect(besidesBloodType(ineligible)).toEqual([]);
     expect(ineligible.getByText('No se puede registrar la donación. El donante todavía no cumple el intervalo entre donaciones.')).toBeDefined();
   });
 
   it('offers nothing on a line that is recorded or a no-show', async () => {
     renderIntake();
 
-    expect(within(await rowOf('000 004')).queryByRole('button')).toBeNull();
-    expect(within(await rowOf('000 005')).queryByRole('button')).toBeNull();
+    expect(besidesBloodType(within(await rowOf('000 004')))).toEqual([]);
+    expect(besidesBloodType(within(await rowOf('000 005')))).toEqual([]);
   });
 
   it.each(['Ayer', 'Mañana'])('offers no button on %s, and says the donation is recorded on the day of the appointment', async (day) => {
@@ -215,9 +219,9 @@ describe('the action of each line', () => {
     const cards = await screen.findAllByRole('article');
 
     expect(within(cards[0]).getByRole('button', { name: /^Registrar donación/ })).toBeDefined();
-    expect(within(cards[1]).queryByRole('button')).toBeNull();
+    expect(besidesBloodType(within(cards[1]))).toEqual([]);
     expect(within(cards[1]).getByText(/El donante debe completar su perfil/)).toBeDefined();
-    expect(within(cards[3]).queryByRole('button')).toBeNull();
+    expect(besidesBloodType(within(cards[3]))).toEqual([]);
   });
 });
 
@@ -333,7 +337,7 @@ describe('recording the donation', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     const row = within(await rowOf('000 001'));
     expect(row.getByText('Donación registrada')).toBeDefined();
-    expect(row.queryByRole('button')).toBeNull();
+    expect(besidesBloodType(row)).toEqual([]);
     const regions = view.container.querySelectorAll('[role="status"]');
     expect(regions).toHaveLength(1);
     expect(regions[0].textContent).toContain('Donación registrada: código 0 0 0 0 0 1, 08:00. La cita quedó completada.');

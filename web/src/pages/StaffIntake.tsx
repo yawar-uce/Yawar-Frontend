@@ -1,5 +1,5 @@
 import { useInfiniteQuery } from '@tanstack/react-query';
-import { listDonationPoints } from '@yawar/shared';
+import { effectiveRoles, listDonationPoints } from '@yawar/shared';
 import { appointmentReference, referencesOf } from '@yawar/shared/appointmentReference';
 import { INTAKE_PAGE_SIZE_DEFAULT, listIntakeAppointments, type IntakeAppointmentResponse } from '@yawar/shared/intake';
 import { intakeDays, type IntakeDayKey } from '@yawar/shared/intakeDays';
@@ -40,6 +40,7 @@ import {
   type IntakeFlag,
 } from './intakeView';
 import { CodeValue } from './appointments/AppointmentCode';
+import { CONFIRMED_TEXT } from './bloodType/bloodTypeText';
 import { codeName, COLLISION_NOTE, isExtended } from './appointments/codeDisplay';
 import { createRecordIntents } from './intake/recordFlow';
 import type { RecordOutcome } from './intake/RecordDonationDialog';
@@ -127,6 +128,21 @@ interface Actions {
   now: Date;
   codes: Codes;
   onRecord: (line: IntakeAppointmentResponse) => void;
+  /** Absent for a role that may not confirm a blood type: then no line offers it. */
+  onConfirmType?: (line: IntakeAppointmentResponse) => void;
+}
+
+/** «Confirmar tipo de sangre» of the donor of a line, on every line: the list does not say whether the type is confirmed. */
+function TypeAction({ line, actions }: { line: IntakeAppointmentResponse; actions: Actions }) {
+  if (!actions.onConfirmType) return null;
+  return (
+    <Button variant="secondary" onClick={() => actions.onConfirmType?.(line)}>
+      Confirmar tipo de sangre{' '}
+      <span className="visually-hidden">
+        de la cita de las {hourLabel(line)}, {codeName(codeOf(line, actions.codes))}
+      </span>
+    </Button>
+  );
 }
 
 /**
@@ -156,7 +172,16 @@ function columnsFor(actions: Actions): ReadonlyArray<TableColumn<IntakeAppointme
     { key: 'ref', header: 'Cita', render: (line) => <Reference line={line} codes={actions.codes} /> },
     { key: 'status', header: 'Estado', render: (line) => <StatusChip line={line} /> },
     { key: 'flags', header: 'Avisos', render: (line) => <Flags line={line} /> },
-    { key: 'action', header: 'Acción', render: (line) => <LineAction line={line} actions={actions} /> },
+    {
+      key: 'action',
+      header: 'Acción',
+      render: (line) => (
+        <div className="intake__actions">
+          <LineAction line={line} actions={actions} />
+          <TypeAction line={line} actions={actions} />
+        </div>
+      ),
+    },
   ];
 }
 
@@ -169,7 +194,14 @@ function LineCard({ line, actions }: { line: IntakeAppointmentResponse; actions:
       className="intake__card"
       headingLevel={2}
       heading={<Hour line={line} />}
-      footer={action ? <LineAction line={line} actions={actions} /> : undefined}
+      footer={
+        action || actions.onConfirmType ? (
+          <div className="intake__actions">
+            <LineAction line={line} actions={actions} />
+            <TypeAction line={line} actions={actions} />
+          </div>
+        ) : undefined
+      }
     >
       <p className="intake__card-ref">
         <span aria-hidden="true">Cita </span>
@@ -194,11 +226,15 @@ const HEADING_TARGET = '#heading';
 
 // The dialog is only needed once the staff member asks to record a donation: a chunk of its own.
 const RecordDonationDialog = lazy(() => import('./intake/RecordDonationDialog').then((module) => ({ default: module.RecordDonationDialog })));
+const ConfirmBloodTypeDialog = lazy(() => import('./bloodType/ConfirmBloodTypeDialog').then((module) => ({ default: module.ConfirmBloodTypeDialog })));
 
 /** The intake of a donation point (HU-11): the appointments of a point and day, for recruitment staff. */
 export function StaffIntake() {
   const api = useApi();
-  const { login } = useAuth();
+  const { state, login } = useAuth();
+  const mayConfirmType = state.status === 'authenticated' && effectiveRoles(state.session.roles).includes('recruitment');
+  // The line whose donor's blood type is being confirmed. In memory only: the donor id never goes to the URL of the page.
+  const [typing, setTyping] = useState<IntakeAppointmentResponse | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const wide = useWideScreen();
   // The days are counted from the clock of the device (never while rendering): read when the screen opens, when the staff member
@@ -309,7 +345,10 @@ export function StaffIntake() {
     void list.refetch();
   }
 
-  const actions = useMemo<Actions>(() => ({ now, codes, onRecord: startRecording }), [now, codes, startRecording]);
+  const actions = useMemo<Actions>(
+    () => ({ now, codes, onRecord: startRecording, onConfirmType: mayConfirmType ? setTyping : undefined }),
+    [now, codes, startRecording, mayConfirmType],
+  );
   const columns = useMemo(() => columnsFor(actions), [actions]);
 
   async function loadMore() {
@@ -520,6 +559,24 @@ export function StaffIntake() {
             </div>
           )}
         </section>
+      )}
+
+      {typing !== null && (
+        <Suspense fallback={null}>
+          <ConfirmBloodTypeDialog
+            donorId={typing.donorId}
+            returnTo={STAFF_INTAKE_PATH}
+            subject={
+              <>
+                Cita de las {hourLabel(typing)} · <CodeValue code={codeOf(typing, codes)} />
+              </>
+            }
+            onClose={(confirmed) => {
+              setTyping(null);
+              if (confirmed) setNotice({ tone: 'success', text: CONFIRMED_TEXT });
+            }}
+          />
+        </Suspense>
       )}
 
       {recording !== null && (
