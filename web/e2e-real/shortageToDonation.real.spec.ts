@@ -8,10 +8,11 @@ import { API, createPointOpenToday, dialog, h1, MAILPIT, refreshUntil, shot, sig
 // stock alert keeps the bank, and the audience is the donors who prefer it), so donors of other runs never count. The blood type
 // is B+, which no other suite uses. At the end the rule of the run is removed and its open campaigns are ended.
 //
-// Two things no screen offers, done through the API with the token of the right person:
-// - a donor cannot write a blood type in the profile form, and releasing a unit does not confirm it in ms-donors: recruitment
-//   confirms it with PUT /donors/{id}/blood-type;
-// - GET /donors/me gives the id that request needs.
+// A donor cannot write a blood type in the profile form, and releasing a unit does not confirm it in ms-donors: recruitment
+// confirms it on screen, from the line of the appointment at the reception (YAW-431). So each donor books a slot of today,
+// recruitment confirms the type on that line, and the donor cancels the appointment: a cancelled one does not stop another
+// booking the same day. Nothing of this goes through the API; GET /donors/me only gives the id the report and the checks
+// of the databases use.
 
 const run = `${Date.now()}`.slice(-6);
 const POINT = `Punto escasez ${run}`;
@@ -107,11 +108,37 @@ async function prepareDonor(browser: Browser, key: string, consent: boolean): Pr
   return { ...account, page, id: ((await me.json()) as { id: string }).id };
 }
 
-/** Staff confirm the blood type of a donor (PUT /donors/{id}/blood-type): no screen does it. */
-async function confirmBloodType(recruiter: Page, donor: Donor, bloodType: string) {
-  const authorization = await tokenOf(recruiter, () => recruiter.goto('/staff/campaigns'));
-  const answer = await recruiter.request.put(`${API}/api/v1/donors/${donor.id}/blood-type`, { headers: { authorization }, data: { bloodType } });
-  expect(answer.status(), 'recruitment confirms the blood type').toBe(204);
+/** Recruitment confirms a blood type on screen, from the line of the appointment at the reception: choose, read it back, confirm. */
+async function confirmBloodType(reception: Page, code: string, bloodType: string) {
+  await reception.goto('/staff/intake');
+  await reception.getByLabel('Punto de donación').selectOption({ label: POINT });
+  await reception.getByRole('row').filter({ hasText: code }).getByRole('button', { name: /^Confirmar tipo de sangre/ }).click();
+  const confirming = dialog(reception, 'Confirmar tipo de sangre');
+  await confirming.getByRole('radio', { name: new RegExp(`^${bloodType.replace('+', '\\+')} `) }).check();
+  await confirming.getByRole('button', { name: 'Continuar' }).click();
+  await expect(confirming).toContainText(`Vas a confirmar ${bloodType}. Después el donante no podrá cambiarlo.`);
+  await confirming.getByRole('button', { name: `Sí, confirmar ${bloodType}` }).click();
+  await expect(confirming.getByRole('status')).toHaveText('Tipo de sangre confirmado. Desde ahora el donante no puede cambiarlo.', { timeout: 30_000 });
+  await confirming.getByRole('button', { name: 'Cerrar', exact: true }).click();
+  // The type is health data: it stays neither in the address nor in the storage of the browser.
+  expect(new URL(reception.url()).href).not.toContain(encodeURIComponent(bloodType));
+  expect(await reception.evaluate(() => JSON.stringify([{ ...sessionStorage }, history.state]))).not.toContain(`"${bloodType}"`);
+}
+
+/** The donor cancels the appointment they have, on their own screen. */
+async function cancelAppointment(page: Page) {
+  await page.goto('/donor/appointments');
+  await page.getByRole('button', { name: /^Cancelar cita/ }).click();
+  await dialog(page, '¿Cancelar tu cita?').getByRole('button', { name: 'Sí, cancelar cita' }).click();
+  await expect(page.getByRole('button', { name: /^Cancelar cita/ })).toHaveCount(0, { timeout: 45_000 });
+}
+
+/** A donor without an appointment gets their type confirmed: books, recruitment confirms at the reception, cancels. */
+async function confirmWithAnAppointment(reception: Page, donor: Donor, bloodType: string) {
+  await donor.page.goto('/donor/points');
+  const code = await book(donor.page);
+  await confirmBloodType(reception, code, bloodType);
+  await cancelAppointment(donor.page);
 }
 
 /** Books a free slot of today in the point of the run on the screen that is open, and returns the code of the appointment. */
@@ -264,7 +291,8 @@ test('blood is short: from the alert to the donation', async ({ browser }) => {
     for (const [key, donor] of Object.entries(donors)) note(`donor ${key}: ${donor.username} (${donor.id})`);
 
     await signIn(recruiter, staff('yw.recruit02'), '/staff/campaigns');
-    for (const [key, donor] of Object.entries(donors)) await confirmBloodType(recruiter, donor, key === 'other' ? OTHER_TYPE : TYPE);
+    for (const [key, donor] of Object.entries(donors)) if (key !== 'recent') await confirmWithAnAppointment(reception, donor, key === 'other' ? OTHER_TYPE : TYPE);
+    await shot(reception, 'a00-blood-types-confirmed-at-the-reception');
     await donors.a.page.goto('/donor/profile');
     await expect(donors.a.page.getByText(`${TYPE} (confirmado por el personal)`)).toBeVisible();
 
@@ -284,6 +312,7 @@ test('blood is short: from the alert to the donation', async ({ browser }) => {
     // The donor who donated recently: their unit is the whole stock of this type at the point.
     await donors.recent.page.goto('/donor/points');
     const code = await book(donors.recent.page);
+    await confirmBloodType(reception, code, TYPE);
     await recordDonation(reception, code);
     await signIn(logistics, staff('yw.logistics01'), '/staff/inventory/units');
     await logistics.getByLabel('Banco').selectOption({ label: POINT });
@@ -422,7 +451,7 @@ test('blood is short: from the alert to the donation', async ({ browser }) => {
     // A new donor who meets everything shows that the later campaign does send.
     donors.fresh = await prepareDonor(browser, 'fresh', true);
     note(`donor fresh: ${donors.fresh.username} (${donors.fresh.id})`);
-    await confirmBloodType(recruiter, donors.fresh, TYPE);
+    await confirmWithAnAppointment(reception, donors.fresh, TYPE);
     await expect.poll(() => eligible(donors.a), { timeout: 60_000 }).toBe('f');
 
     await createCampaign(recruiter, COMMUNITY);
@@ -440,7 +469,7 @@ test('blood is short: from the alert to the donation', async ({ browser }) => {
     await book(b);
     await expect.poll(async () => (await mailsWith(recruiter, donors.b.username, CONFIRMED)).length, { message: 'the confirmation of the appointment does arrive', timeout: 60_000 }).toBe(before + 1);
     await b.goto('/donor/notifications');
-    await expect(b.getByRole('heading', { name: CONFIRMED, exact: true })).toBeVisible();
+    await expect(b.getByRole('heading', { name: CONFIRMED, exact: true }).first()).toBeVisible();
     await shot(b, 'a07-appointment-confirmation-still-arrives');
   });
 
