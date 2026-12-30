@@ -7,6 +7,7 @@ export const REPORTS_PATH = '/staff/analytics/reports';
 export const ANALYTICS_QUERY_KEY = ['analytics'] as const;
 
 export const TITLE_DASHBOARD = 'Tablero de indicadores';
+export const TITLE_FORECAST = 'Pronóstico de demanda';
 
 /** A date of the address, or nothing: what somebody typed there is never sent as it came. */
 export const dateOf = (text: string | null): string => (text && /^\d{4}-\d{2}-\d{2}$/.test(text) ? text : '');
