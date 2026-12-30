@@ -76,7 +76,7 @@ test('logistics has no campaigns', async ({ page }) => {
 });
 
 // The link of an invitation (YAW-415). With a made-up code the service must answer 204 like for a good one, so the page says the
-// same; it changes nobody's settings. NOT RUN YET either: the public unsubscribe arrives with YAW-410 of the backend.
+// same; it changes nobody's settings. NOT RUN YET either: it needs a backend with its YAW-410.
 test('a visitor unsubscribes with a made-up code and is told the same as anybody, without signing in', async ({ page }) => {
   const posts: Array<{ status: number; authorized: boolean }> = [];
   page.on('response', (response) => {

@@ -65,7 +65,7 @@ export function createNotificationsService({ messages, settings: initial = SETTI
         if (ifMatch !== `"${settings.version}"`) return refused(PROBLEMS.stale);
         if (!channel || !CHANNELS.includes(channel)) return invalid('channel');
         if (channel === 'TELEGRAM' && !settings.telegram.linked) return refused(PROBLEMS.notLinked);
-        // Agreed for YAW-410 (AGREED_NOT_IN_SNAPSHOT): optional, and absent it does not change.
+        // Optional: absent, it does not change.
         const invitations = (body as { campaignInvitations?: unknown }).campaignInvitations;
         if (invitations !== undefined && typeof invitations !== 'boolean') return invalid('campaignInvitations');
         change({ channel, effectiveChannel: effective(channel), ...(invitations !== undefined && { campaignInvitations: invitations }) });
@@ -114,7 +114,7 @@ export function createNotificationsService({ messages, settings: initial = SETTI
     const page = Number(query.get('page') ?? 0);
     if (!(size >= 1 && size <= 50)) return invalid('size');
 
-    // Public (agreed for YAW-410): the same 204 for a good, a used and a made-up code, so it never says whose a code is.
+    // Public: the same 204 for a good, a used and a made-up code, so it never says whose a code is.
     if (method === 'POST' && operation === '/campaigns/unsubscribe') {
       const code = (call.body as { code?: unknown } | undefined)?.code;
       if (typeof code !== 'string' || code.length < 1 || code.length > UNSUBSCRIBE_CODE_MAX) return invalid('code');

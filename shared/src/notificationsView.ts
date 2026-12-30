@@ -24,6 +24,7 @@ const KIND_TEXT: Readonly<Record<NotificationKind, string>> = {
   DONATION_THANKS: 'Agradecimiento por donar',
   CAN_DONATE_AGAIN: 'Ya puede volver a donar',
   CONTACT_BLOOD_BANK: 'Pedido de comunicarse con el banco',
+  CAMPAIGN_INVITATION: 'Invitación a donar',
   STOCK_CRITICAL: 'Existencias críticas',
   REQUEST_RESERVED: 'Solicitud reservada',
   REQUEST_DISPATCHED: 'Solicitud despachada',

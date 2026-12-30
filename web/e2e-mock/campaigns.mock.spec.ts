@@ -178,8 +178,7 @@ test('the campaigns fit a 360 px screen: cards for the list, no sideways scroll'
   expect(await noHorizontalScroll(page)).toBe(true);
 });
 
-// The donor's side (YAW-415): the switch of the invitations and the link at the foot of an invitation. `campaignInvitations` and
-// the public unsubscribe were agreed with the backend for its YAW-410 and are not in its contract file yet.
+// The donor's side (YAW-415): the switch of the invitations and the link at the foot of an invitation.
 
 test('donor: turns the campaign invitations off and on again, apart from the consents', async ({ page }) => {
   await mockBackend(page, ['donor']);

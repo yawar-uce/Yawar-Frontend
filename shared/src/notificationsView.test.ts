@@ -18,7 +18,7 @@ describe('the count', () => {
 });
 
 describe('internalLink', () => {
-  it.each(['/donor/appointments', '/staff/requests/7f0f6f5e-2c1b-4e0a-8d3b-5a4c3b2a1908', '/staff/inventory'])('follows %s', (link) => {
+  it.each(['/donor/appointments', '/donor/points', '/staff/requests/7f0f6f5e-2c1b-4e0a-8d3b-5a4c3b2a1908', '/staff/inventory'])('follows %s', (link) => {
     expect(internalLink(link)).toBe(link);
   });
 
@@ -46,6 +46,10 @@ describe('the words of the log', () => {
       'La cita empezó antes de poder enviarlo',
     ]);
     expect(deliveryErrorText('X')).toBe('X');
+  });
+
+  it('names an invitation of a campaign as what it asks', () => {
+    expect(kindText('CAMPAIGN_INVITATION')).toBe('Invitación a donar');
   });
 
   it('never names a disease or a result', () => {
