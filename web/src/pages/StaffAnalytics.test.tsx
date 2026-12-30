@@ -79,6 +79,8 @@ describe('StaffAnalytics', () => {
     expect(screen.getByText(updatedAtText(DASHBOARD.updatedAt))).toBeDefined();
     expect(screen.getByText(dataSinceText(DASHBOARD.dataSince))).toBeDefined();
     expect(dataSinceText(DASHBOARD.dataSince)).toMatch(/^Datos desde el \d/);
+    // A unit that has not moved since then is not in the stock table: the screen says so, instead of showing it as none.
+    expect(screen.getByText('Solo se cuentan las unidades con movimientos desde el 1 de diciembre de 2026. De las anteriores no hay datos, lo que no quiere decir que no existan.')).toBeDefined();
   });
 
   it('gives every indicator of the period in words and numbers', async () => {

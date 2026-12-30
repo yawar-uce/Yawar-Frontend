@@ -291,7 +291,7 @@ test('administrator: trains after confirming, once, and sees that the new versio
   await dialog.getByRole('button', { name: 'Entrenar', exact: true }).dblclick();
 
   await expect(page.getByText('La versión 5 reemplazó a la anterior.')).toBeVisible();
-  await expect(page.getByText('Su error (WAPE) fue menor sobre las mismas semanas.')).toBeVisible();
+  await expect(page.getByText('Su error (WAPE) fue menor sobre las mismas semanas, o pronostica una serie que la anterior no podía.')).toBeVisible();
   // The forecast and the versions were read again.
   await expect(page.getByRole('status').getByText(VERSION(5))).toBeVisible();
   await expect(page.getByRole('table', { name: 'Versiones del modelo' }).getByRole('row').nth(1)).toHaveText(/^5\s*Vigente/);

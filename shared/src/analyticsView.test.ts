@@ -171,12 +171,19 @@ describe('a training in words', () => {
   it('says where a run is, and whether the new version replaced the one before and why', () => {
     expect(runText(RUNS.queued)).toEqual({ tone: 'info', title: 'En cola', detail: 'El entrenamiento espera su turno: solo corre uno a la vez.' });
     expect(runText(RUNS.running)).toEqual({ tone: 'info', title: 'Entrenando…', detail: 'Puede tardar unos segundos.' });
-    expect(runText(RUNS.promoted)).toEqual({ tone: 'success', title: 'La versión 4 reemplazó a la anterior.', detail: 'Su error (WAPE) fue menor sobre las mismas semanas.' });
+    expect(runText(RUNS.promoted)).toEqual({ tone: 'success', title: 'La versión 4 reemplazó a la anterior.', detail: 'Su error (WAPE) fue menor sobre las mismas semanas, o pronostica una serie que la anterior no podía.' });
     expect(runText(RUNS.kept)).toEqual({
       tone: 'warning', title: 'La versión 4 no reemplazó a la vigente.', detail: 'Su error (WAPE) no fue menor sobre las mismas semanas. Quedó guardada como rechazada.',
     });
     expect(runText(RUNS.noData)).toEqual({ tone: 'warning', title: 'No se creó ninguna versión.', detail: 'Ninguna serie tiene todavía 4 semanas de historia.' });
     expect(runText(RUNS.failed)).toEqual({ tone: 'danger', title: 'El entrenamiento falló.', detail: 'La base de datos analítica no respondió. El pronóstico vigente no cambió.' });
+  });
+
+  it('does not say that the first version replaced another one, nor that its error was lower', () => {
+    // The first version of a dataset is promoted with nothing to compare it with.
+    expect(runText({ ...RUNS.promoted, modelVersion: 1 })).toEqual({
+      tone: 'success', title: 'La versión 1 quedó como la vigente.', detail: 'Es la primera de estos datos: no había otra con la que compararla.',
+    });
   });
 
   it('does not guess about what it does not know', () => {
