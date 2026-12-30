@@ -12,6 +12,7 @@ vendored here because GitHub CI cannot read the backend repository.
 | `ms-distribution.openapi.yaml` | `docs/openapi/ms-distribution.yaml` of the backend checkout (branch `dev`, commit `8e20721`) | `shared/src/distribution.contract.test.ts` (the seven operations of the blood requests) |
 | `ms-traceability.openapi.yaml` | `docs/openapi/ms-traceability.yaml` of the backend checkout (branch `feature/YAW-382-traceability-contract`, commit `640a78c`, not in `dev` yet) | `shared/src/traceability.contract.test.ts` (the five reads of the traceability) |
 | `ms-notifications.openapi.yaml` | `docs/openapi/ms-notifications.yaml` of the backend checkout (branch `feature/YAW-392-b-notifications-gateway`, commit `2c72705`, not in `dev` yet) | `shared/src/notifications.contract.test.ts` (the inbox, the channel of the donor, the deliveries and the contact requests) |
+| `ms-campaigns.openapi.yaml` | `docs/openapi/ms-campaigns.yaml` of the backend checkout (branch `feature/YAW-404-b-contract-additions`, commit `94bce89`, not in `dev` yet) | `shared/src/campaigns.contract.test.ts` (the ten operations of the campaigns) |
 
 `problem-texts.json` is not a snapshot of OpenAPI: the contracts fix the code and the shape of an error but not its words, so this
 file has the status, title and detail each service answers by code (read from the `ProblemExceptionHandler` and the controllers of

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as appointments from './appointmentsFixtures';
 import * as booking from './bookingFixtures';
+import { CAMPAIGN_PROBLEMS } from './campaignsFixtures';
 import * as coldChain from './coldChainFixtures';
 import { TRACEABILITY_PROBLEMS } from './traceabilityFixtures';
 import { NOTIFICATION_PROBLEMS } from './notificationsFixtures';
@@ -20,6 +21,7 @@ const problemsOf = (module: object) => Object.entries(module).filter((entry): en
 describe('the simulated errors say what the services say', () => {
   it.each<[ProblemService, object]>([
     ['ms-appointments', { ...appointments, ...booking, ...intake }],
+    ['ms-campaigns', CAMPAIGN_PROBLEMS],
     ['ms-cold-chain', coldChain],
     ['ms-distribution', DISTRIBUTION_PROBLEMS],
     ['ms-donors', donors],

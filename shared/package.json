@@ -6,6 +6,10 @@
   "exports": {
     ".": "./src/index.ts",
     "./appointmentReference": "./src/appointmentReference.ts",
+    "./campaigns": "./src/campaigns.ts",
+    "./campaignsAccess": "./src/campaignsAccess.ts",
+    "./campaignsFailure": "./src/campaignsFailure.ts",
+    "./campaignsView": "./src/campaignsView.ts",
     "./coldChain": "./src/coldChain.ts",
     "./coldChainLive": "./src/coldChainLive.ts",
     "./coldChainReadings": "./src/coldChainReadings.ts",
@@ -38,6 +42,7 @@
     "./traceabilityView": "./src/traceabilityView.ts",
     "./testing": "./src/testing/appointmentsFixtures.ts",
     "./testing/booking": "./src/testing/bookingFixtures.ts",
+    "./testing/campaigns": "./src/testing/campaignsFixtures.ts",
     "./testing/coldChain": "./src/testing/coldChainFixtures.ts",
     "./testing/distribution": "./src/testing/distributionFixtures.ts",
     "./testing/distributionBackend": "./src/testing/distributionBackend.ts",
