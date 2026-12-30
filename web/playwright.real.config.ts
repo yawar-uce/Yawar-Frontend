@@ -11,6 +11,8 @@ import { API, KEYCLOAK, MAILPIT, WEB } from './e2e-real/support';
 assertLocalStack(process.env, [WEB, API, KEYCLOAK, MAILPIT]);
 
 const output = process.env.E2E_REAL_OUTPUT ?? 'test-results/real';
+/** From the stock alert to the donation, from the data to the forecast alert, and both with something broken (E2E_REAL_STORIES=1). */
+const STORIES = ['shortageToDonation', 'forecastToAlert', 'brokenCampaigns', 'campaignPrivacy'];
 
 export default defineConfig({
   testDir: './e2e-real',
@@ -34,10 +36,12 @@ export default defineConfig({
     launchOptions: { slowMo: Number(process.env.E2E_REAL_SLOWMO ?? 0) },
   },
   projects: [
-    { name: 'flows', testIgnore: ['**/errors.real.spec.ts', '**/veinToVein.real.spec.ts'] },
+    { name: 'flows', testIgnore: ['**/errors.real.spec.ts', '**/veinToVein.real.spec.ts', ...STORIES.map((story) => `**/${story}.real.spec.ts`)] },
     { name: 'errors', testMatch: '**/errors.real.spec.ts', dependencies: ['flows'] },
     // It stops services and alters a row of the ledger of the test database: alone, and only when it is asked for.
     ...(process.env.E2E_REAL_VEIN_TO_VEIN === '1' ? [{ name: 'veinToVein', testMatch: '**/veinToVein.real.spec.ts' }] : []),
+    // The stories of the campaigns and the forecast change thresholds, launch campaigns and stop services: each one alone, when asked for.
+    ...(process.env.E2E_REAL_STORIES === '1' ? STORIES.map((story) => ({ name: story, testMatch: `**/${story}.real.spec.ts` })) : []),
   ],
   webServer: { command: 'npm run dev', url: WEB, reuseExistingServer: true },
 });

@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { problemTextErrors } from '@yawar/shared/testing/problemTexts';
 import { failedOpen } from './localStack';
-import { API, bookFirstSlot, createPointOpenToday, dialog, logOf, shot, signIn, signUpDonor, SPRING_GATEWAY, staff, tokenOf } from './support';
+import { API, SPRING_GATEWAY, bookFirstSlot, createPointOpenToday, dialog, loadMoreUntil, logOf, shot, signIn, signUpDonor, staff, tokenOf } from './support';
 
 // The errors as the real services answer them (status, code and text), each provoked the way it happens to people: two tabs that
 // edit at once (412), a second booking (409), a token without the role (403) and too many requests in a minute (429).
@@ -48,7 +48,10 @@ test('412 of a donation point edited in two tabs, and 409 of a donor who already
     const other = await context.newPage();
     for (const tab of [page, other]) {
       await tab.goto('/staff/points');
-      await tab.getByRole('link', { name: new RegExp(`Editar.*${point}`) }).click();
+      // The list shows a first page: in a stack with many points this one comes after «Cargar más».
+      const edit = tab.getByRole('link', { name: new RegExp(`Editar.*${point}`) });
+      await loadMoreUntil(tab, edit);
+      await edit.click();
       await expect(tab.getByLabel('Nombre del punto')).toHaveValue(point);
     }
     await page.getByLabel(/Dirección/).fill('Av. 10 de Agosto y Colón, Quito');
@@ -69,7 +72,9 @@ test('412 of a donation point edited in two tabs, and 409 of a donor who already
     await signUpDonor(visitor, run);
     await bookFirstSlot(visitor, point);
     await visitor.goto('/donor/points');
-    await visitor.getByRole('article', { name: point }).getByRole('button', { name: /^Reservar el/ }).last().click();
+    const again = visitor.getByRole('article', { name: point });
+    await loadMoreUntil(visitor, again);
+    await again.getByRole('button', { name: /^Reservar el/ }).last().click();
     const answer = visitor.waitForResponse((response) => response.request().method() === 'POST' && response.url().endsWith('/appointments'));
     await dialog(visitor, 'Confirma tu reserva').getByRole('button', { name: 'Confirmar reserva' }).click();
     expect((await answer).status()).toBe(409);

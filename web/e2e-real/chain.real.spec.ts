@@ -107,6 +107,9 @@ test('the chain: from the booking of a donor to the delivery in the hospital', a
 
   await test.step('f) logistics dispatches and delivers it, and yw.hospital01 sees DELIVERED with the whole history', async () => {
     await signIn(page, staff('yw.logistics01'), '/staff/requests');
+    // Logistics reads a work queue, by priority and the oldest first, delivered ones included: in a stack with more
+    // than a page of urgent requests this one is not in the first page, so it is looked for by its status.
+    await page.getByLabel('Estado').selectOption({ label: 'Reservada' });
     await page.getByRole('link', { name: request }).click();
     await page.getByRole('button', { name: 'Despachar' }).click();
     await dialog(page).getByRole('button', { name: 'Despachar' }).click();

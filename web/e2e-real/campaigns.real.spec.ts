@@ -3,8 +3,6 @@ import { dialog, h1, refreshUntil, shot, signIn, signOut, staff, value } from '.
 
 // The campaigns (ms-campaigns, HU-23) against the real local stack. It never launches: the campaign it creates is cancelled before
 // any invitation can go out, so a run leaves one cancelled campaign of AB- for all the points and sends nothing to anybody.
-// NOT RUN YET: ms-campaigns was not in the local stack when this was written (December 2026). Run it with the first build of
-// the service and adjust what the real answers show.
 
 const NAME = 'AB- · Todos los puntos';
 
@@ -27,6 +25,8 @@ test('recruitment creates a campaign, sees its count arrive and cancels it; no a
     await page.goto('/staff/campaigns/new');
     await expect(h1(page, 'Nueva campaña')).toBeVisible();
     await page.getByLabel('Tipo de sangre').selectOption({ label: 'AB-' });
+    // The service offers several messages, so none is chosen beforehand.
+    await page.getByLabel('Plantilla del mensaje').selectOption({ label: 'Invitación general' });
     await expect(page.getByRole('group', { name: 'Mensaje que recibirán' })).toBeVisible();
     await page.getByRole('button', { name: 'Crear campaña' }).click();
   };

@@ -2,8 +2,6 @@ import { expect, test } from '@playwright/test';
 import { h1, shot, signIn, staff } from './support';
 
 // The indicators (ms-analytics) against the real local stack. Read only: a run leaves nothing behind.
-// NOT RUN YET: ms-analytics was not in the local stack when this was written (December 2026). Run it with the first build of
-// the service and adjust what the real answers show.
 
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
 /** The local date of Ecuador (UTC-5, no summer time) that many days ago, as a date field takes it; a negative number is ahead. */
