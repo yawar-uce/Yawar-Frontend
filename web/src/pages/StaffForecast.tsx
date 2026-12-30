@@ -3,7 +3,8 @@ import { listForecasts, listModels, type Dataset, type Forecast, type ModelVersi
 import { canTrainModels } from '@yawar/shared/analyticsAccess';
 import { analyticsFailure } from '@yawar/shared/analyticsFailure';
 import { addDays } from '@yawar/shared/analyticsSeries';
-import { forecastNote, mapeText, methodText, METRIC_HELP, modelStatusText, percentText, seriesName, unitsNumberText } from '@yawar/shared/analyticsView';
+import { forecastNote, mapeText, methodText, METRIC_HELP, modelStatusText } from '@yawar/shared/analyticsForecastView';
+import { percentText, seriesName, unitsNumberText } from '@yawar/shared/analyticsView';
 import { useQueryClient } from '@tanstack/react-query';
 import { lazy, Suspense } from 'react';
 import { useLocation, useSearchParams } from 'react-router';

@@ -47,3 +47,21 @@ test('recruitment sees «Sin datos» on the phone while the service has heard no
   expect(await fits(page)).toBe(true);
   expect(api.log()).toEqual(['GET /dashboard']);
 });
+
+test('logistics reads a forecast on the phone, real first and fictitious under its notice', async ({ page }) => {
+  const api = await signIn(page, ['logistics']);
+  await page.getByRole('link', { name: 'Indicadores' }).tap();
+  await page.getByRole('link', { name: 'Ver el pronóstico de demanda' }).tap();
+
+  await expect(page.getByRole('status').getByText(/^Versión vigente: 2, /)).toBeVisible();
+  await page.getByLabel('Tipo y componente').selectOption({ label: 'O+ · Glóbulos rojos' });
+  await expect(page.getByRole('figure', { name: 'Demanda semanal de O+ · Glóbulos rojos' })).toBeVisible();
+  expect(await fits(page)).toBe(true);
+
+  await page.getByRole('radio', { name: 'Datos ficticios' }).tap();
+  await expect(page.getByText('Estas cifras son de demostración: no describen la red real.')).toBeVisible();
+  await expect(page.getByRole('table', { name: 'Error del pronóstico' }).getByRole('columnheader')).toHaveCount(3);
+  await expect(page.getByRole('button', { name: 'Entrenar el modelo' })).toHaveCount(0);
+  expect(await fits(page)).toBe(true);
+  expect(api.writes()).toEqual([]);
+});

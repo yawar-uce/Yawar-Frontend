@@ -52,3 +52,32 @@ test('the hospital has no dashboard', async ({ page }) => {
 
   await expect(h1(page, 'Acceso no autorizado')).toBeVisible();
 });
+
+test('logistics reads the forecast: the real data first, the fictitious ones under their notice', async ({ page }) => {
+  await signIn(page, staff('yw.logistics01'), '/staff/analytics/forecast');
+
+  await expect(h1(page, 'Pronóstico de demanda')).toBeVisible();
+  await expect(page.getByRole('status').getByText(/^Versión vigente: \d+, entrenada el |^Todavía no se ha entrenado ningún modelo\.$/)).toBeVisible();
+  await expect(page.getByRole('radio', { name: 'Datos reales' })).toBeChecked();
+  await expect(page.getByRole('button', { name: 'Entrenar el modelo' })).toHaveCount(0);
+  await shot(page, 'analytics-forecast-real');
+
+  await page.getByRole('radio', { name: 'Datos ficticios' }).click();
+  await expect(page.getByRole('radio', { name: 'Datos ficticios' })).toBeChecked();
+  await expect(page.getByText('Estas cifras son de demostración: no describen la red real.')).toBeVisible();
+  await expect(page.getByRole('main')).not.toContainText(UUID);
+  await shot(page, 'analytics-forecast-demo');
+});
+
+// It trains the FICTITIOUS dataset only: a run leaves one more version there (promoted or rejected) and never touches the real one.
+test('the administrator trains the fictitious data and reads how the run ended', async ({ page }) => {
+  test.setTimeout(120_000);
+  await signIn(page, staff('yw.admin01'), '/staff/analytics/forecast?datos=ficticios');
+  await expect(h1(page, 'Pronóstico de demanda')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Entrenar el modelo' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Entrenar', exact: true }).click();
+
+  await expect(page.getByText(/reemplazó a la anterior\.$|no reemplazó a la vigente\.$|^No se creó ninguna versión\.$|^El entrenamiento falló\.$/)).toBeVisible({ timeout: 90_000 });
+  await shot(page, 'analytics-training');
+});

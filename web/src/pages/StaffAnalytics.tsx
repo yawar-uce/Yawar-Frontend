@@ -3,15 +3,14 @@ import { getDashboard, getExpiryRisk, type Dashboard, type ExpiryRiskItem, type 
 import { canSeeExpiryRisk } from '@yawar/shared/analyticsAccess';
 import { analyticsFailure } from '@yawar/shared/analyticsFailure';
 import { weekSeries } from '@yawar/shared/analyticsSeries';
-import {
-  campaignSumText, countText, dataSinceText, hoursText, NO_DATA, percentText, periodError, periodErrorText, periodText, seriesName, seriesSummaryText, unitsNumberText, updatedAtText,
-} from '@yawar/shared/analyticsView';
+import { periodError, periodErrorText, periodText } from '@yawar/shared/analyticsPeriod';
+import { campaignSumText, countText, dataSinceText, hoursText, NO_DATA, percentText, seriesName, seriesSummaryText, unitsNumberText, updatedAtText } from '@yawar/shared/analyticsView';
 import { canReadInventory } from '@yawar/shared/inventoryAccess';
 import { lazy, Suspense, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import { Alert, Button, Card, ErrorState, Table, TextInput, type TableColumn } from '../ui';
+import { Alert, Button, ButtonLink, Card, ErrorState, Table, TextInput, type TableColumn } from '../ui';
 import { ReadError } from './analytics/AnalyticsBits';
-import { ANALYTICS_PATH, ANALYTICS_QUERY_KEY, dateOf, TITLE_DASHBOARD } from './analytics/analyticsText';
+import { ANALYTICS_PATH, ANALYTICS_QUERY_KEY, dateOf, FORECAST_PATH, TITLE_DASHBOARD } from './analytics/analyticsText';
 import { InventoryFrame } from './inventory/InventoryFrame';
 import { INVENTORY_PATH } from './inventory/inventoryText';
 import { OptionSelect } from './inventory/UnitBits';
@@ -236,6 +235,11 @@ export function StaffAnalytics() {
       {...frame}
       refreshFailed={false}
     >
+      <div className="donor-actions">
+        <ButtonLink variant="ghost" to={FORECAST_PATH}>
+          Ver el pronóstico de demanda
+        </ButtonLink>
+      </div>
       <form className="inv-filters" aria-label="Filtros" noValidate onSubmit={apply}>
         <TextInput label="Desde" type="date" value={draft.from} error={draft.error || undefined} onChange={(event) => setDraft({ ...draft, from: event.target.value })} />
         <TextInput label="Hasta" type="date" value={draft.to} onChange={(event) => setDraft({ ...draft, to: event.target.value })} />

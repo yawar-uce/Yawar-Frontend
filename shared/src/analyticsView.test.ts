@@ -1,10 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { DATASETS, FORECAST_METHODS, MODEL_STATUSES, type Forecast, type TrainingRun } from './analytics';
 import { weekSeries } from './analyticsSeries';
-import {
-  campaignSumText, countText, dataSinceText, datasetText, defaultPeriod, forecastNote, hoursText, isRunOver, mapeText, methodText, METRIC_HELP, modelStatusText, NO_DATA, percentText, periodError,
-  periodErrorText, periodText, runPollDelayMs, runText, seriesName, seriesSummaryText, unitsNumberText, updatedAtText, weekShortText, weekText,
-} from './analyticsView';
+import { forecastNote, isRunOver, mapeText, methodText, METRIC_HELP, modelStatusText, runPollDelayMs, runText } from './analyticsForecastView';
+import { defaultPeriod, periodError, periodErrorText, periodText } from './analyticsPeriod';
+import { campaignSumText, countText, dataSinceText, datasetText, hoursText, NO_DATA, percentText, seriesName, seriesSummaryText, unitsNumberText, updatedAtText, weekShortText, weekText } from './analyticsView';
 import { ANALYTICS_NOW, DASHBOARD, DASHBOARD_EMPTY, FORECASTS_DEMO, FORECASTS_REAL, FORECASTS_UNTRAINED, RUNS } from './testing/analyticsFixtures';
 
 describe('a figure in words', () => {

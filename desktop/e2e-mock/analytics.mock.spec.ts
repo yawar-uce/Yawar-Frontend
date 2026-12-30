@@ -63,3 +63,18 @@ test('recruitment keeps the period in the address of the window, and never asks 
   await expect(tile('Donaciones registradas')).toHaveText('16');
   expect(api.log()).toEqual(['GET /dashboard', 'GET /dashboard?from=2026-12-28&to=2027-01-06']);
 });
+
+test('the administrator trains the fictitious data in the window and sees the outcome', async () => {
+  await page.clock.setFixedTime(ANALYTICS_NOW);
+  await mockBackend(app.context(), ['administrator'], APP);
+  const api = await analyticsBackend(app.context(), { origin: APP, runReads: 0, outcome: 'KEPT_CURRENT' });
+  await page.goto(`${APP}/staff/analytics/forecast?datos=ficticios`);
+
+  await expect(page.getByText('Estas cifras son de demostración: no describen la red real.')).toBeVisible();
+  await page.getByRole('button', { name: 'Entrenar el modelo' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Entrenar', exact: true }).click();
+
+  await expect(page.getByText('La versión 5 no reemplazó a la vigente.')).toBeVisible();
+  await expect(page.getByRole('status').getByText(/^Versión vigente: 3, /)).toBeVisible();
+  expect(api.writes().map(({ path: called, body }) => `${called} ${JSON.stringify(body)}`)).toEqual(['/api/v1/analytics/models/train {"dataset":"DEMO"}']);
+});

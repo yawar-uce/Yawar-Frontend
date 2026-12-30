@@ -1,5 +1,6 @@
 import { formatLocalDate, type Role } from '@yawar/shared';
-import { METRIC_HELP, seriesName } from '@yawar/shared/analyticsView';
+import { METRIC_HELP } from '@yawar/shared/analyticsForecastView';
+import { seriesName } from '@yawar/shared/analyticsView';
 import { ANALYTICS_PROBLEMS, FORECASTS_DEMO, FORECASTS_REAL, MODELS_DEMO } from '@yawar/shared/testing/analytics';
 import { createAnalyticsBackend, type ServeAnalytics } from '@yawar/shared/testing/analyticsBackend';
 import { gateway, problem } from '@yawar/shared/testing/inventoryBackend';

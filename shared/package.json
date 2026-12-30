@@ -8,6 +8,8 @@
     "./analytics": "./src/analytics.ts",
     "./analyticsAccess": "./src/analyticsAccess.ts",
     "./analyticsFailure": "./src/analyticsFailure.ts",
+    "./analyticsForecastView": "./src/analyticsForecastView.ts",
+    "./analyticsPeriod": "./src/analyticsPeriod.ts",
     "./analyticsSeries": "./src/analyticsSeries.ts",
     "./analyticsView": "./src/analyticsView.ts",
     "./appointmentReference": "./src/appointmentReference.ts",
