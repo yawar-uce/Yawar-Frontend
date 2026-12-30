@@ -111,6 +111,11 @@ describe('unsupported keywords', () => {
     expect(validateSchema(doc, { type: 'number', format: 'double' }, 1.5)).toEqual([]);
   });
 
+  it('takes `binary` for the body of a file (a PDF): a string whose bytes it does not look at', () => {
+    expect(validateSchema(doc, { type: 'string', format: 'binary' }, '%PDF-1.7')).toEqual([]);
+    expect(validateSchema(doc, { type: 'string', format: 'binary' }, 7)).not.toEqual([]);
+  });
+
   it('knows that annotations and x- extensions change nothing', () => {
     const annotated: OpenApiSchema = {
       type: 'string',

@@ -94,7 +94,8 @@ const ANNOTATION_KEYWORDS: ReadonlySet<string> = new Set([
 ]);
 
 /** Formats the validator knows; the numeric ones need no check beyond `type`. */
-const KNOWN_FORMATS: ReadonlySet<string> = new Set(['uuid', 'date', 'date-time', 'uri', 'int32', 'int64', 'float', 'double']);
+/** `binary` is the body of a file: a string as far as the schema goes, its bytes are not looked at. */
+const KNOWN_FORMATS: ReadonlySet<string> = new Set(['uuid', 'date', 'date-time', 'uri', 'int32', 'int64', 'float', 'double', 'binary']);
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
