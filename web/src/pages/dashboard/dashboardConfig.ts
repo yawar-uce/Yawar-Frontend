@@ -120,12 +120,13 @@ export const DASHBOARD_CARDS: Readonly<Record<Role, readonly DashboardCard[]>> =
       icon: ClipboardCheck,
       to: '/staff/intake',
     },
-    // HU-23: campaigns launch automatically on an actual or forecast shortage; staff follow them, they do not trigger them.
+    // HU-23, ms-campaigns: a draft is born from an actual or forecast shortage, or by hand; a person always launches it.
     {
       id: 'campaigns',
       title: 'Campañas',
-      description: 'Sigue las campañas que se lanzan ante una escasez real o prevista.',
+      description: 'Crea campañas y sigue las que nacen de una escasez real o prevista.',
       icon: Megaphone,
+      to: '/staff/campaigns',
     },
   ],
   logistics: [
@@ -258,6 +259,14 @@ export const DASHBOARD_CARDS: Readonly<Record<Role, readonly DashboardCard[]>> =
       icon: Bell,
       to: '/staff/notifications/deliveries',
     },
+    // ms-campaigns: the administrator manages the campaigns as recruitment does.
+    {
+      id: 'campaigns',
+      title: 'Campañas',
+      description: 'Crea campañas y sigue las que nacen de una escasez real o prevista.',
+      icon: Megaphone,
+      to: '/staff/campaigns',
+    },
   ],
   auditor: [
     // HU-34
@@ -313,6 +322,14 @@ export const DASHBOARD_CARDS: Readonly<Record<Role, readonly DashboardCard[]>> =
       description: 'Revisa qué mensajes salieron, por qué canal y cuáles fallaron.',
       icon: Bell,
       to: '/staff/notifications/deliveries',
+    },
+    // ms-campaigns: the auditor reads the campaigns and their totals, never who was invited.
+    {
+      id: 'campaigns',
+      title: 'Campañas',
+      description: 'Consulta las campañas de donación y sus resultados.',
+      icon: Megaphone,
+      to: '/staff/campaigns',
     },
   ],
 };

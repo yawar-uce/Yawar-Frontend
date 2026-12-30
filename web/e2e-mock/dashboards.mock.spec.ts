@@ -7,13 +7,13 @@ import { mockBackend } from './mockBackend';
 // The dashboard of each role (YAW-247) with the API and Keycloak simulated (see mockBackend.ts). Most staff screens do not
 // exist yet, so their cards are "Próximamente"; the donor's cards, the points card of recruitment and administrator
 // (YAW-238), the «Registrar donación» card of recruitment (YAW-240), the «Cadena de frío» card of logistics (YAW-249) and
-// the inventory cards (stock, summary, thresholds) and the blood request cards (YAW-299), and the traceability (YAW-385) link to the screens that do.
+// the inventory cards (stock, summary, thresholds) and the blood request cards (YAW-299), the traceability (YAW-385) and the campaigns (YAW-414) link to the screens that do.
 const STAFF = [
-  { role: 'recruitment', title: 'Panel de reclutamiento', cards: ['Puntos de donación', 'Registrar donación', 'Campañas'], linked: ['Puntos de donación', 'Registrar donación'] },
+  { role: 'recruitment', title: 'Panel de reclutamiento', cards: ['Puntos de donación', 'Registrar donación', 'Campañas'], linked: ['Puntos de donación', 'Registrar donación', 'Campañas'] },
   { role: 'logistics', title: 'Panel de logística', cards: ['Cadena de frío', 'Registrar unidades', 'Inventario', 'Historial de una unidad', 'Despacho de solicitudes'], linked: ['Cadena de frío', 'Inventario', 'Historial de una unidad', 'Despacho de solicitudes'] },
   { role: 'hospital', title: 'Panel del hospital', cards: ['Disponibilidad de sangre', 'Solicitudes de sangre'], linked: ['Disponibilidad de sangre', 'Solicitudes de sangre'] },
-  { role: 'administrator', title: 'Panel de administración', cards: ['Cuentas del personal', 'Bancos de sangre y sedes', 'Umbrales de existencias', 'Inventario', 'Trazabilidad', 'Registro de eventos', 'Solicitudes de sangre', 'Puntos de donación', 'Envíos de mensajes'], linked: ['Umbrales de existencias', 'Inventario', 'Trazabilidad', 'Registro de eventos', 'Solicitudes de sangre', 'Puntos de donación', 'Envíos de mensajes'] },
-  { role: 'auditor', title: 'Panel de auditoría', cards: ['Registro de auditoría', 'Accesos a datos personales', 'Inventario', 'Trazabilidad', 'Registro de eventos', 'Solicitudes de sangre', 'Envíos de mensajes'], linked: ['Inventario', 'Trazabilidad', 'Registro de eventos', 'Solicitudes de sangre', 'Envíos de mensajes'] },
+  { role: 'administrator', title: 'Panel de administración', cards: ['Cuentas del personal', 'Bancos de sangre y sedes', 'Umbrales de existencias', 'Inventario', 'Trazabilidad', 'Registro de eventos', 'Solicitudes de sangre', 'Puntos de donación', 'Envíos de mensajes', 'Campañas'], linked: ['Umbrales de existencias', 'Inventario', 'Trazabilidad', 'Registro de eventos', 'Solicitudes de sangre', 'Puntos de donación', 'Envíos de mensajes', 'Campañas'] },
+  { role: 'auditor', title: 'Panel de auditoría', cards: ['Registro de auditoría', 'Accesos a datos personales', 'Inventario', 'Trazabilidad', 'Registro de eventos', 'Solicitudes de sangre', 'Envíos de mensajes', 'Campañas'], linked: ['Inventario', 'Trazabilidad', 'Registro de eventos', 'Solicitudes de sangre', 'Envíos de mensajes', 'Campañas'] },
 ] as const;
 
 const DONOR_LINKS = ['Mi perfil', 'Mis consentimientos', 'Descargar mis datos', 'Eliminar mi cuenta', 'Puntos de donación', 'Mis citas'];

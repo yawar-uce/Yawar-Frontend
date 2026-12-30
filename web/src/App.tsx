@@ -1,4 +1,5 @@
 import { STAFF_ROLES, type Role } from '@yawar/shared';
+import { CAMPAIGN_READ_ROLES, CAMPAIGN_WRITE_ROLES } from '@yawar/shared/campaignsAccess';
 import { REQUEST_READ_ROLES, REQUEST_WRITE_ROLES } from '@yawar/shared/distributionAccess';
 import { DELIVERY_ROLES } from '@yawar/shared/notificationsAccess';
 import { INVENTORY_READ_ROLES, STOCK_ROLES } from '@yawar/shared/inventoryAccess';
@@ -48,6 +49,9 @@ const StaffInventory = lazyRoute(() => import('./pages/StaffInventory'), 'StaffI
 const StaffUnits = lazyRoute(() => import('./pages/StaffUnits'), 'StaffUnits');
 const StaffUnitDetail = lazyRoute(() => import('./pages/StaffUnitDetail'), 'StaffUnitDetail');
 const StaffThresholds = lazyRoute(() => import('./pages/StaffThresholds'), 'StaffThresholds');
+const StaffCampaigns = lazyRoute(() => import('./pages/StaffCampaigns'), 'StaffCampaigns');
+const StaffCampaignForm = lazyRoute(() => import('./pages/StaffCampaignForm'), 'StaffCampaignForm');
+const StaffCampaignDetail = lazyRoute(() => import('./pages/StaffCampaignDetail'), 'StaffCampaignDetail');
 const StaffRequests = lazyRoute(() => import('./pages/StaffRequests'), 'StaffRequests');
 const StaffRequestForm = lazyRoute(() => import('./pages/StaffRequestForm'), 'StaffRequestForm');
 const StaffRequestDetail = lazyRoute(() => import('./pages/StaffRequestDetail'), 'StaffRequestDetail');
@@ -366,6 +370,31 @@ export function App() {
             element={
               <RequireRole allowed={LEDGER_ROLES}>
                 <StaffLedger />
+              </RequireRole>
+            }
+          />
+          {/* HU-23, ms-campaigns: recruitment and administration create and launch; audit only reads. */}
+          <Route
+            path="/staff/campaigns"
+            element={
+              <RequireRole allowed={CAMPAIGN_READ_ROLES}>
+                <StaffCampaigns />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/staff/campaigns/new"
+            element={
+              <RequireRole allowed={CAMPAIGN_WRITE_ROLES}>
+                <StaffCampaignForm />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/staff/campaigns/:id"
+            element={
+              <RequireRole allowed={CAMPAIGN_READ_ROLES}>
+                <StaffCampaignDetail />
               </RequireRole>
             }
           />

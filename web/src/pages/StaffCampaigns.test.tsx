@@ -232,3 +232,17 @@ describe('StaffCampaigns', () => {
     expect(within(rowOf('A+ · Cruz Roja Quito')).getAllByRole('cell').slice(0, 2).map((cell) => cell.textContent)).toEqual(['PAUSED', 'PARTNER']);
   });
 });
+
+describe('StaffCampaigns: the way to a new campaign', () => {
+  it.each<[Role, boolean]>([
+    ['recruitment', true],
+    ['administrator', true],
+    ['auditor', false],
+  ])('as %s the link to create one is offered: %s', async (role, offered) => {
+    open(role);
+    await screen.findByText('Mostrando 1–9 de 9 campañas');
+
+    const link = screen.queryByRole('link', { name: 'Nueva campaña' });
+    expect(link?.getAttribute('href') ?? null).toBe(offered ? '/staff/campaigns/new' : null);
+  });
+});
