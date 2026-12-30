@@ -1,6 +1,6 @@
 import { valueAxis } from '@yawar/shared/analyticsSeries';
 import { countText, weekShortText } from '@yawar/shared/analyticsView';
-import { linearScale } from './chartMath';
+import { linearScale } from './scale';
 
 /**
  * The geometry of a chart of weeks (donations, demand, a forecast), as pure functions: WeekChart.tsx only draws what

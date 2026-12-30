@@ -4,6 +4,7 @@ import {
   Boxes,
   Building2,
   CalendarCheck,
+  ChartLine,
   ClipboardCheck,
   ClipboardList,
   Download,
@@ -128,6 +129,14 @@ export const DASHBOARD_CARDS: Readonly<Record<Role, readonly DashboardCard[]>> =
       icon: Megaphone,
       to: '/staff/campaigns',
     },
+    // ms-analytics: the indicators of a period, read by four roles.
+    {
+      id: 'analytics',
+      title: 'Indicadores',
+      description: 'Consulta las donaciones, la demanda, la caducidad y las alertas de un período.',
+      icon: ChartLine,
+      to: '/staff/analytics',
+    },
   ],
   logistics: [
     // HU-13, HU-14, HU-15
@@ -168,6 +177,14 @@ export const DASHBOARD_CARDS: Readonly<Record<Role, readonly DashboardCard[]>> =
       description: 'Atiende las solicitudes de los hospitales y despacha primero las unidades que vencen antes.',
       icon: Truck,
       to: '/staff/requests',
+    },
+    // ms-analytics: the indicators of a period, read by four roles.
+    {
+      id: 'analytics',
+      title: 'Indicadores',
+      description: 'Consulta las donaciones, la demanda, la caducidad y las alertas de un período.',
+      icon: ChartLine,
+      to: '/staff/analytics',
     },
   ],
   hospital: [
@@ -267,6 +284,14 @@ export const DASHBOARD_CARDS: Readonly<Record<Role, readonly DashboardCard[]>> =
       icon: Megaphone,
       to: '/staff/campaigns',
     },
+    // ms-analytics: the indicators of a period, read by four roles.
+    {
+      id: 'analytics',
+      title: 'Indicadores',
+      description: 'Consulta las donaciones, la demanda, la caducidad y las alertas de un período.',
+      icon: ChartLine,
+      to: '/staff/analytics',
+    },
   ],
   auditor: [
     // HU-34
@@ -330,6 +355,14 @@ export const DASHBOARD_CARDS: Readonly<Record<Role, readonly DashboardCard[]>> =
       description: 'Consulta las campañas de donación y sus resultados.',
       icon: Megaphone,
       to: '/staff/campaigns',
+    },
+    // ms-analytics: the indicators of a period, read by four roles.
+    {
+      id: 'analytics',
+      title: 'Indicadores',
+      description: 'Consulta las donaciones, la demanda, la caducidad y las alertas de un período.',
+      icon: ChartLine,
+      to: '/staff/analytics',
     },
   ],
 };

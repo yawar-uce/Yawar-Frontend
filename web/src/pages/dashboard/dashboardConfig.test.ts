@@ -73,13 +73,14 @@ describe('dashboard config', () => {
   it('places each card in the role of its user story', () => {
     const titles = (role: (typeof ROLES)[number]) => DASHBOARD_CARDS[role].map((card) => card.title);
 
-    expect(titles('recruitment')).toEqual(['Puntos de donación', 'Registrar donación', 'Campañas']);
+    expect(titles('recruitment')).toEqual(['Puntos de donación', 'Registrar donación', 'Campañas', 'Indicadores']);
     expect(titles('logistics')).toEqual([
       'Cadena de frío',
       'Registrar unidades',
       'Inventario',
       'Historial de una unidad',
       'Despacho de solicitudes',
+      'Indicadores',
     ]);
     expect(titles('hospital')).toEqual(['Disponibilidad de sangre', 'Solicitudes de sangre']);
     expect(titles('administrator')).toEqual([
@@ -93,8 +94,9 @@ describe('dashboard config', () => {
       'Puntos de donación',
       'Envíos de mensajes',
       'Campañas',
+      'Indicadores',
     ]);
-    expect(titles('auditor')).toEqual(['Registro de auditoría', 'Accesos a datos personales', 'Inventario', 'Trazabilidad', 'Registro de eventos', 'Solicitudes de sangre', 'Envíos de mensajes', 'Campañas']);
+    expect(titles('auditor')).toEqual(['Registro de auditoría', 'Accesos a datos personales', 'Inventario', 'Trazabilidad', 'Registro de eventos', 'Solicitudes de sangre', 'Envíos de mensajes', 'Campañas', 'Indicadores']);
   });
 
   it('leaves the screens that do not exist yet without a link', () => {
@@ -122,6 +124,14 @@ describe('dashboard config', () => {
 
     expect(withInventory).toEqual(['logistics', 'administrator', 'auditor']);
     for (const role of withInventory) expect(DASHBOARD_CARDS[role].find((card) => card.id === 'inventory')).toMatchObject({ title: 'Inventario', to: '/staff/inventory' });
+  });
+
+  // ms-analytics: the role table of contracts/ms-analytics.openapi.yaml.
+  it('links the indicators for the four roles that read them, in the same words', () => {
+    const cards = ROLES.flatMap((role) => DASHBOARD_CARDS[role].filter((card) => card.to === '/staff/analytics').map((card) => ({ role, ...card })));
+
+    expect(cards.map(({ role, id, title }) => `${role}/${id}/${title}`).sort()).toEqual(['administrator/analytics/Indicadores', 'auditor/analytics/Indicadores', 'logistics/analytics/Indicadores', 'recruitment/analytics/Indicadores']);
+    expect(new Set(cards.map(({ description }) => description))).toEqual(new Set(['Consulta las donaciones, la demanda, la caducidad y las alertas de un período.']));
   });
 
   // ms-campaigns: the role table of contracts/ms-campaigns.openapi.yaml (HU-23).
