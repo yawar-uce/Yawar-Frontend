@@ -494,13 +494,17 @@ test('blood is short: from the alert to the donation', async ({ browser }) => {
 
     const auditor = await newPage(browser);
     await signIn(auditor, staff('yw.auditor01'), path);
-    await expect(value(auditor, 'Personas a invitar')).toHaveText('Hasta 3 personas');
+    // Who reads the ledger never gets a total of 1 to 4: the service hides it, not only the screen.
+    await expect(value(auditor, 'Personas a invitar')).toHaveText('Menos de 5 personas');
     await expect(auditor.getByText('Tu rol solo permite consultar las campañas.')).toBeVisible();
     await expect(auditor.getByRole('button', { name: 'Lanzar campaña' })).toHaveCount(0);
     await shot(auditor, 'a09-auditor-reads-only');
     const authorization = await tokenOf(auditor, () => auditor.reload());
     const id = path.split('/').pop()!;
     const read = await auditor.request.get(`${API}/api/v1/campaigns/${id}`, { headers: { authorization } });
+    const audience = (await read.json()).audience;
+    expect(audience.masked, 'the service hides the small total from the auditor').toBe(true);
+    expect(audience.total ?? null).toBeNull();
     const forced = await auditor.request.post(`${API}/api/v1/campaigns/${id}/launch`, { headers: { authorization, 'if-match': read.headers().etag } });
     expect(forced.status(), 'the service refuses the auditor too').toBe(403);
 

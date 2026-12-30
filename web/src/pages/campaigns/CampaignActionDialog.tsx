@@ -1,7 +1,7 @@
 import type { ApiResponse } from '@yawar/shared';
 import { cancelCampaign, closeCampaign, launchCampaign, type Campaign, type Template } from '@yawar/shared/campaigns';
 import { campaignsFailure, campaignsFailureText, needsReload, type CampaignsFailure } from '@yawar/shared/campaignsFailure';
-import { durationText } from '@yawar/shared/campaignsView';
+import { audiencePeople, durationText } from '@yawar/shared/campaignsView';
 import { useEffect, useRef, useState } from 'react';
 import { useApi } from '../../api/context';
 import { useAuth } from '../../auth/context';
@@ -15,8 +15,8 @@ const SEND = { launch: launchCampaign, cancel: cancelCampaign, close: closeCampa
 function descriptionOf(action: CampaignAction, { audience, durationDays }: Campaign): string {
   if (action === 'cancel') return 'Las invitaciones que aún no salieron se detienen; las que ya se enviaron quedan enviadas. No se puede deshacer.';
   if (action === 'close') return 'Las citas que se reserven desde ahora no se contarán en los resultados. No se puede deshacer.';
-  const people = audience.total === 1 ? '1 persona' : `${audience.total ?? 0} personas`;
-  return `Se invitará hasta a ${people}. El número se vuelve a contar al lanzar y puede ser menor. Estará abierta ${durationText(durationDays)}.`;
+  // «menos de 5» already is a limit: no «hasta» before it.
+  return `Se invitará ${audience.masked ? 'a' : 'hasta a'} ${audiencePeople(audience)}. El número se vuelve a contar al lanzar y puede ser menor. Estará abierta ${durationText(durationDays)}.`;
 }
 
 export interface CampaignActionDialogProps {

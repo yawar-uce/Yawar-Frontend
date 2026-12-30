@@ -57,6 +57,18 @@ describe('the words of a campaign', () => {
     expect(audienceText({ status: 'COUNTED' })).toBe('Sin datos');
   });
 
+  it('says «menos de 5» when the service did not give a number between 1 and 4, and never a number in its place', () => {
+    const masked = { status: 'COUNTED', total: null, masked: true } as const;
+    expect(audienceText(masked)).toBe('Menos de 5 personas');
+    expect(audienceNote(masked)).toBe(
+      'Un total de 1 a 4 personas se muestra como «menos de 5» para no señalar a nadie. Es el máximo. No recibirán la invitación quienes se dieron de baja de las invitaciones ni quienes ya recibieron una hace poco.',
+    );
+    // There is somebody to invite: the campaign can be launched, and nothing says that the count is pending.
+    expect(campaignActions({ status: 'READY', audience: masked }, ['administrator'])).toEqual({ edit: true, count: true, launch: true, cancel: true, close: false });
+    // «masked» false is a number as always.
+    expect(audienceText({ status: 'COUNTED', total: 3, masked: false })).toBe('Hasta 3 personas');
+  });
+
   it('warns that the number is a ceiling: who unsubscribed or was invited lately gets no invitation', () => {
     const note = 'Es el máximo. No recibirán la invitación quienes se dieron de baja de las invitaciones ni quienes ya recibieron una hace poco.';
     expect(audienceNote(CAMPAIGN_READY.audience)).toBe(note);

@@ -218,17 +218,51 @@ describe('the simulated ms-campaigns', () => {
     expect(codeOf(other.write('close', { id: 'c1000000-0000-4000-8000-000000000999', version: 1 }))).toBe('campaign-not-found');
   });
 
-  it('gives the totals of a campaign: exact for recruitment, masked for the auditor when they are small', () => {
+  it('gives the totals of a campaign: exact for recruitment, masked for who reads the ledger when they are small', () => {
     const results = (role: string, id: string) => open(role).call('GET', `/${id}/results`);
 
     expect(results('recruitment', CAMPAIGN_ACTIVE.id)).toEqual({ status: 200, body: CAMPAIGN_RESULTS, schema: 'CampaignResults' });
     expect(results('auditor', CAMPAIGN_CLOSED_MANUAL.id).body).toEqual(CAMPAIGN_RESULTS_MASKED);
-    expect((results('administrator', CAMPAIGN_CLOSED_MANUAL.id).body as CampaignResults | undefined)?.donations).toEqual({ value: 2, masked: false });
+    expect(results('administrator', CAMPAIGN_CLOSED_MANUAL.id).body).toEqual(CAMPAIGN_RESULTS_MASKED);
+    expect((results('recruitment', CAMPAIGN_CLOSED_MANUAL.id).body as CampaignResults | undefined)?.donations).toEqual({ value: 2, masked: false });
     // Nobody was invited: zeros, which point at nobody and are never masked.
     expect(results('auditor', CAMPAIGN_CLOSED_NO_RECIPIENTS.id).body).toMatchObject({ recipients: { value: 0, masked: false }, invited: { value: 0, masked: false }, donations: { value: 0, masked: false } });
     // Not launched: every total is zero, as of the day it was created.
     expect(results('auditor', CAMPAIGN_READY.id).body).toMatchObject({ status: 'READY', recipients: { value: 0, masked: false }, invited: { value: 0, masked: false }, updatedAt: CAMPAIGN_READY.createdAt });
     expect(codeOf(results('auditor', 'c1000000-0000-4000-8000-000000000999'))).toBe('campaign-not-found');
+  });
+
+  it('gives no audience between 1 and 4 to who reads the ledger, in every answer with a campaign', () => {
+    const small = CAMPAIGN_CLOSED_NO_RECIPIENTS;
+    const masked = { status: 'COUNTED', total: null, masked: true, countedAt: small.audience.countedAt };
+    for (const role of ['auditor', 'administrator']) {
+      const { call, one } = open(role);
+      expect(one(small.id).audience, role).toEqual(masked);
+      expect(items(call('GET', '?size=50')).find(({ id }) => id === small.id)?.audience, role).toEqual(masked);
+      // From 5 on, and nobody, as they are.
+      expect(one(CAMPAIGN_READY.id).audience, role).toEqual({ ...CAMPAIGN_READY.audience, masked: false });
+      expect(one(CAMPAIGN_READY_EMPTY.id).audience, role).toEqual({ ...CAMPAIGN_READY_EMPTY.audience, masked: false });
+    }
+    expect(open('recruitment').one(small.id).audience).toEqual({ ...small.audience, masked: false });
+
+    // What a write answers to the administrator follows the same rule; the launch still goes ahead.
+    const few = open('administrator', { audience: 2 });
+    const created = few.call('POST', '', { idempotencyKey: KEY, body: DRAFT }).body as Campaign;
+    few.service.arrive();
+    expect(few.one(created.id)).toMatchObject({ status: 'READY', audience: { total: null, masked: true } });
+    expect(few.write('launch', few.one(created.id))).toMatchObject({ status: 202, body: { status: 'ACTIVE', audience: { total: null, masked: true } } });
+  });
+
+  it('applies the strictest rule to who has several roles', () => {
+    const service = createCampaignsService();
+    const read = (path: string, roles: string[]) => {
+      const url = new URL(`http://gateway/api/v1/campaigns${path}`);
+      return service.handle({ method: 'GET', path: url.pathname, query: url.searchParams }, roles).body;
+    };
+    for (const roles of [['recruitment', 'administrator'], ['recruitment', 'auditor'], ['auditor', 'recruitment', 'administrator']]) {
+      expect(read(`/${CAMPAIGN_CLOSED_MANUAL.id}/results`, roles), roles.join()).toEqual(CAMPAIGN_RESULTS_MASKED);
+      expect((read(`/${CAMPAIGN_CLOSED_NO_RECIPIENTS.id}`, roles) as Campaign).audience, roles.join()).toMatchObject({ total: null, masked: true });
+    }
   });
 
   it('starts the totals of a campaign that was just launched with everybody pending', () => {

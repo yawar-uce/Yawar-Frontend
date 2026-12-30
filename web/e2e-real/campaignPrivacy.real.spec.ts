@@ -100,9 +100,9 @@ function dates(value: unknown, path = ''): Array<{ field: string; at: number }> 
  * Joins a donor with a campaign by the clock: an event of the donor in the ledger and a date of a document that names a
  * campaign, no further apart than `tolerance` milliseconds. Returns the donors joined, by letter, and the fields that gave
  * them away. With a `control` (a donor who did the same and was never invited) a field that joins the control too is left
- * out: it cannot tell who was invited.
+ * out: it cannot tell who was invited. `from` leaves out what the donors did before that moment.
  */
-function joinedByTime(rows: LedgerRow[], documents: Stored[], campaigns: ReadonlySet<string>, tolerance = 1, control?: string) {
+function joinedByTime(rows: LedgerRow[], documents: Stored[], campaigns: ReadonlySet<string>, tolerance = 1, control?: string, from = 0) {
   const byField = new Map<string, Set<string>>();
   const dated = documents
     .filter((document) => campaigns.has(String(document.data.campaignId ?? '')))
@@ -110,6 +110,7 @@ function joinedByTime(rows: LedgerRow[], documents: Stored[], campaigns: Readonl
   for (const [letter, donor] of Object.entries(donors)) {
     for (const row of rowsOf(rows, donor)) {
       const at = Date.parse(row.occurred_at);
+      if (at < from) continue;
       for (const date of dated) {
         if (Math.abs(date.at - at) > tolerance) continue;
         const field = `${date.store}.${date.field} = ${row.event_type}`;
@@ -270,9 +271,11 @@ test('nobody can tell which donor received a campaign, nor their blood type', as
     note(`time (to the millisecond, campaigns_db against the ledger): donors joined to the campaign [${joined.join(', ')}]; through ${fields.join(' ; ') || 'nothing'}`);
     holds('time: donors joined to a campaign, and so to its blood type, by a date of campaigns_db equal to an event of theirs', joined.length);
 
-    // Coarser clocks. `silent` booked in the same minutes and was never invited: a date that joins them too tells nothing.
+    // Coarser clocks, over what the donors did after the launch: the run prepares them (consent, profile) seconds before it,
+    // which no real audience does, and the launch is in the ledger anyway. `silent` booked in the same minutes and was
+    // never invited: a date that joins them too tells nothing.
     for (const [clock, tolerance] of [['second', 1_000], ['minute', 60_000]] as const) {
-      const coarse = joinedByTime(rows, documents, new Set(campaignIds), tolerance, 'silent');
+      const coarse = joinedByTime(rows, documents, new Set(campaignIds), tolerance, 'silent', launchedAt);
       note(`time (to the ${clock}): donors joined to the campaign and not the one who was never invited [${coarse.joined.join(', ')}]; through ${coarse.fields.join(' ; ') || 'nothing'}`);
       holds(`time: donors joined to a campaign by a date of campaigns_db within one ${clock} of an event of theirs, and not the donor who was never invited`, coarse.joined.length);
     }
