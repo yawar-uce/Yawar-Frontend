@@ -349,6 +349,38 @@ describe('TemperatureChart', () => {
       expect(onAnnounce).not.toHaveBeenCalled();
     });
   });
+
+  describe('with a pointer', () => {
+    const tip = () => frame().querySelector('.chart__tip');
+
+    it('keeps the reading a finger tapped: lifting it leaves the chart, and the tooltip stays until the focus goes', () => {
+      render(<TemperatureChart {...chartProps()} />);
+      const hit = frame().querySelector('.chart__hit')!;
+
+      // A touch has no hover: the browser sends the leave as soon as the finger is up.
+      fireEvent.pointerDown(hit, { clientX: 200, pointerType: 'touch' });
+      const tapped = tip()?.textContent;
+      expect(tapped).toMatch(/\d,\d\u00a0°C/);
+      fireEvent.pointerUp(hit, { clientX: 200, pointerType: 'touch' });
+      fireEvent.pointerLeave(hit, { clientX: 200, pointerType: 'touch' });
+      expect(tip()?.textContent).toBe(tapped);
+      expect(frame().querySelector('.chart__crosshair')).not.toBeNull();
+
+      fireEvent.blur(frame());
+      expect(tip()).toBeNull();
+    });
+
+    it.each(['mouse', 'pen'])('forgets the reading when a %s leaves the chart', (pointerType) => {
+      render(<TemperatureChart {...chartProps()} />);
+      const hit = frame().querySelector('.chart__hit')!;
+
+      fireEvent.pointerMove(hit, { clientX: 200, pointerType });
+      expect(tip()).not.toBeNull();
+      fireEvent.pointerLeave(hit, { clientX: 200, pointerType });
+      expect(tip()).toBeNull();
+      expect(frame().querySelector('.chart__crosshair')).toBeNull();
+    });
+  });
 });
 
 describe('readingText', () => {
