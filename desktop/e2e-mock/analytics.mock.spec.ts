@@ -78,3 +78,21 @@ test('the administrator trains the fictitious data in the window and sees the ou
   await expect(page.getByRole('status').getByText(/^Versión vigente: 3, /)).toBeVisible();
   expect(api.writes().map(({ path: called, body }) => `${called} ${JSON.stringify(body)}`)).toEqual(['/api/v1/analytics/models/train {"dataset":"DEMO"}']);
 });
+
+test('the auditor prepares a report in the window: a period that cannot be asked is refused before anything is sent', async () => {
+  await page.clock.setFixedTime(ANALYTICS_NOW);
+  await mockBackend(app.context(), ['auditor'], APP);
+  const api = await analyticsBackend(app.context(), { origin: APP });
+  await page.goto(`${APP}/staff/analytics`);
+  await page.getByRole('link', { name: 'Descargar un reporte' }).click();
+
+  await expect(page.getByRole('heading', { level: 1, name: 'Reportes de indicadores' })).toBeFocused();
+  await expect(page.getByLabel('Desde')).toHaveValue('2026-12-13');
+  await page.getByLabel('Hasta').fill('2026-12-01');
+  await page.getByRole('button', { name: 'Descargar el reporte' }).click();
+  await expect(page.getByText('La fecha inicial no puede ser posterior a la final.')).toBeVisible();
+
+  await page.getByRole('radio', { name: 'Datos ficticios' }).click();
+  await expect(page.getByText('El reporte saldrá con cifras de demostración: no describen la red real.')).toBeVisible();
+  expect(api.log().filter((call) => call.includes('/reports'))).toEqual([]);
+});

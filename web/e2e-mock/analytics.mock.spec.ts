@@ -1,4 +1,4 @@
-import { ANALYTICS_NOW } from '@yawar/shared/testing/analytics';
+import { ANALYTICS_NOW, REPORT_CSV } from '@yawar/shared/testing/analytics';
 import type { AnalyticsData } from '@yawar/shared/testing/analyticsBackend';
 import { expect, type Page } from '@playwright/test';
 import { expectNoSeriousA11yViolations } from './a11y';
@@ -340,4 +340,110 @@ test('the forecast fits a 360 px screen with the fictitious data, and 503 draws 
   // The notice of the fictitious data does not depend on the answer.
   await expect(page.getByText(NOTICE)).toBeVisible();
   expect(await noHorizontalScroll(page)).toBe(true);
+});
+
+// --- The reports (YAW-427).
+
+const REPORT_DEMO_NOTICE = 'El reporte saldrá con cifras de demostración: no describen la red real.';
+const downloadButton = (page: Page) => page.getByRole('button', { name: 'Descargar el reporte' });
+
+test('auditor: goes from the dashboard to the reports and downloads the CSV of the last 30 days, and nothing stays in the browser', async ({ page }) => {
+  const api = await setup(page, ['auditor']);
+  await page.goto('/staff/analytics');
+  await page.getByRole('link', { name: 'Descargar un reporte' }).click();
+
+  await expect(h1(page, 'Reportes de indicadores')).toBeFocused();
+  await expect(page.getByLabel('Desde')).toHaveValue('2026-12-13');
+  await expect(page.getByLabel('Hasta')).toHaveValue('2027-01-11');
+  await expect(page.getByRole('radio', { name: 'Datos reales' })).toBeChecked();
+  await expect(page.getByRole('radio', { name: 'CSV (hoja de cálculo)' })).toBeChecked();
+  await expectNoSeriousA11yViolations(page);
+  // Opening the screen asks the service for nothing.
+  expect(asked(api, '/reports')).toEqual([]);
+
+  const downloading = page.waitForEvent('download');
+  await downloadButton(page).click();
+  const download = await downloading;
+
+  expect(download.suggestedFilename()).toBe('yawar-indicadores-2026-12-13-2027-01-11.csv');
+  const { readFile } = await import('node:fs/promises');
+  expect(await readFile(await download.path(), 'utf8')).toBe(REPORT_CSV);
+  await expect(page.getByRole('status').getByText('Reporte descargado: yawar-indicadores-2026-12-13-2027-01-11.csv')).toBeVisible();
+  expect(asked(api, '/reports')).toEqual(['GET /reports?format=csv&from=2026-12-13&to=2027-01-11']);
+  expect(await page.evaluate(() => localStorage.length + sessionStorage.length)).toBe(0);
+  expect(page.url()).not.toMatch(/from=|to=/);
+});
+
+for (const theme of ['Claro', 'Oscuro']) {
+  test(`recruitment (${theme}): a period that cannot be asked is refused on the screen, and the PDF of the fictitious data says what it is`, async ({ page }) => {
+    const api = await setup(page, ['recruitment']);
+    await page.goto('/staff/analytics/reports');
+    await chooseTheme(page, theme);
+
+    await page.getByLabel('Desde').fill('2027-01-11');
+    await page.getByLabel('Hasta').fill('2027-01-10');
+    await downloadButton(page).click();
+    await expect(page.getByText('La fecha inicial no puede ser posterior a la final.')).toBeVisible();
+    await expect(page.getByLabel('Desde')).toHaveAttribute('aria-invalid', 'true');
+    await expectNoSeriousA11yViolations(page);
+
+    await page.getByLabel('Desde').fill('2027-01-05');
+    await page.getByLabel('Hasta').fill('2027-01-12');
+    await downloadButton(page).click();
+    await expect(page.getByText('El período no puede incluir días que todavía no llegan.')).toBeVisible();
+
+    await page.getByLabel('Desde').fill('2026-01-10');
+    await page.getByLabel('Hasta').fill('2027-01-11');
+    await downloadButton(page).click();
+    await expect(page.getByText('El período no puede pasar de 366 días.')).toBeVisible();
+    expect(asked(api, '/reports')).toEqual([]);
+
+    await page.getByLabel('Desde').fill('2026-01-11');
+    await page.getByRole('radio', { name: 'Datos ficticios' }).click();
+    await page.getByRole('radio', { name: 'PDF (para imprimir)' }).click();
+    await expect(page.getByText(REPORT_DEMO_NOTICE)).toBeVisible();
+    await expect(page.getByText('El período no puede pasar de 366 días.')).toHaveCount(0);
+    await expectNoSeriousA11yViolations(page);
+
+    const downloading = page.waitForEvent('download');
+    await downloadButton(page).click();
+    const download = await downloading;
+    expect(download.suggestedFilename()).toBe('yawar-indicadores-2026-01-11-2027-01-11.pdf');
+    const { readFile } = await import('node:fs/promises');
+    expect(await readFile(await download.path(), 'utf8')).toContain('DATOS FICTICIOS');
+    expect(asked(api, '/reports')).toEqual(['GET /reports?format=pdf&from=2026-01-11&to=2027-01-11&dataset=DEMO']);
+  });
+}
+
+test('the reports fit a 360 px screen; 503 hands over no file and «Reintentar» downloads it', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  const api = await setup(page, ['logistics']);
+  await page.goto('/staff/analytics/reports');
+  await expect(h1(page, 'Reportes de indicadores')).toBeVisible();
+  expect(await noHorizontalScroll(page)).toBe(true);
+
+  let downloads = 0;
+  page.on('download', () => (downloads += 1));
+  api.down(1);
+  await downloadButton(page).click();
+  await expect(page.getByText('No pudimos generar el reporte')).toBeVisible();
+  expect(downloads).toBe(0);
+  expect(await noHorizontalScroll(page)).toBe(true);
+  await expectNoSeriousA11yViolations(page);
+
+  api.down(0);
+  const downloading = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Reintentar' }).click();
+  await downloading;
+  await expect(page.getByText(/^Reporte descargado: /)).toBeVisible();
+  await expect(page.getByText('No pudimos generar el reporte')).toHaveCount(0);
+  expect(asked(api, '/reports')).toHaveLength(2);
+});
+
+test('the hospital has no reports', async ({ page }) => {
+  const api = await setup(page, ['hospital']);
+  await page.goto('/staff/analytics/reports');
+
+  await expect(h1(page, 'Acceso no autorizado')).toBeVisible();
+  expect(api.log()).toEqual([]);
 });

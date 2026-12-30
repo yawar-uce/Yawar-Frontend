@@ -65,3 +65,20 @@ test('logistics reads a forecast on the phone, real first and fictitious under i
   expect(await fits(page)).toBe(true);
   expect(api.writes()).toEqual([]);
 });
+
+test('recruitment asks for a report on the phone: the form fits and one request leaves', async ({ page }) => {
+  const api = await signIn(page, ['recruitment']);
+  await page.getByRole('link', { name: 'Indicadores' }).tap();
+  await page.getByRole('link', { name: 'Descargar un reporte' }).tap();
+
+  await expect(page.getByRole('heading', { level: 1, name: 'Reportes de indicadores' })).toBeVisible();
+  expect(await fits(page)).toBe(true);
+  await page.getByRole('radio', { name: 'PDF (para imprimir)' }).tap();
+
+  const downloading = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Descargar el reporte' }).tap();
+  expect((await downloading).suggestedFilename()).toBe('yawar-indicadores-2026-12-13-2027-01-11.pdf');
+  await expect(page.getByText('Reporte descargado: yawar-indicadores-2026-12-13-2027-01-11.pdf')).toBeVisible();
+  expect(await fits(page)).toBe(true);
+  expect(api.log().filter((call) => call.includes('/reports'))).toEqual(['GET /reports?format=pdf&from=2026-12-13&to=2027-01-11']);
+});
