@@ -73,7 +73,7 @@ describe('dashboard config', () => {
   it('places each card in the role of its user story', () => {
     const titles = (role: (typeof ROLES)[number]) => DASHBOARD_CARDS[role].map((card) => card.title);
 
-    expect(titles('recruitment')).toEqual(['Puntos de donación', 'Registrar donación', 'Campañas', 'Indicadores']);
+    expect(titles('recruitment')).toEqual(['Puntos de donación', 'Registrar donación', 'Correcciones de tipo de sangre', 'Campañas', 'Indicadores']);
     expect(titles('logistics')).toEqual([
       'Cadena de frío',
       'Registrar unidades',

@@ -475,7 +475,7 @@ describe('App', () => {
   it.each(ROLES)('opens every link of the %s dashboard on a registered route', async (role) => {
     const linked = DASHBOARD_CARDS[role].filter((card) => card.to);
     // Pin the count: when a staff card gains a link this fails until its route is registered and listed here.
-    expect(linked).toHaveLength({ donor: 6, recruitment: 4, logistics: 5, hospital: 2, administrator: 9, auditor: 7 }[role]);
+    expect(linked).toHaveLength({ donor: 6, recruitment: 5, logistics: 5, hospital: 2, administrator: 9, auditor: 7 }[role]);
     for (const card of linked) {
       renderApp(card.to!, signedIn(role));
 
@@ -508,6 +508,19 @@ describe('App', () => {
     fireEvent.click(screen.getAllByRole('button', { name: 'Iniciar sesión' })[1]);
 
     expect(client.login).toHaveBeenCalledWith('/staff/intake');
+  });
+
+  it('opens the blood type corrections to recruitment only (YAW-431)', async () => {
+    renderApp('/staff/blood-type-corrections', signedIn('recruitment'));
+
+    expect(await heading('Correcciones de tipo de sangre')).toBeDefined();
+  });
+
+  it.each(['donor', 'administrator', 'logistics', 'hospital', 'auditor'] as const)('denies /staff/blood-type-corrections to the %s role', async (role) => {
+    renderApp('/staff/blood-type-corrections', signedIn(role));
+
+    expect(await heading('Acceso no autorizado')).toBeDefined();
+    expect(screen.queryByRole('heading', { name: 'Correcciones de tipo de sangre' })).toBeNull();
   });
 
   it('opens the cold chain to logistics only (HU-14)', async () => {

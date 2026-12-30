@@ -44,6 +44,7 @@ const DonorAppointments = lazyRoute(() => import('./pages/DonorAppointments'), '
 const StaffPoints = lazyRoute(() => import('./pages/StaffPoints'), 'StaffPoints');
 const StaffPointForm = lazyRoute(() => import('./pages/StaffPointForm'), 'StaffPointForm');
 const StaffIntake = lazyRoute(() => import('./pages/StaffIntake'), 'StaffIntake');
+const StaffBloodTypeCorrections = lazyRoute(() => import('./pages/StaffBloodTypeCorrections'), 'StaffBloodTypeCorrections');
 const StaffColdChain = lazyRoute(() => import('./pages/StaffColdChain'), 'StaffColdChain');
 const HospitalStock = lazyRoute(() => import('./pages/HospitalStock'), 'HospitalStock');
 const StaffInventory = lazyRoute(() => import('./pages/StaffInventory'), 'StaffInventory');
@@ -277,6 +278,15 @@ export function App() {
             element={
               <RequireRole allowed={INTAKE_ROLES}>
                 <StaffIntake />
+              </RequireRole>
+            }
+          />
+          {/* YAW-431: only recruitment staff confirm or correct the blood type of a donor. */}
+          <Route
+            path="/staff/blood-type-corrections"
+            element={
+              <RequireRole allowed={INTAKE_ROLES}>
+                <StaffBloodTypeCorrections />
               </RequireRole>
             }
           />

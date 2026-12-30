@@ -13,6 +13,9 @@ export const questionText = (type: BloodType) => `Vas a confirmar ${type}. Despu
 /** Prefix of the query of the correction requests: a confirmation closes the donor's one. */
 export const CORRECTIONS_QUERY_KEY = ['blood-type-corrections'] as const;
 
+export const CORRECTIONS_PATH = '/staff/blood-type-corrections';
+export const TITLE_CORRECTIONS = 'Correcciones de tipo de sangre';
+
 export const SENDING_TEXT = 'Guardando…';
 /** Says nothing about the type: once saved, the screen keeps it nowhere. */
 export const CONFIRMED_TEXT = 'Tipo de sangre confirmado. Desde ahora el donante no puede cambiarlo.';
