@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ApiError } from './api';
 import { CAMPAIGN_ORIGINS, CAMPAIGN_STATUSES, CLOSE_REASONS, type Campaign, type CampaignResults } from './campaigns';
 import { campaignsFailure, campaignsFailureText, canRepeat, needsReload } from './campaignsFailure';
-import { audienceText, campaignActions, campaignPointText, campaignStatusText, closeReasonText, durationText, originText, resultsView, totalText } from './campaignsView';
+import { audienceNote, audienceText, campaignActions, campaignPointText, campaignStatusText, closeReasonText, durationText, originText, resultsView, totalText } from './campaignsView';
 import { ROLES } from './roles';
 import {
   CAMPAIGN_ACTIVE, CAMPAIGN_CANCELLED, CAMPAIGN_CLOSED_MANUAL, CAMPAIGN_DRAFT, CAMPAIGN_PROBLEMS as PROBLEMS, CAMPAIGN_READY, CAMPAIGN_READY_DEMO, CAMPAIGN_READY_EMPTY,
@@ -55,6 +55,16 @@ describe('the words of a campaign', () => {
     expect(audienceText(CAMPAIGN_READY_EMPTY.audience)).toBe('Nadie a quien invitar por ahora');
     expect(audienceText({ status: 'COUNTED', total: null })).toBe('Sin datos');
     expect(audienceText({ status: 'COUNTED' })).toBe('Sin datos');
+  });
+
+  it('warns that the number is a ceiling: who unsubscribed or was invited lately gets no invitation', () => {
+    const note = 'Es el máximo. No recibirán la invitación quienes se dieron de baja de las invitaciones ni quienes ya recibieron una hace poco.';
+    expect(audienceNote(CAMPAIGN_READY.audience)).toBe(note);
+    expect(audienceNote({ status: 'COUNTED', total: 1 })).toBe(note);
+    // No number on screen, nothing to explain.
+    expect(audienceNote(CAMPAIGN_DRAFT.audience)).toBeNull();
+    expect(audienceNote(CAMPAIGN_READY_EMPTY.audience)).toBeNull();
+    expect(audienceNote({ status: 'COUNTED', total: null })).toBeNull();
   });
 
   it('says the days in words', () => {
