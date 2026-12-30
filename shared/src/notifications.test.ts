@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createApiClient } from './api';
 import {
-  createContactRequest, createTelegramLink, deleteTelegramLink, getSettings, getUnreadCount, listContactRequests, listDeliveries, listNotifications, markAllRead, markRead, updateSettings,
+  createContactRequest, createTelegramLink, deleteTelegramLink, getSettings, getUnreadCount, listContactRequests, listDeliveries, listNotifications, markAllRead, markRead, unsubscribeFromCampaigns, updateSettings,
 } from './notifications';
 import { canAskForContact, DELIVERY_ROLES } from './notificationsAccess';
 import { ROLES } from './roles';
@@ -71,11 +71,38 @@ describe('the settings of the donor', () => {
     expect(calls[0].ifMatch).toBe('"4"');
   });
 
+  it('turns the campaign invitations off with the channel it read, and leaves them out when only the channel changes', async () => {
+    const { api, calls } = clientOf(() => Response.json(SETTINGS_EMAIL, { headers: { ETag: '"4"' } }));
+    const read = await getSettings(api);
+    await updateSettings(api, read.data.channel, read, { campaignInvitations: false });
+    await updateSettings(api, read.data.channel, read, { campaignInvitations: true });
+    await updateSettings(api, 'TELEGRAM', read);
+    expect(calls.slice(1)).toEqual([
+      { call: 'PUT /settings', body: { channel: 'EMAIL', campaignInvitations: false }, ifMatch: '"4"', key: null },
+      { call: 'PUT /settings', body: { channel: 'EMAIL', campaignInvitations: true }, ifMatch: '"4"', key: null },
+      { call: 'PUT /settings', body: { channel: 'TELEGRAM' }, ifMatch: '"4"', key: null },
+    ]);
+  });
+
   it('asks for a link to Telegram and disconnects it', async () => {
     const { api, calls } = clientOf(noContent);
     await createTelegramLink(api);
     await deleteTelegramLink(api);
     expect(calls.map(({ call }) => call)).toEqual(['POST /telegram-links', 'DELETE /telegram-link']);
+  });
+});
+
+describe('the public unsubscribe from the campaign invitations', () => {
+  it('sends the code of the link and nothing else', async () => {
+    const { api, calls } = clientOf(noContent);
+    await unsubscribeFromCampaigns(api, 'b3B0LW91dA');
+    expect(calls).toEqual([{ call: 'POST /campaigns/unsubscribe', body: { code: 'b3B0LW91dA' }, ifMatch: null, key: null }]);
+  });
+
+  it.each([[''], ['x'.repeat(201)]])('refuses a code the service would refuse, without asking (%#)', (code) => {
+    const { api, calls } = clientOf(noContent);
+    expect(() => unsubscribeFromCampaigns(api, code)).toThrow(RangeError);
+    expect(calls).toEqual([]);
   });
 });
 

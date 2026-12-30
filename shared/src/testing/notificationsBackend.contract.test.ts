@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readContract } from './contractDocument';
 import { createNotificationsBackend, createNotificationsService, type NotificationCall, type NotificationData } from './notificationsBackend';
-import { DONOR_MESSAGES, HOSPITAL_MESSAGES, SETTINGS_EMAIL, SETTINGS_TELEGRAM } from './notificationsFixtures';
+import { asInSnapshot, DONOR_MESSAGES, HOSPITAL_MESSAGES, SETTINGS_EMAIL, SETTINGS_TELEGRAM, UNSUBSCRIBE_CODE } from './notificationsFixtures';
 import { validateAgainstSchema } from './openapiSchema';
 import { problemTextErrors } from './problemTexts';
 import { DONOR_ID, TRACE_REQUEST_ID } from './traceabilityFixtures';
@@ -17,7 +17,7 @@ function open(role: string, data?: NotificationData) {
     const answer = service.handle({ method, path: url.pathname, query: url.searchParams, ...more }, [as]);
     if (answer.body !== undefined) {
       expect(answer.schema, `${method} ${path}`).toBeDefined();
-      expect(validateAgainstSchema(spec, answer.schema!, answer.body), `${method} ${path}`).toEqual([]);
+      expect(validateAgainstSchema(spec, answer.schema!, asInSnapshot(answer.schema!, answer.body)), `${method} ${path}`).toEqual([]);
       if (answer.schema === 'Problem') expect(problemTextErrors('ms-notifications', answer.body)).toEqual([]);
     }
     return answer;
@@ -119,5 +119,47 @@ describe('the simulated ms-notifications', () => {
     expect((await backend.fetch('http://gateway/api/v1/notifications/read-all', { method: 'POST' })).status).toBe(503);
     expect(await (await backend.fetch('http://gateway/api/v1/donors/me')).text()).toBe('other');
     expect(backend.log()).toEqual(['GET /unread-count', 'POST /read-all']);
+  });
+});
+
+// Agreed for YAW-410 of the backend and not in the snapshot yet (notifications.contract.test.ts): the bodies below are still
+// checked against the snapshot, which allows a member it does not name.
+describe('the simulated ms-notifications: the campaign invitations', () => {
+  const fieldsOf = ({ body }: { body?: unknown }) => (body as { fields?: string[] }).fields;
+
+  it('keeps them apart from the channel: on by default, changed only when the body says so', () => {
+    const { call } = open('donor', { settings: SETTINGS_TELEGRAM });
+    expect(call('GET', '/settings').body).toMatchObject({ campaignInvitations: true });
+
+    const off = call('PUT', '/settings', { body: { channel: 'TELEGRAM', campaignInvitations: false }, ifMatch: '"5"' });
+    expect(off.body).toMatchObject({ channel: 'TELEGRAM', campaignInvitations: false, version: 6 });
+    // Absent: it does not change.
+    expect(call('PUT', '/settings', { body: { channel: 'EMAIL' }, ifMatch: '"6"' }).body).toMatchObject({ channel: 'EMAIL', campaignInvitations: false, version: 7 });
+    expect(call('PUT', '/settings', { body: { channel: 'EMAIL', campaignInvitations: true }, ifMatch: '"7"' }).body).toMatchObject({ campaignInvitations: true, version: 8 });
+    const wrong = call('PUT', '/settings', { body: { channel: 'EMAIL', campaignInvitations: 'no' }, ifMatch: '"8"' });
+    expect([wrong.status, codeOf(wrong), fieldsOf(wrong)]).toEqual([400, 'invalid-request', ['campaignInvitations']]);
+  });
+
+  it('answers 204 to an unsubscribe with any code, from anybody, and only the code of the donor turns the invitations off', () => {
+    const { service, call } = open('donor');
+    const unsubscribe = (body: unknown, roles: readonly string[] = []) =>
+      service.handle({ method: 'POST', path: '/api/v1/notifications/campaigns/unsubscribe', query: new URLSearchParams(), body }, roles);
+
+    for (const code of ['made-up', 'x'.repeat(200)]) expect(unsubscribe({ code })).toEqual({ status: 204 });
+    expect(call('GET', '/settings').body).toMatchObject({ campaignInvitations: true, version: 4 });
+
+    for (const role of ['hospital', 'donor']) expect(unsubscribe({ code: UNSUBSCRIBE_CODE }, [role]).status, role).toBe(204);
+    expect(call('GET', '/settings').body).toMatchObject({ campaignInvitations: false, version: 5 });
+    // Used already: the same answer, and nothing changes.
+    expect(unsubscribe({ code: UNSUBSCRIBE_CODE })).toEqual({ status: 204 });
+    expect(call('GET', '/settings').body).toMatchObject({ campaignInvitations: false, version: 5 });
+  });
+
+  it.each([[undefined], [{}], [{ code: '' }], [{ code: 7 }], [{ code: 'x'.repeat(201) }]])('refuses an unsubscribe without a usable code (%#)', (body) => {
+    const { service } = open('donor');
+    const answer = service.handle({ method: 'POST', path: '/api/v1/notifications/campaigns/unsubscribe', query: new URLSearchParams(), body }, []);
+
+    expect([answer.status, answer.schema, codeOf(answer), fieldsOf(answer)]).toEqual([400, 'Problem', 'invalid-request', ['code']]);
+    expect(problemTextErrors('ms-notifications', answer.body)).toEqual([]);
   });
 });

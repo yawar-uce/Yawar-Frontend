@@ -1,5 +1,6 @@
 import type { BrowserContext, Page, Route, WebSocketRoute } from '@playwright/test';
 import type { Notification } from '@yawar/shared/notifications';
+import { asInSnapshot } from '@yawar/shared/testing/notifications';
 import { createNotificationsService, type NotificationData } from '@yawar/shared/testing/notificationsBackend';
 import { readContract } from '../../shared/src/testing/contractDocument';
 import { validateAgainstSchema } from '../../shared/src/testing/openapiSchema';
@@ -38,15 +39,18 @@ export async function notificationsBackend(page: Page | BrowserContext, { origin
     const request = route.request();
     if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS });
     const { authorization, 'if-match': ifMatch, 'idempotency-key': idempotencyKey } = request.headers();
-    if (!authorization) return route.fulfill({ status: 401, headers: CORS });
-
     const url = new URL(request.url());
+    // The unsubscribe of a campaign link is public (agreed for YAW-410 of the backend): the gateway asks for no token there.
+    const open = request.method() === 'POST' && url.pathname === `${BASE}/campaigns/unsubscribe`;
+    if (!authorization && !open) return route.fulfill({ status: 401, headers: CORS });
+
     const where = `${request.method()} ${url.pathname}`;
     calls.push(`${request.method()} ${url.pathname.slice(BASE.length)}${url.search}`);
     if (unavailable) return route.fulfill({ status: 503, headers: CORS });
     const call = { method: request.method(), path: url.pathname, query: url.searchParams, body: request.postDataJSON() as unknown, ifMatch, idempotencyKey };
-    const { status, body, schema, headers } = service.handle(call, rolesOf(authorization));
-    if (schema) for (const problem of validateAgainstSchema(CONTRACT, schema, body)) reportViolation('ms-notifications', where, problem);
+    const { status, body, schema, headers } = service.handle(call, authorization ? rolesOf(authorization) : []);
+    // `asInSnapshot`: the members agreed after the snapshot are left out of the check, and only those.
+    if (schema) for (const problem of validateAgainstSchema(CONTRACT, schema, asInSnapshot(schema, body))) reportViolation('ms-notifications', where, problem);
     if (schema === 'Problem') checkProblemText('ms-notifications', where, body);
     return route.fulfill({
       status,

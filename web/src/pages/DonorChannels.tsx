@@ -15,6 +15,8 @@ import { useAction } from './useAction';
 import { useRead } from './useRead';
 
 const NOT_LINKED = 'Vincula primero tu cuenta de Telegram.';
+const INVITATIONS_ON = 'Volverás a recibir invitaciones a donar.';
+const INVITATIONS_OFF = 'Ya no recibirás invitaciones a donar. Los avisos de tus citas siguen llegando.';
 const writeFailure = (error: unknown) => notificationsFailure(error, { write: true });
 
 function nowText({ effectiveChannel, email }: NotificationSettings): string {
@@ -33,6 +35,10 @@ const Consent = ({ name, given }: { name: string; given: boolean }) => (
  * «Canal de los avisos» (GET and PUT /notifications/settings): by where the donor is written to, the connection with Telegram and
  * which messages depend on a consent. The service has the last word: what is on screen is what it answers, and a change over an
  * older version (412) reads it again. Nothing polls: coming back from Telegram gives the window the focus, and that reads.
+ *
+ * «Invitaciones a donar» is a switch of its own: it is not a consent and it does not touch the messages of the appointments. It
+ * saves at once, with the channel the service has (never the one chosen and not saved). A service that does not send the value
+ * yet gets no switch: nothing is assumed.
  */
 export function DonorChannels() {
   const api = useApi();
@@ -48,6 +54,7 @@ export function DonorChannels() {
   const save = useAction<NotificationSettings>(writeFailure);
   const connect = useAction<TelegramLink>(writeFailure);
   const disconnect = useAction<boolean>(writeFailure);
+  const invite = useAction<NotificationSettings>(writeFailure);
 
   const linked = data?.telegram.linked === true;
   const preferred = profile.data?.data.preferredChannel;
@@ -72,6 +79,14 @@ export function DonorChannels() {
     connect.reset();
     setChoice(undefined);
     setDone('Telegram quedó desvinculado.');
+    await frame.onRefresh();
+  };
+  const toggleInvitations = async () => {
+    if (!response || response.data.campaignInvitations === undefined) return;
+    setDone('');
+    const campaignInvitations = !response.data.campaignInvitations;
+    const saved = await invite.run(async (client) => (await updateSettings(client, response.data.channel, response, { campaignInvitations })).data);
+    if (saved) setDone(campaignInvitations ? INVITATIONS_ON : INVITATIONS_OFF);
     await frame.onRefresh();
   };
   const ask = () => {
@@ -156,6 +171,28 @@ export function DonorChannels() {
             {link && !safe && <Alert tone="danger">No pudimos preparar el enlace. Inténtalo de nuevo más tarde.</Alert>}
             {(connect.failure ?? disconnect.failure) && <WriteError failure={(connect.failure ?? disconnect.failure)!} path={CHANNELS_PATH} />}
           </Card>
+
+          {data.campaignInvitations !== undefined && (
+            <Card as="section" heading="Invitaciones a donar">
+              <p>Te escribimos cuando hace falta sangre de tu tipo. Si las apagas, seguirás recibiendo los avisos de tus citas.</p>
+              <div className="choice">
+                <input
+                  className="choice__input"
+                  id="invitaciones-a-donar"
+                  type="checkbox"
+                  role="switch"
+                  checked={data.campaignInvitations}
+                  aria-busy={invite.busy}
+                  onChange={() => void toggleInvitations()}
+                />
+                <label className="choice__label" htmlFor="invitaciones-a-donar">
+                  Recibir invitaciones a donar
+                </label>
+              </div>
+              <p className="donor-note">Apagarlas no cambia tus consentimientos.</p>
+              {invite.failure && <WriteError failure={invite.failure} path={CHANNELS_PATH} />}
+            </Card>
+          )}
 
           <Card as="section" heading="Tus consentimientos">
             <p>Algunos mensajes dependen de lo que aceptaste:</p>

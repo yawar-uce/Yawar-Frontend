@@ -1,9 +1,11 @@
+import { UNSUBSCRIBE_CODE } from '@yawar/shared/testing/notifications';
 import { CAMPAIGN_CLOSED_MANUAL, CAMPAIGN_CLOSED_NO_RECIPIENTS, CAMPAIGN_READY, CAMPAIGN_READY_EMPTY, CAMPAIGNS_NOW, TEMPLATES } from '@yawar/shared/testing/campaigns';
 import { expect, type Page } from '@playwright/test';
 import { expectNoSeriousA11yViolations } from './a11y';
 import { campaignsBackend } from './campaignsBackend';
 import { test } from './fixtures';
 import { mockBackend } from './mockBackend';
+import { notificationsBackend } from './notificationsBackend';
 import { chooseTheme } from './themeToggle';
 
 // The campaigns (ms-campaigns, HU-23): recruitment and administration create and launch them, audit reads them. Nobody ever sees
@@ -174,4 +176,72 @@ test('the campaigns fit a 360 px screen: cards for the list, no sideways scroll'
   await page.getByRole('button', { name: 'Lanzar campaña' }).click();
   await expect(page.getByRole('dialog')).toBeVisible();
   expect(await noHorizontalScroll(page)).toBe(true);
+});
+
+// The donor's side (YAW-415): the switch of the invitations and the link at the foot of an invitation. `campaignInvitations` and
+// the public unsubscribe were agreed with the backend for its YAW-410 and are not in its contract file yet.
+
+test('donor: turns the campaign invitations off and on again, apart from the consents', async ({ page }) => {
+  await mockBackend(page, ['donor']);
+  const api = await notificationsBackend(page);
+  await page.goto('/donor/notifications/settings');
+  const invitations = page.getByRole('switch', { name: 'Recibir invitaciones a donar' });
+  await expect(invitations).toBeChecked();
+  await expect(page.getByRole('region', { name: 'Tus consentimientos' }).getByRole('switch')).toHaveCount(0);
+  await expectNoSeriousA11yViolations(page);
+
+  await invitations.click();
+  await expect(page.getByText('Ya no recibirás invitaciones a donar. Los avisos de tus citas siguen llegando.')).toBeVisible();
+  await expect(invitations).not.toBeChecked();
+  await invitations.click();
+  await expect(page.getByText('Volverás a recibir invitaciones a donar.')).toBeVisible();
+  await expect(invitations).toBeChecked();
+
+  expect(api.calls.filter((call) => call.startsWith('PUT'))).toEqual(['PUT /settings', 'PUT /settings']);
+  expect(await noHorizontalScroll(page)).toBe(true);
+});
+
+for (const theme of ['Claro', 'Oscuro']) {
+  test(`visitor (${theme}): unsubscribes from the link without signing in, and the code stays nowhere`, async ({ page }) => {
+    await mockBackend(page, ['donor'], undefined, { startSignedIn: false });
+    const api = await notificationsBackend(page);
+    const asked: string[] = [];
+    page.on('request', (request) => asked.push(request.url()));
+    await page.goto(`/unsubscribe#${UNSUBSCRIBE_CODE}`);
+    await chooseTheme(page, theme);
+
+    await expect(h1(page, 'Invitaciones a donar')).toBeVisible();
+    // Out of the address at once, and opening the link asked nothing.
+    await expect(page).toHaveURL(/\/unsubscribe$/);
+    expect(api.calls).toEqual([]);
+    await expectNoSeriousA11yViolations(page);
+
+    await page.getByRole('button', { name: 'No recibir más invitaciones' }).dblclick();
+    await expect(page.getByText('Listo. No te enviaremos más invitaciones a donar.')).toBeVisible();
+    await expect(page.getByText('Los avisos de tus citas seguirán llegando.')).toBeVisible();
+    await expectNoSeriousA11yViolations(page);
+
+    expect(api.calls).toEqual(['POST /campaigns/unsubscribe']);
+    const kept = await page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }, document.cookie, location.href, document.body.innerText]));
+    expect(kept).not.toContain(UNSUBSCRIBE_CODE);
+    // The code travels in the body of that one request, never in an address.
+    expect(asked.filter((url) => url.includes(UNSUBSCRIBE_CODE))).toEqual([]);
+    // Still a visitor: nothing started a sign-in.
+    await expect(page.getByRole('navigation', { name: 'Principal' }).getByRole('button', { name: 'Iniciar sesión' })).toBeVisible();
+    await expect(page).toHaveURL(/\/unsubscribe$/);
+  });
+}
+
+test('visitor: a link without its code asks nothing and says how to do it from the app, at 360 px too', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await mockBackend(page, ['donor'], undefined, { startSignedIn: false });
+  const api = await notificationsBackend(page);
+  await page.goto('/unsubscribe');
+
+  await expect(page.getByText('Este enlace está incompleto')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Ir a «Canal de los avisos»' })).toHaveAttribute('href', '/donor/notifications/settings');
+  await expect(page.getByRole('button', { name: 'No recibir más invitaciones' })).toHaveCount(0);
+  expect(api.calls).toEqual([]);
+  expect(await noHorizontalScroll(page)).toBe(true);
+  await expectNoSeriousA11yViolations(page);
 });

@@ -7,7 +7,7 @@ import {
 import { canAskForContact, DELIVERY_ROLES } from './notificationsAccess';
 import { ROLES } from './roles';
 import { readContract } from './testing/contractDocument';
-import { CONTACT_REQUEST, DELIVERIES, DONOR_MESSAGES, HOSPITAL_MESSAGES, NOTIFICATION_PROBLEMS, SETTINGS_EMAIL, SETTINGS_TELEGRAM, STAFF_MESSAGES, TELEGRAM_LINK } from './testing/notificationsFixtures';
+import { AGREED_NOT_IN_SNAPSHOT, asInSnapshot, CONTACT_REQUEST, DELIVERIES, DONOR_MESSAGES, HOSPITAL_MESSAGES, NOTIFICATION_PROBLEMS, SETTINGS_EMAIL, SETTINGS_TELEGRAM, STAFF_MESSAGES, TELEGRAM_LINK } from './testing/notificationsFixtures';
 import { assertSupportedDocument, validateAgainstSchema, type OpenApiParameter } from './testing/openapiSchema';
 import { problemTextErrors } from './testing/problemTexts';
 import { tracePageOf } from './testing/traceabilityFixtures';
@@ -25,7 +25,7 @@ const MODELED = {
   Notification: { id: true, kind: true, title: true, body: true, link: true, createdAt: true, readAt: true } satisfies Record<keyof Notification, true>,
   UnreadCount: { unread: true } satisfies Record<keyof UnreadCount, true>,
   Settings: {
-    donorId: true, channel: true, effectiveChannel: true, email: true, telegram: true, consents: true, eligible: true, appointments: true, version: true,
+    donorId: true, channel: true, effectiveChannel: true, email: true, telegram: true, consents: true, eligible: true, campaignInvitations: true, appointments: true, version: true,
   } satisfies Record<keyof NotificationSettings, true>,
   TelegramSettings: { available: true, linked: true, chatId: true, linkedAt: true } satisfies Record<keyof TelegramSettings, true>,
   Consents: { dataProcessing: true, communications: true } satisfies Record<keyof NotificationConsents, true>,
@@ -84,8 +84,17 @@ describe('the ms-notifications snapshot', () => {
     expect(row('/contact-requests')).toBe(ROLES.filter((role) => canAskForContact([role])).join(', '));
   });
 
-  it('declares exactly the members the client models', () => {
-    for (const [name, members] of Object.entries(MODELED)) expect(Object.keys(schemas[name].properties!).sort(), name).toEqual(Object.keys(members).sort());
+  it('declares exactly the members the client models, plus the ones agreed that its file does not bring yet', () => {
+    for (const [name, members] of Object.entries(MODELED)) {
+      expect([...Object.keys(schemas[name].properties!), ...(AGREED_NOT_IN_SNAPSHOT[name] ?? [])].sort(), name).toEqual(Object.keys(members).sort());
+    }
+  });
+
+  // When the backend publishes YAW-410 and the snapshot is updated, this fails on purpose: empty the list and model the path.
+  it('does not bring yet what was agreed for the campaign invitations', () => {
+    for (const [name, members] of Object.entries(AGREED_NOT_IN_SNAPSHOT)) for (const member of members) expect(Object.keys(schemas[name].properties!), `${name}.${member}`).not.toContain(member);
+    expect(Object.keys(schemas.UpdateSettings.properties!)).not.toContain('campaignInvitations');
+    expect(Object.keys(spec.paths!)).not.toContain(`${BASE}/campaigns/unsubscribe`);
   });
 
   it('lists the values the client exports', () => {
@@ -104,7 +113,7 @@ describe('the fixtures', () => {
   it('are bodies of the contract', () => {
     const errors = [
       ...[DONOR_MESSAGES, HOSPITAL_MESSAGES, STAFF_MESSAGES].flatMap((items) => validateAgainstSchema(spec, 'NotificationPage', tracePageOf(items))),
-      ...[SETTINGS_EMAIL, SETTINGS_TELEGRAM].flatMap((settings) => validateAgainstSchema(spec, 'Settings', settings)),
+      ...[SETTINGS_EMAIL, SETTINGS_TELEGRAM].flatMap((settings) => validateAgainstSchema(spec, 'Settings', asInSnapshot('Settings', settings))),
       ...validateAgainstSchema(spec, 'TelegramLink', TELEGRAM_LINK),
       ...validateAgainstSchema(spec, 'DeliveryPage', tracePageOf(DELIVERIES)),
       ...validateAgainstSchema(spec, 'ContactRequest', CONTACT_REQUEST),

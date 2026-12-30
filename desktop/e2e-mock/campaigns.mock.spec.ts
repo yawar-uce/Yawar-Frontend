@@ -6,6 +6,7 @@ import { _electron, expect, type ElectronApplication, type Page } from '@playwri
 import { campaignsBackend } from '../../web/e2e-mock/campaignsBackend';
 import { test } from '../../web/e2e-mock/fixtures';
 import { mockBackend } from '../../web/e2e-mock/mockBackend';
+import { notificationsBackend } from '../../web/e2e-mock/notificationsBackend';
 
 // The campaigns (ms-campaigns, HU-23) in the Electron window, against the simulated service written from the contract. The same
 // flows run in the browser (web/e2e-mock/campaigns.mock.spec.ts) and in the phone profile (mobile/e2e-mock).
@@ -62,4 +63,18 @@ test('the auditor reads the list and the results of a closed campaign, and has n
   await expect(page.getByRole('table', { name: 'Resultados de la campaña' }).getByText('Menos de 5')).toHaveCount(2);
   await expect(page.getByRole('main').getByRole('button')).toHaveText(['Actualizar']);
   expect(api.writes()).toHaveLength(0);
+});
+
+test('the donor turns the campaign invitations off in the window', async () => {
+  await mockBackend(app.context(), ['donor'], APP);
+  const api = await notificationsBackend(app.context(), { origin: APP });
+  await page.goto(`${APP}/donor/notifications/settings`);
+  const invitations = page.getByRole('switch', { name: 'Recibir invitaciones a donar' });
+  await expect(invitations).toBeChecked();
+
+  await invitations.click();
+
+  await expect(page.getByText('Ya no recibirás invitaciones a donar. Los avisos de tus citas siguen llegando.')).toBeVisible();
+  await expect(invitations).not.toBeChecked();
+  expect(api.calls.filter((call) => call.startsWith('PUT'))).toEqual(['PUT /settings']);
 });
